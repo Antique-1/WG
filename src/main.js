@@ -31,14 +31,13 @@ const CONFIG = {
     recover: 0.7,              // 공격 후 빈틈
     hitStun: 0.25,             // 맞았을 때 멈칫하는 시간
     windupKnockback: 0.15,     // 공격 예고 중에 맞으면 넉백을 이 비율만큼만 받음 (슈퍼아머)
-    minCount: 8,               // 방마다 나오는 적 수 (최소~최대 사이에서 무작위)
-    maxCount: 10,
-    aggroRange: 10,            // 플레이어가 이 거리 안에 들어오면 쫓아오기 시작 (임시값)
+    baseCount: 3,              // 1층의 적 수. 2층마다 1마리씩 늘어남
+    maxCount: 9,               // 적 수의 상한
     spawnSafeDist: 8,          // 플레이어 시작 지점에서 이 거리 안에는 적을 놓지 않음
     spawnCandidates: 12,       // 적 하나를 놓을 때 뽑아 보는 후보 위치 수 (많을수록 고르게 퍼짐)
   },
   // 방 크기(가로 W, 세로 H)와 기둥 개수. 방이 화면보다 커서 카메라가 플레이어를 따라갑니다
-  room: { minW: 32, maxW: 48, minH: 24, maxH: 32, minPillars: 3, maxPillars: 10 },
+  room: { minW: 24, maxW: 36, minH: 18, maxH: 24, minPillars: 2, maxPillars: 7 },
 };
 
 // ─────────────────────────────────────────────
@@ -250,7 +249,7 @@ function openDoors() {
 function spawnEnemies() {
   const cfg = CONFIG.enemy;
   const scale = Math.pow(cfg.growth, game.floor - 1);
-  const count = randInt(cfg.minCount, cfg.maxCount);
+  const count = Math.min(cfg.baseCount + Math.floor(game.floor / 2), cfg.maxCount);
 
   for (let i = 0; i < count; i++) {
     const group = new THREE.Group();
@@ -296,7 +295,7 @@ function spawnEnemies() {
       group: group, body: body, mat: mat, bar: bar,
       hp: hp, maxHp: hp,
       damage: Math.round(cfg.baseDamage * scale),
-      state: "idle", timer: 0,   // 처음엔 제자리 대기. 플레이어가 가까이 오면 추적 시작
+      state: "chase", timer: 0,  // 방에 들어오면 바로 쫓아옴
       knock: new THREE.Vector3(),
       flash: 0,
     });
@@ -330,10 +329,7 @@ function updateEnemies(dt) {
     const dist = tmp.length();
     if (dist > 0.0001) tmp.divideScalar(dist);
 
-    if (e.state === "idle") {
-      // 대기: 플레이어가 인식 범위에 들어오면 추적 시작. 한번 쫓기 시작하면 다시 대기로 돌아가지 않습니다
-      if (dist <= cfg.aggroRange) e.state = "chase";
-    } else if (e.state === "chase") {
+    if (e.state === "chase") {
       e.group.rotation.y = Math.atan2(tmp.x, tmp.z);
       if (dist > cfg.attackRange * 0.85) {
         pos.addScaledVector(tmp, cfg.speed * dt);
