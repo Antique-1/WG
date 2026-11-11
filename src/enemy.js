@@ -15,9 +15,9 @@ import { player, damagePlayer } from "./player.js";
 //
 // 적은 항상 아래 상태 중 하나이고, 상태마다 하는 일과 다음 상태로 넘어가는 조건이 다릅니다.
 //   chase   추적: 플레이어에게 걸어감            → 공격 시작 거리 안에 들어오면 windup
-//   windup  예고: 멈춰서 공격 준비                → 근접 몹은 방향을 고정한 채 휘두르고 recover
-//                                                   돌진 몹은 계속 조준하다가 lunge
-//   lunge   돌진(돌진 몹만): 조준한 방향으로 직진 → 돌진 시간이 끝나면 recover
+//   windup  예고: 방향을 고정하고 멈춰서 공격 준비 → 근접 몹은 그 자리에서 휘두르고 recover
+//                                                   돌진 몹은 lunge
+//   lunge   돌진(돌진 몹만): 고정한 방향으로 직진 → 돌진 시간이 끝나면 recover
 //   recover 빈틈: 아무것도 못 함(반격 기회)       → 시간이 끝나면 chase
 // 플레이어에게 맞았을 때의 상태 변화는 combat.js의 attack()에 있습니다
 // ─────────────────────────────────────────────
@@ -113,7 +113,7 @@ export function spawnEnemies() {
       damage: Math.round(cfg.baseDamage * scale),
       state: "chase", timer: 0,  // 방에 들어오면 바로 쫓아옴
       knock: new THREE.Vector3(),
-      lungeDir: new THREE.Vector3(),  // 돌진 방향 (예고가 끝나는 순간에 고정)
+      lungeDir: new THREE.Vector3(),  // 돌진 방향 (예고를 시작하는 순간에 고정)
       lungeHit: false,                // 이번 돌진에서 이미 플레이어와 닿았는지
       flash: 0,
     });
@@ -152,19 +152,17 @@ export function updateEnemies(dt) {
       if (dist > type.attackStart) {
         pos.addScaledVector(tmp, type.speed * dt);
       } else {
+        // 예고 시작. 이 순간 바라보던 방향이 공격 방향으로 고정됩니다.
+        // 예고 중에는 플레이어를 따라 돌지 않으므로, 바닥 표시 밖으로 나가면 피할 수 있습니다
+        e.lungeDir.copy(tmp);
         e.state = "windup";
         e.timer = type.windup;
       }
     } else if (e.state === "windup") {
-      // 돌진 몹은 예고 중에도 계속 플레이어를 조준합니다.
-      // 근접 몹은 예고를 시작한 순간의 방향 그대로 휘두르므로, 옆이나 뒤로 돌아가면 피할 수 있습니다
-      if (e.kind === "lunger") e.group.rotation.y = Math.atan2(tmp.x, tmp.z);
       e.timer -= dt;
       if (e.timer <= 0) {
         if (e.kind === "lunger") {
-          // 예고가 끝나는 순간의 방향으로 고정하고 돌진 시작.
-          // 돌진 중에는 방향을 못 바꾸므로 옆으로 피하거나 구르면 빗나갑니다
-          e.lungeDir.copy(tmp);
+          // 예고를 시작할 때 고정해 둔 방향(lungeDir)으로 돌진 시작
           e.lungeHit = false;
           e.state = "lunge";
           e.timer = type.lungeTime;

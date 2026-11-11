@@ -52,7 +52,7 @@ export const CONFIG = {
         speed: 3.2,
         attackStart: 5.0,      // 이 거리 안에 들어오면 예고 시작. 플레이어 공격이 닿는 거리(약 3.15)보다
                                // 훨씬 멀어서, 예고 중인 돌진 몹을 때리려면 돌진 경로 안으로 들어가야 합니다
-        windup: 0.6,
+        windup: 0.5,
         lungeSpeed: 17,        // 돌진 속도. 5칸을 약 0.3초에 도착
         lungeTime: 0.4,        // 돌진 지속 시간. 거리 = 속도 × 시간 = 약 6.8칸 (attackStart보다 길어야 닿음)
         recover: 0.7,
