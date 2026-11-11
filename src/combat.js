@@ -1,0 +1,60 @@
+import { CONFIG } from "./config.js";
+import { game, enemies } from "./state.js";
+import { player, SWING_TIME } from "./player.js";
+import { removeEnemy } from "./enemy.js";
+import { updateHud } from "./hud.js";
+
+// ─────────────────────────────────────────────
+// 전투: 플레이어의 공격이 어떤 적에게 맞는지 판정하고 결과를 적용합니다
+// (플레이어와 적 양쪽을 다 알아야 하는 규칙이라 따로 둡니다)
+// ─────────────────────────────────────────────
+export function attack() {
+  const cfg = CONFIG.player;
+  game.attackCd = cfg.attackCooldown;
+  game.swing = SWING_TIME;
+
+  const facing = player.rotation.y;
+  const fx = Math.sin(facing);
+  const fz = Math.cos(facing);
+  let hitAny = false;
+
+  // 도중에 죽은 적이 목록에서 빠져도 순회가 꼬이지 않도록 복사본(slice)을 돕니다
+  for (const e of enemies.slice()) {
+    const dx = e.group.position.x - player.position.x;
+    const dz = e.group.position.z - player.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > cfg.attackRange + CONFIG.enemy.radius) continue;
+
+    // 바라보는 방향과의 각도 차이 (아주 가까우면 각도 무시)
+    const dot = dist > 0.0001 ? (dx * fx + dz * fz) / dist : 1;
+    const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
+    if (dist > 1.0 && angle > cfg.attackArc / 2) continue;
+
+    hitAny = true;
+    e.hp -= cfg.damage;
+    e.flash = 0.12;
+    e.bar.visible = true;
+    e.bar.scale.x = 1.2 * Math.max(0, e.hp / e.maxHp);
+
+    // 슈퍼아머: 공격을 예고 중인 적은 맞아도 공격을 멈추지 않고 거의 밀려나지 않습니다.
+    // 이게 없으면 공격 버튼만 누르고 있어도 적이 영원히 공격을 못 합니다.
+    // (플레이어 공격 간격이 적의 예고 시간보다 짧아서 매번 끊기기 때문)
+    const armored = e.state === "windup";
+    const knock = cfg.knockback * (armored ? CONFIG.enemy.windupKnockback : 1);
+    if (dist > 0.0001) e.knock.set((dx / dist) * knock, 0, (dz / dist) * knock);
+
+    // 예고 중이 아닐 때만 잠깐 경직
+    if (!armored) {
+      e.state = "recover";
+      e.timer = CONFIG.enemy.hitStun;
+    }
+
+    if (e.hp <= 0) removeEnemy(e);
+  }
+
+  if (hitAny) {
+    game.hitStop = 0.05;
+    game.shake = Math.max(game.shake, 0.25);
+    updateHud();
+  }
+}

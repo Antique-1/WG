@@ -1,0 +1,52 @@
+import * as THREE from "three";
+
+// ─────────────────────────────────────────────
+// 기본 장면: 렌더러, 카메라, 조명
+// ─────────────────────────────────────────────
+export const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+export const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x12151b);
+
+export const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+const CAMERA_BASE = new THREE.Vector3(0, 25, 15);
+camera.position.copy(CAMERA_BASE);
+camera.lookAt(0, 0, 1.5);
+
+scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x20242c, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+// 그림자는 조명 주변 일정 범위(아래 ±18)에만 그려집니다.
+// 방이 그보다 크므로 조명도 플레이어를 따라다니게 합니다(followTarget에서 위치 갱신)
+const SUN_OFFSET = new THREE.Vector3(8, 18, 6);
+sun.position.copy(SUN_OFFSET);
+scene.add(sun.target);   // 조명이 비추는 지점. 장면에 넣어야 위치 변경이 반영됩니다
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -18;
+sun.shadow.camera.right = 18;
+sun.shadow.camera.top = 18;
+sun.shadow.camera.bottom = -18;
+scene.add(sun);
+
+window.addEventListener("resize", function () {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// 카메라와 그림자용 조명이 target(플레이어 위치)을 따라가게 합니다.
+// 각도는 그대로 두고 위치만 같이 옮기므로 플레이어가 항상 화면의 같은 자리에 보입니다.
+// shake는 화면 흔들림 세기로, 그만큼 카메라 위치를 무작위로 흔듭니다
+export function followTarget(target, shake) {
+  camera.position.set(
+    target.x + CAMERA_BASE.x + (Math.random() - 0.5) * shake,
+    CAMERA_BASE.y,
+    target.z + CAMERA_BASE.z + (Math.random() - 0.5) * shake
+  );
+  sun.position.copy(target).add(SUN_OFFSET);
+  sun.target.position.copy(target);
+}
