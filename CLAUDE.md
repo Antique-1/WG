@@ -42,15 +42,17 @@ npm run build    # 배포용 빌드, 오류 확인용으로도 사용
   - `toast.js`: 알림 문구를 상태에 적는다(그리는 것은 `hud.js`)
   - `timer.js`: 침식 타이머. 시간을 줄이는 길은 `loseTime` 하나이고, 0이 되면 `onTimeUp`으로 등록된 함수를 부른다
   - `progress.js`: 성장. 레벨·경험치, 무기, 환금 아이템, 공격력 계산(`getDamage`)
-  - `reward.js`: 문 보상 종류 뽑기(`rollDoorReward`)와 지급(`grantReward`)
+  - `reward.js`: 문에 걸 방 종류 뽑기(`rollDoorKind`), 상자 내용 지급(`grantChest`), 시간 회복(`grantTime`)
   - `hud.js`: HTML 요소의 글자와 표시 여부 변경, 결과 화면. `updateHud`는 메인 루프가 매 프레임 호출한다
-  - `room.js`: 방 생성, 문과 보상 팻말, 벽·기둥 충돌(`collide`)
+  - `room.js`: 방 생성, 문과 방 종류 팻말, 벽·기둥 충돌(`collide`)
   - `input.js`: 키보드·마우스의 현재 상태
   - `player.js`: 플레이어 겉모습, 이동, 조준, 구르기, 맞았을 때의 처리(`hitPlayer`)
   - `enemy.js`: 적 생성·제거, 상태에 따른 행동. 공격 방식은 휘두르기(melee)와 돌진(lunge)
   - `combat.js`: 플레이어 공격 판정(`attack`)
-  - `floor.js`: 층 시작, 클리어와 보상 지급, 문 이동
-  - `shop.js`: 쇼핑 화면
+  - `chest.js`: 방 가운데에 놓이는 물체(파밍 상자, 황금 상자, 침식 상점)와 닿았는지 확인
+  - `timeshop.js`: 침식 상점 창. 침식 시간으로 산다. 열려 있는 동안 `game.paused`로 게임이 멈춘다
+  - `floor.js`: 층 시작, 방 종류별 흐름(클리어 → 상자 또는 시간 회복 → 문 이동)
+  - `shop.js`: 판이 끝난 뒤의 쇼핑 화면. 돈으로 산다
   - `record.js`: 기록 저장(localStorage)
   - `run.js`: 한 판의 흐름. 단계 전환(파밍 → 쇼핑 → 보스 → 결과)은 전부 여기서 한다
   - `main.js`: 시작점. 한 번 누르는 키 동작과 메인 루프(`frame`)

@@ -85,21 +85,24 @@
     #resultTitle.win { color: var(--gold); }
     #resultRecords { margin-top: 10px; font-size: 14px; }
 
-    #shop { pointer-events: auto; }   /* 버튼을 눌러야 하므로 클릭을 받습니다 */
-    #shop .money { color: var(--gold); font-size: 22px; font-weight: 800; margin-top: 6px; }
-    #shop .items { display: flex; gap: 12px; margin: 10px 0; flex-wrap: wrap; justify-content: center; }
-    #shop button {
+    /* 상점 창 두 가지(판이 끝난 뒤의 쇼핑, 탑 안의 침식 상점)가 같은 모양을 씁니다 */
+    .shopbox { pointer-events: auto; }   /* 버튼을 눌러야 하므로 클릭을 받습니다 */
+    .shopbox .money { color: var(--gold); font-size: 22px; font-weight: 800; margin-top: 6px; }
+    .shopbox .items { display: flex; gap: 12px; margin: 10px 0; flex-wrap: wrap; justify-content: center; }
+    .shopbox button {
       font: inherit; color: var(--ink); cursor: pointer;
       background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.22); border-radius: 10px;
     }
-    #shop button:hover:not(:disabled) { background: rgba(255,255,255,0.16); }
-    #shop button:disabled { opacity: 0.4; cursor: not-allowed; }
-    #shop .item { display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; min-width: 200px; text-align: left; }
-    #shop .item strong { font-size: 16px; }
-    #shop .item span { font-size: 13px; color: var(--gold); }
-    #shop .summary { font-size: 14px; }
-    #shopStart { padding: 12px 34px; font-size: 18px; font-weight: 800; margin-top: 8px; border-color: var(--boss) !important; }
-    #shop .note { font-size: 12px; }
+    .shopbox button:hover:not(:disabled) { background: rgba(255,255,255,0.16); }
+    .shopbox button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .shopbox .item { display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; min-width: 200px; text-align: left; }
+    .shopbox .item strong { font-size: 16px; }
+    .shopbox .item span { font-size: 13px; color: var(--gold); }
+    .shopbox .summary { font-size: 14px; }
+    .shopbox .money.time { color: var(--time); }
+    .shopbox .primary { padding: 12px 34px; font-size: 18px; font-weight: 800; margin-top: 8px; }
+    #shopStart { border-color: var(--boss); }
+    .shopbox .note { font-size: 12px; }
   </style>
 </head>
 <body>
@@ -126,7 +129,10 @@
     <div id="help">이동 WASD · 조준 마우스 · 공격 왼쪽 클릭 · 구르기 스페이스</div>
 
     <!-- 쇼핑 화면: 내용은 shop.js가 채웁니다 -->
-    <div id="shop" class="overlay"></div>
+    <div id="shop" class="overlay shopbox"></div>
+
+    <!-- 침식 상점 창: 내용은 timeshop.js가 채웁니다 -->
+    <div id="timeshop" class="overlay shopbox"></div>
 
     <!-- 결과 화면: 내용은 hud.js의 showResult가 채웁니다 -->
     <div id="result" class="overlay">

@@ -24,7 +24,7 @@ export const CONFIG = {
     rollCooldown: 0.8,         // 구르기를 시작한 순간부터 다음 구르기까지 걸리는 시간
   },
 
-  // 레벨: 적을 잡아 얻는 경험치와 "레벨 업" 문 보상으로 오릅니다 (전부 임시값)
+  // 레벨: 적을 잡아 얻는 경험치로만 오릅니다 (전부 임시값)
   level: {
     xpBase: 4,                 // 다음 레벨까지 필요한 경험치 = xpBase + xpPerLevel × 현재 레벨
     xpPerLevel: 2,             // (레벨 1 → 2는 6, 레벨 2 → 3은 8 ...)
@@ -55,20 +55,37 @@ export const CONFIG = {
     variance: 0.2,             // 값이 ±20% 범위에서 무작위로 흔들림
   },
 
-  // 문 보상: 문 2개에 아래 종류 중 하나씩을 가중치에 따라 무작위로 뽑습니다 (전부 임시값)
-  //   weight가 클수록 자주 나옵니다. 너무 좋은 보상(보물 방)과 엘리트 방은 낮게 잡았습니다
-  reward: {
-    timeGain: 30,              // "시간 회복"으로 늘어나는 시간(초)
-    eliteGradeBoost: 1,        // 엘리트·보물 방의 장비는 뽑힌 등급에서 한 단계 올려 줌
-    eliteLootMult: 2,          // 엘리트 방의 환금 아이템은 값이 2배
+  // 방 종류: 문 2개에 아래 종류 중 하나씩을 가중치에 따라 무작위로 뽑습니다 (가중치는 임시값)
+  //   weight가 클수록 자주 나옵니다. 좋은 방(황금 상자)과 엘리트 전투는 낮게 잡았습니다
+  rooms: {
+    timeGain: 30,              // "시간 회복" 방을 깨면 늘어나는 시간(초). 임시값
     kinds: {
-      time:     { label: "시간 회복",   color: 0xa970ff, weight: 28 },
-      level:    { label: "레벨 업",     color: 0x5bd66f, weight: 24 },
-      loot:     { label: "환금 아이템", color: 0xffd24a, weight: 26 },
-      gear:     { label: "장비",        color: 0x4fa3ff, weight: 12 },
-      elite:    { label: "엘리트",      color: 0xff5a4a, weight: 6 },   // 강한 적 추가, 장비(등급+1) + 환금 아이템(2배)
-      treasure: { label: "보물 방",     color: 0xff9a3d, weight: 4 },   // 전투 없이 장비(등급+1)
+      normal:   { label: "일반 전투",   color: 0x9aa3ad, weight: 46 },  // 몹을 다 잡으면 파밍 상자
+      time:     { label: "시간 회복",   color: 0xa970ff, weight: 24 },  // 몹을 다 잡으면 상자 대신 시간 회복
+      elite:    { label: "엘리트 전투", color: 0xff5a4a, weight: 12 },  // 엘리트 추가. 더 좋은 파밍 상자
+      timeshop: { label: "침식 상점",   color: 0x4fd1c5, weight: 12 },  // 몹 없음. 침식 시간을 내고 물건을 삼
+      gold:     { label: "황금 상자",   color: 0xffd24a, weight: 6 },   // 몹 없음. 여러 가지가 나오는 상자
     },
+  },
+
+  // 상자에서 나오는 것 (전부 임시값). 상자는 몸으로 닿으면 열립니다
+  //   loot: 환금 아이템 개수 / lootMult: 환금 아이템 값의 배수
+  //   gearChance: 장비가 나올 확률(1이면 반드시) / gradeBoost: 장비 등급을 몇 단계 올려 주는지
+  chest: {
+    normal: { color: 0x9a6a3a, loot: 1, lootMult: 1,   gearChance: 0.35, gradeBoost: 0 },  // 일반 전투 뒤의 파밍 상자
+    elite:  { color: 0xff5a4a, loot: 1, lootMult: 2,   gearChance: 1,    gradeBoost: 1 },  // 엘리트 전투 뒤의 파밍 상자
+    gold:   { color: 0xffd24a, loot: 3, lootMult: 1.5, gearChance: 1,    gradeBoost: 1 },  // 황금 상자 방
+  },
+
+  // 침식 상점: 탑 안에 있는 상점. 돈이 아니라 침식 시간(초)을 내고 삽니다 (전부 임시값)
+  //   물건마다 한 번 들를 때 한 번씩만 살 수 있습니다
+  timeShop: {
+    color: 0x4fd1c5,
+    items: [
+      { id: "weapon", name: "무기 뽑기 (등급 한 단계 높게)", cost: 25, gradeBoost: 1 },
+      { id: "loot",   name: "환금 아이템 (값 2배)",          cost: 15, lootMult: 2 },
+      { id: "damage", name: "이번 판 동안 공격력 +10%",       cost: 20, mul: 1.1 },
+    ],
   },
 
   // 쇼핑: 타이머가 끝난 뒤, 환금 아이템을 판 돈으로 보스전을 준비합니다 (전부 임시값)

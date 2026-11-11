@@ -18,8 +18,9 @@ function initialGame() {
     timeMax: CONFIG.timer.start,  // 막대 길이의 기준이 되는 시간
 
     // 현재 방
+    paused: false,      // 침식 상점 창이 열려 있는 동안 true (게임과 타이머가 멈춤)
     cleared: false,     // 현재 방의 적을 다 잡았는지
-    roomReward: null,   // 이 방을 깨면 받는 보상 종류 (1층은 없음)
+    roomKind: "normal", // 현재 방의 종류: "normal", "time", "elite", "timeshop", "gold"
     doorHint: "",       // 문이 열렸을 때 화면 위에 띄우는 안내 문구
     toast: "",          // 보상을 받았을 때 잠깐 띄우는 문구
     toastTime: 0,

@@ -139,10 +139,10 @@ function spawnEnemy(kind, options = {}) {
   });
 }
 
-// 탑의 방 하나에 적을 채웁니다. roomKind는 이 방의 보상 종류입니다.
-//   "treasure"(보물 방)는 적이 없고, "elite"(엘리트 방)는 엘리트가 한 마리 더 나옵니다
+// 탑의 방 하나에 적을 채웁니다. roomKind는 이 방의 종류입니다.
+//   황금 상자 방("gold")과 침식 상점("timeshop")은 적이 없고, 엘리트 전투("elite")는 엘리트가 한 마리 더 나옵니다
 export function spawnRoomEnemies(roomKind) {
-  if (roomKind === "treasure") return;
+  if (roomKind === "gold" || roomKind === "timeshop") return;
 
   const cfg = CONFIG.enemy;
   const count = Math.min(cfg.baseCount + Math.floor(game.floor / 2), cfg.maxCount);

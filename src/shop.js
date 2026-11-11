@@ -50,7 +50,7 @@ function render() {
   html += "</div>";
   html += '<p class="summary">보스전: 제한 시간 ' + bossTime + "초 · 공격력 " + getDamage() +
           " · 맞으면 -" + penalty + "초 · 보스 체력 " + CONFIG.boss.hp + "</p>";
-  html += '<button id="shopStart">보스에게 도전</button>';
+  html += '<button class="primary" id="shopStart">보스에게 도전</button>';
   html += '<p class="note">남은 돈은 다음 판으로 이어지지 않습니다</p>';
   shopEl.innerHTML = html;
 

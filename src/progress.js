@@ -30,11 +30,6 @@ export function gainXp(amount) {
   }
 }
 
-// "레벨 업" 문 보상. 경험치는 그대로 두고 레벨만 올립니다
-export function addLevel(count) {
-  game.level += count;
-}
-
 // ── 환금 아이템 ──
 
 // floor층에서 얻는 환금 아이템 한 개의 값. 층이 오를수록 몬스터 성장률만큼 커지고 조금씩 무작위로 흔들립니다

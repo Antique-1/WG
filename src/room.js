@@ -3,7 +3,7 @@ import { CONFIG } from "./config.js";
 import { rand, randInt, disposeObject, hexToCss } from "./utils.js";
 import { scene } from "./scene.js";
 import { room } from "./state.js";
-import { rollDoorReward, rewardInfo } from "./reward.js";
+import { rollDoorKind, roomInfo } from "./reward.js";
 
 // ─────────────────────────────────────────────
 // 방: 생성, 문, 벽·기둥 충돌
@@ -110,12 +110,11 @@ export function buildRoom(options = {}) {
     room.pillars.push({ x: x, z: z, r: r });
   }
 
-  // 문 2개 (위쪽 벽). 문마다 보상 종류를 무작위로 뽑아 걸고, 문 위 팻말에 보여 줍니다.
-  // 그 문으로 들어가서 다음 방을 깨면 그 보상을 받습니다
+  // 문 2개 (위쪽 벽). 문마다 그 뒤에 있는 방의 종류를 무작위로 뽑아 걸고, 문 위 팻말에 보여 줍니다
   const doorXs = [-w / 4, w / 4];
   for (const x of doorXs) {
-    const reward = rollDoorReward();
-    const info = rewardInfo(reward);
+    const kind = rollDoorKind();
+    const info = roomInfo(kind);
 
     const mat = new THREE.MeshStandardMaterial({
       color: 0x3a3f4a, emissive: 0x000000, roughness: 0.6,
@@ -128,14 +127,14 @@ export function buildRoom(options = {}) {
     label.position.set(x, 3.9, -room.halfH - 0.1);
     roomGroup.add(label);
 
-    room.doors.push({ x: x, z: -room.halfH + 0.6, mesh: mesh, mat: mat, reward: reward });
+    room.doors.push({ x: x, z: -room.halfH + 0.6, mesh: mesh, mat: mat, kind: kind });
   }
 }
 
-// 문을 엽니다. 보상 종류의 색으로 빛나게 해서 열렸음을 알립니다
+// 문을 엽니다. 방 종류의 색으로 빛나게 해서 열렸음을 알립니다
 export function openDoors() {
   for (const door of room.doors) {
-    const color = rewardInfo(door.reward).color;
+    const color = roomInfo(door.kind).color;
     door.mat.color.set(color);
     door.mat.emissive.set(color);
     door.mat.emissiveIntensity = 0.7;

@@ -6,6 +6,8 @@ import { showResult, hideResult } from "./hud.js";
 import { buildRoom } from "./room.js";
 import { player } from "./player.js";
 import { spawnBoss, clearEnemies } from "./enemy.js";
+import { clearCenterObject } from "./chest.js";
+import { closeTimeShop } from "./timeshop.js";
 import { startFloor } from "./floor.js";
 import { openShop, closeShop } from "./shop.js";
 import { saveRun } from "./record.js";
@@ -26,7 +28,8 @@ export function startRun() {
   resetGame();
   hideResult();
   closeShop();
-  startFloor(null);
+  closeTimeShop();
+  startFloor("normal");
 }
 
 // 파밍 종료: 환금 아이템을 전부 돈으로 바꾸고 쇼핑 화면을 엽니다
@@ -51,6 +54,7 @@ function startBoss() {
   game.hitStop = 0;
 
   clearEnemies();
+  clearCenterObject();
   buildRoom({ boss: true });
   player.position.set(0, 0, room.halfH - 3);
   spawnBoss();

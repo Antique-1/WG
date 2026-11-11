@@ -21,22 +21,24 @@ import { startRun, updateRun } from "./run.js";
 //   toast.js    알림 문구 띄우기
 //   timer.js    침식 타이머 (시간 감소, 0이 되면 알림)
 //   progress.js 성장 (레벨, 무기, 환금 아이템, 공격력 계산)
-//   reward.js   문 보상 뽑기와 지급
+//   reward.js   방 종류 뽑기, 상자 내용과 시간 회복 지급
 //   hud.js      화면 글자 표시, 결과 화면
 //   room.js     방 생성, 문, 벽·기둥 충돌
 //   input.js    키보드·마우스 상태
 //   player.js   플레이어 이동·조준·구르기·피격
 //   enemy.js    적 생성과 행동
 //   combat.js   플레이어 공격 판정
+//   chest.js    방 가운데의 상자·침식 상점 물체
+//   timeshop.js 침식 상점 창 (침식 시간으로 구매)
 //   floor.js    층 시작·클리어·보상·다음 층
-//   shop.js     쇼핑 화면
+//   shop.js     판이 끝난 뒤의 쇼핑 화면 (돈으로 구매)
 //   record.js   기록 저장 (localStorage)
 //   run.js      한 판의 흐름 (파밍 → 쇼핑 → 보스 → 결과)
 // ─────────────────────────────────────────────
 
-// 조작할 수 있는 단계인지 (쇼핑과 결과 화면에서는 게임이 멈춰 있습니다)
+// 게임이 흘러가는 중인지. 쇼핑과 결과 화면, 그리고 침식 상점 창이 열려 있는 동안에는 멈춰 있습니다
 function isPlaying() {
-  return game.phase === "farming" || game.phase === "boss";
+  return (game.phase === "farming" || game.phase === "boss") && !game.paused;
 }
 
 // 한 번 누를 때 한 번만 실행되는 동작 (누르고 있는 동안 계속되는 이동은 input.js가 처리)
