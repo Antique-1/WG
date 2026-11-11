@@ -21,7 +21,7 @@ import { startRun, updateRun } from "./run.js";
 //   toast.js    알림 문구 띄우기
 //   timer.js    침식 타이머 (시간 감소, 0이 되면 알림)
 //   progress.js 성장 (레벨, 무기, 환금 아이템, 공격력 계산)
-//   reward.js   방 종류 뽑기, 상자 내용과 시간 회복 지급
+//   reward.js   방 종류 뽑기, 상자 내용 지급
 //   hud.js      화면 글자 표시, 결과 화면
 //   room.js     방 생성, 문, 벽·기둥 충돌
 //   input.js    키보드·마우스 상태

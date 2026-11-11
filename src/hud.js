@@ -50,7 +50,7 @@ export function updateHud(rawDt) {
   setText(el.floorUnit, inBoss ? "" : "층");
   setText(el.enemyLine, inBoss ? "" : "남은 적 " + enemies.length);
 
-  // 침식 타이머. 막대는 기준 시간 대비 비율이고, 보상으로 기준보다 늘어나도 100%를 넘지 않게 자릅니다
+  // 침식 타이머. 막대는 기준 시간(시작 시간) 대비 남은 비율입니다
   const ratio = Math.min(1, game.time / game.timeMax);
   el.timeFill.style.width = ratio * 100 + "%";
   setText(el.timeText, (inBoss ? "보스전 " : "침식까지 ") + formatTime(game.time));

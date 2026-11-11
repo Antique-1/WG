@@ -1,5 +1,5 @@
 import { game, room, enemies } from "./state.js";
-import { roomInfo, grantTime, grantChest } from "./reward.js";
+import { roomInfo, grantChest } from "./reward.js";
 import { buildRoom, openDoors } from "./room.js";
 import { player } from "./player.js";
 import { spawnRoomEnemies, clearEnemies } from "./enemy.js";
@@ -12,8 +12,7 @@ import { openTimeShop } from "./timeshop.js";
 // 방 종류에 따른 흐름
 //   normal   일반 전투: 몹을 다 잡으면 가운데에 파밍 상자
 //   elite    엘리트 전투: 몹과 엘리트를 다 잡으면 가운데에 더 좋은 파밍 상자
-//   time     시간 회복: 몹을 다 잡으면 상자 대신 침식 시간 회복
-//   gold     황금 상자: 몹이 없고 처음부터 가운데에 황금 상자
+//   gold    황금 상자: 몹이 없고 처음부터 가운데에 황금 상자
 //   timeshop 침식 상점: 몹이 없고 처음부터 가운데에 상점
 // 어느 방이든 몹이 없어지면 문 2개가 열립니다
 // ─────────────────────────────────────────────
@@ -39,8 +38,7 @@ export function updateFloor() {
   if (!game.cleared && enemies.length === 0) {
     game.cleared = true;
     const kind = game.roomKind;
-    if (kind === "time") grantTime();
-    else if (kind === "normal" || kind === "elite") placeCenterObject(kind);   // 파밍 상자 생성
+    if (kind === "normal" || kind === "elite") placeCenterObject(kind);   // 파밍 상자 생성
 
     openDoors();
     // 방이 화면보다 커서 문과 상자가 안 보일 수 있으므로, 위치와 문 뒤의 방 종류를 글로도 알려 줍니다

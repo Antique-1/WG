@@ -5,7 +5,7 @@ import { showToast } from "./toast.js";
 import { addLoot, lootValueAt, giveWeapon } from "./progress.js";
 
 // ─────────────────────────────────────────────
-// 방 종류와 보상: 문에 걸 방 종류를 뽑고, 방에서 얻는 보상(상자 내용, 시간 회복)을 줍니다
+// 방 종류와 보상: 문에 걸 방 종류를 뽑고, 상자를 열었을 때 내용을 줍니다
 // 방 종류와 가중치는 CONFIG.rooms.kinds, 상자 내용은 CONFIG.chest에 있습니다
 // ─────────────────────────────────────────────
 
@@ -22,12 +22,6 @@ export function rollDoorKind() {
 // 방 종류의 표시 정보(이름, 색)
 export function roomInfo(kind) {
   return CONFIG.rooms.kinds[kind];
-}
-
-// "시간 회복" 방을 깼을 때: 침식 타이머를 늘립니다
-export function grantTime() {
-  game.time += CONFIG.rooms.timeGain;
-  showToast("시간 +" + CONFIG.rooms.timeGain + "초");
 }
 
 // 상자를 열었을 때: kind 종류("normal", "elite", "gold")의 상자 내용을 줍니다.
