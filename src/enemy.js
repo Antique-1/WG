@@ -10,13 +10,13 @@ import { player, damagePlayer } from "./player.js";
 // 적: 생성, 제거, 행동
 //
 // 적의 종류(kind)는 CONFIG.enemy.types에 정의돼 있습니다.
-//   melee   근접 몹: 바짝 붙어서 제자리에서 휘두름
+//   melee   근접 몹: 바짝 붙어서 앞쪽 부채꼴을 휘두름
 //   lunger  돌진 몹: 멀리서 조준한 뒤 직선으로 돌진
 //
 // 적은 항상 아래 상태 중 하나이고, 상태마다 하는 일과 다음 상태로 넘어가는 조건이 다릅니다.
 //   chase   추적: 플레이어에게 걸어감            → 공격 시작 거리 안에 들어오면 windup
-//   windup  예고: 멈춰서 플레이어를 조준          → 근접 몹은 그 자리에서 공격하고 recover
-//                                                   돌진 몹은 lunge
+//   windup  예고: 멈춰서 공격 준비                → 근접 몹은 방향을 고정한 채 휘두르고 recover
+//                                                   돌진 몹은 계속 조준하다가 lunge
 //   lunge   돌진(돌진 몹만): 조준한 방향으로 직진 → 돌진 시간이 끝나면 recover
 //   recover 빈틈: 아무것도 못 함(반격 기회)       → 시간이 끝나면 chase
 // 플레이어에게 맞았을 때의 상태 변화는 combat.js의 attack()에 있습니다
@@ -26,7 +26,7 @@ import { player, damagePlayer } from "./player.js";
 const tmp = new THREE.Vector3();
 
 // 공격 예고 표시를 만듭니다. 예고 중에만 바닥에 보이고 "여기 있으면 맞는다"를 알려 줍니다.
-//   근접 몹: 닿는 거리만큼의 원
+//   근접 몹: 휘두르기가 닿는 앞쪽 부채꼴
 //   돌진 몹: 돌진 경로만큼의 띠
 // 적 그룹의 자식으로 넣기 때문에 적이 도는 방향을 그대로 따라갑니다
 function createAttackMark(kind, type) {
@@ -39,7 +39,12 @@ function createAttackMark(kind, type) {
     mesh = new THREE.Mesh(new THREE.PlaneGeometry(CONFIG.enemy.radius * 2, len), mat);
     mesh.position.z = len / 2;   // 적의 발밑에서 앞쪽으로 뻗도록
   } else {
-    mesh = new THREE.Mesh(new THREE.CircleGeometry(type.reach, 32), mat);
+    // 부채꼴: 원의 일부만 그립니다. 시작 각도를 -90도 기준으로 잡아야
+    // 아래에서 바닥에 눕혔을 때 부채꼴의 가운데가 적의 앞쪽을 향합니다(플레이어 공격 궤적과 같은 방식)
+    mesh = new THREE.Mesh(
+      new THREE.CircleGeometry(type.reach, 24, -Math.PI / 2 - type.arc / 2, type.arc),
+      mat
+    );
   }
   mesh.rotation.x = -Math.PI / 2;  // 세워진 판을 바닥에 눕힘
   mesh.position.y = 0.06;          // 바닥과 겹쳐 깜빡이지 않게 살짝 띄움
@@ -151,8 +156,9 @@ export function updateEnemies(dt) {
         e.timer = type.windup;
       }
     } else if (e.state === "windup") {
-      // 예고 중에는 제자리에서 계속 플레이어를 조준합니다
-      e.group.rotation.y = Math.atan2(tmp.x, tmp.z);
+      // 돌진 몹은 예고 중에도 계속 플레이어를 조준합니다.
+      // 근접 몹은 예고를 시작한 순간의 방향 그대로 휘두르므로, 옆이나 뒤로 돌아가면 피할 수 있습니다
+      if (e.kind === "lunger") e.group.rotation.y = Math.atan2(tmp.x, tmp.z);
       e.timer -= dt;
       if (e.timer <= 0) {
         if (e.kind === "lunger") {
@@ -163,8 +169,15 @@ export function updateEnemies(dt) {
           e.state = "lunge";
           e.timer = type.lungeTime;
         } else {
-          // 근접 몹: 예고가 끝난 순간 닿는 거리 안에 있으면 맞습니다 (물러나 있으면 빗나감)
-          if (dist < type.reach) damagePlayer(e.damage);
+          // 근접 몹: 예고가 끝난 순간, 바라보는 방향의 부채꼴 안에 플레이어가 있으면 맞습니다.
+          // 판정 방식은 플레이어의 공격(combat.js)과 같습니다: 거리 확인 → 각도 확인
+          const fx = Math.sin(e.group.rotation.y);
+          const fz = Math.cos(e.group.rotation.y);
+          const dot = tmp.x * fx + tmp.z * fz;   // 길이 1인 두 방향의 내적 = 사이 각도의 코사인
+          const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
+          // 플레이어가 적의 몸 안에 겹쳐 서 있으면 방향과 관계없이 맞습니다(겹쳐 서면 안전해지는 것을 막음)
+          const inArc = angle <= type.arc / 2 || dist < cfg.radius;
+          if (dist < type.reach && inArc) damagePlayer(e.damage);
           e.state = "recover";
           e.timer = type.recover;
         }
