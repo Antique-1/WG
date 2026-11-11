@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>탑 등반 테스트</title>
+  <style>
+    :root {
+      --ink: #e9edf2;
+      --dim: #8d97a5;
+      --panel: rgba(16, 20, 28, 0.72);
+      --hp: #e5484d;
+      --open: #5fd3b3;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #12151b; }
+    body {
+      color: var(--ink);
+      font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+      user-select: none;
+    }
+    canvas { display: block; }
+
+    #hud { position: fixed; inset: 0; pointer-events: none; }
+
+    #status {
+      position: absolute; left: 20px; top: 18px;
+      background: var(--panel); border-radius: 10px; padding: 12px 16px; min-width: 230px;
+    }
+    #floorLine { display: flex; align-items: baseline; gap: 8px; }
+    #floorNum { font-size: 34px; font-weight: 800; line-height: 1; }
+    #floorUnit { font-size: 15px; color: var(--dim); }
+    #enemyLine { margin-left: auto; font-size: 13px; color: var(--dim); }
+    #hpTrack { margin-top: 10px; height: 10px; border-radius: 5px; background: rgba(255,255,255,0.12); overflow: hidden; }
+    #hpFill { height: 100%; width: 100%; background: var(--hp); transition: width 0.12s linear; }
+    #hpText { margin-top: 5px; font-size: 12px; color: var(--dim); }
+
+    #message {
+      position: absolute; left: 50%; top: 22px; transform: translateX(-50%);
+      background: var(--panel); border-radius: 999px; padding: 8px 18px;
+      font-size: 15px; font-weight: 600; color: var(--open);
+      opacity: 0; transition: opacity 0.2s;
+    }
+    #message.show { opacity: 1; }
+
+    #help {
+      position: absolute; left: 20px; bottom: 16px;
+      font-size: 13px; color: var(--dim);
+    }
+
+    #dead {
+      position: absolute; inset: 0; display: none;
+      align-items: center; justify-content: center; flex-direction: column; gap: 10px;
+      background: rgba(8, 10, 14, 0.78);
+    }
+    #dead.show { display: flex; }
+    #dead h1 { margin: 0; font-size: 44px; font-weight: 800; }
+    #dead p { margin: 0; font-size: 17px; color: var(--dim); }
+    #dead strong { color: var(--ink); }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div id="status">
+      <div id="floorLine">
+        <span id="floorNum">1</span><span id="floorUnit">층</span>
+        <span id="enemyLine">남은 적 0</span>
+      </div>
+      <div id="hpTrack"><div id="hpFill"></div></div>
+      <div id="hpText">체력 100 / 100</div>
+    </div>
+    <div id="message">문이 열렸습니다. 한쪽 문으로 들어가세요</div>
+    <div id="help">이동 WASD · 조준 마우스 · 공격 왼쪽 클릭</div>
+    <div id="dead">
+      <h1>쓰러졌습니다</h1>
+      <p><strong id="deadFloor">1</strong>층까지 올라갔습니다</p>
+      <p>R 키를 누르면 1층부터 다시 시작합니다</p>
+    </div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
