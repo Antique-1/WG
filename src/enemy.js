@@ -4,7 +4,7 @@ import { rand, disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
 import { game, room, enemies } from "./state.js";
 import { collide } from "./room.js";
-import { player, damagePlayer } from "./player.js";
+import { player, hitPlayer } from "./player.js";
 
 // ─────────────────────────────────────────────
 // 적: 생성, 제거, 행동
@@ -110,7 +110,7 @@ export function spawnEnemies() {
       type: type,   // 이 종류의 설정값 (CONFIG.enemy.types 안의 항목)
       group: group, body: body, mat: mat, bar: bar, mark: mark.mesh, markMat: mark.mat,
       hp: hp, maxHp: hp,
-      damage: Math.round(cfg.baseDamage * scale),
+      hitPenalty: Math.round(cfg.baseHitPenalty * scale * 10) / 10,  // 한 대 맞히면 깎는 시간(초), 소수 첫째 자리까지
       state: "chase", timer: 0,  // 방에 들어오면 바로 쫓아옴
       knock: new THREE.Vector3(),
       lungeDir: new THREE.Vector3(),  // 돌진 방향 (예고를 시작하는 순간에 고정)
@@ -175,7 +175,7 @@ export function updateEnemies(dt) {
           const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
           // 플레이어가 적의 몸 안에 겹쳐 서 있으면 방향과 관계없이 맞습니다(겹쳐 서면 안전해지는 것을 막음)
           const inArc = angle <= type.arc / 2 || dist < cfg.radius;
-          if (dist < type.reach && inArc) damagePlayer(e.damage);
+          if (dist < type.reach && inArc) hitPlayer(e.hitPenalty);
           e.state = "recover";
           e.timer = type.recover;
         }
@@ -187,7 +187,7 @@ export function updateEnemies(dt) {
       const touching = pos.distanceTo(player.position) < cfg.radius + CONFIG.player.radius;
       if (touching && !e.lungeHit) {
         e.lungeHit = true;
-        damagePlayer(e.damage);
+        hitPlayer(e.hitPenalty);
       }
       e.timer -= dt;
       if (e.timer <= 0) {

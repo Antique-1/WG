@@ -2,7 +2,6 @@ import { CONFIG } from "./config.js";
 import { game, enemies } from "./state.js";
 import { player, SWING_TIME } from "./player.js";
 import { removeEnemy } from "./enemy.js";
-import { updateHud } from "./hud.js";
 
 // ─────────────────────────────────────────────
 // 전투: 플레이어의 공격이 어떤 적에게 맞는지 판정하고 결과를 적용합니다
@@ -58,6 +57,5 @@ export function attack() {
   if (hitAny) {
     game.hitStop = 0.05;
     game.shake = Math.max(game.shake, 0.25);
-    updateHud();
   }
 }

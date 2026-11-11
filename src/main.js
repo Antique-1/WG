@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { renderer, scene, camera, followTarget } from "./scene.js";
 import { game } from "./state.js";
+import { updateHud } from "./hud.js";
+import { updateTimer } from "./timer.js";
 import { player, tryRoll, updatePlayer, wantsAttack, updateSwingEffect } from "./player.js";
 import { updateEnemies } from "./enemy.js";
 import { attack } from "./combat.js";
@@ -16,6 +18,7 @@ import { startFloor, restart, updateFloor } from "./floor.js";
 //   scene.js   렌더러·카메라·조명
 //   state.js   게임 상태 데이터 (game, room, enemies)
 //   hud.js     화면 글자 표시
+//   timer.js   침식 타이머 (시간 감소, 0이 되면 종료)
 //   room.js    방 생성, 문, 벽·기둥 충돌
 //   input.js   키보드·마우스 상태
 //   player.js  플레이어 이동·조준·구르기·피격
@@ -26,7 +29,7 @@ import { startFloor, restart, updateFloor } from "./floor.js";
 
 // 한 번 누를 때 한 번만 실행되는 동작 (누르고 있는 동안 계속되는 이동은 input.js가 처리)
 window.addEventListener("keydown", function (e) {
-  if (e.code === "KeyR" && game.dead) restart();
+  if (e.code === "KeyR" && game.ended) restart();
   if (e.code === "Space") {
     e.preventDefault();          // 스페이스로 페이지가 스크롤되는 것을 막음
     if (!e.repeat) tryRoll();    // 누르고 있어도 한 번만 구르도록, 자동 반복 입력은 무시
@@ -39,18 +42,19 @@ function frame() {
   requestAnimationFrame(frame);
   const rawDt = Math.min(clock.getDelta(), 0.05);
 
-  // 히트 스톱: 타격 순간 게임 시간만 잠깐 멈춤
+  // 히트 스톱: 타격 순간 게임 시간만 잠깐 멈춤 (침식 타이머도 같이 멈춥니다)
   let dt = rawDt;
   if (game.hitStop > 0) {
     game.hitStop -= rawDt;
     dt = 0;
   }
 
-  if (!game.dead && dt > 0) {
+  if (!game.ended && dt > 0) {
     updatePlayer(dt);
     if (wantsAttack()) attack();
     updateEnemies(dt);
     updateFloor();
+    updateTimer(dt);
   }
 
   // 연출은 히트 스톱 중에도 계속 흘러가야 하므로 실제 시간(rawDt)으로 갱신
@@ -58,6 +62,7 @@ function frame() {
   game.shake = Math.max(0, game.shake - rawDt * 2.5);
   followTarget(player.position, game.shake);
 
+  updateHud();
   renderer.render(scene, camera);
 }
 

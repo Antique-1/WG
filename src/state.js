@@ -7,8 +7,8 @@ import { CONFIG } from "./config.js";
 // ─────────────────────────────────────────────
 export const game = {
   floor: 1,
-  hp: CONFIG.player.maxHp,
-  dead: false,
+  time: CONFIG.timer.start,  // 침식 타이머의 남은 시간(초). 0이 되면 파밍 종료
+  ended: false,     // 타이머가 다 돼서 파밍이 끝났는지
   cleared: false,   // 현재 방의 적을 다 잡았는지
   attackCd: 0,
   invuln: 0,

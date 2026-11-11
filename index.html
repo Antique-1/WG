@@ -9,7 +9,7 @@
       --ink: #e9edf2;
       --dim: #8d97a5;
       --panel: rgba(16, 20, 28, 0.72);
-      --hp: #e5484d;
+      --time: #a970ff;
       --open: #5fd3b3;
     }
     * { box-sizing: border-box; }
@@ -31,9 +31,10 @@
     #floorNum { font-size: 34px; font-weight: 800; line-height: 1; }
     #floorUnit { font-size: 15px; color: var(--dim); }
     #enemyLine { margin-left: auto; font-size: 13px; color: var(--dim); }
-    #hpTrack { margin-top: 10px; height: 10px; border-radius: 5px; background: rgba(255,255,255,0.12); overflow: hidden; }
-    #hpFill { height: 100%; width: 100%; background: var(--hp); transition: width 0.12s linear; }
-    #hpText { margin-top: 5px; font-size: 12px; color: var(--dim); }
+    #timeTrack { margin-top: 10px; height: 10px; border-radius: 5px; background: rgba(255,255,255,0.12); overflow: hidden; }
+    #timeFill { height: 100%; width: 100%; background: var(--time); transition: width 0.12s linear; }
+    #timeText { margin-top: 5px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+    #timeText.hit { color: #ff6b6b; font-weight: 700; }
 
     #message {
       position: absolute; left: 50%; top: 22px; transform: translateX(-50%);
@@ -48,15 +49,15 @@
       font-size: 13px; color: var(--dim);
     }
 
-    #dead {
+    #end {
       position: absolute; inset: 0; display: none;
       align-items: center; justify-content: center; flex-direction: column; gap: 10px;
       background: rgba(8, 10, 14, 0.78);
     }
-    #dead.show { display: flex; }
-    #dead h1 { margin: 0; font-size: 44px; font-weight: 800; }
-    #dead p { margin: 0; font-size: 17px; color: var(--dim); }
-    #dead strong { color: var(--ink); }
+    #end.show { display: flex; }
+    #end h1 { margin: 0; font-size: 44px; font-weight: 800; }
+    #end p { margin: 0; font-size: 17px; color: var(--dim); }
+    #end strong { color: var(--ink); }
   </style>
 </head>
 <body>
@@ -66,14 +67,14 @@
         <span id="floorNum">1</span><span id="floorUnit">층</span>
         <span id="enemyLine">남은 적 0</span>
       </div>
-      <div id="hpTrack"><div id="hpFill"></div></div>
-      <div id="hpText">체력 100 / 100</div>
+      <div id="timeTrack"><div id="timeFill"></div></div>
+      <div id="timeText">침식까지 3:00</div>
     </div>
     <div id="message">문이 열렸습니다. 한쪽 문으로 들어가세요</div>
     <div id="help">이동 WASD · 조준 마우스 · 공격 왼쪽 클릭 · 구르기 스페이스</div>
-    <div id="dead">
-      <h1>쓰러졌습니다</h1>
-      <p><strong id="deadFloor">1</strong>층까지 올라갔습니다</p>
+    <div id="end">
+      <h1>침식되었습니다</h1>
+      <p><strong id="endFloor">1</strong>층까지 올라갔습니다</p>
       <p>R 키를 누르면 1층부터 다시 시작합니다</p>
     </div>
   </div>

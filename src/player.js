@@ -4,10 +4,10 @@ import { scene, camera } from "./scene.js";
 import { game } from "./state.js";
 import { collide } from "./room.js";
 import { mouse, readMoveInput } from "./input.js";
-import { updateHud, showDeadScreen } from "./hud.js";
+import { loseTime } from "./timer.js";
 
 // ─────────────────────────────────────────────
-// 플레이어: 겉모습, 이동, 조준, 구르기, 피해 받기
+// 플레이어: 겉모습, 이동, 조준, 구르기, 맞았을 때의 처리
 // (적을 때리는 판정은 combat.js에 있습니다)
 // ─────────────────────────────────────────────
 export const player = new THREE.Group();
@@ -51,7 +51,7 @@ const aimPoint = new THREE.Vector3();
 // 구르기 시작. 이동 키를 누르고 있으면 그 방향으로, 아니면 바라보는 방향으로 구릅니다
 export function tryRoll() {
   const cfg = CONFIG.player;
-  if (game.dead || game.rollCd > 0) return;
+  if (game.ended || game.rollCd > 0) return;
 
   const move = readMoveInput();
   if (move.x !== 0 || move.z !== 0) {
@@ -115,15 +115,11 @@ export function updateSwingEffect(rawDt) {
   swingMat.opacity = (game.swing / SWING_TIME) * 0.55;
 }
 
-export function damagePlayer(amount) {
-  // 피격 직후 무적과 구르기 무적 중에는 피해를 받지 않습니다
-  if (game.invuln > 0 || game.rollInvuln > 0 || game.dead) return;
-  game.hp = Math.max(0, game.hp - amount);
+// 플레이어가 맞았을 때. 체력이 없으므로 침식 타이머가 timeLoss초만큼 깎입니다
+export function hitPlayer(timeLoss) {
+  // 피격 직후 무적과 구르기 무적 중에는 맞지 않습니다
+  if (game.invuln > 0 || game.rollInvuln > 0 || game.ended) return;
   game.invuln = CONFIG.player.invulnTime;
   game.shake = Math.max(game.shake, 0.45);
-  updateHud();
-  if (game.hp <= 0) {
-    game.dead = true;
-    showDeadScreen();
-  }
+  loseTime(timeLoss);
 }

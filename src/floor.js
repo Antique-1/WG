@@ -3,7 +3,7 @@ import { game, room, enemies } from "./state.js";
 import { buildRoom, openDoors } from "./room.js";
 import { player } from "./player.js";
 import { spawnEnemies, clearEnemies } from "./enemy.js";
-import { updateHud, setDoorMessage, hideDeadScreen } from "./hud.js";
+import { setDoorMessage, hideEndScreen } from "./hud.js";
 
 // ─────────────────────────────────────────────
 // 층 진행: 새 층 시작, 방 클리어 확인, 문으로 다음 층 이동, 재시작
@@ -15,23 +15,22 @@ export function startFloor() {
   game.cleared = false;
   setDoorMessage(false);
   spawnEnemies();
-  updateHud();
 }
 
 export function restart() {
   game.floor = 1;
-  game.hp = CONFIG.player.maxHp;
-  game.dead = false;
+  game.time = CONFIG.timer.start;
+  game.ended = false;
   game.invuln = 0;
   game.attackCd = 0;
-  // 죽는 순간에 남아 있던 연출·구르기 값이 다음 판으로 넘어가지 않게 초기화
+  // 끝나는 순간에 남아 있던 연출·구르기 값이 다음 판으로 넘어가지 않게 초기화
   game.hitStop = 0;
   game.shake = 0;
   game.swing = 0;
   game.roll = 0;
   game.rollInvuln = 0;
   game.rollCd = 0;
-  hideDeadScreen();
+  hideEndScreen();
   startFloor();
 }
 
@@ -41,7 +40,6 @@ export function updateFloor() {
     game.cleared = true;
     openDoors();
     setDoorMessage(true);
-    updateHud();
   }
   if (!game.cleared) return;
 
