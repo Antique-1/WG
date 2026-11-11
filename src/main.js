@@ -13,7 +13,7 @@ const CONFIG = {
     attackArc: Math.PI * 0.6,  // 부채꼴 각도 (108도)
     attackCooldown: 0.38,
     invulnTime: 0.5,           // 맞은 뒤 무적 시간
-    knockback: 9,              // 때렸을 때 적을 밀어내는 세기
+    knockback: 6,             // 때렸을 때 적을 밀어내는 세기
     // 구르기 (임시값: 직접 플레이해 보고 조정)
     rollSpeed: 14,             // 구르는 동안의 이동 속도 (걷기의 2배)
     rollTime: 0.3,             // 구르기 지속 시간. 거리 = 속도 × 시간 = 약 4.2칸
@@ -31,8 +31,11 @@ const CONFIG = {
     recover: 0.7,              // 공격 후 빈틈
     hitStun: 0.25,             // 맞았을 때 멈칫하는 시간
     windupKnockback: 0.15,     // 공격 예고 중에 맞으면 넉백을 이 비율만큼만 받음 (슈퍼아머)
-    baseCount: 3,
-    maxCount: 9,
+    minCount: 8,               // 방마다 나오는 적 수 (최소~최대 사이에서 무작위)
+    maxCount: 10,
+    aggroRange: 10,            // 플레이어가 이 거리 안에 들어오면 쫓아오기 시작 (임시값)
+    spawnSafeDist: 8,          // 플레이어 시작 지점에서 이 거리 안에는 적을 놓지 않음
+    spawnCandidates: 12,       // 적 하나를 놓을 때 뽑아 보는 후보 위치 수 (많을수록 고르게 퍼짐)
   },
   // 방 크기(가로 W, 세로 H)와 기둥 개수. 방이 화면보다 커서 카메라가 플레이어를 따라갑니다
   room: { minW: 32, maxW: 48, minH: 24, maxH: 32, minPillars: 3, maxPillars: 10 },
@@ -247,7 +250,7 @@ function openDoors() {
 function spawnEnemies() {
   const cfg = CONFIG.enemy;
   const scale = Math.pow(cfg.growth, game.floor - 1);
-  const count = Math.min(cfg.baseCount + Math.floor(game.floor / 2), cfg.maxCount);
+  const count = randInt(cfg.minCount, cfg.maxCount);
 
   for (let i = 0; i < count; i++) {
     const group = new THREE.Group();
@@ -264,14 +267,27 @@ function spawnEnemies() {
     bar.visible = false;
     group.add(bar);
 
-    // 플레이어 시작 지점에서 떨어진 곳에 배치
-    for (let tries = 0; tries < 20; tries++) {
-      group.position.set(
+    // 고르게 퍼뜨리기: 후보 위치를 여러 개 뽑아서, 이미 놓인 적들과 가장 멀리 떨어진 후보를 고릅니다.
+    // 완전 무작위로 놓으면 한쪽에 뭉치는 일이 잦은데, 이렇게 하면 빈 곳부터 채워집니다.
+    let bestGap = -1;
+    for (let c = 0; c < cfg.spawnCandidates; c++) {
+      tmp.set(
         rand(-room.halfW + 1.5, room.halfW - 1.5), 0,
-        rand(-room.halfH + 1.5, room.halfH - 6)
+        rand(-room.halfH + 1.5, room.halfH - 1.5)
       );
-      collide(group.position, cfg.radius);
-      if (group.position.distanceTo(player.position) > 6) break;
+      collide(tmp, cfg.radius);
+      // 플레이어 시작 지점 근처는 제외
+      if (tmp.distanceTo(player.position) < cfg.spawnSafeDist) continue;
+
+      // 이 후보에서 가장 가까운 적까지의 거리 (클수록 빈 곳)
+      let gap = Infinity;
+      for (const other of enemies) {
+        gap = Math.min(gap, tmp.distanceTo(other.group.position));
+      }
+      if (gap > bestGap) {
+        bestGap = gap;
+        group.position.copy(tmp);
+      }
     }
 
     scene.add(group);
@@ -280,7 +296,7 @@ function spawnEnemies() {
       group: group, body: body, mat: mat, bar: bar,
       hp: hp, maxHp: hp,
       damage: Math.round(cfg.baseDamage * scale),
-      state: "chase", timer: rand(0, 0.4),
+      state: "idle", timer: 0,   // 처음엔 제자리 대기. 플레이어가 가까이 오면 추적 시작
       knock: new THREE.Vector3(),
       flash: 0,
     });
@@ -314,7 +330,10 @@ function updateEnemies(dt) {
     const dist = tmp.length();
     if (dist > 0.0001) tmp.divideScalar(dist);
 
-    if (e.state === "chase") {
+    if (e.state === "idle") {
+      // 대기: 플레이어가 인식 범위에 들어오면 추적 시작. 한번 쫓기 시작하면 다시 대기로 돌아가지 않습니다
+      if (dist <= cfg.aggroRange) e.state = "chase";
+    } else if (e.state === "chase") {
       e.group.rotation.y = Math.atan2(tmp.x, tmp.z);
       if (dist > cfg.attackRange * 0.85) {
         pos.addScaledVector(tmp, cfg.speed * dt);
