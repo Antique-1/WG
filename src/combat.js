@@ -36,17 +36,20 @@ export function attack() {
     e.bar.visible = true;
     e.bar.scale.x = 1.2 * Math.max(0, e.hp / e.maxHp);
 
-    // 슈퍼아머: 공격을 예고 중인 적은 맞아도 공격을 멈추지 않고 거의 밀려나지 않습니다.
+    // 슈퍼아머: 예고·돌진 중인 적은 맞아도 공격을 멈추지 않고 거의 밀려나지 않습니다.
     // 이게 없으면 공격 버튼만 누르고 있어도 적이 영원히 공격을 못 합니다.
     // (플레이어 공격 간격이 적의 예고 시간보다 짧아서 매번 끊기기 때문)
-    const armored = e.state === "windup";
-    const knock = cfg.knockback * (armored ? CONFIG.enemy.windupKnockback : 1);
+    const armored = e.state === "windup" || e.state === "lunge";
+    const knock = cfg.knockback * (armored ? CONFIG.enemy.armorKnockback : 1);
     if (dist > 0.0001) e.knock.set((dx / dist) * knock, 0, (dz / dist) * knock);
 
-    // 예고 중이 아닐 때만 잠깐 경직
+    // 슈퍼아머가 아닐 때만 잠깐 경직.
+    // 이미 빈틈(recover) 상태였다면 남은 시간과 비교해 긴 쪽을 유지합니다.
+    // 그러지 않으면 돌진 후의 긴 빈틈이 한 대 맞는 순간 짧은 경직으로 줄어들어 버립니다
     if (!armored) {
+      const stun = CONFIG.enemy.hitStun;
+      e.timer = e.state === "recover" ? Math.max(e.timer, stun) : stun;
       e.state = "recover";
-      e.timer = CONFIG.enemy.hitStun;
     }
 
     if (e.hp <= 0) removeEnemy(e);
