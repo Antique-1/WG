@@ -34,7 +34,8 @@ const CONFIG = {
     baseCount: 3,
     maxCount: 9,
   },
-  room: { minW: 16, maxW: 24, minH: 12, maxH: 16 },
+  // 방 크기(가로 W, 세로 H)와 기둥 개수. 방이 화면보다 커서 카메라가 플레이어를 따라갑니다
+  room: { minW: 32, maxW: 48, minH: 24, maxH: 32, minPillars: 3, maxPillars: 10 },
 };
 
 // ─────────────────────────────────────────────
@@ -56,7 +57,11 @@ camera.lookAt(0, 0, 1.5);
 
 scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x20242c, 1.1));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-sun.position.set(8, 18, 6);
+// 그림자는 조명 주변 일정 범위(아래 ±18)에만 그려집니다.
+// 방이 그보다 크므로 조명도 플레이어를 따라다니게 합니다(메인 루프에서 위치 갱신)
+const SUN_OFFSET = new THREE.Vector3(8, 18, 6);
+sun.position.copy(SUN_OFFSET);
+scene.add(sun.target);   // 조명이 비추는 지점. 장면에 넣어야 위치 변경이 반영됩니다
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -18;
@@ -198,8 +203,8 @@ function buildRoom() {
     roomGroup.add(wall);
   }
 
-  // 기둥 0~4개 (문 앞과 시작 지점은 비워 둠)
-  const pillarCount = randInt(0, 4);
+  // 기둥 (문 앞과 시작 지점은 비워 둠)
+  const pillarCount = randInt(CONFIG.room.minPillars, CONFIG.room.maxPillars);
   for (let i = 0; i < pillarCount; i++) {
     const r = rand(0.7, 1.1);
     const x = rand(-room.halfW + 3, room.halfW - 3);
@@ -619,13 +624,18 @@ function frame() {
   game.swing = Math.max(0, game.swing - rawDt);
   swingMat.opacity = (game.swing / 0.14) * 0.55;
 
-  // 화면 흔들림
+  // 카메라는 플레이어를 따라갑니다. 각도는 그대로 두고 위치만 같이 옮기므로
+  // 플레이어가 항상 화면의 같은 자리에 보입니다. 여기에 화면 흔들림을 더합니다
   game.shake = Math.max(0, game.shake - rawDt * 2.5);
   camera.position.set(
-    CAMERA_BASE.x + (Math.random() - 0.5) * game.shake,
+    player.position.x + CAMERA_BASE.x + (Math.random() - 0.5) * game.shake,
     CAMERA_BASE.y,
-    CAMERA_BASE.z + (Math.random() - 0.5) * game.shake
+    player.position.z + CAMERA_BASE.z + (Math.random() - 0.5) * game.shake
   );
+
+  // 그림자용 조명도 플레이어를 따라감
+  sun.position.copy(player.position).add(SUN_OFFSET);
+  sun.target.position.copy(player.position);
 
   renderer.render(scene, camera);
 }
