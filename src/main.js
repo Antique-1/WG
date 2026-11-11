@@ -13,6 +13,12 @@ const CONFIG = {
     attackArc: Math.PI * 0.6,  // 부채꼴 각도 (108도)
     attackCooldown: 0.38,
     invulnTime: 0.5,           // 맞은 뒤 무적 시간
+    knockback: 9,              // 때렸을 때 적을 밀어내는 세기
+    // 구르기 (임시값: 직접 플레이해 보고 조정)
+    rollSpeed: 14,             // 구르는 동안의 이동 속도 (걷기의 2배)
+    rollTime: 0.3,             // 구르기 지속 시간. 거리 = 속도 × 시간 = 약 4.2칸
+    rollInvuln: 0.25,          // 구르기 시작부터 무적인 시간 (끝나기 직전 0.05초는 맞을 수 있음)
+    rollCooldown: 0.8,         // 구르기를 시작한 순간부터 다음 구르기까지 걸리는 시간
   },
   enemy: {
     baseHp: 30,
@@ -23,6 +29,8 @@ const CONFIG = {
     attackRange: 1.7,
     windup: 0.45,              // 공격 예고 시간 (이 동안 피할 수 있음)
     recover: 0.7,              // 공격 후 빈틈
+    hitStun: 0.25,             // 맞았을 때 멈칫하는 시간
+    windupKnockback: 0.15,     // 공격 예고 중에 맞으면 넉백을 이 비율만큼만 받음 (슈퍼아머)
     baseCount: 3,
     maxCount: 9,
   },
@@ -76,6 +84,11 @@ const game = {
   hitStop: 0,       // 타격 순간 잠깐 멈추는 시간
   shake: 0,         // 화면 흔들림 세기
   swing: 0,         // 공격 궤적 표시 시간
+  roll: 0,          // 구르기 남은 시간 (0보다 크면 구르는 중)
+  rollInvuln: 0,    // 구르기 무적 남은 시간
+  rollCd: 0,        // 다음 구르기까지 남은 시간
+  rollDirX: 0,      // 구르는 방향 (구르기 시작할 때 정해지고 도중에 바뀌지 않음)
+  rollDirZ: 0,
 };
 
 const room = { halfW: 10, halfH: 7, pillars: [], doors: [] };
@@ -375,11 +388,18 @@ function attack() {
     e.flash = 0.12;
     e.bar.visible = true;
     e.bar.scale.x = 1.2 * Math.max(0, e.hp / e.maxHp);
-    if (dist > 0.0001) e.knock.set((dx / dist) * 9, 0, (dz / dist) * 9);
+    // 슈퍼아머: 공격을 예고 중인 적은 맞아도 공격을 멈추지 않고 거의 밀려나지 않습니다.
+    // 이게 없으면 공격 버튼만 누르고 있어도 적이 영원히 공격을 못 합니다.
+    // (플레이어 공격 간격이 적의 예고 시간보다 짧아서 매번 끊기기 때문)
+    const armored = e.state === "windup";
+    const knock = cfg.knockback * (armored ? CONFIG.enemy.windupKnockback : 1);
+    if (dist > 0.0001) e.knock.set((dx / dist) * knock, 0, (dz / dist) * knock);
 
-    // 맞으면 잠깐 경직 (공격 예고도 끊김)
-    e.state = "recover";
-    e.timer = 0.25;
+    // 예고 중이 아닐 때만 잠깐 경직
+    if (!armored) {
+      e.state = "recover";
+      e.timer = CONFIG.enemy.hitStun;
+    }
 
     if (e.hp <= 0) removeEnemy(e);
   }
@@ -392,7 +412,8 @@ function attack() {
 }
 
 function damagePlayer(amount) {
-  if (game.invuln > 0 || game.dead) return;
+  // 피격 직후 무적과 구르기 무적 중에는 피해를 받지 않습니다
+  if (game.invuln > 0 || game.rollInvuln > 0 || game.dead) return;
   game.hp = Math.max(0, game.hp - amount);
   game.invuln = CONFIG.player.invulnTime;
   game.shake = Math.max(game.shake, 0.45);
@@ -426,6 +447,13 @@ function restart() {
   game.dead = false;
   game.invuln = 0;
   game.attackCd = 0;
+  // 죽는 순간에 남아 있던 연출·구르기 값이 다음 판으로 넘어가지 않게 초기화
+  game.hitStop = 0;
+  game.shake = 0;
+  game.swing = 0;
+  game.roll = 0;
+  game.rollInvuln = 0;
+  game.rollCd = 0;
   deadEl.classList.remove("show");
   startFloor();
 }
@@ -456,6 +484,10 @@ const aimPoint = new THREE.Vector3();
 window.addEventListener("keydown", function (e) {
   keys[e.code] = true;
   if (e.code === "KeyR" && game.dead) restart();
+  if (e.code === "Space") {
+    e.preventDefault();          // 스페이스로 페이지가 스크롤되는 것을 막음
+    if (!e.repeat) tryRoll();    // 누르고 있어도 한 번만 구르도록, 자동 반복 입력은 무시
+  }
 });
 window.addEventListener("keyup", function (e) { keys[e.code] = false; });
 window.addEventListener("blur", function () {
@@ -470,15 +502,45 @@ window.addEventListener("mousedown", function (e) { if (e.button === 0) mouseDow
 window.addEventListener("mouseup", function (e) { if (e.button === 0) mouseDown = false; });
 window.addEventListener("contextmenu", function (e) { e.preventDefault(); });
 
+// 이동 키 입력을 길이 1짜리 방향으로 돌려줍니다 (입력이 없으면 x, z 모두 0)
+function readMoveInput() {
+  const mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  const mz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+  const len = Math.hypot(mx, mz);
+  if (len === 0) return { x: 0, z: 0 };
+  return { x: mx / len, z: mz / len };
+}
+
+// 구르기 시작. 이동 키를 누르고 있으면 그 방향으로, 아니면 바라보는 방향으로 구릅니다
+function tryRoll() {
+  const cfg = CONFIG.player;
+  if (game.dead || game.rollCd > 0) return;
+
+  const move = readMoveInput();
+  if (move.x !== 0 || move.z !== 0) {
+    game.rollDirX = move.x;
+    game.rollDirZ = move.z;
+  } else {
+    game.rollDirX = Math.sin(player.rotation.y);
+    game.rollDirZ = Math.cos(player.rotation.y);
+  }
+  game.roll = cfg.rollTime;
+  game.rollInvuln = cfg.rollInvuln;
+  game.rollCd = cfg.rollCooldown;
+}
+
 function updatePlayer(dt) {
   const cfg = CONFIG.player;
+  const rolling = game.roll > 0;
 
-  let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-  let mz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
-  const len = Math.hypot(mx, mz);
-  if (len > 0) {
-    player.position.x += (mx / len) * cfg.speed * dt;
-    player.position.z += (mz / len) * cfg.speed * dt;
+  if (rolling) {
+    // 구르는 동안에는 이동 키를 무시하고 처음 정한 방향으로만 움직입니다
+    player.position.x += game.rollDirX * cfg.rollSpeed * dt;
+    player.position.z += game.rollDirZ * cfg.rollSpeed * dt;
+  } else {
+    const move = readMoveInput();
+    player.position.x += move.x * cfg.speed * dt;
+    player.position.z += move.z * cfg.speed * dt;
   }
   collide(player.position, cfg.radius);
 
@@ -492,10 +554,18 @@ function updatePlayer(dt) {
 
   game.attackCd = Math.max(0, game.attackCd - dt);
   game.invuln = Math.max(0, game.invuln - dt);
-  if (mouseDown && game.attackCd <= 0) attack();
+  game.roll = Math.max(0, game.roll - dt);
+  game.rollInvuln = Math.max(0, game.rollInvuln - dt);
+  game.rollCd = Math.max(0, game.rollCd - dt);
+  // 구르는 중에는 공격할 수 없습니다 (회피와 공격 중 하나를 고르게 하기 위해)
+  if (mouseDown && game.attackCd <= 0 && !rolling) attack();
 
   // 무적 시간 동안 깜빡임
   playerBody.visible = game.invuln <= 0 || Math.floor(game.invuln * 20) % 2 === 0;
+
+  // 구르는 동안 몸을 낮게 눌러서 표시 (임시 도형용 연출, 나중에 애니메이션으로 교체)
+  playerBody.scale.y = rolling ? 0.6 : 1;
+  playerBody.position.y = rolling ? 0.57 : 0.95;
 }
 
 // ─────────────────────────────────────────────
