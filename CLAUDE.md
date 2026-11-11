@@ -62,6 +62,7 @@ npm run build    # 배포용 빌드, 오류 확인용으로도 사용
 ## 과정 기록 (과제 요구사항)
 
 - 의미 있는 작업 단위마다 Git 커밋을 남긴다. 메시지는 한국어로, 무엇을 왜 했는지 적는다
+- 커밋한 뒤에는 바로 `git push`로 GitHub(`origin`, https://github.com/Antique-1/WG)에 올린다. 백업을 겸한다
 - 단계가 끝나거나 방향이 바뀌면 `docs/DEVLOG.md`에 항목을 추가한다(한 일, 막힌 점과 해결 방법, 다음 할 일)
 - 단계가 끝나면 `docs/ROADMAP.md`의 체크 표시를 갱신한다
 - 기획이 바뀌면 `docs/GAME_DESIGN.md`를 같이 고친다. 문서와 코드가 어긋나지 않게 한다
