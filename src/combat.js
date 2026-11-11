@@ -1,5 +1,6 @@
 import { CONFIG } from "./config.js";
 import { game, enemies } from "./state.js";
+import { getDamage, gainXp } from "./progress.js";
 import { player, SWING_TIME } from "./player.js";
 import { removeEnemy } from "./enemy.js";
 
@@ -12,6 +13,7 @@ export function attack() {
   game.attackCd = cfg.attackCooldown;
   game.swing = SWING_TIME;
 
+  const damage = getDamage();   // 무기·레벨·쇼핑 효과가 반영된 지금의 공격력
   const facing = player.rotation.y;
   const fx = Math.sin(facing);
   const fz = Math.cos(facing);
@@ -22,7 +24,7 @@ export function attack() {
     const dx = e.group.position.x - player.position.x;
     const dz = e.group.position.z - player.position.z;
     const dist = Math.hypot(dx, dz);
-    if (dist > cfg.attackRange + CONFIG.enemy.radius) continue;
+    if (dist > cfg.attackRange + e.radius) continue;
 
     // 바라보는 방향과의 각도 차이 (아주 가까우면 각도 무시)
     const dot = dist > 0.0001 ? (dx * fx + dz * fz) / dist : 1;
@@ -30,28 +32,33 @@ export function attack() {
     if (dist > 1.0 && angle > cfg.attackArc / 2) continue;
 
     hitAny = true;
-    e.hp -= cfg.damage;
+    e.hp -= damage;
     e.flash = 0.12;
     e.bar.visible = true;
-    e.bar.scale.x = 1.2 * Math.max(0, e.hp / e.maxHp);
+    e.bar.scale.x = e.barWidth * Math.max(0, e.hp / e.maxHp);
 
     // 슈퍼아머: 예고·돌진 중인 적은 맞아도 공격을 멈추지 않고 거의 밀려나지 않습니다.
     // 이게 없으면 공격 버튼만 누르고 있어도 적이 영원히 공격을 못 합니다.
     // (플레이어 공격 간격이 적의 예고 시간보다 짧아서 매번 끊기기 때문)
     const armored = e.state === "windup" || e.state === "lunge";
-    const knock = cfg.knockback * (armored ? CONFIG.enemy.armorKnockback : 1);
+    // 큰 적(엘리트·보스)은 종류 설정의 knockbackMult만큼만 밀립니다
+    const typeMult = e.type.knockbackMult === undefined ? 1 : e.type.knockbackMult;
+    const knock = cfg.knockback * typeMult * (armored ? CONFIG.enemy.armorKnockback : 1);
     if (dist > 0.0001) e.knock.set((dx / dist) * knock, 0, (dz / dist) * knock);
 
     // 슈퍼아머가 아닐 때만 잠깐 경직.
     // 이미 빈틈(recover) 상태였다면 남은 시간과 비교해 긴 쪽을 유지합니다.
-    // 그러지 않으면 돌진 후의 긴 빈틈이 한 대 맞는 순간 짧은 경직으로 줄어들어 버립니다
+    // 그러지 않으면 공격 후의 긴 빈틈이 한 대 맞는 순간 짧은 경직으로 줄어들어 버립니다
     if (!armored) {
       const stun = CONFIG.enemy.hitStun;
       e.timer = e.state === "recover" ? Math.max(e.timer, stun) : stun;
       e.state = "recover";
     }
 
-    if (e.hp <= 0) removeEnemy(e);
+    if (e.hp <= 0) {
+      gainXp(e.type.xp);
+      removeEnemy(e);
+    }
   }
 
   if (hitAny) {

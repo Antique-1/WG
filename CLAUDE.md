@@ -33,23 +33,29 @@ npm run build    # 배포용 빌드, 오류 확인용으로도 사용
 
 ## 코드 구조 (현재)
 
-- `index.html`: HUD(층, 침식 타이머, 안내 문구, 종료 화면) 마크업과 스타일
+- `index.html`: HUD(층, 침식 타이머, 성장 정보, 안내 문구, 보스 체력), 쇼핑·결과 화면의 마크업과 스타일
 - `src/` 아래에 용도별 모듈로 나뉘어 있다. 아래 순서대로 뒤 파일이 앞 파일을 가져다 쓴다(서로 물고 물리는 import는 만들지 않는다)
   - `config.js`: 밸런스 숫자(`CONFIG`). 적 종류별 값은 `CONFIG.enemy.types`에 종류마다 한 항목씩 둔다
-  - `utils.js`: 난수, 메모리 해제 같은 작은 도구 함수
+  - `utils.js`: 난수, 가중치 뽑기(`pickWeighted`), 메모리 해제 같은 작은 도구 함수
   - `scene.js`: 렌더러, 카메라, 조명, 카메라 따라가기(`followTarget`)
-  - `state.js`: 여러 파일이 같이 쓰는 데이터(`game`, `room`, `enemies`). 함수는 두지 않는다
-  - `hud.js`: HTML 요소의 글자와 표시 여부 변경. `updateHud`는 메인 루프가 매 프레임 호출한다
-  - `timer.js`: 침식 타이머. 시간을 줄이는 길은 `loseTime` 하나이고, 0이 되면 파밍을 끝낸다
-  - `room.js`: 방 생성, 문, 벽·기둥 충돌(`collide`)
+  - `state.js`: 여러 파일이 같이 쓰는 데이터(`game`, `room`, `enemies`). 함수는 두지 않는다(처음 상태로 되돌리는 `resetGame`만 예외). 지금 단계는 `game.phase`(farming/shop/boss/result)
+  - `toast.js`: 알림 문구를 상태에 적는다(그리는 것은 `hud.js`)
+  - `timer.js`: 침식 타이머. 시간을 줄이는 길은 `loseTime` 하나이고, 0이 되면 `onTimeUp`으로 등록된 함수를 부른다
+  - `progress.js`: 성장. 레벨·경험치, 무기, 환금 아이템, 공격력 계산(`getDamage`)
+  - `reward.js`: 문 보상 종류 뽑기(`rollDoorReward`)와 지급(`grantReward`)
+  - `hud.js`: HTML 요소의 글자와 표시 여부 변경, 결과 화면. `updateHud`는 메인 루프가 매 프레임 호출한다
+  - `room.js`: 방 생성, 문과 보상 팻말, 벽·기둥 충돌(`collide`)
   - `input.js`: 키보드·마우스의 현재 상태
   - `player.js`: 플레이어 겉모습, 이동, 조준, 구르기, 맞았을 때의 처리(`hitPlayer`)
-  - `enemy.js`: 적 생성·제거, 상태에 따른 행동
+  - `enemy.js`: 적 생성·제거, 상태에 따른 행동. 공격 방식은 휘두르기(melee)와 돌진(lunge)
   - `combat.js`: 플레이어 공격 판정(`attack`)
-  - `floor.js`: 층 시작, 클리어 확인, 문 이동, 재시작
+  - `floor.js`: 층 시작, 클리어와 보상 지급, 문 이동
+  - `shop.js`: 쇼핑 화면
+  - `record.js`: 기록 저장(localStorage)
+  - `run.js`: 한 판의 흐름. 단계 전환(파밍 → 쇼핑 → 보스 → 결과)은 전부 여기서 한다
   - `main.js`: 시작점. 한 번 누르는 키 동작과 메인 루프(`frame`)
 
-새 기능은 맞는 파일에 넣고, 맞는 파일이 없으면 새 모듈을 먼저 제안할 것(예: 5단계의 `loot.js`).
+새 기능은 맞는 파일에 넣고, 맞는 파일이 없으면 새 모듈을 먼저 제안할 것.
 
 ## 작업 규칙
 

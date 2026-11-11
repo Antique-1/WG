@@ -11,6 +11,8 @@
       --panel: rgba(16, 20, 28, 0.72);
       --time: #a970ff;
       --open: #5fd3b3;
+      --boss: #e5484d;
+      --gold: #ffd24a;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; overflow: hidden; background: #12151b; }
@@ -21,11 +23,12 @@
     }
     canvas { display: block; }
 
+    /* HUD는 3D 화면 위에 겹쳐 있고, 마우스 클릭은 통과시킵니다(쇼핑 화면만 클릭을 받음) */
     #hud { position: fixed; inset: 0; pointer-events: none; }
 
     #status {
       position: absolute; left: 20px; top: 18px;
-      background: var(--panel); border-radius: 10px; padding: 12px 16px; min-width: 230px;
+      background: var(--panel); border-radius: 10px; padding: 12px 16px; min-width: 270px;
     }
     #floorLine { display: flex; align-items: baseline; gap: 8px; }
     #floorNum { font-size: 34px; font-weight: 800; line-height: 1; }
@@ -35,29 +38,68 @@
     #timeFill { height: 100%; width: 100%; background: var(--time); transition: width 0.12s linear; }
     #timeText { margin-top: 5px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
     #timeText.hit { color: #ff6b6b; font-weight: 700; }
+    #stats { margin-top: 10px; padding-top: 9px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 13px; line-height: 1.65; }
+    #weaponGrade { font-weight: 700; }
+    #statLoot { color: var(--gold); }
 
     #message {
       position: absolute; left: 50%; top: 22px; transform: translateX(-50%);
       background: var(--panel); border-radius: 999px; padding: 8px 18px;
-      font-size: 15px; font-weight: 600; color: var(--open);
+      font-size: 15px; font-weight: 600; color: var(--open); white-space: nowrap;
       opacity: 0; transition: opacity 0.2s;
     }
     #message.show { opacity: 1; }
+
+    #toast {
+      position: absolute; left: 50%; top: 72px; transform: translateX(-50%);
+      background: rgba(16, 20, 28, 0.88); border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 10px; padding: 10px 18px; max-width: 80vw; text-align: center;
+      font-size: 16px; font-weight: 700;
+      opacity: 0; transition: opacity 0.25s;
+    }
+    #toast.show { opacity: 1; }
+
+    #bossBar {
+      position: absolute; left: 50%; top: 22px; transform: translateX(-50%);
+      width: min(520px, 50vw); display: none;
+    }
+    #bossBar.show { display: block; }
+    #bossName { font-size: 14px; font-weight: 700; text-align: center; margin-bottom: 5px; }
+    #bossTrack { height: 14px; border-radius: 7px; background: rgba(255,255,255,0.12); overflow: hidden; }
+    #bossFill { height: 100%; width: 100%; background: var(--boss); transition: width 0.12s linear; }
 
     #help {
       position: absolute; left: 20px; bottom: 16px;
       font-size: 13px; color: var(--dim);
     }
 
-    #end {
+    /* 쇼핑과 결과: 화면 전체를 덮는 창 */
+    .overlay {
       position: absolute; inset: 0; display: none;
       align-items: center; justify-content: center; flex-direction: column; gap: 10px;
-      background: rgba(8, 10, 14, 0.78);
+      background: rgba(8, 10, 14, 0.82); text-align: center;
     }
-    #end.show { display: flex; }
-    #end h1 { margin: 0; font-size: 44px; font-weight: 800; }
-    #end p { margin: 0; font-size: 17px; color: var(--dim); }
-    #end strong { color: var(--ink); }
+    .overlay.show { display: flex; }
+    .overlay h1 { margin: 0; font-size: 44px; font-weight: 800; }
+    .overlay p { margin: 0; font-size: 17px; color: var(--dim); }
+    #resultTitle.win { color: var(--gold); }
+    #resultRecords { margin-top: 10px; font-size: 14px; }
+
+    #shop { pointer-events: auto; }   /* 버튼을 눌러야 하므로 클릭을 받습니다 */
+    #shop .money { color: var(--gold); font-size: 22px; font-weight: 800; margin-top: 6px; }
+    #shop .items { display: flex; gap: 12px; margin: 10px 0; flex-wrap: wrap; justify-content: center; }
+    #shop button {
+      font: inherit; color: var(--ink); cursor: pointer;
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.22); border-radius: 10px;
+    }
+    #shop button:hover:not(:disabled) { background: rgba(255,255,255,0.16); }
+    #shop button:disabled { opacity: 0.4; cursor: not-allowed; }
+    #shop .item { display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; min-width: 200px; text-align: left; }
+    #shop .item strong { font-size: 16px; }
+    #shop .item span { font-size: 13px; color: var(--gold); }
+    #shop .summary { font-size: 14px; }
+    #shopStart { padding: 12px 34px; font-size: 18px; font-weight: 800; margin-top: 8px; border-color: var(--boss) !important; }
+    #shop .note { font-size: 12px; }
   </style>
 </head>
 <body>
@@ -69,12 +111,28 @@
       </div>
       <div id="timeTrack"><div id="timeFill"></div></div>
       <div id="timeText">침식까지 3:00</div>
+      <div id="stats">
+        <div id="statLevel">Lv.1</div>
+        <div><span id="weaponGrade">[일반]</span><span id="weaponDamage"> 무기 12</span></div>
+        <div id="statLoot">환금 아이템 0개 (값 0)</div>
+      </div>
     </div>
-    <div id="message">문이 열렸습니다. 한쪽 문으로 들어가세요</div>
+    <div id="message"></div>
+    <div id="toast"></div>
+    <div id="bossBar">
+      <div id="bossName">보스</div>
+      <div id="bossTrack"><div id="bossFill"></div></div>
+    </div>
     <div id="help">이동 WASD · 조준 마우스 · 공격 왼쪽 클릭 · 구르기 스페이스</div>
-    <div id="end">
-      <h1>침식되었습니다</h1>
-      <p><strong id="endFloor">1</strong>층까지 올라갔습니다</p>
+
+    <!-- 쇼핑 화면: 내용은 shop.js가 채웁니다 -->
+    <div id="shop" class="overlay"></div>
+
+    <!-- 결과 화면: 내용은 hud.js의 showResult가 채웁니다 -->
+    <div id="result" class="overlay">
+      <h1 id="resultTitle">결과</h1>
+      <div id="resultBody"></div>
+      <p id="resultRecords"></p>
       <p>R 키를 누르면 1층부터 다시 시작합니다</p>
     </div>
   </div>

@@ -51,7 +51,7 @@ const aimPoint = new THREE.Vector3();
 // 구르기 시작. 이동 키를 누르고 있으면 그 방향으로, 아니면 바라보는 방향으로 구릅니다
 export function tryRoll() {
   const cfg = CONFIG.player;
-  if (game.ended || game.rollCd > 0) return;
+  if (game.rollCd > 0) return;
 
   const move = readMoveInput();
   if (move.x !== 0 || move.z !== 0) {
@@ -118,7 +118,7 @@ export function updateSwingEffect(rawDt) {
 // 플레이어가 맞았을 때. 체력이 없으므로 침식 타이머가 timeLoss초만큼 깎입니다
 export function hitPlayer(timeLoss) {
   // 피격 직후 무적과 구르기 무적 중에는 맞지 않습니다
-  if (game.invuln > 0 || game.rollInvuln > 0 || game.ended) return;
+  if (game.invuln > 0 || game.rollInvuln > 0) return;
   game.invuln = CONFIG.player.invulnTime;
   game.shake = Math.max(game.shake, 0.45);
   loseTime(timeLoss);

@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
-import { rand, randInt, disposeObject } from "./utils.js";
+import { rand, randInt, disposeObject, hexToCss } from "./utils.js";
 import { scene } from "./scene.js";
 import { room } from "./state.js";
+import { rollDoorReward, rewardInfo } from "./reward.js";
 
 // ─────────────────────────────────────────────
 // 방: 생성, 문, 벽·기둥 충돌
@@ -26,21 +27,50 @@ export function collide(pos, radius) {
   }
 }
 
-// 방 생성: 크기와 기둥 배치가 매번 달라집니다
-export function buildRoom() {
+// 문 위에 띄우는 글자 팻말을 만듭니다.
+// 3D 화면에는 글자를 바로 쓸 수 없어서, 보이지 않는 캔버스(그림판)에 글자를 그린 뒤
+// 그 그림을 항상 카메라를 바라보는 판(Sprite)에 붙입니다
+function makeLabel(text, cssColor) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "rgba(16, 20, 28, 0.88)";
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.strokeStyle = cssColor;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, 250, 58);
+  ctx.fillStyle = cssColor;
+  ctx.font = 'bold 30px "Malgun Gothic", "Noto Sans KR", sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 128, 34);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false }));
+  sprite.scale.set(4, 1, 1);
+  return sprite;
+}
+
+// 방 생성. 크기와 기둥 배치가 매번 달라집니다.
+// options.boss가 true면 보스 방: 크기가 정해져 있고 기둥과 문이 없습니다
+export function buildRoom(options = {}) {
+  const isBoss = options.boss === true;
+
   disposeObject(roomGroup);
   roomGroup.clear();
   room.pillars = [];
   room.doors = [];
 
-  const w = Math.round(rand(CONFIG.room.minW, CONFIG.room.maxW));
-  const h = Math.round(rand(CONFIG.room.minH, CONFIG.room.maxH));
+  const w = isBoss ? CONFIG.boss.roomW : Math.round(rand(CONFIG.room.minW, CONFIG.room.maxW));
+  const h = isBoss ? CONFIG.boss.roomH : Math.round(rand(CONFIG.room.minH, CONFIG.room.maxH));
   room.halfW = w / 2;
   room.halfH = h / 2;
 
   const floorMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(w, h),
-    new THREE.MeshStandardMaterial({ color: 0x2a303b, roughness: 0.95 })
+    new THREE.MeshStandardMaterial({ color: isBoss ? 0x2b2530 : 0x2a303b, roughness: 0.95 })
   );
   floorMesh.rotation.x = -Math.PI / 2;
   floorMesh.receiveShadow = true;
@@ -61,6 +91,8 @@ export function buildRoom() {
     roomGroup.add(wall);
   }
 
+  if (isBoss) return;
+
   // 기둥 (문 앞과 시작 지점은 비워 둠)
   const pillarCount = randInt(CONFIG.room.minPillars, CONFIG.room.maxPillars);
   for (let i = 0; i < pillarCount; i++) {
@@ -78,23 +110,34 @@ export function buildRoom() {
     room.pillars.push({ x: x, z: z, r: r });
   }
 
-  // 문 2개 (위쪽 벽). type은 나중에 일반/엘리트/특별 방으로 확장할 자리입니다
+  // 문 2개 (위쪽 벽). 문마다 보상 종류를 무작위로 뽑아 걸고, 문 위 팻말에 보여 줍니다.
+  // 그 문으로 들어가서 다음 방을 깨면 그 보상을 받습니다
   const doorXs = [-w / 4, w / 4];
   for (const x of doorXs) {
+    const reward = rollDoorReward();
+    const info = rewardInfo(reward);
+
     const mat = new THREE.MeshStandardMaterial({
       color: 0x3a3f4a, emissive: 0x000000, roughness: 0.6,
     });
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.8, 0.5), mat);
     mesh.position.set(x, 1.4, -room.halfH - 0.1);
     roomGroup.add(mesh);
-    room.doors.push({ x: x, z: -room.halfH + 0.6, mesh: mesh, mat: mat, type: "normal" });
+
+    const label = makeLabel(info.label, hexToCss(info.color));
+    label.position.set(x, 3.9, -room.halfH - 0.1);
+    roomGroup.add(label);
+
+    room.doors.push({ x: x, z: -room.halfH + 0.6, mesh: mesh, mat: mat, reward: reward });
   }
 }
 
+// 문을 엽니다. 보상 종류의 색으로 빛나게 해서 열렸음을 알립니다
 export function openDoors() {
   for (const door of room.doors) {
-    door.mat.color.set(0x2f7f6c);
-    door.mat.emissive.set(0x5fd3b3);
-    door.mat.emissiveIntensity = 0.9;
+    const color = rewardInfo(door.reward).color;
+    door.mat.color.set(color);
+    door.mat.emissive.set(color);
+    door.mat.emissiveIntensity = 0.7;
   }
 }

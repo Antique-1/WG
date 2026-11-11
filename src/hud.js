@@ -1,18 +1,37 @@
 import { CONFIG } from "./config.js";
 import { game, enemies } from "./state.js";
+import { getDamage, xpToNext } from "./progress.js";
 
 // ─────────────────────────────────────────────
 // 화면 정보 (HTML): index.html의 요소를 찾아서 글자와 표시 여부만 바꿉니다.
 // updateHud는 메인 루프가 매 프레임 호출합니다. 게임 상태를 읽어서 그대로 그리기만 하므로,
-// 다른 파일은 값을 바꾼 뒤 "화면을 갱신하라"고 따로 알릴 필요가 없습니다
+// 다른 파일은 값을 바꾼 뒤 "화면을 갱신하라"고 따로 알릴 필요가 없습니다.
+// (쇼핑 화면은 버튼이 있어서 shop.js가 따로 맡습니다)
 // ─────────────────────────────────────────────
-const floorNumEl = document.getElementById("floorNum");
-const enemyLineEl = document.getElementById("enemyLine");
-const timeFillEl = document.getElementById("timeFill");
-const timeTextEl = document.getElementById("timeText");
-const messageEl = document.getElementById("message");
-const endEl = document.getElementById("end");
-const endFloorEl = document.getElementById("endFloor");
+const el = {
+  floorNum: document.getElementById("floorNum"),
+  floorUnit: document.getElementById("floorUnit"),
+  enemyLine: document.getElementById("enemyLine"),
+  timeFill: document.getElementById("timeFill"),
+  timeText: document.getElementById("timeText"),
+  statLevel: document.getElementById("statLevel"),
+  weaponGrade: document.getElementById("weaponGrade"),
+  weaponDamage: document.getElementById("weaponDamage"),
+  statLoot: document.getElementById("statLoot"),
+  message: document.getElementById("message"),
+  toast: document.getElementById("toast"),
+  bossBar: document.getElementById("bossBar"),
+  bossFill: document.getElementById("bossFill"),
+  result: document.getElementById("result"),
+  resultTitle: document.getElementById("resultTitle"),
+  resultBody: document.getElementById("resultBody"),
+  resultRecords: document.getElementById("resultRecords"),
+};
+
+// 글자가 실제로 바뀔 때만 화면에 씁니다. 매 프레임 같은 글자를 다시 쓰는 낭비를 막습니다
+function setText(element, text) {
+  if (element.textContent !== text) element.textContent = text;
+}
 
 // 초를 "분:초"로 바꿉니다. 올림을 써서 시간이 조금이라도 남아 있으면 0:00으로 보이지 않게 합니다
 function formatTime(seconds) {
@@ -22,30 +41,66 @@ function formatTime(seconds) {
   return m + ":" + String(s).padStart(2, "0");
 }
 
-export function updateHud() {
-  floorNumEl.textContent = String(game.floor);
-  enemyLineEl.textContent = "남은 적 " + enemies.length;
+// rawDt: 실제로 흐른 시간. 알림 문구가 사라지는 시간을 재는 데 씁니다
+export function updateHud(rawDt) {
+  const inBoss = game.phase === "boss";
 
-  // 막대는 시작 시간 대비 비율. 보상으로 시작 시간보다 늘어나도 100%를 넘지 않게 자릅니다
-  const ratio = Math.min(1, game.time / CONFIG.timer.start);
-  timeFillEl.style.width = ratio * 100 + "%";
-  timeTextEl.textContent = "침식까지 " + formatTime(game.time);
+  // 층과 남은 적
+  setText(el.floorNum, inBoss ? "보스" : String(game.floor));
+  setText(el.floorUnit, inBoss ? "" : "층");
+  setText(el.enemyLine, inBoss ? "" : "남은 적 " + enemies.length);
+
+  // 침식 타이머. 막대는 기준 시간 대비 비율이고, 보상으로 기준보다 늘어나도 100%를 넘지 않게 자릅니다
+  const ratio = Math.min(1, game.time / game.timeMax);
+  el.timeFill.style.width = ratio * 100 + "%";
+  setText(el.timeText, (inBoss ? "보스전 " : "침식까지 ") + formatTime(game.time));
   // 맞은 직후(무적 시간 동안)에는 글자를 강조해서 시간이 깎였음을 알립니다
-  timeTextEl.classList.toggle("hit", game.invuln > 0);
+  el.timeText.classList.toggle("hit", game.invuln > 0);
+
+  // 성장
+  setText(el.statLevel, "Lv." + game.level + " · 경험치 " + game.xp + "/" + xpToNext() + " · 공격력 " + getDamage());
+  const grade = CONFIG.equipment.grades[game.weapon.grade];
+  setText(el.weaponGrade, "[" + grade.name + "]");
+  el.weaponGrade.style.color = grade.color;
+  setText(el.weaponDamage, " 무기 " + game.weapon.damage);
+  setText(el.statLoot, "환금 아이템 " + game.lootCount + "개 (값 " + game.lootValue + ")");
+
+  // 문 안내 문구 (파밍 중, 문이 열렸을 때만)
+  const showHint = game.phase === "farming" && game.doorHint !== "";
+  setText(el.message, game.doorHint);
+  el.message.classList.toggle("show", showHint);
+
+  // 알림 문구: 남은 시간이 있으면 보이고, 시간이 다 되면 사라집니다
+  game.toastTime = Math.max(0, game.toastTime - rawDt);
+  setText(el.toast, game.toast);
+  el.toast.classList.toggle("show", game.toastTime > 0);
+
+  // 보스 체력 막대 (보스전에서만)
+  el.bossBar.classList.toggle("show", inBoss);
+  el.bossFill.style.width = game.bossHpRatio * 100 + "%";
 }
 
-// "문이 열렸습니다" 안내 문구 켜기/끄기
-export function setDoorMessage(visible) {
-  messageEl.classList.toggle("show", visible);
+// 결과 화면. result는 run.js의 finishRun이 만든 요약, records는 저장된 기록입니다
+export function showResult(result, records) {
+  setText(el.resultTitle, result.win ? "보스 처치!" : "실패");
+  el.resultTitle.classList.toggle("win", result.win);
+
+  const lines = [];
+  if (result.win) {
+    lines.push("남은 시간 " + result.timeLeft.toFixed(1) + "초");
+  } else {
+    lines.push("보스 체력을 " + result.bossDamagePct + "% 깎았습니다");
+  }
+  lines.push(result.floor + "층 도달 · Lv." + result.level + " · [" + result.gradeName + "] 무기 · 공격력 " + result.damage);
+  el.resultBody.innerHTML = lines.map(function (line) { return "<p>" + line + "</p>"; }).join("");
+
+  setText(
+    el.resultRecords,
+    "기록: " + records.runs + "판 중 " + records.clears + "번 처치 · 최고 " + records.bestFloor + "층 · 보스에게 준 최대 피해 " + records.bestBossDamagePct + "%"
+  );
+  el.result.classList.add("show");
 }
 
-// 타이머가 끝났을 때의 화면
-export function showEndScreen() {
-  endFloorEl.textContent = String(game.floor);
-  endEl.classList.add("show");
-  setDoorMessage(false);
-}
-
-export function hideEndScreen() {
-  endEl.classList.remove("show");
+export function hideResult() {
+  el.result.classList.remove("show");
 }

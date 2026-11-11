@@ -6,33 +6,46 @@ import { updateTimer } from "./timer.js";
 import { player, tryRoll, updatePlayer, wantsAttack, updateSwingEffect } from "./player.js";
 import { updateEnemies } from "./enemy.js";
 import { attack } from "./combat.js";
-import { startFloor, restart, updateFloor } from "./floor.js";
+import { updateFloor } from "./floor.js";
+import { startRun, updateRun } from "./run.js";
 
 // ─────────────────────────────────────────────
 // 시작점: 각 기능 파일을 불러와서 매 프레임 순서대로 실행합니다.
 // 게임의 실행 흐름을 보려면 이 파일의 frame()부터 읽으면 됩니다
 //
 // 파일 구성 (아래로 갈수록 위 파일들을 가져다 씁니다)
-//   config.js  밸런스 숫자
-//   utils.js   작은 도구 함수
-//   scene.js   렌더러·카메라·조명
-//   state.js   게임 상태 데이터 (game, room, enemies)
-//   hud.js     화면 글자 표시
-//   timer.js   침식 타이머 (시간 감소, 0이 되면 종료)
-//   room.js    방 생성, 문, 벽·기둥 충돌
-//   input.js   키보드·마우스 상태
-//   player.js  플레이어 이동·조준·구르기·피격
-//   enemy.js   적 생성과 행동
-//   combat.js  플레이어 공격 판정
-//   floor.js   층 시작·클리어·재시작
+//   config.js   밸런스 숫자
+//   utils.js    작은 도구 함수
+//   scene.js    렌더러·카메라·조명
+//   state.js    게임 상태 데이터 (game, room, enemies)
+//   toast.js    알림 문구 띄우기
+//   timer.js    침식 타이머 (시간 감소, 0이 되면 알림)
+//   progress.js 성장 (레벨, 무기, 환금 아이템, 공격력 계산)
+//   reward.js   문 보상 뽑기와 지급
+//   hud.js      화면 글자 표시, 결과 화면
+//   room.js     방 생성, 문, 벽·기둥 충돌
+//   input.js    키보드·마우스 상태
+//   player.js   플레이어 이동·조준·구르기·피격
+//   enemy.js    적 생성과 행동
+//   combat.js   플레이어 공격 판정
+//   floor.js    층 시작·클리어·보상·다음 층
+//   shop.js     쇼핑 화면
+//   record.js   기록 저장 (localStorage)
+//   run.js      한 판의 흐름 (파밍 → 쇼핑 → 보스 → 결과)
 // ─────────────────────────────────────────────
+
+// 조작할 수 있는 단계인지 (쇼핑과 결과 화면에서는 게임이 멈춰 있습니다)
+function isPlaying() {
+  return game.phase === "farming" || game.phase === "boss";
+}
 
 // 한 번 누를 때 한 번만 실행되는 동작 (누르고 있는 동안 계속되는 이동은 input.js가 처리)
 window.addEventListener("keydown", function (e) {
-  if (e.code === "KeyR" && game.ended) restart();
+  if (e.code === "KeyR" && game.phase === "result") startRun();
   if (e.code === "Space") {
     e.preventDefault();          // 스페이스로 페이지가 스크롤되는 것을 막음
-    if (!e.repeat) tryRoll();    // 누르고 있어도 한 번만 구르도록, 자동 반복 입력은 무시
+    // 누르고 있어도 한 번만 구르도록, 자동 반복 입력은 무시
+    if (!e.repeat && isPlaying()) tryRoll();
   }
 });
 
@@ -49,11 +62,14 @@ function frame() {
     dt = 0;
   }
 
-  if (!game.ended && dt > 0) {
+  if (isPlaying() && dt > 0) {
     updatePlayer(dt);
     if (wantsAttack()) attack();
     updateEnemies(dt);
-    updateFloor();
+    // 아래 세 줄은 도중에 단계가 바뀔 수 있습니다(예: 맞아서 타이머가 0이 되면 쇼핑으로).
+    // 각 함수가 자기 단계가 아니면 아무것도 하지 않으므로 순서대로 불러도 안전합니다
+    if (game.phase === "farming") updateFloor();
+    updateRun();
     updateTimer(dt);
   }
 
@@ -62,9 +78,9 @@ function frame() {
   game.shake = Math.max(0, game.shake - rawDt * 2.5);
   followTarget(player.position, game.shake);
 
-  updateHud();
+  updateHud(rawDt);
   renderer.render(scene, camera);
 }
 
-startFloor();
+startRun();
 frame();

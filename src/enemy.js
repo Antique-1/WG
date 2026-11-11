@@ -11,13 +11,18 @@ import { player, hitPlayer } from "./player.js";
 //
 // 적의 종류(kind)는 CONFIG.enemy.types에 정의돼 있습니다.
 //   melee   근접 몹: 바짝 붙어서 앞쪽 부채꼴을 휘두름
-//   lunger  돌진 몹: 멀리서 조준한 뒤 직선으로 돌진
+//   lunger  돌진 몹: 멀리서 방향을 정한 뒤 직선으로 돌진
+//   elite   엘리트: 크고 튼튼하며 두 공격을 다 씀
+//   boss    보스: 가장 크고 두 공격을 다 씀
+//
+// 공격 방식은 melee(휘두르기)와 lunge(돌진) 두 가지이고, 종류의 설정에 적힌 공격만 씁니다.
+// 둘 다 가진 종류는 가까우면 휘두르고, 멀면 돌진합니다.
 //
 // 적은 항상 아래 상태 중 하나이고, 상태마다 하는 일과 다음 상태로 넘어가는 조건이 다릅니다.
-//   chase   추적: 플레이어에게 걸어감            → 공격 시작 거리 안에 들어오면 windup
-//   windup  예고: 방향을 고정하고 멈춰서 공격 준비 → 근접 몹은 그 자리에서 휘두르고 recover
-//                                                   돌진 몹은 lunge
-//   lunge   돌진(돌진 몹만): 고정한 방향으로 직진 → 돌진 시간이 끝나면 recover
+//   chase   추적: 플레이어에게 걸어감            → 쓸 수 있는 공격의 시작 거리 안에 들어오면 windup
+//   windup  예고: 방향을 고정하고 멈춰서 공격 준비 → 휘두르기면 그 자리에서 치고 recover
+//                                                   돌진이면 lunge
+//   lunge   돌진: 고정한 방향으로 직진            → 돌진 시간이 끝나면 recover
 //   recover 빈틈: 아무것도 못 함(반격 기회)       → 시간이 끝나면 chase
 // 플레이어에게 맞았을 때의 상태 변화는 combat.js의 attack()에 있습니다
 // ─────────────────────────────────────────────
@@ -26,98 +31,136 @@ import { player, hitPlayer } from "./player.js";
 const tmp = new THREE.Vector3();
 
 // 공격 예고 표시를 만듭니다. 예고 중에만 바닥에 보이고 "여기 있으면 맞는다"를 알려 줍니다.
-//   근접 몹: 휘두르기가 닿는 앞쪽 부채꼴
-//   돌진 몹: 돌진 경로만큼의 띠
 // 적 그룹의 자식으로 넣기 때문에 적이 도는 방향을 그대로 따라갑니다
-function createAttackMark(kind, type) {
-  const mat = new THREE.MeshBasicMaterial({
+function makeMarkMaterial() {
+  return new THREE.MeshBasicMaterial({
     color: 0xff8a1f, transparent: true, opacity: 0, depthWrite: false,
   });
-  let mesh;
-  if (kind === "lunger") {
-    const len = type.lungeSpeed * type.lungeTime;
-    mesh = new THREE.Mesh(new THREE.PlaneGeometry(CONFIG.enemy.radius * 2, len), mat);
-    mesh.position.z = len / 2;   // 적의 발밑에서 앞쪽으로 뻗도록
-  } else {
-    // 부채꼴: 원의 일부만 그립니다. 시작 각도를 -90도 기준으로 잡아야
-    // 아래에서 바닥에 눕혔을 때 부채꼴의 가운데가 적의 앞쪽을 향합니다(플레이어 공격 궤적과 같은 방식)
-    mesh = new THREE.Mesh(
-      new THREE.CircleGeometry(type.reach, 24, -Math.PI / 2 - type.arc / 2, type.arc),
-      mat
-    );
-  }
+}
+
+function layFlat(mesh) {
   mesh.rotation.x = -Math.PI / 2;  // 세워진 판을 바닥에 눕힘
   mesh.position.y = 0.06;          // 바닥과 겹쳐 깜빡이지 않게 살짝 띄움
   mesh.visible = false;
-  return { mesh: mesh, mat: mat };
+  return mesh;
 }
 
-export function spawnEnemies() {
+// 휘두르기 표시: 앞쪽 부채꼴.
+// 원의 일부만 그립니다. 시작 각도를 -90도 기준으로 잡아야 눕혔을 때 부채꼴의 가운데가 앞을 향합니다
+function createFanMark(melee) {
+  const geometry = new THREE.CircleGeometry(melee.reach, 24, -Math.PI / 2 - melee.arc / 2, melee.arc);
+  return layFlat(new THREE.Mesh(geometry, makeMarkMaterial()));
+}
+
+// 돌진 표시: 돌진 경로만큼의 띠 (폭은 몸 크기)
+function createStripMark(lunge, radius) {
+  const len = lunge.speed * lunge.time;
+  const mesh = layFlat(new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, len), makeMarkMaterial()));
+  mesh.position.z = len / 2;   // 적의 발밑에서 앞쪽으로 뻗도록
+  return mesh;
+}
+
+// 적을 놓을 자리를 고릅니다(결과는 target에 씀).
+// 후보 위치를 여러 개 뽑아서, 이미 놓인 적들과 가장 멀리 떨어진 후보를 고릅니다.
+// 완전 무작위로 놓으면 한쪽에 뭉치는 일이 잦은데, 이렇게 하면 빈 곳부터 채워집니다
+function pickSpawnPosition(target, radius) {
   const cfg = CONFIG.enemy;
-  const scale = Math.pow(cfg.growth, game.floor - 1);
+  let bestGap = -1;
+  for (let c = 0; c < cfg.spawnCandidates; c++) {
+    tmp.set(
+      rand(-room.halfW + 1.5, room.halfW - 1.5), 0,
+      rand(-room.halfH + 1.5, room.halfH - 1.5)
+    );
+    collide(tmp, radius);
+    // 플레이어 시작 지점 근처는 제외
+    if (tmp.distanceTo(player.position) < cfg.spawnSafeDist) continue;
+
+    // 이 후보에서 가장 가까운 적까지의 거리 (클수록 빈 곳)
+    let gap = Infinity;
+    for (const other of enemies) {
+      gap = Math.min(gap, tmp.distanceTo(other.group.position));
+    }
+    if (gap > bestGap) {
+      bestGap = gap;
+      target.copy(tmp);
+    }
+  }
+}
+
+// kind 종류의 적 한 마리를 만들어 방에 놓습니다.
+// options로 위치(position), 체력(hp), 맞았을 때 깎이는 시간(hitPenalty)을 직접 정할 수 있습니다(보스용).
+// 정하지 않으면 지금 층에 맞춰 계산합니다
+function spawnEnemy(kind, options = {}) {
+  const cfg = CONFIG.enemy;
+  const type = cfg.types[kind];
+  const radius = type.radius || cfg.radius;
+  const scale = Math.pow(cfg.growth, game.floor - 1);   // 층에 따른 강화 배수
+
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.6 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(type.size[0], type.size[1], type.size[2]), mat);
+  body.position.y = type.size[1] / 2;
+  body.castShadow = true;
+  group.add(body);
+
+  // 체력 막대 (맞기 전에는 숨김). 큰 적은 막대도 길게
+  const barWidth = Math.max(1.2, type.size[0] * 1.2);
+  const bar = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xe5484d, depthTest: false }));
+  bar.position.y = type.size[1] + 0.7;
+  bar.scale.set(barWidth, 0.13, 1);
+  bar.visible = false;
+  group.add(bar);
+
+  // 이 종류가 가진 공격마다 예고 표시를 하나씩 만듭니다
+  const marks = {};
+  if (type.melee) marks.melee = createFanMark(type.melee);
+  if (type.lunge) marks.lunge = createStripMark(type.lunge, radius);
+  for (const key in marks) group.add(marks[key]);
+
+  if (options.position) group.position.copy(options.position);
+  else pickSpawnPosition(group.position, radius);
+
+  scene.add(group);
+  const hp = options.hp || Math.round(cfg.baseHp * scale * type.hpMult);
+  enemies.push({
+    kind: kind,      // "melee", "lunger", "elite", "boss"
+    type: type,      // 이 종류의 설정값 (CONFIG.enemy.types 안의 항목)
+    radius: radius,  // 몸 크기(충돌 반지름)
+    group: group, body: body, mat: mat, bar: bar, barWidth: barWidth, marks: marks,
+    hp: hp, maxHp: hp,
+    // 한 대 맞히면 깎는 시간(초), 소수 첫째 자리까지
+    hitPenalty: options.hitPenalty || Math.round(cfg.baseHitPenalty * scale * 10) / 10,
+    state: "chase", timer: 0,  // 방에 들어오면 바로 쫓아옴
+    attack: null,              // 지금 준비 중이거나 하고 있는 공격: "melee" 또는 "lunge"
+    knock: new THREE.Vector3(),
+    lungeDir: new THREE.Vector3(),  // 공격 방향 (예고를 시작하는 순간에 고정)
+    lungeHit: false,                // 이번 돌진에서 이미 플레이어와 닿았는지
+    flash: 0,
+  });
+}
+
+// 탑의 방 하나에 적을 채웁니다. roomKind는 이 방의 보상 종류입니다.
+//   "treasure"(보물 방)는 적이 없고, "elite"(엘리트 방)는 엘리트가 한 마리 더 나옵니다
+export function spawnRoomEnemies(roomKind) {
+  if (roomKind === "treasure") return;
+
+  const cfg = CONFIG.enemy;
   const count = Math.min(cfg.baseCount + Math.floor(game.floor / 2), cfg.maxCount);
   // 이 방의 적 중 몇 마리를 돌진 몹으로 할지. 나머지는 근접 몹입니다
   const lungerCount = Math.round(count * cfg.lungerRatio);
-
   for (let i = 0; i < count; i++) {
-    const kind = i < lungerCount ? "lunger" : "melee";
-    const type = cfg.types[kind];
-
-    const group = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.6 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(type.size[0], type.size[1], type.size[2]), mat);
-    body.position.y = type.size[1] / 2;
-    body.castShadow = true;
-    group.add(body);
-
-    const barMat = new THREE.SpriteMaterial({ color: 0xe5484d, depthTest: false });
-    const bar = new THREE.Sprite(barMat);
-    bar.position.y = 2.0;
-    bar.scale.set(1.2, 0.13, 1);
-    bar.visible = false;
-    group.add(bar);
-
-    const mark = createAttackMark(kind, type);
-    group.add(mark.mesh);
-
-    // 고르게 퍼뜨리기: 후보 위치를 여러 개 뽑아서, 이미 놓인 적들과 가장 멀리 떨어진 후보를 고릅니다.
-    // 완전 무작위로 놓으면 한쪽에 뭉치는 일이 잦은데, 이렇게 하면 빈 곳부터 채워집니다.
-    let bestGap = -1;
-    for (let c = 0; c < cfg.spawnCandidates; c++) {
-      tmp.set(
-        rand(-room.halfW + 1.5, room.halfW - 1.5), 0,
-        rand(-room.halfH + 1.5, room.halfH - 1.5)
-      );
-      collide(tmp, cfg.radius);
-      // 플레이어 시작 지점 근처는 제외
-      if (tmp.distanceTo(player.position) < cfg.spawnSafeDist) continue;
-
-      // 이 후보에서 가장 가까운 적까지의 거리 (클수록 빈 곳)
-      let gap = Infinity;
-      for (const other of enemies) {
-        gap = Math.min(gap, tmp.distanceTo(other.group.position));
-      }
-      if (gap > bestGap) {
-        bestGap = gap;
-        group.position.copy(tmp);
-      }
-    }
-
-    scene.add(group);
-    const hp = Math.round(cfg.baseHp * scale);
-    enemies.push({
-      kind: kind,   // "melee" 또는 "lunger"
-      type: type,   // 이 종류의 설정값 (CONFIG.enemy.types 안의 항목)
-      group: group, body: body, mat: mat, bar: bar, mark: mark.mesh, markMat: mark.mat,
-      hp: hp, maxHp: hp,
-      hitPenalty: Math.round(cfg.baseHitPenalty * scale * 10) / 10,  // 한 대 맞히면 깎는 시간(초), 소수 첫째 자리까지
-      state: "chase", timer: 0,  // 방에 들어오면 바로 쫓아옴
-      knock: new THREE.Vector3(),
-      lungeDir: new THREE.Vector3(),  // 돌진 방향 (예고를 시작하는 순간에 고정)
-      lungeHit: false,                // 이번 돌진에서 이미 플레이어와 닿았는지
-      flash: 0,
-    });
+    spawnEnemy(i < lungerCount ? "lunger" : "melee");
   }
+  if (roomKind === "elite") spawnEnemy("elite");
+}
+
+// 보스 한 마리를 방 위쪽 가운데에 놓습니다. 체력은 층과 관계없이 정해진 값입니다
+export function spawnBoss() {
+  spawnEnemy("boss", {
+    position: new THREE.Vector3(0, 0, -room.halfH + 5),
+    hp: CONFIG.boss.hp,
+    hitPenalty: Math.round(CONFIG.boss.hitPenalty * game.bonus.hitPenaltyMult * 10) / 10,
+  });
 }
 
 export function removeEnemy(enemy) {
@@ -130,9 +173,14 @@ export function clearEnemies() {
   while (enemies.length > 0) removeEnemy(enemies[0]);
 }
 
-export function updateEnemies(dt) {
-  const cfg = CONFIG.enemy;
+// 지금 거리에서 시작할 공격을 고릅니다. 가까우면 휘두르기, 그보다 멀면 돌진, 더 멀면 없음(null)
+function chooseAttack(type, dist) {
+  if (type.melee && dist <= type.melee.start) return "melee";
+  if (type.lunge && dist <= type.lunge.start) return "lunge";
+  return null;
+}
 
+export function updateEnemies(dt) {
   for (const e of enemies) {
     const type = e.type;
     const pos = e.group.position;
@@ -149,42 +197,44 @@ export function updateEnemies(dt) {
 
     if (e.state === "chase") {
       e.group.rotation.y = Math.atan2(tmp.x, tmp.z);
-      if (dist > type.attackStart) {
+      const next = chooseAttack(type, dist);
+      if (next === null) {
         pos.addScaledVector(tmp, type.speed * dt);
       } else {
         // 예고 시작. 이 순간 바라보던 방향이 공격 방향으로 고정됩니다.
         // 예고 중에는 플레이어를 따라 돌지 않으므로, 바닥 표시 밖으로 나가면 피할 수 있습니다
+        e.attack = next;
         e.lungeDir.copy(tmp);
         e.state = "windup";
-        e.timer = type.windup;
+        e.timer = type[next].windup;
       }
     } else if (e.state === "windup") {
       e.timer -= dt;
       if (e.timer <= 0) {
-        if (e.kind === "lunger") {
+        if (e.attack === "lunge") {
           // 예고를 시작할 때 고정해 둔 방향(lungeDir)으로 돌진 시작
           e.lungeHit = false;
           e.state = "lunge";
-          e.timer = type.lungeTime;
+          e.timer = type.lunge.time;
         } else {
-          // 근접 몹: 예고가 끝난 순간, 바라보는 방향의 부채꼴 안에 플레이어가 있으면 맞습니다.
+          // 휘두르기: 예고가 끝난 순간, 바라보는 방향의 부채꼴 안에 플레이어가 있으면 맞습니다.
           // 판정 방식은 플레이어의 공격(combat.js)과 같습니다: 거리 확인 → 각도 확인
           const fx = Math.sin(e.group.rotation.y);
           const fz = Math.cos(e.group.rotation.y);
           const dot = tmp.x * fx + tmp.z * fz;   // 길이 1인 두 방향의 내적 = 사이 각도의 코사인
           const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
           // 플레이어가 적의 몸 안에 겹쳐 서 있으면 방향과 관계없이 맞습니다(겹쳐 서면 안전해지는 것을 막음)
-          const inArc = angle <= type.arc / 2 || dist < cfg.radius;
-          if (dist < type.reach && inArc) hitPlayer(e.hitPenalty);
+          const inArc = angle <= type.melee.arc / 2 || dist < e.radius;
+          if (dist < type.melee.reach && inArc) hitPlayer(e.hitPenalty);
           e.state = "recover";
           e.timer = type.recover;
         }
       }
     } else if (e.state === "lunge") {
-      pos.addScaledVector(e.lungeDir, type.lungeSpeed * dt);
-      // 몸이 닿으면 피해. 닿는 판정은 돌진 한 번에 한 번만 합니다.
+      pos.addScaledVector(e.lungeDir, type.lunge.speed * dt);
+      // 몸이 닿으면 맞습니다. 닿는 판정은 돌진 한 번에 한 번만 합니다.
       // 구르기 무적으로 통과했다면 회피 성공이므로, 무적이 끝난 뒤 다시 맞지 않게 하기 위해서입니다
-      const touching = pos.distanceTo(player.position) < cfg.radius + CONFIG.player.radius;
+      const touching = pos.distanceTo(player.position) < e.radius + CONFIG.player.radius;
       if (touching && !e.lungeHit) {
         e.lungeHit = true;
         hitPlayer(e.hitPenalty);
@@ -205,22 +255,23 @@ export function updateEnemies(dt) {
       const dx = pos.x - other.group.position.x;
       const dz = pos.z - other.group.position.z;
       const d = Math.hypot(dx, dz);
-      const min = cfg.radius * 2;
+      const min = e.radius + other.radius;
       if (d < min && d > 0.0001) {
         pos.x += (dx / d) * (min - d) * 0.5;
         pos.z += (dz / d) * (min - d) * 0.5;
       }
     }
-    collide(pos, cfg.radius);
+    collide(pos, e.radius);
 
     // 겉모습: 피격 시 흰색, 예고 중에는 주황색으로 부풀어 오름, 돌진 중에는 붉은색
     // progress는 예고가 얼마나 진행됐는지 (0에서 시작해 1이 되면 공격)
-    const progress = e.state === "windup" ? 1 - e.timer / type.windup : 0;
+    const inWindup = e.state === "windup";
+    const progress = inWindup ? 1 - e.timer / type[e.attack].windup : 0;
     e.flash = Math.max(0, e.flash - dt);
     if (e.flash > 0) {
       e.mat.emissive.set(0xffffff);
       e.mat.emissiveIntensity = 1;
-    } else if (e.state === "windup") {
+    } else if (inWindup) {
       e.mat.emissive.set(0xff8a1f);
       e.mat.emissiveIntensity = 0.9;
     } else if (e.state === "lunge") {
@@ -232,8 +283,11 @@ export function updateEnemies(dt) {
     const swell = e.state === "lunge" ? 1.3 : 1 + 0.3 * progress;
     e.body.scale.set(swell, swell, swell);
 
-    // 공격 범위 표시는 예고 중에만 보이고, 공격이 가까워질수록 진해집니다
-    e.mark.visible = e.state === "windup";
-    e.markMat.opacity = 0.15 + 0.4 * progress;
+    // 공격 범위 표시: 예고 중인 공격의 표시만 보이고, 공격이 가까워질수록 진해집니다
+    for (const key in e.marks) {
+      const mark = e.marks[key];
+      mark.visible = inWindup && e.attack === key;
+      mark.material.opacity = 0.15 + 0.4 * progress;
+    }
   }
 }

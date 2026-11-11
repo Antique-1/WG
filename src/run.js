@@ -1,0 +1,87 @@
+import { CONFIG } from "./config.js";
+import { game, room, enemies, resetGame } from "./state.js";
+import { onTimeUp } from "./timer.js";
+import { getDamage } from "./progress.js";
+import { showResult, hideResult } from "./hud.js";
+import { buildRoom } from "./room.js";
+import { player } from "./player.js";
+import { spawnBoss, clearEnemies } from "./enemy.js";
+import { startFloor } from "./floor.js";
+import { openShop, closeShop } from "./shop.js";
+import { saveRun } from "./record.js";
+
+// ─────────────────────────────────────────────
+// 한 판의 흐름: 파밍 → 쇼핑 → 보스 → 결과
+// 단계는 game.phase에 적혀 있고, 단계를 바꾸는 일은 전부 이 파일에서 합니다
+//
+//   startRun()   파밍 시작 (phase = "farming")
+//   타이머 0     → enterShop()  (phase = "shop")
+//   도전 버튼    → startBoss()  (phase = "boss")
+//   보스 처치 또는 타이머 0 → finishRun()  (phase = "result")
+//   R 키         → startRun()
+// ─────────────────────────────────────────────
+
+// 새 판을 시작합니다. 모든 것을 처음 상태로 되돌리고 1층부터 파밍합니다
+export function startRun() {
+  resetGame();
+  hideResult();
+  closeShop();
+  startFloor(null);
+}
+
+// 파밍 종료: 환금 아이템을 전부 돈으로 바꾸고 쇼핑 화면을 엽니다
+function enterShop() {
+  game.phase = "shop";
+  game.money = game.lootValue;
+  openShop(startBoss);
+}
+
+// 보스전 시작: 보스 방을 만들고 타이머를 보스전 제한 시간으로 맞춥니다
+function startBoss() {
+  game.phase = "boss";
+  game.time = CONFIG.boss.time + game.bonus.bossTime;
+  game.timeMax = game.time;
+  game.bossHpRatio = 1;
+  // 파밍이 끝나는 순간에 남아 있던 무적·구르기·연출 값을 정리합니다
+  game.invuln = 0;
+  game.attackCd = 0;
+  game.roll = 0;
+  game.rollInvuln = 0;
+  game.rollCd = 0;
+  game.hitStop = 0;
+
+  clearEnemies();
+  buildRoom({ boss: true });
+  player.position.set(0, 0, room.halfH - 3);
+  spawnBoss();
+}
+
+// 한 판의 끝: 결과를 정리해서 기록에 남기고 결과 화면을 띄웁니다
+function finishRun(win) {
+  game.phase = "result";
+  const grade = CONFIG.equipment.grades[game.weapon.grade];
+  const result = {
+    win: win,
+    floor: game.floor,
+    level: game.level,
+    gradeName: grade.name,
+    damage: getDamage(),
+    timeLeft: game.time,
+    bossDamagePct: Math.round((1 - game.bossHpRatio) * 100),   // 보스 체력을 몇 % 깎았는지
+  };
+  showResult(result, saveRun(result));
+}
+
+// 타이머가 0이 됐을 때: 파밍 중이면 쇼핑으로, 보스전이면 실패로 끝납니다
+onTimeUp(function () {
+  if (game.phase === "farming") enterShop();
+  else if (game.phase === "boss") finishRun(false);
+});
+
+// 매 프레임 호출: 보스전에서 보스의 남은 체력을 확인하고, 다 깎였으면 승리로 끝냅니다
+export function updateRun() {
+  if (game.phase !== "boss") return;
+  const boss = enemies[0];
+  game.bossHpRatio = boss ? Math.max(0, boss.hp / boss.maxHp) : 0;
+  if (!boss) finishRun(true);
+}
