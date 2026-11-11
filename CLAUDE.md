@@ -34,7 +34,7 @@ npm run build    # 배포용 빌드, 오류 확인용으로도 사용
 
 - `index.html`: HUD(층, 체력, 안내 문구, 사망 화면) 마크업과 스타일
 - `src/` 아래에 용도별 모듈로 나뉘어 있다. 아래 순서대로 뒤 파일이 앞 파일을 가져다 쓴다(서로 물고 물리는 import는 만들지 않는다)
-  - `config.js`: 밸런스 숫자(`CONFIG`)
+  - `config.js`: 밸런스 숫자(`CONFIG`). 적 종류별 값은 `CONFIG.enemy.types`에 종류마다 한 항목씩 둔다
   - `utils.js`: 난수, 메모리 해제 같은 작은 도구 함수
   - `scene.js`: 렌더러, 카메라, 조명, 카메라 따라가기(`followTarget`)
   - `state.js`: 여러 파일이 같이 쓰는 데이터(`game`, `room`, `enemies`). 함수는 두지 않는다
