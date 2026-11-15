@@ -4,7 +4,7 @@ import { disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
 import { game } from "./state.js";
 import { showToast } from "./toast.js";
-import { lootValueAt } from "./progress.js";
+import { lootValueAt, getChestHits } from "./progress.js";
 import { collide } from "./room.js";
 import { player } from "./player.js";
 import { spawnLoot } from "./drop.js";
@@ -63,7 +63,7 @@ export function placeCenterObject(kind) {
     mesh.position.set(spot.x, 0.45, spot.z);
 
     // 남은 타격 수 눈금: 타격 수만큼의 칸을 상자 위에 한 줄로 놓습니다. 때릴 때마다 오른쪽부터 하나씩 어두워집니다
-    const hits = CONFIG.player.chestHits;
+    const hits = getChestHits();
     const step = TICK_ROW_WIDTH / hits;          // 칸 하나가 차지하는 너비(틈 포함)
     const ticks = [];
     for (let i = 0; i < hits; i++) {
@@ -117,7 +117,7 @@ export function hitChest() {
 
   // 1) 등급 승급 굴림. 확률은 "기준 타격 수(검)일 때의 확률 × (기준 타격 수 ÷ 이 캐릭터의 타격 수)"입니다.
   //    적게 때리는 캐릭터는 한 번에 오를 확률이 높아져서, 다 열었을 때의 기대 등급이 비슷해집니다
-  const chance = grade.upChance * (cfg.baseHits / CONFIG.player.chestHits);
+  const chance = grade.upChance * (cfg.baseHits / getChestHits());
   if (Math.random() < chance) {
     current.grade += 1;
     current.flash = cfg.flashTime;

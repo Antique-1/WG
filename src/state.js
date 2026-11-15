@@ -23,9 +23,11 @@ export function initialPerkState() {
 // 한 판을 시작할 때의 상태. 함수로 만들어 두면 다시 시작할 때 같은 값을 새로 얻을 수 있습니다
 function initialGame() {
   return {
-    // 지금 어느 단계인지: "farming"(탑 파밍) → "shop"(쇼핑) → "boss"(보스전) → "result"(결과)
+    // 지금 어느 단계인지: "select"(캐릭터 선택) → "farming"(탑 파밍) → "shop"(기지) → "boss"(보스전) → "result"(결과)
     phase: "farming",
+    character: "sword", // 이번 판의 캐릭터 (CONFIG.characters의 이름). 판을 시작할 때 run.js가 고른 것으로 바꿉니다
     floor: 1,
+    dodges: 0,          // 이번 판에 무적 구르기로 공격을 피한 횟수 (캐릭터 해금 조건에 씀)
 
     // 침식 타이머
     time: CONFIG.timer.start,     // 남은 시간(초). 0이 되면 파밍 또는 보스전이 끝남

@@ -6,7 +6,7 @@ import { collide } from "./room.js";
 import { mouse, readMoveInput } from "./input.js";
 import { loseTime } from "./timer.js";
 import { getStat, onRoll, onDodge, onHurt, useFreeHit } from "./perk.js";
-import { getRollCooldown, getRollCharges, getMoveSpeed } from "./progress.js";
+import { getCharacter, getRollCooldown, getRollCharges, getMoveSpeed } from "./progress.js";
 
 // ─────────────────────────────────────────────
 // 플레이어: 겉모습, 이동, 조준, 구르기, 맞았을 때의 처리
@@ -20,6 +20,11 @@ const playerBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 0.9, 6, 14), pl
 playerBody.position.y = 0.95;
 playerBody.castShadow = true;
 player.add(playerBody);
+
+// 이번 판 캐릭터의 색으로 몸을 칠합니다 (판을 시작할 때 run.js가 호출)
+export function applyCharacterLook() {
+  playerMat.color.set(getCharacter().color);
+}
 
 // 바라보는 방향 표시
 const nose = new THREE.Mesh(
@@ -147,6 +152,7 @@ export function updateSwingEffect(rawDt) {
 export function hitPlayer(timeLoss) {
   // 구르기 무적 중이면 "무적으로 피한 것"입니다. 기지 선택지에 알립니다
   if (game.rollInvuln > 0) {
+    game.dodges += 1;
     onDodge(player.position.x, player.position.z);
     // (효과음 자리) 무적 구르기로 피했을 때
     return;

@@ -10,20 +10,55 @@ export const CONFIG = {
     start: 180,                // 시작 시간(초). 임시값
   },
 
+  // 모든 캐릭터가 같이 쓰는 값. 캐릭터마다 다른 값(공격 거리·각도·간격 등)은 아래 characters에 있습니다
   player: {
     speed: 7,
     radius: 0.5,
-    attackRange: 2.6,          // 공격이 닿는 거리
-    attackArc: Math.PI * 0.6,  // 부채꼴 각도 (108도)
-    attackCooldown: 0.38,
-    chestHits: 8,              // 황금 상자를 여는 데 필요한 타격 수 (8 × 0.38초 = 약 3초)
     invulnTime: 0.5,           // 맞은 뒤 무적 시간
     knockback: 6,              // 때렸을 때 적을 밀어내는 세기
     // 구르기 (임시값: 직접 플레이해 보고 조정)
     rollSpeed: 14,             // 구르는 동안의 이동 속도 (걷기의 2배)
     rollTime: 0.3,             // 구르기 지속 시간. 거리 = 속도 × 시간 = 약 4.2칸
     rollInvuln: 0.25,          // 구르기 시작부터 무적인 시간 (끝나기 직전 0.05초는 맞을 수 있음)
-    rollCooldown: 0.8,         // 구르기를 시작한 순간부터 다음 구르기까지 걸리는 시간
+  },
+
+  // 캐릭터(무기): 판을 시작하기 전에 고릅니다. 공격하는 모양이 서로 다릅니다 (전부 임시값)
+  //   attackRange    공격이 닿는 거리(칸)
+  //   attackArcDeg   부채꼴 각도(도)
+  //   attackCooldown 공격 간격(초)
+  //   damageMult     한 대의 피해 배수. 쉬지 않고 때릴 때의 초당 피해가 비슷하도록 "공격 간격 ÷ 0.38"에 맞췄습니다
+  //                  (검 12 ÷ 0.38초 ≈ 창 14 ÷ 0.45초 ≈ 쌍검 7 ÷ 0.22초 ≈ 대검 25 ÷ 0.8초 ≈ 초당 31)
+  //   rollCooldown   구르기 횟수 하나가 다시 차는 시간(초)
+  //   chestHits      황금 상자를 여는 데 필요한 타격 수. 여는 시간이 약 3초로 비슷하도록 맞췄습니다
+  //   unlock         해금 조건. 없으면(null) 처음부터 사용 가능
+  //                    stat: 한 판의 결과 가운데 무엇을 볼지 (floor 도달 층, dodges 무적 구르기로 피한 횟수,
+  //                          bossDamagePct 보스 체력을 깎은 비율 %)
+  //                    value: 그 값이 이 숫자 이상이면 해금 / text: 화면에 보여 줄 조건 설명
+  characters: {
+    sword: {
+      name: "검사", desc: "고르게 넓은 베기", color: 0x4fb3ff,
+      attackRange: 2.6, attackArcDeg: 108, attackCooldown: 0.38, damageMult: 1,
+      rollCooldown: 0.8, chestHits: 8,
+      unlock: null,
+    },
+    spear: {
+      name: "창병", desc: "좁고 긴 찌르기", color: 0x6fe0a0,
+      attackRange: 4.2, attackArcDeg: 30, attackCooldown: 0.45, damageMult: 1.18,
+      rollCooldown: 0.8, chestHits: 7,
+      unlock: { stat: "floor", value: 10, text: "한 판에 10층 도달" },
+    },
+    dual: {
+      name: "쌍검", desc: "짧고 빠른 연타. 구르기 쿨타임이 짧음", color: 0xffb86b,
+      attackRange: 1.8, attackArcDeg: 100, attackCooldown: 0.22, damageMult: 0.58,
+      rollCooldown: 0.5, chestHits: 14,
+      unlock: { stat: "dodges", value: 30, text: "한 판에 무적 구르기로 30번 회피" },
+    },
+    great: {
+      name: "대검", desc: "느리고 강한 한 방", color: 0xd67bff,
+      attackRange: 3.0, attackArcDeg: 150, attackCooldown: 0.8, damageMult: 2.1,
+      rollCooldown: 0.8, chestHits: 4,
+      unlock: { stat: "bossDamagePct", value: 50, text: "보스 체력을 50% 이상 깎기" },
+    },
   },
 
   // 레벨과 무기는 탑에서는 오르지 않습니다. 탑은 돈(환금 아이템)만 버는 구간이고,
@@ -35,7 +70,7 @@ export const CONFIG = {
 
   // 장비(무기): 공격력 = 무기 공격력 × 레벨 보정 × 쇼핑 보정
   equipment: {
-    baseDamage: 12,            // 맨 처음 들고 있는 무기의 공격력
+    baseDamage: 12,            // 맨 처음 들고 있는 무기의 공격력 (여기에 캐릭터의 damageMult가 곱해짐)
     // 등급 5단계. 이름과 색은 임시이고, 약 20단계 구조로 바꿀 예정입니다
     grades: [
       { name: "일반", color: "#9aa3ad" },
@@ -89,7 +124,7 @@ export const CONFIG = {
   // 황금 상자: 황금 상자 방에만 있고, 공격해서 엽니다 (전부 임시값)
   //   때릴 때마다 확률로 등급이 한 단계 오르고, 정해진 타격 수만큼 때리면 그때의 등급으로 열립니다.
   //   때리는 동안에도 침식 타이머는 흐릅니다. 그 시간만큼 보상이 큽니다
-  //   타격 수는 캐릭터마다 다릅니다(CONFIG.player.chestHits). 여는 데 걸리는 시간을 비슷하게 맞추기 위해서입니다
+  //   타격 수는 캐릭터마다 다릅니다(characters의 chestHits). 여는 데 걸리는 시간을 비슷하게 맞추기 위해서입니다
   goldChest: {
     // 등급 4단계. 레어에서 시작합니다
     //   rewardMult: 열렸을 때 받는 값 = 그 층 환금 아이템 값 × 이 배수

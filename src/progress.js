@@ -10,26 +10,32 @@ import { getStat, hasFamilyBonus } from "./perk.js";
 // 계산한 값을 따로 저장해 두지 않으므로, 선택지가 늘거나 조건이 바뀌면 바로 반영됩니다
 // ─────────────────────────────────────────────
 
-// 지금의 공격력 = 무기 공격력 × 레벨 보정 × 선택지의 공격력 증가
+// 이번 판 캐릭터의 설정값 (CONFIG.characters 안의 항목)
+export function getCharacter() {
+  return CONFIG.characters[game.character];
+}
+
+// 지금의 공격력 = 무기 공격력 × 캐릭터의 피해 배수 × 레벨 보정 × 선택지의 공격력 증가
 // (한 대의 실제 피해는 여기에 "피해 증가"와 치명타가 더 곱해집니다 → combat.js의 attack)
 export function getDamage() {
   const levelMult = 1 + CONFIG.level.damagePerLevel * (game.level - 1);
-  return Math.round(game.weapon.damage * levelMult * (1 + getStat("power") / 100));
+  return Math.round(game.weapon.damage * getCharacter().damageMult * levelMult * (1 + getStat("power") / 100));
 }
 
 // 지금의 공격 간격(초). 선택지의 "공격 간격 감소"(haste)만큼 짧아지고, 대가로 붙은 "공격 간격 증가"(slow)만큼 길어집니다
 export function getAttackInterval() {
-  return CONFIG.player.attackCooldown * (1 - getStat("haste") / 100) * (1 + getStat("slow") / 100);
+  return getCharacter().attackCooldown * (1 - getStat("haste") / 100) * (1 + getStat("slow") / 100);
 }
 
 // 지금의 공격 거리(칸)
 export function getAttackRange() {
-  return CONFIG.player.attackRange + getStat("range");
+  return getCharacter().attackRange + getStat("range");
 }
 
-// 지금의 부채꼴 각도(라디안). 선택지의 수치는 도 단위라 라디안으로 바꿔 더합니다. 한 바퀴(360도)를 넘지 않습니다
+// 지금의 부채꼴 각도(라디안). 설정과 선택지의 수치는 도 단위라 더한 뒤 라디안으로 바꿉니다. 한 바퀴(360도)를 넘지 않습니다
 export function getAttackArc() {
-  return Math.min(Math.PI * 2, CONFIG.player.attackArc + getStat("arc") * Math.PI / 180);
+  const degrees = Math.min(360, getCharacter().attackArcDeg + getStat("arc"));
+  return degrees * Math.PI / 180;
 }
 
 // 치명타가 났을 때 피해가 몇 배가 되는지. 강타 계열 보너스가 열리면 더 커집니다
@@ -44,12 +50,17 @@ export function getMoveSpeed() {
 
 // 지금의 구르기 쿨타임(초)
 export function getRollCooldown() {
-  return CONFIG.player.rollCooldown * (1 - getStat("rollHaste") / 100);
+  return getCharacter().rollCooldown * (1 - getStat("rollHaste") / 100);
 }
 
 // 구르기를 몇 번까지 모아 둘 수 있는지. 회피 계열 보너스가 열리면 늘어납니다
 export function getRollCharges() {
   return hasFamilyBonus("evade") ? CONFIG.base.families.evade.rollCharges : 1;
+}
+
+// 황금 상자를 여는 데 필요한 타격 수 (캐릭터마다 다름)
+export function getChestHits() {
+  return getCharacter().chestHits;
 }
 
 // ── 환금 아이템 ──

@@ -1,36 +1,83 @@
+import { CONFIG } from "./config.js";
+
 // ─────────────────────────────────────────────
 // 기록: 브라우저의 localStorage에 저장합니다.
 // localStorage는 브라우저가 사이트마다 주는 작은 저장 공간으로, 창을 닫아도 남아 있습니다.
 // 글자만 저장할 수 있어서 객체는 JSON 글자로 바꿔서 넣고(JSON.stringify), 꺼낼 때 되돌립니다(JSON.parse)
+//
+// 저장하는 것 (캐릭터가 강해지는 것은 없습니다. 판 사이에 이어지는 성장은 두지 않습니다)
+//   characters  캐릭터별 기록. { sword: { runs 판 수, clears 보스 처치 수, bestFloor 최고 층, bestBossDamagePct 보스에게 준 최대 피해 }, ... }
+//   unlocked    캐릭터별 해금 여부. { sword: true, spear: false, ... }
+//   selected    마지막으로 고른 캐릭터 (다음에 켰을 때 기본으로 가리킴)
 // ─────────────────────────────────────────────
-const KEY = "tower-test-records";
+const KEY = "tower-test-records-v2";   // 저장 형식이 바뀌면 이름을 바꿔서 옛 기록과 섞이지 않게 합니다
 
-function emptyRecords() {
+function emptyCharacterRecord() {
   return { runs: 0, clears: 0, bestFloor: 0, bestBossDamagePct: 0 };
 }
 
+// 저장된 기록을 읽습니다. 저장된 것이 없거나 일부가 빠져 있어도 빈 값으로 채워서 온전한 모양으로 돌려줍니다
 export function loadRecords() {
+  let saved = null;
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY));
-    // 저장된 것이 없거나 형식이 달라도 빠진 값은 0으로 채워서 돌려줍니다
-    return Object.assign(emptyRecords(), saved);
+    saved = JSON.parse(localStorage.getItem(KEY));
   } catch (err) {
     // 저장소를 쓸 수 없거나(사생활 보호 모드 등) 내용이 깨져 있으면 빈 기록으로 시작합니다
-    return emptyRecords();
   }
+  const savedChars = (saved && saved.characters) || {};
+  const savedUnlocked = (saved && saved.unlocked) || {};
+
+  const records = { characters: {}, unlocked: {}, selected: null };
+  for (const id in CONFIG.characters) {
+    records.characters[id] = Object.assign(emptyCharacterRecord(), savedChars[id]);
+    // 해금 조건이 없는 캐릭터는 처음부터 쓸 수 있습니다
+    records.unlocked[id] = !CONFIG.characters[id].unlock || savedUnlocked[id] === true;
+  }
+  // 마지막으로 고른 캐릭터. 없거나 잠겨 있으면 쓸 수 있는 첫 캐릭터
+  const selectedOk = saved && records.unlocked[saved.selected];
+  records.selected = selectedOk ? saved.selected : Object.keys(CONFIG.characters).find(function (id) { return records.unlocked[id]; });
+  return records;
 }
 
-// 한 판의 결과를 기록에 반영하고, 반영된 기록을 돌려줍니다
-export function saveRun(result) {
-  const records = loadRecords();
-  records.runs += 1;
-  if (result.win) records.clears += 1;
-  records.bestFloor = Math.max(records.bestFloor, result.floor);
-  records.bestBossDamagePct = Math.max(records.bestBossDamagePct, result.bossDamagePct);
+function store(records) {
   try {
     localStorage.setItem(KEY, JSON.stringify(records));
   } catch (err) {
     // 저장에 실패해도 게임은 계속되게 합니다
   }
-  return records;
+}
+
+// 고른 캐릭터를 기억해 둡니다
+export function saveSelected(id) {
+  const records = loadRecords();
+  records.selected = id;
+  store(records);
+}
+
+// 한 판의 결과를 기록에 반영합니다. 이번 판으로 해금 조건을 채운 캐릭터가 있으면 해금합니다.
+// 돌려주는 값: { records 반영된 전체 기록, unlockedNow 이번에 새로 해금된 캐릭터 id 목록 }
+export function saveRun(result) {
+  const records = loadRecords();
+
+  // 이번에 플레이한 캐릭터의 기록
+  const mine = records.characters[result.character];
+  mine.runs += 1;
+  if (result.win) mine.clears += 1;
+  mine.bestFloor = Math.max(mine.bestFloor, result.floor);
+  mine.bestBossDamagePct = Math.max(mine.bestBossDamagePct, result.bossDamagePct);
+
+  // 해금 확인. 조건은 { stat, value }이고, 결과의 그 항목이 value 이상이면 해금입니다.
+  // 예: { stat: "floor", value: 10 } → 이번 판에 10층 이상 도달했으면 해금
+  const unlockedNow = [];
+  for (const id in CONFIG.characters) {
+    const unlock = CONFIG.characters[id].unlock;
+    if (!unlock || records.unlocked[id]) continue;
+    if (result[unlock.stat] >= unlock.value) {
+      records.unlocked[id] = true;
+      unlockedNow.push(id);
+    }
+  }
+
+  store(records);
+  return { records: records, unlockedNow: unlockedNow };
 }

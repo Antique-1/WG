@@ -121,6 +121,11 @@
     .shopbox .owned { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--dim); max-width: 900px; }
     .shopbox .owned b { margin-right: 8px; }
     .shopbox .owned .bonus { color: var(--gold); font-weight: 700; }
+    /* 캐릭터 선택 카드: 마지막으로 고른 캐릭터는 밝게, 잠긴 캐릭터는 해금 조건을 강조 */
+    .shopbox .card.character { width: 220px; min-height: 230px; }
+    .shopbox .card.character.selected { background: rgba(255,255,255,0.16); }
+    .shopbox .card .own.lock { color: var(--gold); }
+    #resultBody .unlock { color: var(--gold); font-weight: 800; }
   </style>
 </head>
 <body>
@@ -146,6 +151,9 @@
     </div>
     <div id="help">이동 WASD · 조준 마우스 · 공격 왼쪽 클릭 · 구르기 스페이스</div>
 
+    <!-- 캐릭터 선택 화면: 내용은 character.js가 채웁니다 -->
+    <div id="select" class="overlay shopbox"></div>
+
     <!-- 기지(쇼핑) 화면: 내용은 shop.js가 채웁니다 -->
     <div id="shop" class="overlay shopbox"></div>
 
@@ -157,7 +165,7 @@
       <h1 id="resultTitle">결과</h1>
       <div id="resultBody"></div>
       <p id="resultRecords"></p>
-      <p>R 키를 누르면 1층부터 다시 시작합니다</p>
+      <p>R 키를 누르면 캐릭터 선택으로 돌아갑니다</p>
     </div>
   </div>
   <script type="module" src="/src/main.js"></script>

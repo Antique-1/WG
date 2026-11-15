@@ -5,7 +5,7 @@ import { getStat } from "./perk.js";
 import { getDamage, getRollCharges } from "./progress.js";
 import { showResult, hideResult } from "./hud.js";
 import { buildRoom } from "./room.js";
-import { player } from "./player.js";
+import { player, applyCharacterLook } from "./player.js";
 import { spawnBoss, clearEnemies } from "./enemy.js";
 import { collectAllDrops } from "./drop.js";
 import { clearCenterObject } from "./chest.js";
@@ -13,24 +13,38 @@ import { closeTimeShop } from "./timeshop.js";
 import { startFloor } from "./floor.js";
 import { openShop, closeShop } from "./shop.js";
 import { saveRun } from "./record.js";
+import { openCharacterSelect, closeCharacterSelect } from "./character.js";
 
 // ─────────────────────────────────────────────
 // 한 판의 흐름: 파밍 → 기지(쇼핑) → 보스 → 결과
 // 단계는 game.phase에 적혀 있고, 단계를 바꾸는 일은 전부 이 파일에서 합니다
 //
-//   startRun()   파밍 시작 (phase = "farming")
+//   openSelect() 캐릭터 선택 화면 (phase = "select"). 게임을 켰을 때와 결과 화면에서 R을 눌렀을 때
+//   캐릭터 선택  → startRun()   파밍 시작 (phase = "farming")
 //   타이머 0     → enterShop()  (phase = "shop")
 //   도전 버튼    → startBoss()  (phase = "boss")
 //   보스 처치 또는 타이머 0 → finishRun()  (phase = "result")
-//   R 키         → startRun()
+//   R 키         → openSelect()
 // ─────────────────────────────────────────────
 
-// 새 판을 시작합니다. 모든 것을 처음 상태로 되돌리고 1층부터 파밍합니다
-export function startRun() {
-  resetGame();
+// 캐릭터 선택 화면을 엽니다. 캐릭터를 고르면 그 캐릭터로 새 판을 시작합니다
+export function openSelect() {
+  game.phase = "select";
   hideResult();
   closeShop();
   closeTimeShop();
+  openCharacterSelect(startRun);
+}
+
+// 새 판을 시작합니다. 모든 것을 처음 상태로 되돌리고, 고른 캐릭터로 1층부터 파밍합니다
+export function startRun(characterId) {
+  resetGame();
+  game.character = characterId;
+  applyCharacterLook();
+  hideResult();
+  closeShop();
+  closeTimeShop();
+  closeCharacterSelect();
   startFloor("normal");
 }
 
@@ -70,8 +84,11 @@ function finishRun(win) {
   game.phase = "result";
   const grade = CONFIG.equipment.grades[game.weapon.grade];
   const result = {
+    character: game.character,
     win: win,
     floor: game.floor,
+    dodges: game.dodges,                       // 무적 구르기로 피한 횟수
+    perkCount: Object.keys(game.perks).length, // 기지에서 고른 선택지 종류 수
     level: game.level,
     gradeName: grade.name,
     damage: getDamage(),

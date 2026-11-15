@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.js";
 import { game, enemies } from "./state.js";
-import { getDamage } from "./progress.js";
+import { getDamage, getCharacter } from "./progress.js";
 
 // ─────────────────────────────────────────────
 // 화면 정보 (HTML): index.html의 요소를 찾아서 글자와 표시 여부만 바꿉니다.
@@ -58,7 +58,7 @@ export function updateHud(rawDt) {
   el.timeText.classList.toggle("hit", game.invuln > 0);
 
   // 캐릭터의 강함 (탑에서는 변하지 않고 기지에서만 오릅니다)
-  setText(el.statLevel, "Lv." + game.level + " · 공격력 " + getDamage());
+  setText(el.statLevel, getCharacter().name + " · Lv." + game.level + " · 공격력 " + getDamage());
   const grade = CONFIG.equipment.grades[game.weapon.grade];
   setText(el.weaponGrade, "[" + grade.name + "]");
   el.weaponGrade.style.color = grade.color;
@@ -80,8 +80,10 @@ export function updateHud(rawDt) {
   el.bossFill.style.width = game.bossHpRatio * 100 + "%";
 }
 
-// 결과 화면. result는 run.js의 finishRun이 만든 요약, records는 저장된 기록입니다
-export function showResult(result, records) {
+// 결과 화면. result는 run.js의 finishRun이 만든 요약,
+// saved는 record.js의 saveRun이 돌려준 것({ records 전체 기록, unlockedNow 이번에 해금된 캐릭터들 })입니다
+export function showResult(result, saved) {
+  const character = CONFIG.characters[result.character];
   setText(el.resultTitle, result.win ? "보스 처치!" : "실패");
   el.resultTitle.classList.toggle("win", result.win);
 
@@ -91,12 +93,20 @@ export function showResult(result, records) {
   } else {
     lines.push("보스 체력을 " + result.bossDamagePct + "% 깎았습니다");
   }
-  lines.push(result.floor + "층 도달 · Lv." + result.level + " · [" + result.gradeName + "] 무기 · 공격력 " + result.damage);
+  lines.push(character.name + " · " + result.floor + "층 도달 · Lv." + result.level + " · [" + result.gradeName + "] 무기 · 공격력 " + result.damage);
+  lines.push("기지에서 고른 선택지 " + result.perkCount + "개 · 무적 구르기로 피한 횟수 " + result.dodges + "번");
+  // 이번 판으로 새로 해금된 캐릭터가 있으면 알려 줍니다
+  for (const id of saved.unlockedNow) {
+    lines.push('<span class="unlock">새 캐릭터 해금: ' + CONFIG.characters[id].name + "</span>");
+    // (효과음 자리) 캐릭터 해금
+  }
   el.resultBody.innerHTML = lines.map(function (line) { return "<p>" + line + "</p>"; }).join("");
 
+  // 기록은 캐릭터별로 따로 남습니다
+  const record = saved.records.characters[result.character];
   setText(
     el.resultRecords,
-    "기록: " + records.runs + "판 중 " + records.clears + "번 처치 · 최고 " + records.bestFloor + "층 · 보스에게 준 최대 피해 " + records.bestBossDamagePct + "%"
+    character.name + " 기록: " + record.runs + "판 중 " + record.clears + "번 처치 · 최고 " + record.bestFloor + "층 · 보스에게 준 최대 피해 " + record.bestBossDamagePct + "%"
   );
   el.result.classList.add("show");
 }

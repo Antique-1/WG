@@ -10,7 +10,7 @@ import { updateDrops } from "./drop.js";
 import { updateChest } from "./chest.js";
 import { attack, resolveDodgeAreas, updateAreaFx } from "./combat.js";
 import { updateFloor } from "./floor.js";
-import { startRun, updateRun } from "./run.js";
+import { openSelect, updateRun } from "./run.js";
 
 // ─────────────────────────────────────────────
 // 시작점: 각 기능 파일을 불러와서 매 프레임 순서대로 실행합니다.
@@ -37,18 +37,19 @@ import { startRun, updateRun } from "./run.js";
 //   timeshop.js 침식 상점 창 (침식 시간으로 구매)
 //   floor.js    층 시작·클리어·다음 층
 //   shop.js     판이 끝난 뒤의 기지 화면 (돈을 내고 선택지 뽑기)
-//   record.js   기록 저장 (localStorage)
-//   run.js      한 판의 흐름 (파밍 → 기지 → 보스 → 결과)
+//   record.js   기록과 캐릭터 해금 저장 (localStorage)
+//   character.js 캐릭터 선택 화면
+//   run.js      한 판의 흐름 (캐릭터 선택 → 파밍 → 기지 → 보스 → 결과)
 // ─────────────────────────────────────────────
 
-// 게임이 흘러가는 중인지. 쇼핑과 결과 화면, 그리고 침식 상점 창이 열려 있는 동안에는 멈춰 있습니다
+// 게임이 흘러가는 중인지. 캐릭터 선택·기지·결과 화면, 그리고 침식 상점 창이 열려 있는 동안에는 멈춰 있습니다
 function isPlaying() {
   return (game.phase === "farming" || game.phase === "boss") && !game.paused;
 }
 
 // 한 번 누를 때 한 번만 실행되는 동작 (누르고 있는 동안 계속되는 이동은 input.js가 처리)
 window.addEventListener("keydown", function (e) {
-  if (e.code === "KeyR" && game.phase === "result") startRun();
+  if (e.code === "KeyR" && game.phase === "result") openSelect();
   if (e.code === "Space") {
     e.preventDefault();          // 스페이스로 페이지가 스크롤되는 것을 막음
     // 누르고 있어도 한 번만 구르도록, 자동 반복 입력은 무시
@@ -94,5 +95,5 @@ function frame() {
   renderer.render(scene, camera);
 }
 
-startRun();
+openSelect();   // 캐릭터를 고르면 판이 시작됩니다
 frame();

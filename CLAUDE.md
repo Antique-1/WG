@@ -37,10 +37,10 @@ npm run build    # 배포용 빌드, 오류 확인용으로도 사용
 
 - `index.html`: HUD(층, 침식 타이머, 성장 정보, 안내 문구, 보스 체력), 쇼핑·결과 화면의 마크업과 스타일
 - `src/` 아래에 용도별 모듈로 나뉘어 있다. 아래 순서대로 뒤 파일이 앞 파일을 가져다 쓴다(서로 물고 물리는 import는 만들지 않는다)
-  - `config.js`: 밸런스 숫자(`CONFIG`). 적 종류별 값은 `CONFIG.enemy.types`에 종류마다 한 항목씩 둔다
+  - `config.js`: 밸런스 숫자(`CONFIG`). 적 종류별 값은 `CONFIG.enemy.types`, 캐릭터별 값은 `CONFIG.characters`에 종류마다 한 항목씩 둔다
   - `utils.js`: 난수, 가중치 뽑기(`pickWeighted`), 메모리 해제 같은 작은 도구 함수
   - `scene.js`: 렌더러, 카메라, 조명, 카메라 따라가기(`followTarget`)
-  - `state.js`: 여러 파일이 같이 쓰는 데이터(`game`, `room`, `enemies`). 함수는 두지 않는다(처음 상태로 되돌리는 `resetGame`만 예외). 지금 단계는 `game.phase`(farming/shop/boss/result). 기지에서 뽑아 가진 선택지는 `game.perks`
+  - `state.js`: 여러 파일이 같이 쓰는 데이터(`game`, `room`, `enemies`). 함수는 두지 않는다(처음 상태로 되돌리는 `resetGame`만 예외). 지금 단계는 `game.phase`(select/farming/shop/boss/result), 이번 판의 캐릭터는 `game.character`. 기지에서 뽑아 가진 선택지는 `game.perks`
   - `toast.js`: 알림 문구를 상태에 적는다(그리는 것은 `hud.js`)
   - `timer.js`: 침식 타이머. 시간을 줄이는 길은 `loseTime` 하나이고, 0이 되면 `onTimeUp`으로 등록된 함수를 부른다
   - `perk.js`: 기지 선택지. "조건 × 효과"를 계산한다. 다른 파일은 `getStat("haste")`처럼 수치를 묻고, 일어난 일(`onRoll`, `onHurt` 등)을 알리기만 한다. 선택지 목록은 `CONFIG.base.perks`에 한 줄씩
@@ -57,8 +57,9 @@ npm run build    # 배포용 빌드, 오류 확인용으로도 사용
   - `timeshop.js`: 침식 상점 창. 침식 시간으로 산다. 열려 있는 동안 `game.paused`로 게임이 멈춘다
   - `floor.js`: 층 시작, 방 종류별 흐름(클리어 → 문 이동)
   - `shop.js`: 판이 끝난 뒤의 기지(쇼핑) 화면. 돈을 내고 선택지 3개를 뽑아 하나를 고른다(뽑기 규칙은 `perk.js`)
-  - `record.js`: 기록 저장(localStorage)
-  - `run.js`: 한 판의 흐름. 단계 전환(파밍 → 쇼핑 → 보스 → 결과)은 전부 여기서 한다
+  - `record.js`: 캐릭터별 기록과 캐릭터 해금 저장(localStorage). 해금 조건 확인도 여기서 한다(`saveRun`)
+  - `character.js`: 캐릭터 선택 화면
+  - `run.js`: 한 판의 흐름. 단계 전환(캐릭터 선택 → 파밍 → 기지 → 보스 → 결과)은 전부 여기서 한다
   - `main.js`: 시작점. 한 번 누르는 키 동작과 메인 루프(`frame`)
 
 새 기능은 맞는 파일에 넣고, 맞는 파일이 없으면 새 모듈을 먼저 제안할 것.
