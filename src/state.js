@@ -15,6 +15,8 @@ export function initialPerkState() {
     stacks: 0,          // 연속으로 적중한 횟수 (누적 효과)
     stackTimer: 0,      // 이 시간이 0이 되도록 못 때리면 누적이 초기화됨
     buffs: {},          // 시간제 효과의 남은 시간. 예: { rage: 3.2 }
+    dodgeSpots: [],     // 무적으로 피한 자리들. 그 자리의 범위 피해(잔영)를 combat.js가 처리하고 비움
+    freeHitsUsed: 0,    // 집념 계열 보너스: 시간을 잃지 않고 넘긴 피격 횟수
   };
 }
 
@@ -63,7 +65,8 @@ function initialGame() {
     swing: 0,           // 공격 궤적 표시 시간
     roll: 0,            // 구르기 남은 시간 (0보다 크면 구르는 중)
     rollInvuln: 0,      // 구르기 무적 남은 시간
-    rollCd: 0,          // 다음 구르기까지 남은 시간
+    rollCharges: 1,     // 지금 쓸 수 있는 구르기 횟수 (보통 최대 1, 회피 계열 보너스가 있으면 2)
+    rollCd: 0,          // 구르기 횟수가 하나 다시 찰 때까지 남은 시간
     rollDirX: 0,        // 구르는 방향 (구르기 시작할 때 정해지고 도중에 바뀌지 않음)
     rollDirZ: 0,
   };

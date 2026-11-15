@@ -2,7 +2,7 @@ import { CONFIG } from "./config.js";
 import { game, room, enemies, resetGame, initialPerkState } from "./state.js";
 import { onTimeUp } from "./timer.js";
 import { getStat } from "./perk.js";
-import { getDamage } from "./progress.js";
+import { getDamage, getRollCharges } from "./progress.js";
 import { showResult, hideResult } from "./hud.js";
 import { buildRoom } from "./room.js";
 import { player } from "./player.js";
@@ -55,6 +55,7 @@ function startBoss() {
   game.roll = 0;
   game.rollInvuln = 0;
   game.rollCd = 0;
+  game.rollCharges = getRollCharges();   // 회피 계열 보너스가 있으면 2번을 채운 채로 시작
   game.hitStop = 0;
 
   clearEnemies();

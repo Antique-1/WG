@@ -5,8 +5,8 @@ import { game } from "./state.js";
 import { collide } from "./room.js";
 import { mouse, readMoveInput } from "./input.js";
 import { loseTime } from "./timer.js";
-import { onRoll, onDodge, onHurt } from "./perk.js";
-import { getRollCooldown } from "./progress.js";
+import { getStat, onRoll, onDodge, onHurt, useFreeHit } from "./perk.js";
+import { getRollCooldown, getRollCharges, getMoveSpeed } from "./progress.js";
 
 // ─────────────────────────────────────────────
 // 플레이어: 겉모습, 이동, 조준, 구르기, 맞았을 때의 처리
@@ -29,21 +29,30 @@ const nose = new THREE.Mesh(
 nose.position.set(0, 1.15, 0.55);
 player.add(nose);
 
-// 공격 궤적 (부채꼴). 공격하면 잠깐 나타났다가 사라집니다
-export const SWING_TIME = 0.14;
+// 공격 궤적 (부채꼴). 공격하면 잠깐 나타났다가 사라집니다.
+// 공격 거리와 각도는 기지 선택지에 따라 달라지므로, 도형은 공격할 때 그때의 크기로 만듭니다(showSwing)
+const SWING_TIME = 0.14;
 const swingMat = new THREE.MeshBasicMaterial({
   color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false,
 });
-const swingMesh = new THREE.Mesh(
-  new THREE.RingGeometry(
-    0.7, CONFIG.player.attackRange, 28, 1,
-    -Math.PI / 2 - CONFIG.player.attackArc / 2, CONFIG.player.attackArc
-  ),
-  swingMat
-);
+const swingMesh = new THREE.Mesh(new THREE.BufferGeometry(), swingMat);
 swingMesh.rotation.x = -Math.PI / 2;
 swingMesh.position.y = 0.15;
 player.add(swingMesh);
+let swingRange = 0;   // 지금 궤적 도형이 어떤 거리와 각도로 만들어져 있는지
+let swingArc = 0;
+
+// 공격 궤적을 보여 줍니다. 거리나 각도가 지난번과 다를 때만 도형을 새로 만듭니다(매번 만들면 낭비)
+export function showSwing(range, arc) {
+  if (range !== swingRange || arc !== swingArc) {
+    swingMesh.geometry.dispose();
+    // 원의 일부만 그립니다. 시작 각도를 -90도 기준으로 잡아야 눕혔을 때 부채꼴의 가운데가 앞을 향합니다
+    swingMesh.geometry = new THREE.RingGeometry(Math.min(0.7, range * 0.3), range, 28, 1, -Math.PI / 2 - arc / 2, arc);
+    swingRange = range;
+    swingArc = arc;
+  }
+  game.swing = SWING_TIME;
+}
 
 // 조준 계산용 (매 프레임 새로 만들지 않도록 한 번만 만들어 재사용)
 const raycaster = new THREE.Raycaster();
@@ -53,7 +62,8 @@ const aimPoint = new THREE.Vector3();
 // 구르기 시작. 이동 키를 누르고 있으면 그 방향으로, 아니면 바라보는 방향으로 구릅니다
 export function tryRoll() {
   const cfg = CONFIG.player;
-  if (game.rollCd > 0) return;
+  // 쓸 수 있는 횟수가 없거나 이미 구르는 중이면 구르지 않습니다
+  if (game.rollCharges <= 0 || game.roll > 0) return;
 
   const move = readMoveInput();
   if (move.x !== 0 || move.z !== 0) {
@@ -65,7 +75,9 @@ export function tryRoll() {
   }
   game.roll = cfg.rollTime;
   game.rollInvuln = cfg.rollInvuln;
-  game.rollCd = getRollCooldown();
+  // 횟수를 하나 쓰고, 다시 차는 시간이 돌고 있지 않으면 지금부터 잽니다
+  game.rollCharges -= 1;
+  if (game.rollCd <= 0) game.rollCd = getRollCooldown();
   onRoll();   // 기지 선택지에 "굴렀다"를 알림 (구르기 직후 효과용)
   // (효과음 자리) 구르기
 }
@@ -80,8 +92,9 @@ export function updatePlayer(dt) {
     player.position.z += game.rollDirZ * cfg.rollSpeed * dt;
   } else {
     const move = readMoveInput();
-    player.position.x += move.x * cfg.speed * dt;
-    player.position.z += move.z * cfg.speed * dt;
+    const speed = getMoveSpeed();
+    player.position.x += move.x * speed * dt;
+    player.position.z += move.z * speed * dt;
   }
   collide(player.position, cfg.radius);
 
@@ -97,7 +110,18 @@ export function updatePlayer(dt) {
   game.invuln = Math.max(0, game.invuln - dt);
   game.roll = Math.max(0, game.roll - dt);
   game.rollInvuln = Math.max(0, game.rollInvuln - dt);
-  game.rollCd = Math.max(0, game.rollCd - dt);
+
+  // 구르기 횟수 채우기: 최대보다 적으면 쿨타임이 돌고, 끝날 때마다 하나씩 찹니다
+  const maxCharges = getRollCharges();
+  if (game.rollCharges < maxCharges) {
+    game.rollCd -= dt;
+    if (game.rollCd <= 0) {
+      game.rollCharges += 1;
+      game.rollCd = game.rollCharges < maxCharges ? getRollCooldown() : 0;
+    }
+  } else {
+    game.rollCd = 0;
+  }
 
   // 무적 시간 동안 깜빡임
   playerBody.visible = game.invuln <= 0 || Math.floor(game.invuln * 20) % 2 === 0;
@@ -123,7 +147,7 @@ export function updateSwingEffect(rawDt) {
 export function hitPlayer(timeLoss) {
   // 구르기 무적 중이면 "무적으로 피한 것"입니다. 기지 선택지에 알립니다
   if (game.rollInvuln > 0) {
-    onDodge();
+    onDodge(player.position.x, player.position.z);
     // (효과음 자리) 무적 구르기로 피했을 때
     return;
   }
@@ -133,5 +157,9 @@ export function hitPlayer(timeLoss) {
   game.shake = Math.max(game.shake, 0.45);
   onHurt();   // 기지 선택지에 "맞았다"를 알림
   // (효과음 자리) 맞았을 때
-  loseTime(timeLoss);
+
+  // 집념 계열 보너스: 보스전에서 처음 맞는 한 대는 시간을 잃지 않습니다
+  if (useFreeHit()) return;
+  // 선택지 "굳은살"만큼 잃는 시간이 줄어듭니다
+  loseTime(timeLoss * (1 - getStat("guard") / 100));
 }

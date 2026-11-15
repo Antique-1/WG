@@ -87,6 +87,31 @@ export function takePerk(perk, rarity) {
   }
 }
 
+// ── 계열 ──
+
+// 그 계열의 선택지를 몇 개 가졌는지. 등급과 상관없이 고른 선택지 하나를 1개로 셉니다
+export function familyCount(family) {
+  let count = 0;
+  for (const id in game.perks) {
+    if (perkById(id).family === family) count += game.perks[id].picks;
+  }
+  return count;
+}
+
+// 그 계열의 보너스가 열렸는지 (같은 계열을 familyBonusCount개 이상 모았는지)
+export function hasFamilyBonus(family) {
+  return familyCount(family) >= cfg.familyBonusCount;
+}
+
+// 집념 계열 보너스: 보스전에서 처음 맞는 한 대는 시간을 잃지 않습니다.
+// 맞았을 때 호출합니다. 이번 피격을 시간 손실 없이 넘길 수 있으면 true를 돌려주고 한 번 쓴 것으로 셉니다
+export function useFreeHit() {
+  if (game.phase !== "boss" || !hasFamilyBonus("grit")) return false;
+  if (game.perkState.freeHitsUsed >= cfg.families.grit.freeHits) return false;
+  game.perkState.freeHitsUsed += 1;
+  return true;
+}
+
 // ── 조건 ──
 
 // 지금 이 선택지의 조건이 맞는지. 맞으면 1, 아니면 0을 돌려줍니다.
@@ -119,7 +144,10 @@ export function getStat(stat) {
   for (const id in game.perks) {
     const perk = perkById(id);
     const owned = game.perks[id];
-    if (perk.stat === stat) sum += owned.total * activeAmount(perk);
+    const amount = activeAmount(perk);
+    if (perk.stat === stat) sum += owned.total * amount;
+    // 대가로 붙는 수치(also)는 등급과 관계없이 고른 횟수만큼 더해집니다
+    if (perk.also && perk.also.stat === stat) sum += perk.also.value * owned.picks * amount;
   }
   const cap = cfg.statCaps[stat];
   return cap === undefined ? sum : Math.min(sum, cap);
@@ -171,9 +199,11 @@ export function onRoll() {
   startBuffs("afterRoll");
 }
 
-// 무적 구르기로 공격을 피했을 때
-export function onDodge() {
+// 무적 구르기로 공격을 피했을 때. (x, z)는 피한 자리
+export function onDodge(x, z) {
   startBuffs("onDodge");
+  // 피한 자리의 범위 피해(잔영)는 적에게 피해를 주는 일이라 전투 코드(combat.js)가 합니다. 여기서는 자리만 적어 둡니다
+  game.perkState.dodgeSpots.push({ x: x, z: z });
 }
 
 // 맞았을 때

@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
-import { rollChoices, takePerk, describePerk, perkById, getStat } from "./perk.js";
+import { rollChoices, takePerk, describePerk, perkById, getStat, familyCount, hasFamilyBonus } from "./perk.js";
 import { getDamage, getAttackInterval, getRollCooldown } from "./progress.js";
 
 // ─────────────────────────────────────────────
@@ -53,7 +53,14 @@ function cardHtml(choice, index) {
   let html = '<button class="card" data-index="' + index + '" style="border-color:' + rarity.color + '">';
   html += '<span class="rarity" style="color:' + rarity.color + '">[' + rarity.name + "]</span>";
   html += "<strong>" + perk.name + "</strong>";
-  if (family) html += '<span class="family" style="color:' + family.color + '">' + family.name + "</span>";
+  // 계열과, 지금 그 계열을 몇 개 모았는지. 고르면 보너스가 열리는 카드는 알려 줍니다
+  if (family) {
+    const count = familyCount(perk.family);
+    const adds = !owned || perk.when === "always";   // 교체는 개수가 늘지 않습니다
+    const opens = adds && count + 1 === cfg.familyBonusCount;
+    html += '<span class="family" style="color:' + family.color + '">' + family.name + " (지금 " + count + "/" + cfg.familyBonusCount + ")" +
+            (opens ? " · 고르면 계열 보너스!" : "") + "</span>";
+  }
   html += '<span class="desc">' + describePerk(perk, choice.rarity) + "</span>";
   html += '<span class="own">' + ownText + "</span>";
   html += "</button>";
@@ -77,7 +84,12 @@ function ownedHtml() {
       names.push(perk.name + " " + detail);
     }
     if (names.length === 0) continue;
-    html += '<div><b style="color:' + family.color + '">' + family.name + "</b>" + names.join(" · ") + "</div>";
+    // 계열 이름 옆에 "모은 개수/보너스에 필요한 개수"를 보여 주고, 보너스가 열렸으면 그 내용을 덧붙입니다
+    const count = familyCount(key);
+    html += '<div><b style="color:' + family.color + '">' + family.name + " " + count + "/" + cfg.familyBonusCount + "</b>";
+    html += names.join(" · ");
+    if (hasFamilyBonus(key)) html += ' <span class="bonus">★ 계열 보너스: ' + family.bonus + "</span>";
+    html += "</div>";
   }
   return html;
 }

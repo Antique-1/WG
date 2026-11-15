@@ -3,9 +3,9 @@ import { CONFIG } from "./config.js";
 import { randInt, disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
 import { game, enemies } from "./state.js";
-import { getStat, ownedAreas, onAttackStart, onAttackEnd } from "./perk.js";
-import { getDamage, getAttackInterval } from "./progress.js";
-import { player, SWING_TIME } from "./player.js";
+import { getStat, ownedAreas, hasFamilyBonus, onAttackStart, onAttackEnd } from "./perk.js";
+import { getDamage, getAttackInterval, getAttackRange, getAttackArc, getCritMult } from "./progress.js";
+import { player, showSwing } from "./player.js";
 import { removeEnemy } from "./enemy.js";
 import { spawnDrops } from "./drop.js";
 import { getChestTarget, hitChest } from "./chest.js";
@@ -22,18 +22,17 @@ import { getChestTarget, hitChest } from "./chest.js";
 // 플레이어 앞의 부채꼴 안에, (x, z)에 있는 반지름 radius짜리 대상이 들어오는지 판정합니다.
 // 방법: 거리 확인 → 바라보는 방향과의 각도 확인. 들어오면 플레이어에서 대상까지의 거리를, 아니면 -1을 돌려줍니다
 function swingDistance(x, z, radius) {
-  const cfg = CONFIG.player;
   const dx = x - player.position.x;
   const dz = z - player.position.z;
   const dist = Math.hypot(dx, dz);
-  if (dist > cfg.attackRange + radius) return -1;
+  if (dist > getAttackRange() + radius) return -1;
 
   // 바라보는 방향(fx, fz)과 대상 방향의 내적 = 사이 각도의 코사인 (아주 가까우면 각도 무시)
   const fx = Math.sin(player.rotation.y);
   const fz = Math.cos(player.rotation.y);
   const dot = dist > 0.0001 ? (dx * fx + dz * fz) / dist : 1;
   const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
-  if (dist > 1.0 && angle > cfg.attackArc / 2) return -1;
+  if (dist > 1.0 && angle > getAttackArc() / 2) return -1;
   return dist;
 }
 
@@ -102,6 +101,21 @@ function areaDamage(x, z, radius, damage) {
   }
 }
 
+// 매 프레임 호출: 무적 구르기로 피한 자리가 있으면, 그 자리에 선택지 "잔영"의 범위 피해를 냅니다.
+// 피한 사실은 player.js가 perk.js에 알리고, perk.js는 자리만 적어 둡니다(game.perkState.dodgeSpots).
+// player.js가 이 파일을 직접 부르지 않는 이유: 이 파일이 player.js를 가져다 쓰고 있어서, 서로 물리게 되기 때문입니다
+export function resolveDodgeAreas() {
+  const spots = game.perkState.dodgeSpots;
+  if (spots.length === 0) return;
+  const power = getDamage();
+  for (const spot of spots) {
+    for (const area of ownedAreas("onDodge")) {
+      areaDamage(spot.x, spot.z, area.radius, Math.round(power * area.percent / 100));
+    }
+  }
+  spots.length = 0;   // 처리했으니 비웁니다
+}
+
 // 매 프레임 호출: 범위 표시가 안에서 바깥으로 퍼지며 흐려지게 합니다. 히트 스톱 중에도 보이도록 실제 시간을 받습니다
 export function updateAreaFx(rawDt) {
   for (const fx of areaFx.slice()) {
@@ -121,7 +135,7 @@ export function updateAreaFx(rawDt) {
 
 export function attack() {
   game.attackCd = getAttackInterval();
-  game.swing = SWING_TIME;
+  showSwing(getAttackRange(), getAttackArc());   // 지금의 공격 거리와 각도대로 궤적을 보여 줌
   // (효과음 자리) 공격을 휘둘렀을 때
 
   // 몇 번째 공격인지 셉니다. 이 호출 뒤부터 "세 번째 공격마다" 조건의 선택지가 켜진 상태로 계산됩니다
@@ -131,8 +145,11 @@ export function attack() {
   const power = getDamage();                                   // 공격력 (무기·레벨·공격력 증가)
   let damage = power * (1 + getStat("damage") / 100);          // 이 공격의 피해 증가
   const crit = Math.random() * 100 < getStat("crit");          // 치명타가 났는지
-  if (crit) damage *= CONFIG.base.critMult;
+  if (crit) damage *= getCritMult();
   damage = Math.round(damage);
+
+  // 연타 계열 보너스: 일정 확률로 이번 공격이 한 번 더 들어갑니다(맞은 적마다 같은 피해를 한 번 더)
+  const twice = hasFamilyBonus("combo") && Math.random() < CONFIG.base.families.combo.extraHitChance;
 
   let hitAny = false;
 
@@ -142,6 +159,7 @@ export function attack() {
     if (swingDistance(e.group.position.x, e.group.position.z, e.radius) < 0) continue;
     hitAny = true;
     damageEnemy(e, damage);
+    if (twice && e.hp > 0) damageEnemy(e, damage);
   }
 
   // 2) 황금 상자: 부채꼴 안에 있으면 한 대 때린 것으로 칩니다.

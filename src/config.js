@@ -143,18 +143,23 @@ export const CONFIG = {
       { name: "전설", color: "#ff9a3d", weight: 1 },
     ],
 
-    // 계열 4개
+    // 계열 4개. 같은 계열의 선택지를 familyBonusCount개 모으면 그 계열의 보너스가 열립니다
+    //   개수는 등급과 상관없이 고른 선택지 하나를 1개로 셉니다("항상" 선택지를 두 번 고르면 2개, 교체는 그대로 1개)
+    //   bonus: 화면에 보여 줄 설명. 그 뒤의 숫자가 실제 보너스 값입니다
+    familyBonusCount: 3,
     families: {
-      combo: { name: "연타", color: "#5fd3b3" },
-      heavy: { name: "강타", color: "#ff7a6b" },
-      evade: { name: "회피", color: "#7ab8ff" },
-      grit:  { name: "집념", color: "#d6a45b" },
+      combo: { name: "연타", color: "#5fd3b3", bonus: "모든 공격이 20% 확률로 한 번 더 들어감", extraHitChance: 0.2 },
+      heavy: { name: "강타", color: "#ff7a6b", bonus: "치명타 피해가 2배에서 3배로",           critMult: 3 },
+      evade: { name: "회피", color: "#7ab8ff", bonus: "구르기를 두 번까지 모아 둘 수 있음",     rollCharges: 2 },
+      grit:  { name: "집념", color: "#d6a45b", bonus: "보스전에서 처음 맞는 한 대는 시간을 잃지 않음", freeHits: 1 },
     },
 
     // 여러 선택지를 합친 값의 상한. 여기 없는 수치는 상한이 없습니다
     statCaps: {
       haste: 70,               // 공격 간격 감소는 전부 합쳐 70%까지만 적용
       rollHaste: 80,           // 구르기 쿨타임 감소는 80%까지 (구르기를 끊임없이 쓰는 것을 막는 임시 상한)
+      guard: 80,               // 맞을 때 잃는 시간 감소는 80%까지 (맞아도 시간을 안 잃게 되는 것을 막는 임시 상한)
+      bossSlow: 80,            // 보스 둔화는 80%까지 (보스가 완전히 멈추는 것을 막는 임시 상한)
     },
 
     // 선택지 목록. 새 선택지는 여기에 한 줄 추가하면 됩니다
@@ -174,6 +179,10 @@ export const CONFIG = {
     //             haste      공격 간격 감소(%)          power      공격력 증가(%). 범위 피해에도 반영됨
     //             damage     그 공격의 피해 증가(%)      crit       치명타 확률(%)
     //             rollHaste  구르기 쿨타임 감소(%)      bossTime   보스전 시간 증가(초)
+    //             arc        부채꼴 각도 증가(도)        range      공격 거리 증가(칸)
+    //             moveSpeed  이동 속도 증가(%)          guard      맞을 때 잃는 시간 감소(%)
+    //             bossSlow   보스가 느려지는 정도(%)     slow       공격 간격 증가(%). 대가로 붙는 수치
+    //   also    효과에 덧붙는 대가. { stat, value }: 고를 때마다 그 수치가 value만큼 더해집니다(등급과 무관)
     //   values  등급별 수치 [일반, 희귀, 영웅, 전설]. area 선택지는 "공격력의 몇 %"
     //   text    설명. {v} 자리에 등급별 수치가 들어갑니다. 조건 문구는 자동으로 앞에 붙습니다
     perks: [
@@ -181,18 +190,30 @@ export const CONFIG = {
       { id: "quickHands",  family: "combo", name: "빠른 손",      when: "always",    stat: "haste",     values: [6, 10, 15, 30],     text: "공격 간격 -{v}%" },
       { id: "chainCut",    family: "combo", name: "연속 베기",    when: "onHit",     stat: "damage",    values: [2, 3, 5, 10],       text: "피해 +{v}% 누적 (최대 10번, 맞거나 2초간 못 때리면 초기화)", stacks: 10 },
       { id: "shockwave",   family: "combo", name: "충격파",       when: "third",     area: 3,           values: [40, 65, 100, 200],  text: "주변 3칸에 공격력의 {v}% 범위 피해" },
+      { id: "wideCut",     family: "combo", name: "넓은 베기",    when: "always",    stat: "arc",       values: [15, 25, 40, 80],    text: "부채꼴 +{v}도" },
+      { id: "flurry",      family: "combo", name: "몰아치기",     when: "bossGap",   stat: "haste",     values: [12, 20, 30, 50],    text: "공격 간격 -{v}%" },
+      { id: "quicken",     family: "combo", name: "가속",         when: "lowTime",   stat: "haste",     values: [10, 16, 25, 45],    text: "공격 간격 -{v}%" },
       // ── 강타 ──
       { id: "sharpen",     family: "heavy", name: "날 세우기",    when: "always",    stat: "power",     values: [8, 13, 20, 40],     text: "공격력 +{v}%" },
       { id: "vitalSpot",   family: "heavy", name: "급소",         when: "always",    stat: "crit",      values: [6, 10, 15, 30],     text: "치명타 확률 +{v}%" },
       { id: "thirdStrike", family: "heavy", name: "세 번째 일격", when: "third",     stat: "damage",    values: [60, 100, 150, 300], text: "그 공격의 피해 +{v}%" },
+      { id: "longBlade",   family: "heavy", name: "긴 날",        when: "always",    stat: "range",     values: [0.3, 0.5, 0.8, 1.5], text: "공격 거리 +{v}칸" },
+      { id: "heavyBlow",   family: "heavy", name: "무거운 일격",  when: "always",    stat: "damage",    values: [40, 55, 75, 130],   text: "피해 +{v}%, 대신 공격 간격 +25%", also: { stat: "slow", value: 25 } },
+      { id: "exploit",     family: "heavy", name: "빈틈 노리기",  when: "bossGap",   stat: "damage",    values: [20, 32, 50, 100],   text: "피해 +{v}%" },
       // ── 회피 ──
       { id: "nimble",      family: "evade", name: "날랜 몸",      when: "always",    stat: "rollHaste", values: [10, 16, 25, 50],    text: "구르기 쿨타임 -{v}%" },
       { id: "rollCounter", family: "evade", name: "구르기 반격",  when: "afterRoll", stat: "damage",    values: [80, 130, 200, 400], text: "피해 +{v}%" },
       { id: "closeCall",   family: "evade", name: "아슬아슬",     when: "onDodge",   stat: "power",     values: [20, 32, 50, 100],   text: "공격력 +{v}%", duration: 3 },
+      { id: "lightFoot",   family: "evade", name: "가벼운 발",    when: "always",    stat: "moveSpeed", values: [6, 10, 15, 30],     text: "이동 속도 +{v}%" },
+      { id: "momentum",    family: "evade", name: "기세",         when: "afterRoll", stat: "haste",     values: [15, 24, 35, 60],    text: "공격 간격 -{v}%", duration: 2 },
+      { id: "afterimage",  family: "evade", name: "잔영",         when: "onDodge",   area: 3,           values: [100, 160, 250, 500], text: "주변 3칸에 공격력의 {v}% 범위 피해" },
       // ── 집념 ──
       { id: "leeway",      family: "grit",  name: "여유",         when: "always",    stat: "bossTime",  values: [5, 8, 12, 25],      text: "보스전 시간 +{v}초" },
       { id: "lastStand",   family: "grit",  name: "배수진",       when: "lowTime",   stat: "power",     values: [25, 40, 60, 120],   text: "공격력 +{v}%" },
       { id: "rage",        family: "grit",  name: "분노",         when: "onHurt",    stat: "power",     values: [20, 32, 50, 100],   text: "공격력 +{v}%", duration: 5 },
+      { id: "callus",      family: "grit",  name: "굳은살",       when: "always",    stat: "guard",     values: [10, 16, 25, 50],    text: "맞을 때 잃는 시간 -{v}%" },
+      { id: "pressure",    family: "grit",  name: "압박",         when: "lowTime",   stat: "bossSlow",  values: [15, 25, 35, 60],    text: "보스가 {v}% 느려짐" },
+      { id: "endure",      family: "grit",  name: "버티기",       when: "onHurt",    stat: "bossSlow",  values: [20, 30, 45, 70],    text: "보스가 {v}% 느려짐", duration: 3 },
     ],
   },
 

@@ -4,6 +4,7 @@ import { rand, disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
 import { game, room, enemies } from "./state.js";
 import { collide } from "./room.js";
+import { getStat } from "./perk.js";
 import { player, hitPlayer } from "./player.js";
 
 // ─────────────────────────────────────────────
@@ -182,8 +183,14 @@ function chooseAttack(type, dist) {
   return null;
 }
 
-export function updateEnemies(dt) {
+// frameDt: 이번 프레임에 흐른 시간
+export function updateEnemies(frameDt) {
+  // 기지 선택지의 보스 둔화: 보스에게만 시간이 느리게 흐르게 합니다.
+  // 이동뿐 아니라 예고, 돌진, 빈틈까지 전부 같은 비율로 느려집니다
+  const bossDt = frameDt * (1 - getStat("bossSlow") / 100);
+
   for (const e of enemies) {
+    const dt = e.kind === "boss" ? bossDt : frameDt;
     const type = e.type;
     const pos = e.group.position;
 

@@ -44,7 +44,7 @@ npm run build    # 배포용 빌드, 오류 확인용으로도 사용
   - `toast.js`: 알림 문구를 상태에 적는다(그리는 것은 `hud.js`)
   - `timer.js`: 침식 타이머. 시간을 줄이는 길은 `loseTime` 하나이고, 0이 되면 `onTimeUp`으로 등록된 함수를 부른다
   - `perk.js`: 기지 선택지. "조건 × 효과"를 계산한다. 다른 파일은 `getStat("haste")`처럼 수치를 묻고, 일어난 일(`onRoll`, `onHurt` 등)을 알리기만 한다. 선택지 목록은 `CONFIG.base.perks`에 한 줄씩
-  - `progress.js`: 캐릭터의 지금 수치(`getDamage`, `getAttackInterval`, `getRollCooldown`)와 환금 아이템(`addLoot`, `lootValueAt`). 기본값에 선택지 효과를 곱해 그때그때 계산한다
+  - `progress.js`: 캐릭터의 지금 수치(`getDamage`, `getAttackInterval`, `getAttackRange`, `getMoveSpeed`, `getRollCooldown` 등)와 환금 아이템(`addLoot`, `lootValueAt`). 기본값에 선택지 효과를 곱해 그때그때 계산한다
   - `reward.js`: 문에 걸 방 종류 뽑기(`rollDoorKind`)
   - `hud.js`: HTML 요소의 글자와 표시 여부 변경, 결과 화면. `updateHud`는 메인 루프가 매 프레임 호출한다
   - `room.js`: 방 생성, 문과 방 종류 팻말, 벽·기둥 충돌(`collide`)

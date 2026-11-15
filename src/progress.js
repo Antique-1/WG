@@ -1,9 +1,9 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
-import { getStat } from "./perk.js";
+import { getStat, hasFamilyBonus } from "./perk.js";
 
 // ─────────────────────────────────────────────
-// 성장: 캐릭터의 지금 수치(공격력, 공격 간격, 구르기 쿨타임)와 환금 아이템
+// 성장: 캐릭터의 지금 수치(공격력, 공격 간격·거리·각도, 이동 속도, 구르기)와 환금 아이템
 // 탑에서는 환금 아이템(돈)만 모읍니다. 캐릭터는 기지에서 뽑은 선택지로만 강해집니다
 //
 // 수치는 "기본값(CONFIG) × 기지 선택지의 효과(perk.js의 getStat)"로 그때그때 계산합니다.
@@ -17,14 +17,39 @@ export function getDamage() {
   return Math.round(game.weapon.damage * levelMult * (1 + getStat("power") / 100));
 }
 
-// 지금의 공격 간격(초). 선택지의 "공격 간격 감소"만큼 짧아집니다
+// 지금의 공격 간격(초). 선택지의 "공격 간격 감소"(haste)만큼 짧아지고, 대가로 붙은 "공격 간격 증가"(slow)만큼 길어집니다
 export function getAttackInterval() {
-  return CONFIG.player.attackCooldown * (1 - getStat("haste") / 100);
+  return CONFIG.player.attackCooldown * (1 - getStat("haste") / 100) * (1 + getStat("slow") / 100);
+}
+
+// 지금의 공격 거리(칸)
+export function getAttackRange() {
+  return CONFIG.player.attackRange + getStat("range");
+}
+
+// 지금의 부채꼴 각도(라디안). 선택지의 수치는 도 단위라 라디안으로 바꿔 더합니다. 한 바퀴(360도)를 넘지 않습니다
+export function getAttackArc() {
+  return Math.min(Math.PI * 2, CONFIG.player.attackArc + getStat("arc") * Math.PI / 180);
+}
+
+// 치명타가 났을 때 피해가 몇 배가 되는지. 강타 계열 보너스가 열리면 더 커집니다
+export function getCritMult() {
+  return hasFamilyBonus("heavy") ? CONFIG.base.families.heavy.critMult : CONFIG.base.critMult;
+}
+
+// 지금의 이동 속도
+export function getMoveSpeed() {
+  return CONFIG.player.speed * (1 + getStat("moveSpeed") / 100);
 }
 
 // 지금의 구르기 쿨타임(초)
 export function getRollCooldown() {
   return CONFIG.player.rollCooldown * (1 - getStat("rollHaste") / 100);
+}
+
+// 구르기를 몇 번까지 모아 둘 수 있는지. 회피 계열 보너스가 열리면 늘어납니다
+export function getRollCharges() {
+  return hasFamilyBonus("evade") ? CONFIG.base.families.evade.rollCharges : 1;
 }
 
 // ── 환금 아이템 ──

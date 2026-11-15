@@ -8,7 +8,7 @@ import { player, tryRoll, updatePlayer, wantsAttack, updateSwingEffect } from ".
 import { updateEnemies } from "./enemy.js";
 import { updateDrops } from "./drop.js";
 import { updateChest } from "./chest.js";
-import { attack, updateAreaFx } from "./combat.js";
+import { attack, resolveDodgeAreas, updateAreaFx } from "./combat.js";
 import { updateFloor } from "./floor.js";
 import { startRun, updateRun } from "./run.js";
 
@@ -74,6 +74,7 @@ function frame() {
     updatePlayer(dt);
     if (wantsAttack()) attack();
     updateEnemies(dt);
+    resolveDodgeAreas();   // 이번 프레임에 무적으로 피한 자리가 있으면 그 자리의 범위 피해(잔영)
     updateDrops(dt);
     // 아래 세 줄은 도중에 단계가 바뀔 수 있습니다(예: 맞아서 타이머가 0이 되면 쇼핑으로).
     // 각 함수가 자기 단계가 아니면 아무것도 하지 않으므로 순서대로 불러도 안전합니다
