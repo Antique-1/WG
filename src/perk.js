@@ -1,0 +1,193 @@
+import { CONFIG } from "./config.js";
+import { pickWeighted } from "./utils.js";
+import { game, enemies } from "./state.js";
+
+// ─────────────────────────────────────────────
+// 기지 선택지(퍽): 기지에서 뽑아 가진 선택지가 지금 얼마만큼의 효과를 내는지 계산합니다
+//
+// 선택지 하나는 "조건(when) × 효과(stat 또는 area)"입니다. 목록은 CONFIG.base.perks에 한 줄씩 있습니다.
+//   예) 배수진 = 조건 "남은 시간 20초 이하" × 효과 "공격력 +25%"
+//
+// 다른 파일은 선택지를 하나하나 알 필요가 없습니다. 두 가지만 합니다.
+//   1) 수치가 필요할 때 getStat("haste")처럼 묻습니다. 가진 선택지 중 조건이 맞는 것만 합쳐서 돌려줍니다
+//   2) 일이 일어나면 알립니다(공격함, 굴렀음, 피했음, 맞았음). 그러면 조건의 상태가 바뀝니다
+// 그래서 새 선택지를 추가할 때는 config.js에 한 줄만 넣으면 되고, 이 파일과 전투 코드는 고치지 않습니다
+// (새로운 종류의 조건이나 수치를 만들 때만 코드를 고칩니다)
+//
+// 가진 선택지는 game.perks에, 조건의 상태(몇 번째 공격인지, 버프 남은 시간 등)는 game.perkState에 있습니다
+// ─────────────────────────────────────────────
+const cfg = CONFIG.base;
+
+export function perkById(id) {
+  return cfg.perks.find(function (p) { return p.id === id; });
+}
+
+// ── 설명 문구 ──
+
+// 조건을 글로 바꿉니다. 예: "남은 시간 20초 이하일 때"
+export function conditionText(perk) {
+  const d = perk.duration;
+  if (perk.when === "always") return "항상";
+  if (perk.when === "onHit") return "적중할 때마다";
+  if (perk.when === "third") return "세 번째 공격마다";
+  if (perk.when === "afterRoll") return d ? "구르기 직후 " + d + "초간" : "구르기 직후 첫 공격";
+  if (perk.when === "onDodge") return d ? "무적으로 피하면 " + d + "초간" : "무적으로 피한 자리에";
+  if (perk.when === "lowTime") return "남은 시간 " + cfg.lowTime + "초 이하일 때";
+  if (perk.when === "bossGap") return "보스가 빈틈일 때";
+  if (perk.when === "onHurt") return "맞으면 " + d + "초간";
+  return "";
+}
+
+// 선택지의 rarity 등급 설명. 예: "항상: 공격 간격 -10%"
+export function describePerk(perk, rarity) {
+  return conditionText(perk) + ": " + perk.text.replace("{v}", perk.values[rarity]);
+}
+
+// ── 뽑기와 획득 ──
+
+// 이 선택지가 rarity 등급으로 뽑기에 나올 수 있는지.
+// "항상" 선택지는 몇 번이든 나옵니다. 조건이 붙은 선택지는 하나만 가지므로, 가진 것보다 높은 등급일 때만 나옵니다
+function canOffer(perk, rarity) {
+  const owned = game.perks[perk.id];
+  if (!owned) return true;
+  if (perk.when === "always") return true;
+  return rarity > owned.rarity;
+}
+
+// 선택지 3개를 뽑습니다. [{ perk, rarity }, ...]
+// 칸마다 등급을 먼저 뽑고, 그 등급으로 나올 수 있는 선택지 중 하나를 고릅니다. 같은 선택지가 두 칸에 나오지는 않습니다
+export function rollChoices() {
+  const choices = [];
+  // 나올 수 있는 선택지가 없는 등급이 뽑히면 다시 뽑습니다. tries는 혹시라도 끝없이 도는 것을 막는 안전장치
+  for (let tries = 0; choices.length < cfg.choices && tries < 200; tries++) {
+    const rarity = cfg.rarities.indexOf(pickWeighted(cfg.rarities));
+    const pool = [];
+    for (const perk of cfg.perks) {
+      const taken = choices.some(function (c) { return c.perk === perk; });
+      if (!taken && canOffer(perk, rarity)) pool.push({ perk: perk, weight: perk.weight || 1 });
+    }
+    if (pool.length > 0) choices.push({ perk: pickWeighted(pool).perk, rarity: rarity });
+  }
+  return choices;
+}
+
+// 선택지를 가집니다.
+//   "항상" 선택지: 고를 때마다 수치를 더합니다(합산)
+//   조건이 붙은 선택지: 하나만 가지므로 새 등급의 수치로 바꿉니다(교체)
+// 가진 선택지 하나의 기록: { rarity 가장 높은 등급, total 수치의 합, picks 고른 횟수 }
+export function takePerk(perk, rarity) {
+  const value = perk.values[rarity];
+  const owned = game.perks[perk.id];
+  if (owned && perk.when === "always") {
+    owned.total += value;
+    owned.picks += 1;
+    owned.rarity = Math.max(owned.rarity, rarity);
+  } else {
+    game.perks[perk.id] = { rarity: rarity, total: value, picks: 1 };
+  }
+}
+
+// ── 조건 ──
+
+// 지금 이 선택지의 조건이 맞는지. 맞으면 1, 아니면 0을 돌려줍니다.
+// 누적되는 선택지(onHit)는 지금 쌓인 횟수를 돌려줍니다. 그래서 "수치 × 이 값"이 지금의 효과입니다
+function activeAmount(perk) {
+  const ps = game.perkState;
+  const buffOn = ps.buffs[perk.id] > 0 ? 1 : 0;   // 시간제 효과가 켜져 있는지
+  const fighting = game.phase === "farming" || game.phase === "boss";
+
+  if (perk.when === "always") return 1;
+  if (perk.when === "onHit") return Math.min(ps.stacks, perk.stacks);
+  if (perk.when === "third") return ps.third ? 1 : 0;
+  if (perk.when === "afterRoll") return perk.duration ? buffOn : (ps.rollReady ? 1 : 0);
+  if (perk.when === "onDodge") return buffOn;
+  if (perk.when === "onHurt") return buffOn;
+  if (perk.when === "lowTime") return fighting && game.time <= cfg.lowTime ? 1 : 0;
+  if (perk.when === "bossGap") {
+    const boss = enemies[0];
+    return game.phase === "boss" && boss && boss.gap ? 1 : 0;
+  }
+  return 0;
+}
+
+// ── 수치 ──
+
+// 가진 선택지 가운데 지금 조건이 맞는 것들이 stat 수치를 얼마나 바꾸는지 합쳐서 돌려줍니다.
+// 예: getStat("haste")가 25면 "공격 간격 -25%". CONFIG.base.statCaps에 상한이 있으면 그 값을 넘지 않습니다
+export function getStat(stat) {
+  let sum = 0;
+  for (const id in game.perks) {
+    const perk = perkById(id);
+    const owned = game.perks[id];
+    if (perk.stat === stat) sum += owned.total * activeAmount(perk);
+  }
+  const cap = cfg.statCaps[stat];
+  return cap === undefined ? sum : Math.min(sum, cap);
+}
+
+// 가진 선택지 가운데 조건이 when인 범위 피해들. [{ radius 반지름, percent 공격력의 몇 % }, ...]
+export function ownedAreas(when) {
+  const list = [];
+  for (const id in game.perks) {
+    const perk = perkById(id);
+    if (perk.when === when && perk.area) list.push({ radius: perk.area, percent: game.perks[id].total });
+  }
+  return list;
+}
+
+// ── 일어난 일 알림 ──
+// 전투 코드가 "무슨 일이 일어났다"만 알리면, 여기서 조건의 상태를 바꿉니다
+
+// when 조건의 시간제 선택지를 가지고 있으면 그 지속 시간을 (다시) 채웁니다
+function startBuffs(when) {
+  for (const id in game.perks) {
+    const perk = perkById(id);
+    if (perk.when === when && perk.duration) game.perkState.buffs[id] = perk.duration;
+  }
+}
+
+// 공격을 시작할 때: 몇 번째 공격인지 세고, 세 번째마다 third를 켭니다. 이번이 세 번째 공격인지를 돌려줍니다
+export function onAttackStart() {
+  const ps = game.perkState;
+  ps.attackCount += 1;
+  ps.third = ps.attackCount % 3 === 0;
+  return ps.third;
+}
+
+// 공격 판정이 끝났을 때. hitAny: 무엇이든 맞았는지
+export function onAttackEnd(hitAny) {
+  const ps = game.perkState;
+  ps.third = false;
+  ps.rollReady = false;           // "구르기 직후 첫 공격"은 이 공격으로 끝
+  if (hitAny) {
+    ps.stacks += 1;               // 적중 누적 (쓸 때 선택지의 최대 횟수로 자름)
+    ps.stackTimer = cfg.stackResetTime;
+  }
+}
+
+// 구르기를 시작했을 때
+export function onRoll() {
+  game.perkState.rollReady = true;
+  startBuffs("afterRoll");
+}
+
+// 무적 구르기로 공격을 피했을 때
+export function onDodge() {
+  startBuffs("onDodge");
+}
+
+// 맞았을 때
+export function onHurt() {
+  startBuffs("onHurt");
+  game.perkState.stacks = 0;      // 맞으면 적중 누적이 초기화
+}
+
+// 매 프레임 호출: 시간제 효과의 남은 시간을 줄이고, 오래 못 때렸으면 누적을 초기화합니다
+export function updatePerks(dt) {
+  const ps = game.perkState;
+  for (const id in ps.buffs) ps.buffs[id] = Math.max(0, ps.buffs[id] - dt);
+  if (ps.stacks > 0) {
+    ps.stackTimer -= dt;
+    if (ps.stackTimer <= 0) ps.stacks = 0;
+  }
+}

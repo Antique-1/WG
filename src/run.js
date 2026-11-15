@@ -1,6 +1,7 @@
 import { CONFIG } from "./config.js";
-import { game, room, enemies, resetGame } from "./state.js";
+import { game, room, enemies, resetGame, initialPerkState } from "./state.js";
 import { onTimeUp } from "./timer.js";
+import { getStat } from "./perk.js";
 import { getDamage } from "./progress.js";
 import { showResult, hideResult } from "./hud.js";
 import { buildRoom } from "./room.js";
@@ -14,7 +15,7 @@ import { openShop, closeShop } from "./shop.js";
 import { saveRun } from "./record.js";
 
 // ─────────────────────────────────────────────
-// 한 판의 흐름: 파밍 → 쇼핑 → 보스 → 결과
+// 한 판의 흐름: 파밍 → 기지(쇼핑) → 보스 → 결과
 // 단계는 game.phase에 적혀 있고, 단계를 바꾸는 일은 전부 이 파일에서 합니다
 //
 //   startRun()   파밍 시작 (phase = "farming")
@@ -33,7 +34,7 @@ export function startRun() {
   startFloor("normal");
 }
 
-// 파밍 종료: 환금 아이템을 전부 돈으로 바꾸고 쇼핑 화면을 엽니다
+// 파밍 종료: 환금 아이템을 전부 돈으로 바꾸고 기지(쇼핑) 화면을 엽니다
 function enterShop() {
   game.phase = "shop";
   collectAllDrops();   // 아직 날아오던 조각도 번 것이므로, 돈으로 바꾸기 전에 전부 줍습니다
@@ -44,7 +45,8 @@ function enterShop() {
 // 보스전 시작: 보스 방을 만들고 타이머를 보스전 제한 시간으로 맞춥니다
 function startBoss() {
   game.phase = "boss";
-  game.time = CONFIG.boss.time + game.bonus.bossTime;
+  game.time = CONFIG.boss.time + getStat("bossTime");   // 기지 선택지 "여유"만큼 길어짐
+  game.perkState = initialPerkState();                  // 공격 횟수, 누적, 시간제 효과를 처음 상태로
   game.timeMax = game.time;
   game.bossHpRatio = 1;
   // 파밍이 끝나는 순간에 남아 있던 무적·구르기·연출 값을 정리합니다

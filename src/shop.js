@@ -1,73 +1,134 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
-import { getDamage } from "./progress.js";
+import { rollChoices, takePerk, describePerk, perkById, getStat } from "./perk.js";
+import { getDamage, getAttackInterval, getRollCooldown } from "./progress.js";
 
 // ─────────────────────────────────────────────
-// 쇼핑: 파밍이 끝난 뒤, 환금 아이템을 판 돈으로 보스전을 준비하는 화면
-// 버튼이 있는 화면이라 HTML을 직접 만들어 넣고, 살 때마다 다시 그립니다
+// 기지(쇼핑): 파밍이 끝난 뒤, 환금 아이템을 판 돈으로 캐릭터를 키우는 화면
+//
+// 돈을 내고 뽑으면 무작위 선택지 3개가 나오고, 그중 하나를 고릅니다. 돈이 떨어질 때까지 반복합니다.
+// 무엇이 나오고 고르면 어떻게 되는지(뽑기 규칙)는 perk.js에 있고, 이 파일은 화면과 버튼만 맡습니다.
+// 버튼이 있는 화면이라 HTML을 직접 만들어 넣고, 무언가 바뀔 때마다 통째로 다시 그립니다
 // ─────────────────────────────────────────────
 const shopEl = document.getElementById("shop");
+const cfg = CONFIG.base;
 
-// 쇼핑을 마쳤을 때 부를 함수. openShop을 부르는 쪽(run.js)이 넘겨줍니다.
+// 기지를 떠날 때 부를 함수. openShop을 부르는 쪽(run.js)이 넘겨줍니다.
 // shop.js는 "끝났다"만 알리고 그다음(보스전 시작)은 모릅니다
 let doneHandler = null;
 
-// 물건의 지금 가격. 같은 물건을 살 때마다 priceGrowth배로 오릅니다
-function priceOf(item) {
-  const count = game.bought[item.id] || 0;
-  return Math.round(item.price * Math.pow(CONFIG.shop.priceGrowth, count));
-}
+// 방금 뽑아서 지금 골라야 하는 선택지들 [{ perk, rarity }, ...]. 뽑지 않은 상태면 null
+let offer = null;
 
-function buy(item) {
-  const price = priceOf(item);
-  if (game.money < price) return;
-  game.money -= price;
-  game.bought[item.id] = (game.bought[item.id] || 0) + 1;
-  // 효과 적용: 물건의 id가 game.bonus 안의 이름과 같습니다. add는 더하고 mul은 곱합니다
-  if (item.add) game.bonus[item.id] += item.add;
-  if (item.mul) game.bonus[item.id] *= item.mul;
+// 돈을 내고 선택지 3개를 뽑습니다
+function draw() {
+  if (offer || game.money < cfg.drawPrice) return;
+  game.money -= cfg.drawPrice;
+  offer = rollChoices();
+  // (효과음 자리) 뽑기. 높은 등급이 나오면 다른 소리
   render();
 }
 
+// 뽑힌 선택지 중 index번째를 고릅니다
+function choose(index) {
+  if (!offer) return;
+  takePerk(offer[index].perk, offer[index].rarity);
+  offer = null;
+  // (효과음 자리) 선택지를 골랐을 때
+  render();
+}
+
+// 선택지 카드 한 장의 HTML. 테두리와 등급 글자를 등급 색으로 칠합니다
+function cardHtml(choice, index) {
+  const perk = choice.perk;
+  const rarity = cfg.rarities[choice.rarity];
+  const family = cfg.families[perk.family];
+  const owned = game.perks[perk.id];
+
+  // 이미 가진 선택지면 고를 때 어떻게 되는지 알려 줍니다
+  let ownText = "";
+  if (owned && perk.when === "always") ownText = "가진 것에 더해집니다 (지금 " + owned.picks + "개)";
+  else if (owned) ownText = "가진 것을 바꿉니다 (" + cfg.rarities[owned.rarity].name + " → " + rarity.name + ")";
+
+  let html = '<button class="card" data-index="' + index + '" style="border-color:' + rarity.color + '">';
+  html += '<span class="rarity" style="color:' + rarity.color + '">[' + rarity.name + "]</span>";
+  html += "<strong>" + perk.name + "</strong>";
+  if (family) html += '<span class="family" style="color:' + family.color + '">' + family.name + "</span>";
+  html += '<span class="desc">' + describePerk(perk, choice.rarity) + "</span>";
+  html += '<span class="own">' + ownText + "</span>";
+  html += "</button>";
+  return html;
+}
+
+// 가진 선택지 목록의 HTML. 계열별로 한 줄씩 보여 줍니다
+function ownedHtml() {
+  let html = "";
+  for (const key in cfg.families) {
+    const family = cfg.families[key];
+    const names = [];
+    for (const id in game.perks) {
+      const perk = perkById(id);
+      if (perk.family !== key) continue;
+      const owned = game.perks[id];
+      // "항상" 선택지는 합친 수치를, 조건이 붙은 선택지는 가진 등급을 보여 줍니다
+      const detail = perk.when === "always"
+        ? perk.text.replace("{v}", owned.total)
+        : "[" + cfg.rarities[owned.rarity].name + "]";
+      names.push(perk.name + " " + detail);
+    }
+    if (names.length === 0) continue;
+    html += '<div><b style="color:' + family.color + '">' + family.name + "</b>" + names.join(" · ") + "</div>";
+  }
+  return html;
+}
+
 function render() {
-  const bossTime = CONFIG.boss.time + game.bonus.bossTime;
-  const penalty = Math.round(CONFIG.boss.hitPenalty * game.bonus.hitPenaltyMult * 10) / 10;
+  const bossTime = CONFIG.boss.time + getStat("bossTime");
+  const canDraw = game.money >= cfg.drawPrice;
 
   let html = "";
-  html += "<h1>침식되었습니다</h1>";
-  html += "<p>" + game.floor + "층 도달 · Lv." + game.level + " · 환금 아이템 " + game.lootCount + "개를 팔았습니다</p>";
+  html += "<h1>기지</h1>";
+  html += "<p>" + game.floor + "층 도달 · 환금 아이템 " + game.lootCount + "개를 팔았습니다</p>";
   html += '<p class="money">가진 돈 ' + game.money + "</p>";
-  html += '<div class="items">';
-  for (const item of CONFIG.shop.items) {
-    const price = priceOf(item);
-    const count = game.bought[item.id] || 0;
-    const disabled = game.money < price ? " disabled" : "";
-    html += '<button class="item" data-id="' + item.id + '"' + disabled + ">";
-    html += "<strong>" + item.name + "</strong>";
-    html += "<span>가격 " + price + (count > 0 ? " · " + count + "번 삼" : "") + "</span>";
-    html += "</button>";
+
+  if (offer) {
+    // 뽑은 뒤: 선택지 3개 중 하나를 골라야 합니다
+    html += "<p>하나를 고르세요</p>";
+    html += '<div class="items">';
+    for (let i = 0; i < offer.length; i++) html += cardHtml(offer[i], i);
+    html += "</div>";
+  } else {
+    // 뽑기 전: 뽑기 버튼
+    html += '<button class="primary" id="shopDraw"' + (canDraw ? "" : " disabled") + ">";
+    html += "뽑기 (돈 " + cfg.drawPrice + ")</button>";
+    html += "<p>" + (canDraw ? "무작위 선택지 " + cfg.choices + "개 중 하나를 고릅니다" : "돈이 부족해서 더 뽑을 수 없습니다") + "</p>";
   }
-  html += "</div>";
+
+  html += '<div class="owned">' + ownedHtml() + "</div>";
   html += '<p class="summary">보스전: 제한 시간 ' + bossTime + "초 · 공격력 " + getDamage() +
-          " · 맞으면 -" + penalty + "초 · 보스 체력 " + CONFIG.boss.hp + "</p>";
-  html += '<button class="primary" id="shopStart">보스에게 도전</button>';
+          " · 공격 간격 " + getAttackInterval().toFixed(2) + "초 · 구르기 쿨타임 " + getRollCooldown().toFixed(2) + "초" +
+          " · 맞으면 -" + CONFIG.boss.hitPenalty + "초 · 보스 체력 " + CONFIG.boss.hp + "</p>";
+  // 뽑아 놓고 고르지 않은 채로는 떠날 수 없습니다(낸 돈이 사라지는 실수를 막음)
+  html += '<button class="primary" id="shopStart"' + (offer ? " disabled" : "") + ">보스에게 도전</button>";
   html += '<p class="note">남은 돈은 다음 판으로 이어지지 않습니다</p>';
   shopEl.innerHTML = html;
 
   // 방금 만든 버튼들에 클릭 동작을 붙입니다
-  for (const button of shopEl.querySelectorAll(".item")) {
-    const item = CONFIG.shop.items.find(function (it) { return it.id === button.dataset.id; });
-    button.addEventListener("click", function () { buy(item); });
+  for (const button of shopEl.querySelectorAll(".card")) {
+    button.addEventListener("click", function () { choose(Number(button.dataset.index)); });
   }
+  const drawButton = document.getElementById("shopDraw");
+  if (drawButton) drawButton.addEventListener("click", draw);
   document.getElementById("shopStart").addEventListener("click", function () {
     shopEl.classList.remove("show");
     if (doneHandler) doneHandler();
   });
 }
 
-// 쇼핑 화면을 엽니다. onDone은 "보스에게 도전"을 눌렀을 때 부를 함수입니다
+// 기지 화면을 엽니다. onDone은 "보스에게 도전"을 눌렀을 때 부를 함수입니다
 export function openShop(onDone) {
   doneHandler = onDone;
+  offer = null;
   render();
   shopEl.classList.add("show");
 }

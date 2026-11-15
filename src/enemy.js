@@ -24,6 +24,7 @@ import { player, hitPlayer } from "./player.js";
 //                                                   돌진이면 lunge
 //   lunge   돌진: 고정한 방향으로 직진            → 돌진 시간이 끝나면 recover
 //   recover 빈틈: 아무것도 못 함(반격 기회)       → 시간이 끝나면 chase
+//           (맞아서 잠깐 멈칫할 때도 이 상태를 씁니다. 공격을 마친 뒤의 진짜 빈틈일 때만 gap이 true입니다)
 // 플레이어에게 맞았을 때의 상태 변화는 combat.js의 attack()에 있습니다
 // ─────────────────────────────────────────────
 
@@ -135,6 +136,7 @@ function spawnEnemy(kind, options = {}) {
     knock: new THREE.Vector3(),
     lungeDir: new THREE.Vector3(),  // 공격 방향 (예고를 시작하는 순간에 고정)
     lungeHit: false,                // 이번 돌진에서 이미 플레이어와 닿았는지
+    gap: false,                     // 공격을 마친 뒤의 빈틈인지 (맞아서 잠깐 멈칫한 것과 구분. "보스가 빈틈일 때" 조건용)
     flash: 0,
   });
 }
@@ -159,7 +161,7 @@ export function spawnBoss() {
   spawnEnemy("boss", {
     position: new THREE.Vector3(0, 0, -room.halfH + 5),
     hp: CONFIG.boss.hp,
-    hitPenalty: Math.round(CONFIG.boss.hitPenalty * game.bonus.hitPenaltyMult * 10) / 10,
+    hitPenalty: CONFIG.boss.hitPenalty,
   });
 }
 
@@ -228,6 +230,7 @@ export function updateEnemies(dt) {
           if (dist < type.melee.reach && inArc) hitPlayer(e.hitPenalty);
           e.state = "recover";
           e.timer = type.recover;
+          e.gap = true;
         }
       }
     } else if (e.state === "lunge") {
@@ -243,10 +246,14 @@ export function updateEnemies(dt) {
       if (e.timer <= 0) {
         e.state = "recover";
         e.timer = type.recover;
+        e.gap = true;
       }
     } else if (e.state === "recover") {
       e.timer -= dt;
-      if (e.timer <= 0) e.state = "chase";
+      if (e.timer <= 0) {
+        e.state = "chase";
+        e.gap = false;
+      }
     }
 
     // 적끼리 겹치지 않게

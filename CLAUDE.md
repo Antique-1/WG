@@ -40,10 +40,11 @@ npm run build    # 배포용 빌드, 오류 확인용으로도 사용
   - `config.js`: 밸런스 숫자(`CONFIG`). 적 종류별 값은 `CONFIG.enemy.types`에 종류마다 한 항목씩 둔다
   - `utils.js`: 난수, 가중치 뽑기(`pickWeighted`), 메모리 해제 같은 작은 도구 함수
   - `scene.js`: 렌더러, 카메라, 조명, 카메라 따라가기(`followTarget`)
-  - `state.js`: 여러 파일이 같이 쓰는 데이터(`game`, `room`, `enemies`). 함수는 두지 않는다(처음 상태로 되돌리는 `resetGame`만 예외). 지금 단계는 `game.phase`(farming/shop/boss/result)
+  - `state.js`: 여러 파일이 같이 쓰는 데이터(`game`, `room`, `enemies`). 함수는 두지 않는다(처음 상태로 되돌리는 `resetGame`만 예외). 지금 단계는 `game.phase`(farming/shop/boss/result). 기지에서 뽑아 가진 선택지는 `game.perks`
   - `toast.js`: 알림 문구를 상태에 적는다(그리는 것은 `hud.js`)
   - `timer.js`: 침식 타이머. 시간을 줄이는 길은 `loseTime` 하나이고, 0이 되면 `onTimeUp`으로 등록된 함수를 부른다
-  - `progress.js`: 공격력 계산(`getDamage`)과 환금 아이템(`addLoot`, `lootValueAt`). 탑에서는 레벨과 무기가 오르지 않는다
+  - `perk.js`: 기지 선택지. "조건 × 효과"를 계산한다. 다른 파일은 `getStat("haste")`처럼 수치를 묻고, 일어난 일(`onRoll`, `onHurt` 등)을 알리기만 한다. 선택지 목록은 `CONFIG.base.perks`에 한 줄씩
+  - `progress.js`: 캐릭터의 지금 수치(`getDamage`, `getAttackInterval`, `getRollCooldown`)와 환금 아이템(`addLoot`, `lootValueAt`). 기본값에 선택지 효과를 곱해 그때그때 계산한다
   - `reward.js`: 문에 걸 방 종류 뽑기(`rollDoorKind`)
   - `hud.js`: HTML 요소의 글자와 표시 여부 변경, 결과 화면. `updateHud`는 메인 루프가 매 프레임 호출한다
   - `room.js`: 방 생성, 문과 방 종류 팻말, 벽·기둥 충돌(`collide`)
@@ -52,10 +53,10 @@ npm run build    # 배포용 빌드, 오류 확인용으로도 사용
   - `enemy.js`: 적 생성·제거, 상태에 따른 행동. 공격 방식은 휘두르기(melee)와 돌진(lunge)
   - `drop.js`: 환금 조각. 몹이 죽으면 튀어나와 흩어졌다가 플레이어에게 빨려 들어온다(`spawnDrops`, `updateDrops`)
   - `chest.js`: 방 가운데에 놓이는 물체. 황금 상자(공격해서 연다: `hitChest`)와 침식 상점(닿으면 열린다)
-  - `combat.js`: 플레이어 공격 판정(`attack`). 적과 황금 상자가 맞는다. 적이 죽으면 조각을 떨어뜨린다
+  - `combat.js`: 플레이어 공격 판정(`attack`)과 범위 피해. 적과 황금 상자가 맞는다. 적이 죽으면 조각을 떨어뜨린다
   - `timeshop.js`: 침식 상점 창. 침식 시간으로 산다. 열려 있는 동안 `game.paused`로 게임이 멈춘다
   - `floor.js`: 층 시작, 방 종류별 흐름(클리어 → 문 이동)
-  - `shop.js`: 판이 끝난 뒤의 쇼핑 화면. 돈으로 산다
+  - `shop.js`: 판이 끝난 뒤의 기지(쇼핑) 화면. 돈을 내고 선택지 3개를 뽑아 하나를 고른다(뽑기 규칙은 `perk.js`)
   - `record.js`: 기록 저장(localStorage)
   - `run.js`: 한 판의 흐름. 단계 전환(파밍 → 쇼핑 → 보스 → 결과)은 전부 여기서 한다
   - `main.js`: 시작점. 한 번 누르는 키 동작과 메인 루프(`frame`)

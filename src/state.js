@@ -2,9 +2,21 @@ import { CONFIG } from "./config.js";
 
 // ─────────────────────────────────────────────
 // 게임 상태: 여러 파일이 함께 읽고 쓰는 데이터
-// 데이터만 두고 동작(함수)은 각 기능 파일에 둡니다(예외: 처음 상태로 되돌리는 resetGame).
+// 데이터만 두고 동작(함수)은 각 기능 파일에 둡니다(예외: 처음 상태를 만들고 되돌리는 함수들).
 // 이렇게 하면 "지금 게임이 어떤 상태인지"를 이 파일 하나에서 볼 수 있습니다
 // ─────────────────────────────────────────────
+
+// 기지 선택지의 조건 상태(perk.js가 읽고 씁니다). 보스전을 시작할 때 이 처음 상태로 되돌립니다
+export function initialPerkState() {
+  return {
+    attackCount: 0,     // 지금까지 공격한 횟수 ("세 번째 공격마다"를 세는 데 씀)
+    third: false,       // 지금 판정 중인 공격이 세 번째 공격인지
+    rollReady: false,   // 구르기 직후이고 아직 공격하지 않았는지 ("구르기 직후 첫 공격")
+    stacks: 0,          // 연속으로 적중한 횟수 (누적 효과)
+    stackTimer: 0,      // 이 시간이 0이 되도록 못 때리면 누적이 초기화됨
+    buffs: {},          // 시간제 효과의 남은 시간. 예: { rage: 3.2 }
+  };
+}
 
 // 한 판을 시작할 때의 상태. 함수로 만들어 두면 다시 시작할 때 같은 값을 새로 얻을 수 있습니다
 function initialGame() {
@@ -34,10 +46,11 @@ function initialGame() {
     level: 1,
     weapon: { grade: 0, damage: CONFIG.equipment.baseDamage },  // grade는 등급 목록에서의 순서(0 = 일반)
 
-    // 쇼핑
+    // 기지(쇼핑)
     money: 0,
-    bought: {},         // 물건별로 몇 번 샀는지. 예: { bossTime: 2 }
-    bonus: { bossTime: 0, damageMult: 1, hitPenaltyMult: 1 },  // 쇼핑으로 얻은 효과
+    perks: {},          // 기지에서 뽑아 가진 선택지. 예: { sharpen: { rarity: 1, total: 21, picks: 2 } }
+                        //   rarity 가장 높은 등급 / total 수치의 합 / picks 고른 횟수
+    perkState: initialPerkState(),
 
     // 보스전
     bossHpRatio: 1,     // 보스의 남은 체력 비율 (1 = 가득)

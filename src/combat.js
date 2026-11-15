@@ -1,7 +1,10 @@
+import * as THREE from "three";
 import { CONFIG } from "./config.js";
-import { randInt } from "./utils.js";
+import { randInt, disposeObject } from "./utils.js";
+import { scene } from "./scene.js";
 import { game, enemies } from "./state.js";
-import { getDamage } from "./progress.js";
+import { getStat, ownedAreas, onAttackStart, onAttackEnd } from "./perk.js";
+import { getDamage, getAttackInterval } from "./progress.js";
 import { player, SWING_TIME } from "./player.js";
 import { removeEnemy } from "./enemy.js";
 import { spawnDrops } from "./drop.js";
@@ -11,6 +14,9 @@ import { getChestTarget, hitChest } from "./chest.js";
 // 전투: 플레이어의 공격이 무엇에 맞는지 판정하고 결과를 적용합니다
 // (플레이어와 적 양쪽을 다 알아야 하는 규칙이라 따로 둡니다)
 // 공격이 맞는 대상은 적과 황금 상자 두 가지입니다
+//
+// 한 대의 피해 = 공격력(getDamage) × (1 + 선택지의 "피해 증가") × 치명타
+// 기지 선택지의 효과는 perk.js에 물어서 얻습니다(getStat). 이 파일은 선택지를 하나하나 알지 못합니다
 // ─────────────────────────────────────────────
 
 // 플레이어 앞의 부채꼴 안에, (x, z)에 있는 반지름 radius짜리 대상이 들어오는지 판정합니다.
@@ -71,12 +77,63 @@ function damageEnemy(e, damage) {
   }
 }
 
+// ── 범위 피해 (기지 선택지의 충격파 등) ──
+
+const AREA_FX_TIME = 0.25;   // 범위 표시가 퍼지며 사라지는 시간(초)
+const areaFx = [];           // 지금 보이는 범위 표시들. { mesh, time }
+
+// (x, z)를 중심으로 반지름 radius 안의 적 전부에게 damage 피해를 주고, 바닥에 범위를 잠깐 표시합니다
+function areaDamage(x, z, radius, damage) {
+  const mesh = new THREE.Mesh(
+    new THREE.RingGeometry(radius * 0.8, radius, 48),
+    new THREE.MeshBasicMaterial({
+      color: 0xffe08a, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false,
+    })
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(x, 0.12, z);
+  scene.add(mesh);
+  areaFx.push({ mesh: mesh, time: AREA_FX_TIME });
+  // (효과음 자리) 범위 피해
+
+  for (const e of enemies.slice()) {
+    const d = Math.hypot(e.group.position.x - x, e.group.position.z - z);
+    if (d <= radius + e.radius) damageEnemy(e, damage);
+  }
+}
+
+// 매 프레임 호출: 범위 표시가 안에서 바깥으로 퍼지며 흐려지게 합니다. 히트 스톱 중에도 보이도록 실제 시간을 받습니다
+export function updateAreaFx(rawDt) {
+  for (const fx of areaFx.slice()) {
+    fx.time -= rawDt;
+    const t = Math.max(0, fx.time / AREA_FX_TIME);   // 1에서 시작해 0으로
+    fx.mesh.scale.setScalar(1 - 0.5 * t);
+    fx.mesh.material.opacity = 0.8 * t;
+    if (fx.time <= 0) {
+      scene.remove(fx.mesh);
+      disposeObject(fx.mesh);
+      areaFx.splice(areaFx.indexOf(fx), 1);
+    }
+  }
+}
+
+// ── 공격 ──
+
 export function attack() {
-  game.attackCd = CONFIG.player.attackCooldown;
+  game.attackCd = getAttackInterval();
   game.swing = SWING_TIME;
   // (효과음 자리) 공격을 휘둘렀을 때
 
-  const damage = getDamage();   // 무기·레벨·쇼핑 효과가 반영된 지금의 공격력 (탑에서는 변하지 않음)
+  // 몇 번째 공격인지 셉니다. 이 호출 뒤부터 "세 번째 공격마다" 조건의 선택지가 켜진 상태로 계산됩니다
+  const third = onAttackStart();
+
+  // 이번 공격의 피해를 정합니다. 조건이 맞는 선택지의 효과는 getStat이 알아서 합쳐 줍니다
+  const power = getDamage();                                   // 공격력 (무기·레벨·공격력 증가)
+  let damage = power * (1 + getStat("damage") / 100);          // 이 공격의 피해 증가
+  const crit = Math.random() * 100 < getStat("crit");          // 치명타가 났는지
+  if (crit) damage *= CONFIG.base.critMult;
+  damage = Math.round(damage);
+
   let hitAny = false;
 
   // 1) 적: 부채꼴 안에 있는 적 전부에게 피해
@@ -95,9 +152,20 @@ export function attack() {
     hitChest();
   }
 
+  // 3) 세 번째 공격의 범위 피해(충격파): 맞았는지와 관계없이 플레이어 주변에 터집니다
+  if (third) {
+    for (const area of ownedAreas("third")) {
+      areaDamage(player.position.x, player.position.z, area.radius, Math.round(power * area.percent / 100));
+    }
+  }
+
   if (hitAny) {
     game.hitStop = 0.05;
-    game.shake = Math.max(game.shake, 0.25);
-    // (효과음 자리) 공격이 맞았을 때
+    // 치명타는 화면이 더 크게 흔들립니다
+    game.shake = Math.max(game.shake, crit ? 0.5 : 0.25);
+    // (효과음 자리) 공격이 맞았을 때. 치명타는 다른 소리
   }
+
+  // 공격이 끝났음을 알립니다(적중 누적 증가, "구르기 직후 첫 공격" 소모)
+  onAttackEnd(hitAny);
 }

@@ -124,15 +124,75 @@ export const CONFIG = {
     ],
   },
 
-  // 쇼핑: 타이머가 끝난 뒤, 환금 아이템을 판 돈으로 보스전을 준비합니다 (전부 임시값)
-  //   id는 state.js의 game.bonus 안의 이름과 같아야 합니다
-  //   add는 더하는 값, mul은 곱하는 값. 같은 물건을 살 때마다 가격이 priceGrowth배가 됩니다
-  shop: {
-    priceGrowth: 1.4,
-    items: [
-      { id: "bossTime",       name: "보스전 시간 +10초",       price: 30, add: 10 },
-      { id: "damageMult",     name: "공격력 +10%",             price: 40, mul: 1.1 },
-      { id: "hitPenaltyMult", name: "맞을 때 잃는 시간 -10%",  price: 30, mul: 0.9 },
+  // 기지(쇼핑): 타이머가 끝난 뒤, 환금 아이템을 판 돈으로 캐릭터를 키워 보스전을 준비합니다 (전부 임시값)
+  //   고정 가격을 낼 때마다 무작위 선택지 3개가 나오고 하나를 고릅니다. 돈이 떨어질 때까지 반복합니다
+  //   선택지는 "조건(when) × 효과(stat 또는 area)" 부품으로 만듭니다. 계산은 perk.js가 합니다
+  base: {
+    drawPrice: 40,             // 한 번 뽑는 가격 (고정)
+    choices: 3,                // 한 번에 나오는 선택지 수
+    lowTime: 20,               // "남은 시간 20초 이하" 조건의 기준(초)
+    stackResetTime: 2,         // 누적 효과(연속 베기): 이 시간(초) 동안 못 때리면 초기화
+    critMult: 2,               // 치명타가 나면 피해가 이 배수가 됨
+
+    // 선택지 등급 4단계. weight: 뽑힐 가중치(합이 100이라 그대로 퍼센트)
+    //   선택지마다 values에 등급별 수치를 [일반, 희귀, 영웅, 전설] 순서로 적습니다
+    rarities: [
+      { name: "일반", color: "#9aa3ad", weight: 60 },
+      { name: "희귀", color: "#4fa3ff", weight: 30 },
+      { name: "영웅", color: "#b06bff", weight: 9 },
+      { name: "전설", color: "#ff9a3d", weight: 1 },
+    ],
+
+    // 계열 4개
+    families: {
+      combo: { name: "연타", color: "#5fd3b3" },
+      heavy: { name: "강타", color: "#ff7a6b" },
+      evade: { name: "회피", color: "#7ab8ff" },
+      grit:  { name: "집념", color: "#d6a45b" },
+    },
+
+    // 여러 선택지를 합친 값의 상한. 여기 없는 수치는 상한이 없습니다
+    statCaps: {
+      haste: 70,               // 공격 간격 감소는 전부 합쳐 70%까지만 적용
+      rollHaste: 80,           // 구르기 쿨타임 감소는 80%까지 (구르기를 끊임없이 쓰는 것을 막는 임시 상한)
+    },
+
+    // 선택지 목록. 새 선택지는 여기에 한 줄 추가하면 됩니다
+    //   id      코드에서 구분하는 이름(겹치면 안 됨)
+    //   family  계열: combo(연타), heavy(강타), evade(회피), grit(집념)
+    //   when    조건
+    //             always     항상                      (여러 번 고를 수 있고 합산됨)
+    //             onHit      적중할 때마다 누적         (stacks: 최대 누적 횟수)
+    //             third      세 번째 공격마다
+    //             afterRoll  구르기 직후 첫 공격        (duration이 있으면 "구르기 직후 N초간")
+    //             onDodge    무적 구르기로 피했을 때    (duration: 지속 시간)
+    //             lowTime    남은 시간이 lowTime초 이하일 때
+    //             bossGap    보스가 빈틈 상태일 때
+    //             onHurt     맞았을 때                  (duration: 지속 시간)
+    //           always가 아닌 선택지는 하나만 가집니다. 더 높은 등급일 때만 다시 뜨고, 고르면 교체됩니다
+    //   효과    stat: 조건이 맞는 동안 바뀌는 수치 이름 (아래)  또는  area: 범위 피해의 반지름(칸)
+    //             haste      공격 간격 감소(%)          power      공격력 증가(%). 범위 피해에도 반영됨
+    //             damage     그 공격의 피해 증가(%)      crit       치명타 확률(%)
+    //             rollHaste  구르기 쿨타임 감소(%)      bossTime   보스전 시간 증가(초)
+    //   values  등급별 수치 [일반, 희귀, 영웅, 전설]. area 선택지는 "공격력의 몇 %"
+    //   text    설명. {v} 자리에 등급별 수치가 들어갑니다. 조건 문구는 자동으로 앞에 붙습니다
+    perks: [
+      // ── 연타 ──
+      { id: "quickHands",  family: "combo", name: "빠른 손",      when: "always",    stat: "haste",     values: [6, 10, 15, 30],     text: "공격 간격 -{v}%" },
+      { id: "chainCut",    family: "combo", name: "연속 베기",    when: "onHit",     stat: "damage",    values: [2, 3, 5, 10],       text: "피해 +{v}% 누적 (최대 10번, 맞거나 2초간 못 때리면 초기화)", stacks: 10 },
+      { id: "shockwave",   family: "combo", name: "충격파",       when: "third",     area: 3,           values: [40, 65, 100, 200],  text: "주변 3칸에 공격력의 {v}% 범위 피해" },
+      // ── 강타 ──
+      { id: "sharpen",     family: "heavy", name: "날 세우기",    when: "always",    stat: "power",     values: [8, 13, 20, 40],     text: "공격력 +{v}%" },
+      { id: "vitalSpot",   family: "heavy", name: "급소",         when: "always",    stat: "crit",      values: [6, 10, 15, 30],     text: "치명타 확률 +{v}%" },
+      { id: "thirdStrike", family: "heavy", name: "세 번째 일격", when: "third",     stat: "damage",    values: [60, 100, 150, 300], text: "그 공격의 피해 +{v}%" },
+      // ── 회피 ──
+      { id: "nimble",      family: "evade", name: "날랜 몸",      when: "always",    stat: "rollHaste", values: [10, 16, 25, 50],    text: "구르기 쿨타임 -{v}%" },
+      { id: "rollCounter", family: "evade", name: "구르기 반격",  when: "afterRoll", stat: "damage",    values: [80, 130, 200, 400], text: "피해 +{v}%" },
+      { id: "closeCall",   family: "evade", name: "아슬아슬",     when: "onDodge",   stat: "power",     values: [20, 32, 50, 100],   text: "공격력 +{v}%", duration: 3 },
+      // ── 집념 ──
+      { id: "leeway",      family: "grit",  name: "여유",         when: "always",    stat: "bossTime",  values: [5, 8, 12, 25],      text: "보스전 시간 +{v}초" },
+      { id: "lastStand",   family: "grit",  name: "배수진",       when: "lowTime",   stat: "power",     values: [25, 40, 60, 120],   text: "공격력 +{v}%" },
+      { id: "rage",        family: "grit",  name: "분노",         when: "onHurt",    stat: "power",     values: [20, 32, 50, 100],   text: "공격력 +{v}%", duration: 5 },
     ],
   },
 

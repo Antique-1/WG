@@ -103,6 +103,23 @@
     .shopbox .primary { padding: 12px 34px; font-size: 18px; font-weight: 800; margin-top: 8px; }
     #shopStart { border-color: var(--boss); }
     .shopbox .note { font-size: 12px; }
+
+    /* 기지 화면: 내용이 길어질 수 있어서 위에서부터 쌓고, 넘치면 스크롤합니다 */
+    #shop { justify-content: flex-start; padding: 36px 20px; overflow-y: auto; }
+    #shopDraw { border-color: var(--gold); }
+    /* 뽑기로 나온 선택지 카드. 테두리와 등급 글자는 등급 색으로 칠합니다(shop.js) */
+    .shopbox .card {
+      display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; width: 250px; min-height: 150px;
+      text-align: left; border-width: 2px;
+    }
+    .shopbox .card .rarity { font-size: 13px; font-weight: 800; }
+    .shopbox .card strong { font-size: 19px; }
+    .shopbox .card .family { font-size: 13px; font-weight: 700; }
+    .shopbox .card .desc { font-size: 14px; line-height: 1.45; }
+    .shopbox .card .own { font-size: 12px; color: var(--dim); margin-top: auto; }
+    /* 가진 선택지 목록 */
+    .shopbox .owned { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--dim); max-width: 900px; }
+    .shopbox .owned b { margin-right: 8px; }
   </style>
 </head>
 <body>
@@ -128,7 +145,7 @@
     </div>
     <div id="help">이동 WASD · 조준 마우스 · 공격 왼쪽 클릭 · 구르기 스페이스</div>
 
-    <!-- 쇼핑 화면: 내용은 shop.js가 채웁니다 -->
+    <!-- 기지(쇼핑) 화면: 내용은 shop.js가 채웁니다 -->
     <div id="shop" class="overlay shopbox"></div>
 
     <!-- 침식 상점 창: 내용은 timeshop.js가 채웁니다 -->

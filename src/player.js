@@ -5,6 +5,8 @@ import { game } from "./state.js";
 import { collide } from "./room.js";
 import { mouse, readMoveInput } from "./input.js";
 import { loseTime } from "./timer.js";
+import { onRoll, onDodge, onHurt } from "./perk.js";
+import { getRollCooldown } from "./progress.js";
 
 // ─────────────────────────────────────────────
 // 플레이어: 겉모습, 이동, 조준, 구르기, 맞았을 때의 처리
@@ -63,7 +65,9 @@ export function tryRoll() {
   }
   game.roll = cfg.rollTime;
   game.rollInvuln = cfg.rollInvuln;
-  game.rollCd = cfg.rollCooldown;
+  game.rollCd = getRollCooldown();
+  onRoll();   // 기지 선택지에 "굴렀다"를 알림 (구르기 직후 효과용)
+  // (효과음 자리) 구르기
 }
 
 export function updatePlayer(dt) {
@@ -117,9 +121,17 @@ export function updateSwingEffect(rawDt) {
 
 // 플레이어가 맞았을 때. 체력이 없으므로 침식 타이머가 timeLoss초만큼 깎입니다
 export function hitPlayer(timeLoss) {
-  // 피격 직후 무적과 구르기 무적 중에는 맞지 않습니다
-  if (game.invuln > 0 || game.rollInvuln > 0) return;
+  // 구르기 무적 중이면 "무적으로 피한 것"입니다. 기지 선택지에 알립니다
+  if (game.rollInvuln > 0) {
+    onDodge();
+    // (효과음 자리) 무적 구르기로 피했을 때
+    return;
+  }
+  // 맞은 직후의 무적 중에는 맞지 않습니다
+  if (game.invuln > 0) return;
   game.invuln = CONFIG.player.invulnTime;
   game.shake = Math.max(game.shake, 0.45);
+  onHurt();   // 기지 선택지에 "맞았다"를 알림
+  // (효과음 자리) 맞았을 때
   loseTime(timeLoss);
 }

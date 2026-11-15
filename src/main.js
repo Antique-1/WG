@@ -3,11 +3,12 @@ import { renderer, scene, camera, followTarget } from "./scene.js";
 import { game } from "./state.js";
 import { updateHud } from "./hud.js";
 import { updateTimer } from "./timer.js";
+import { updatePerks } from "./perk.js";
 import { player, tryRoll, updatePlayer, wantsAttack, updateSwingEffect } from "./player.js";
 import { updateEnemies } from "./enemy.js";
 import { updateDrops } from "./drop.js";
 import { updateChest } from "./chest.js";
-import { attack } from "./combat.js";
+import { attack, updateAreaFx } from "./combat.js";
 import { updateFloor } from "./floor.js";
 import { startRun, updateRun } from "./run.js";
 
@@ -22,7 +23,8 @@ import { startRun, updateRun } from "./run.js";
 //   state.js    게임 상태 데이터 (game, room, enemies)
 //   toast.js    알림 문구 띄우기
 //   timer.js    침식 타이머 (시간 감소, 0이 되면 알림)
-//   progress.js 공격력 계산, 환금 아이템 (탑에서는 돈만 법니다)
+//   perk.js     기지 선택지 (조건 × 효과 계산, 뽑기)
+//   progress.js 캐릭터의 지금 수치(공격력, 공격 간격 등), 환금 아이템
 //   reward.js   방 종류 뽑기
 //   hud.js      화면 글자 표시, 결과 화면
 //   room.js     방 생성, 문, 벽·기둥 충돌
@@ -34,9 +36,9 @@ import { startRun, updateRun } from "./run.js";
 //   combat.js   플레이어 공격 판정 (적, 황금 상자)
 //   timeshop.js 침식 상점 창 (침식 시간으로 구매)
 //   floor.js    층 시작·클리어·다음 층
-//   shop.js     판이 끝난 뒤의 쇼핑 화면 (돈으로 구매)
+//   shop.js     판이 끝난 뒤의 기지 화면 (돈을 내고 선택지 뽑기)
 //   record.js   기록 저장 (localStorage)
-//   run.js      한 판의 흐름 (파밍 → 쇼핑 → 보스 → 결과)
+//   run.js      한 판의 흐름 (파밍 → 기지 → 보스 → 결과)
 // ─────────────────────────────────────────────
 
 // 게임이 흘러가는 중인지. 쇼핑과 결과 화면, 그리고 침식 상점 창이 열려 있는 동안에는 멈춰 있습니다
@@ -68,6 +70,7 @@ function frame() {
   }
 
   if (isPlaying() && dt > 0) {
+    updatePerks(dt);
     updatePlayer(dt);
     if (wantsAttack()) attack();
     updateEnemies(dt);
@@ -82,6 +85,7 @@ function frame() {
   // 연출은 히트 스톱 중에도 계속 흘러가야 하므로 실제 시간(rawDt)으로 갱신
   updateSwingEffect(rawDt);
   updateChest(rawDt);
+  updateAreaFx(rawDt);
   game.shake = Math.max(0, game.shake - rawDt * 2.5);
   followTarget(player.position, game.shake);
 
