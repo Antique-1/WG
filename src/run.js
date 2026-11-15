@@ -2,7 +2,7 @@ import { CONFIG } from "./config.js";
 import { game, room, enemies, resetGame, initialPerkState } from "./state.js";
 import { onTimeUp } from "./timer.js";
 import { getStat } from "./perk.js";
-import { getDamage, getRollCharges } from "./progress.js";
+import { getDamage, getRollCharges, getWeaponStage, getLevel } from "./progress.js";
 import { showResult, hideResult } from "./hud.js";
 import { buildRoom } from "./room.js";
 import { player, applyCharacterLook } from "./player.js";
@@ -82,15 +82,14 @@ function startBoss() {
 // 한 판의 끝: 결과를 정리해서 기록에 남기고 결과 화면을 띄웁니다
 function finishRun(win) {
   game.phase = "result";
-  const grade = CONFIG.equipment.grades[game.weapon.grade];
   const result = {
     character: game.character,
     win: win,
     floor: game.floor,
     dodges: game.dodges,                       // 무적 구르기로 피한 횟수
     perkCount: Object.keys(game.perks).length, // 기지에서 고른 선택지 종류 수
-    level: game.level,
-    gradeName: grade.name,
+    level: getLevel(),
+    weaponStage: getWeaponStage(),
     damage: getDamage(),
     timeLeft: game.time,
     bossDamagePct: Math.round((1 - game.bossHpRatio) * 100),   // 보스 체력을 몇 % 깎았는지

@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.js";
 import { game, enemies } from "./state.js";
-import { getDamage, getCharacter } from "./progress.js";
+import { getDamage, getCharacter, getWeaponStage, getLevel } from "./progress.js";
 
 // ─────────────────────────────────────────────
 // 화면 정보 (HTML): index.html의 요소를 찾아서 글자와 표시 여부만 바꿉니다.
@@ -15,8 +15,7 @@ const el = {
   timeFill: document.getElementById("timeFill"),
   timeText: document.getElementById("timeText"),
   statLevel: document.getElementById("statLevel"),
-  weaponGrade: document.getElementById("weaponGrade"),
-  weaponDamage: document.getElementById("weaponDamage"),
+  statWeapon: document.getElementById("statWeapon"),
   statLoot: document.getElementById("statLoot"),
   message: document.getElementById("message"),
   toast: document.getElementById("toast"),
@@ -58,11 +57,8 @@ export function updateHud(rawDt) {
   el.timeText.classList.toggle("hit", game.invuln > 0);
 
   // 캐릭터의 강함 (탑에서는 변하지 않고 기지에서만 오릅니다)
-  setText(el.statLevel, getCharacter().name + " · Lv." + game.level + " · 공격력 " + getDamage());
-  const grade = CONFIG.equipment.grades[game.weapon.grade];
-  setText(el.weaponGrade, "[" + grade.name + "]");
-  el.weaponGrade.style.color = grade.color;
-  setText(el.weaponDamage, " 무기 " + game.weapon.damage);
+  setText(el.statLevel, getCharacter().name + " · Lv." + getLevel() + " · 공격력 " + getDamage());
+  setText(el.statWeapon, "무기 " + getWeaponStage() + "/" + CONFIG.weapon.maxStage + "단계");
   setText(el.statLoot, "환금 아이템 " + game.lootCount + "개 (값 " + game.lootValue + ")");
 
   // 문 안내 문구 (파밍 중, 문이 열렸을 때만)
@@ -93,7 +89,7 @@ export function showResult(result, saved) {
   } else {
     lines.push("보스 체력을 " + result.bossDamagePct + "% 깎았습니다");
   }
-  lines.push(character.name + " · " + result.floor + "층 도달 · Lv." + result.level + " · [" + result.gradeName + "] 무기 · 공격력 " + result.damage);
+  lines.push(character.name + " · " + result.floor + "층 도달 · Lv." + result.level + " · 무기 " + result.weaponStage + "단계 · 공격력 " + result.damage);
   lines.push("기지에서 고른 선택지 " + result.perkCount + "개 · 무적 구르기로 피한 횟수 " + result.dodges + "번");
   // 이번 판으로 새로 해금된 캐릭터가 있으면 알려 줍니다
   for (const id of saved.unlockedNow) {

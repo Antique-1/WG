@@ -61,24 +61,19 @@ export const CONFIG = {
     },
   },
 
-  // 레벨과 무기는 탑에서는 오르지 않습니다. 탑은 돈(환금 아이템)만 버는 구간이고,
-  // 레벨과 무기는 파밍이 끝난 뒤 기지에서만 올립니다. 기지에서 어떻게 올리는지는 아직 만들지 않았습니다
-  // (무기를 약 20단계로 바꾸는 작업과 함께 넣을 예정). 그래서 지금은 한 판 내내 레벨 1, 처음 무기입니다
-  level: {
-    damagePerLevel: 0.06,      // 레벨 1마다 공격력 +6% (임시값)
+  // 무기와 레벨: 탑에서는 오르지 않습니다. 탑은 돈(환금 아이템)만 버는 구간이고,
+  // 무기와 레벨은 파밍이 끝난 뒤 기지의 뽑기에서 "무기 강화", "레벨 업" 카드를 골라서만 올립니다
+  // (카드는 아래 base.perks 목록의 맨 끝에 있습니다). 매 판 무기 1단계, 레벨 1에서 시작합니다
+  //   공격력 = 무기 공격력 × 캐릭터의 피해 배수 × 레벨 보정 × 선택지의 공격력 증가
+  //   무기 공격력 = baseDamage × (1 + damagePerStage)^(단계 - 1)
+  //   레벨 보정   = 1 + damagePerLevel × (레벨 - 1)
+  weapon: {
+    baseDamage: 12,            // 1단계 무기의 공격력
+    maxStage: 20,              // 무기 단계의 끝
+    damagePerStage: 0.10,      // 한 단계마다 공격력이 10%씩 곱해짐 (20단계면 1.1^19 = 약 6.1배). 임시값
   },
-
-  // 장비(무기): 공격력 = 무기 공격력 × 레벨 보정 × 쇼핑 보정
-  equipment: {
-    baseDamage: 12,            // 맨 처음 들고 있는 무기의 공격력 (여기에 캐릭터의 damageMult가 곱해짐)
-    // 등급 5단계. 이름과 색은 임시이고, 약 20단계 구조로 바꿀 예정입니다
-    grades: [
-      { name: "일반", color: "#9aa3ad" },
-      { name: "고급", color: "#5bd66f" },
-      { name: "희귀", color: "#4fa3ff" },
-      { name: "영웅", color: "#b06bff" },
-      { name: "전설", color: "#ff9a3d" },
-    ],
+  level: {
+    damagePerLevel: 0.06,      // 레벨 1마다 공격력 +6% (더해짐. 레벨 11이면 +60%). 상한 없음. 임시값
   },
 
   // 환금 아이템: 탑에서는 쓸 수 없고, 쇼핑 단계에서 돈이 됩니다 (전부 임시값)
@@ -195,11 +190,12 @@ export const CONFIG = {
       rollHaste: 80,           // 구르기 쿨타임 감소는 80%까지 (구르기를 끊임없이 쓰는 것을 막는 임시 상한)
       guard: 80,               // 맞을 때 잃는 시간 감소는 80%까지 (맞아도 시간을 안 잃게 되는 것을 막는 임시 상한)
       bossSlow: 80,            // 보스 둔화는 80%까지 (보스가 완전히 멈추는 것을 막는 임시 상한)
+      weapon: 19,              // 무기는 1단계에서 시작해 19단계까지 더 오름 (= 20단계). weapon.maxStage - 1과 같아야 함
     },
 
     // 선택지 목록. 새 선택지는 여기에 한 줄 추가하면 됩니다
     //   id      코드에서 구분하는 이름(겹치면 안 됨)
-    //   family  계열: combo(연타), heavy(강타), evade(회피), grit(집념)
+    //   family  계열: combo(연타), heavy(강타), evade(회피), grit(집념). 강화 카드는 계열이 없습니다(null)
     //   when    조건
     //             always     항상                      (여러 번 고를 수 있고 합산됨)
     //             onHit      적중할 때마다 누적         (stacks: 최대 누적 횟수)
@@ -217,7 +213,10 @@ export const CONFIG = {
     //             arc        부채꼴 각도 증가(도)        range      공격 거리 증가(칸)
     //             moveSpeed  이동 속도 증가(%)          guard      맞을 때 잃는 시간 감소(%)
     //             bossSlow   보스가 느려지는 정도(%)     slow       공격 간격 증가(%). 대가로 붙는 수치
+    //             weapon     무기 단계 증가              level      레벨 증가
     //   also    효과에 덧붙는 대가. { stat, value }: 고를 때마다 그 수치가 value만큼 더해집니다(등급과 무관)
+    //   weight  뽑기에 나올 가중치. 적지 않으면 1 (3이면 다른 선택지보다 세 배 자주 나옴)
+    //   "항상" 선택지는 합친 값이 statCaps의 상한에 닿으면 더 나오지 않습니다(골라도 소용없으므로)
     //   values  등급별 수치 [일반, 희귀, 영웅, 전설]. area 선택지는 "공격력의 몇 %"
     //   text    설명. {v} 자리에 등급별 수치가 들어갑니다. 조건 문구는 자동으로 앞에 붙습니다
     perks: [
@@ -249,6 +248,9 @@ export const CONFIG = {
       { id: "callus",      family: "grit",  name: "굳은살",       when: "always",    stat: "guard",     values: [10, 16, 25, 50],    text: "맞을 때 잃는 시간 -{v}%" },
       { id: "pressure",    family: "grit",  name: "압박",         when: "lowTime",   stat: "bossSlow",  values: [15, 25, 35, 60],    text: "보스가 {v}% 느려짐" },
       { id: "endure",      family: "grit",  name: "버티기",       when: "onHurt",    stat: "bossSlow",  values: [20, 30, 45, 70],    text: "보스가 {v}% 느려짐", duration: 3 },
+      // ── 강화 (계열 없음. 계열 개수에 들어가지 않습니다) ──
+      { id: "weaponUp",    family: null,    name: "무기 강화",    when: "always",    stat: "weapon",    values: [1, 2, 3, 5],        text: "무기 +{v}단계", weight: 3 },
+      { id: "levelUp",     family: null,    name: "레벨 업",      when: "always",    stat: "level",     values: [1, 2, 3, 5],        text: "레벨 +{v}", weight: 3 },
     ],
   },
 

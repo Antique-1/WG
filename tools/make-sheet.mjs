@@ -1,0 +1,214 @@
+// ─────────────────────────────────────────────
+// 상점 데이터 시트 만들기: src/config.js의 숫자를 읽어서 docs/SHOP_DATA.md 표로 뽑아냅니다
+//
+// 실행: npm run sheet
+//
+// 왜 손으로 쓰지 않고 자동으로 뽑는가: 숫자의 원본은 config.js 하나입니다.
+// 표를 손으로 따로 쓰면 숫자를 고칠 때마다 두 군데를 고쳐야 하고, 언젠가 서로 어긋납니다.
+// 그래서 수정은 config.js에서만 하고, 표는 이 스크립트로 다시 뽑습니다.
+// 시트 맨 아래 "메모" 칸에 직접 적은 내용은 다시 뽑아도 지워지지 않습니다
+// ─────────────────────────────────────────────
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { CONFIG } from "../src/config.js";
+import { conditionText } from "../src/perk.js";
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const outPath = path.join(root, "docs", "SHOP_DATA.md");
+const MEMO_MARK = "## 메모";
+
+const base = CONFIG.base;
+const lines = [];
+const add = function (text) { lines.push(text === undefined ? "" : text); };
+
+// 표 한 개를 마크다운으로 적습니다. header는 제목 줄, rows는 줄마다의 칸 배열
+function table(header, rows) {
+  add("| " + header.join(" | ") + " |");
+  add("|" + header.map(function () { return "---"; }).join("|") + "|");
+  for (const row of rows) add("| " + row.join(" | ") + " |");
+  add();
+}
+
+// 소수점 아래를 필요한 만큼만 보여 줍니다 (0.30000000000000004 같은 값 정리)
+function num(value, digits) {
+  return String(Number(value.toFixed(digits === undefined ? 2 : digits)));
+}
+
+// 수치 이름을 한글로
+const STAT_NAMES = {
+  haste: "공격 간격 감소(%)", power: "공격력 증가(%)", damage: "피해 증가(%)", crit: "치명타 확률(%)",
+  rollHaste: "구르기 쿨타임 감소(%)", bossTime: "보스전 시간(초)", arc: "부채꼴 각도(도)", range: "공격 거리(칸)",
+  moveSpeed: "이동 속도(%)", guard: "잃는 시간 감소(%)", bossSlow: "보스 둔화(%)", slow: "공격 간격 증가(%)",
+  weapon: "무기 단계", level: "레벨",
+};
+
+// 선택지의 가중치(없으면 1)와, 아무것도 안 가진 상태에서 한 칸에 나올 확률
+const totalWeight = base.perks.reduce(function (sum, p) { return sum + (p.weight || 1); }, 0);
+function slotChance(perk) {
+  return num((perk.weight || 1) / totalWeight * 100, 1) + "%";
+}
+
+// 선택지 한 줄의 "비고": 합산인지 교체인지, 누적·대가·가중치
+function perkNote(perk) {
+  const notes = [];
+  notes.push(perk.when === "always" ? "여러 번 고르면 합산" : "하나만 가짐(높은 등급으로 교체)");
+  if (perk.stacks) notes.push("최대 " + perk.stacks + "번 누적");
+  if (perk.also) notes.push("대가: " + STAT_NAMES[perk.also.stat] + " +" + perk.also.value + " (고를 때마다)");
+  const cap = base.statCaps[perk.stat];
+  if (cap !== undefined) notes.push("합친 값 상한 " + cap);
+  return notes.join(". ");
+}
+
+function perkRow(perk) {
+  const effect = perk.area ? "범위 피해 (반지름 " + perk.area + "칸, 공격력의 %)" : STAT_NAMES[perk.stat];
+  return [
+    perk.name, conditionText(perk), effect,
+    perk.values[0], perk.values[1], perk.values[2], perk.values[3],
+    slotChance(perk), perkNote(perk), "`" + perk.id + "`",
+  ];
+}
+
+// ── 문서 내용 ──
+
+add("# 상점 데이터 시트");
+add();
+add("상점에 관한 숫자를 한눈에 보고 고칠 곳을 찾기 위한 표다. **이 파일은 `npm run sheet`로 자동으로 만들어진다.**");
+add();
+add("- 숫자의 원본은 `src/config.js`다. **고칠 때는 이 파일이 아니라 `src/config.js`를 고친다**");
+add("- 고친 뒤 터미널에서 `npm run sheet`를 실행하면 이 표가 새 숫자로 다시 만들어진다");
+add("- 이 파일의 표를 직접 고쳐도 게임에는 반영되지 않고, 다음에 다시 만들 때 지워진다");
+add("- 맨 아래 \"메모\" 칸에 적은 내용은 다시 만들어도 남는다. 플레이하면서 고치고 싶은 것을 거기에 적어 두면 된다");
+add("- 전부 임시값이다. 밸런스는 아직 맞추지 않았다");
+add();
+
+add("## 1. 기지 뽑기 기본값");
+add();
+add("고칠 곳: `src/config.js`의 `base`");
+add();
+table(["항목", "값", "config.js의 이름"], [
+  ["한 번 뽑는 가격", base.drawPrice, "`base.drawPrice`"],
+  ["한 번에 나오는 선택지 수", base.choices, "`base.choices`"],
+  ["계열 보너스에 필요한 개수", base.familyBonusCount, "`base.familyBonusCount`"],
+  ["치명타 피해 배수", base.critMult, "`base.critMult`"],
+  ["\"남은 시간 N초 이하\" 조건의 기준", base.lowTime + "초", "`base.lowTime`"],
+  ["누적 효과가 초기화되는 시간", base.stackResetTime + "초 동안 못 때리면", "`base.stackResetTime`"],
+]);
+
+add("### 등급과 확률");
+add();
+add("고칠 곳: `base.rarities`의 `weight`. 선택지의 등급별 수치는 아래 2번 표의 일반 / 희귀 / 영웅 / 전설 칸이다");
+add();
+const rarityTotal = base.rarities.reduce(function (sum, r) { return sum + r.weight; }, 0);
+table(["등급", "가중치", "확률"], base.rarities.map(function (r) {
+  return [r.name, r.weight, num(r.weight / rarityTotal * 100, 1) + "%"];
+}));
+
+add("### 합친 값의 상한");
+add();
+add("고칠 곳: `base.statCaps`. 여기 없는 수치는 상한이 없다");
+add();
+table(["수치", "상한"], Object.keys(base.statCaps).map(function (stat) {
+  return [STAT_NAMES[stat], base.statCaps[stat]];
+}));
+
+add("## 2. 선택지");
+add();
+add("고칠 곳: `base.perks`. 한 줄이 선택지 하나다. 맨 오른쪽 칸의 이름(`id`)으로 그 줄을 찾으면 된다");
+add();
+add("- 수치 칸은 `values`의 [일반, 희귀, 영웅, 전설] 순서다");
+add("- \"한 칸에 나올 확률\"은 아무것도 가지지 않았을 때, 선택지 3칸 가운데 한 칸에 그 선택지가 나올 확률이다(`weight`로 정해진다. 적지 않으면 1)");
+add("- 선택지는 기지에서만 얻으므로 효과가 나는 곳은 보스전이다");
+add();
+const perkHeader = ["이름", "조건", "효과", "일반", "희귀", "영웅", "전설", "한 칸에 나올 확률", "비고", "id"];
+for (const key in base.families) {
+  const family = base.families[key];
+  add("### " + family.name);
+  add();
+  table(perkHeader, base.perks.filter(function (p) { return p.family === key; }).map(perkRow));
+}
+add("### 강화 (계열 없음)");
+add();
+add("무기와 레벨은 이 카드로만 오른다. 계열 개수에는 들어가지 않는다");
+add();
+table(perkHeader, base.perks.filter(function (p) { return !p.family; }).map(perkRow));
+
+add("## 3. 계열 보너스");
+add();
+add("고칠 곳: `base.families`. 같은 계열의 선택지를 " + base.familyBonusCount + "개 모으면 열린다(등급과 상관없이 고른 횟수로 센다)");
+add();
+table(["계열", "보너스", "값", "선택지 수"], Object.keys(base.families).map(function (key) {
+  const f = base.families[key];
+  // 보너스 값은 계열마다 이름이 다른 항목 하나에 들어 있습니다(name, color, bonus가 아닌 것)
+  const valueKey = Object.keys(f).find(function (k) { return k !== "name" && k !== "color" && k !== "bonus"; });
+  const count = base.perks.filter(function (p) { return p.family === key; }).length;
+  return [f.name, f.bonus, "`" + valueKey + ": " + f[valueKey] + "`", count];
+}));
+
+add("## 4. 무기 단계와 레벨");
+add();
+add("고칠 곳: `src/config.js`의 `weapon`, `level`. 오르는 폭은 2번 표의 \"무기 강화\", \"레벨 업\" 줄이다");
+add();
+add("- 공격력 = 무기 공격력 × 캐릭터의 피해 배수 × 레벨 보정 × 선택지의 공격력 증가");
+add("- 무기 공격력 = " + CONFIG.weapon.baseDamage + " × " + num(1 + CONFIG.weapon.damagePerStage) + "^(단계 - 1). 끝은 " + CONFIG.weapon.maxStage + "단계");
+add("- 레벨 보정 = 1 + " + CONFIG.level.damagePerLevel + " × (레벨 - 1). 레벨은 상한이 없다");
+add();
+add("아래는 레벨 1, 다른 선택지가 없을 때 캐릭터별 한 대의 피해다");
+add();
+const charIds = Object.keys(CONFIG.characters);
+const stageRows = [];
+for (let stage = 1; stage <= CONFIG.weapon.maxStage; stage++) {
+  const mult = Math.pow(1 + CONFIG.weapon.damagePerStage, stage - 1);
+  const row = [stage, num(mult) + "배"];
+  for (const id of charIds) row.push(Math.round(CONFIG.weapon.baseDamage * mult * CONFIG.characters[id].damageMult));
+  stageRows.push(row);
+}
+table(["단계", "1단계 대비"].concat(charIds.map(function (id) { return CONFIG.characters[id].name; })), stageRows);
+
+add("## 5. 침식 상점 (탑 안, 침식 시간으로 삼)");
+add();
+add("고칠 곳: `src/config.js`의 `timeShop.items`. 한 번 들를 때 물건마다 한 번씩만 살 수 있다. 대충 정해 둔 임시 물건이다");
+add();
+table(["물건", "내는 시간", "효과", "id"], CONFIG.timeShop.items.map(function (item) {
+  const effects = [];
+  if (item.lootMult) effects.push("그 층 환금 아이템 값의 " + item.lootMult + "배를 바로 받음");
+  if (item.dropMult) effects.push("이번 판 동안 몹이 떨어뜨리는 조각의 값 ×" + item.dropMult);
+  return [item.name, item.cost + "초", effects.join(", "), "`" + item.id + "`"];
+}));
+
+add("## 6. 참고: 돈이 얼마나 벌리는가");
+add();
+add("가격을 정할 때 견줘 볼 숫자다. 고칠 곳은 `loot`(환금 값), `drop`(몹 조각), `goldChest`(황금 상자), `enemy`(몹 수)");
+add();
+add("- 그 층의 환금 아이템 값 = " + CONFIG.loot.baseValue + " × " + CONFIG.enemy.growth + "^(층 - 1), ±" + num(CONFIG.loot.variance * 100, 0) + "%");
+add("- 일반 몹 한 마리: 그 값의 " + num(CONFIG.drop.valueRatio, 3) + "배짜리 조각 1개 (" + num(CONFIG.drop.bigChance * 100, 0) + "% 확률로 " + CONFIG.drop.bigMult + "배짜리 큰 조각)");
+add("- 엘리트: 조각 " + CONFIG.enemy.types.elite.drops[0] + "~" + CONFIG.enemy.types.elite.drops[1] + "개");
+add("- 황금 상자: 등급에 따라 그 값의 " + CONFIG.goldChest.grades.map(function (g) { return g.rewardMult; }).join(" / ") + "배 (자동으로 열어 본 평균은 약 9배)");
+add();
+// 큰 조각까지 넣은 조각 하나의 평균 배수
+const pieceAvg = CONFIG.drop.valueRatio * (1 + CONFIG.drop.bigChance * (CONFIG.drop.bigMult - 1));
+const eliteAvg = (CONFIG.enemy.types.elite.drops[0] + CONFIG.enemy.types.elite.drops[1]) / 2;
+const incomeRows = [];
+for (const floor of [1, 3, 5, 8, 10, 15, 20]) {
+  const value = CONFIG.loot.baseValue * Math.pow(CONFIG.enemy.growth, floor - 1);
+  const mobs = Math.min(CONFIG.enemy.baseCount + Math.floor(floor / 2), CONFIG.enemy.maxCount);
+  incomeRows.push([
+    floor + "층", Math.round(value), mobs,
+    Math.round(value * pieceAvg * mobs),
+    Math.round(value * pieceAvg * (mobs + eliteAvg)),
+    Math.round(value * 9),
+    num(value * pieceAvg * mobs / base.drawPrice, 1) + "번",
+  ]);
+}
+table(["층", "환금 아이템 값", "일반 몹 수", "일반 전투 방 평균 수입", "엘리트 전투 방 평균 수입", "황금 상자 평균 수입", "일반 전투 방 하나로 뽑는 횟수"], incomeRows);
+
+// ── 메모 칸: 이미 있는 파일에서 그대로 가져옵니다 ──
+let memo = MEMO_MARK + " (여기부터는 다시 만들어도 지워지지 않는다)\n\n플레이하면서 고치고 싶은 숫자를 적어 두는 칸이다.\n\n- \n";
+if (existsSync(outPath)) {
+  const old = readFileSync(outPath, "utf8");
+  const at = old.indexOf("\n" + MEMO_MARK);
+  if (at >= 0) memo = old.slice(at + 1);
+}
+
+writeFileSync(outPath, lines.join("\n") + "\n" + memo, "utf8");
+console.log("만들었습니다: docs/SHOP_DATA.md (선택지 " + base.perks.length + "개)");

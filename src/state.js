@@ -46,9 +46,8 @@ function initialGame() {
     lootValue: 0,       // 모은 환금 아이템의 값 합계 (쇼핑에서 이만큼의 돈이 됨)
     dropValueMult: 1,   // 몹이 떨어뜨리는 조각의 값에 곱하는 배수 (침식 상점에서 올릴 수 있음)
 
-    // 캐릭터의 강함. 탑에서는 바뀌지 않고, 기지에서만 올립니다(올리는 방법은 아직 만들지 않음)
-    level: 1,
-    weapon: { grade: 0, damage: CONFIG.equipment.baseDamage },  // grade는 등급 목록에서의 순서(0 = 일반)
+    // 캐릭터의 강함(무기 단계, 레벨)은 따로 적어 두지 않습니다.
+    // 기지에서 고른 "무기 강화"·"레벨 업" 카드가 아래 perks에 들어 있고, progress.js가 거기서 계산합니다
 
     // 기지(쇼핑)
     money: 0,

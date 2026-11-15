@@ -1,7 +1,7 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
 import { rollChoices, takePerk, describePerk, perkById, getStat, familyCount, hasFamilyBonus } from "./perk.js";
-import { getDamage, getAttackInterval, getRollCooldown } from "./progress.js";
+import { getDamage, getAttackInterval, getRollCooldown, getWeaponStage, getLevel } from "./progress.js";
 
 // ─────────────────────────────────────────────
 // 기지(쇼핑): 파밍이 끝난 뒤, 환금 아이템을 판 돈으로 캐릭터를 키우는 화면
@@ -45,10 +45,19 @@ function cardHtml(choice, index) {
   const family = cfg.families[perk.family];
   const owned = game.perks[perk.id];
 
-  // 이미 가진 선택지면 고를 때 어떻게 되는지 알려 줍니다
+  // 카드 아래의 작은 글씨: 고르면 어떻게 되는지
   let ownText = "";
-  if (owned && perk.when === "always") ownText = "가진 것에 더해집니다 (지금 " + owned.picks + "개)";
-  else if (owned) ownText = "가진 것을 바꿉니다 (" + cfg.rarities[owned.rarity].name + " → " + rarity.name + ")";
+  if (perk.stat === "weapon") {
+    // 무기 강화: 지금 단계와 고른 뒤의 단계 (끝 단계를 넘지 않음)
+    const after = Math.min(CONFIG.weapon.maxStage, getWeaponStage() + perk.values[choice.rarity]);
+    ownText = "무기 " + getWeaponStage() + "단계 → " + after + "단계 (끝 " + CONFIG.weapon.maxStage + "단계)";
+  } else if (perk.stat === "level") {
+    ownText = "Lv." + getLevel() + " → Lv." + (getLevel() + perk.values[choice.rarity]);
+  } else if (owned && perk.when === "always") {
+    ownText = "가진 것에 더해집니다 (지금 " + owned.picks + "개)";
+  } else if (owned) {
+    ownText = "가진 것을 바꿉니다 (" + cfg.rarities[owned.rarity].name + " → " + rarity.name + ")";
+  }
 
   let html = '<button class="card" data-index="' + index + '" style="border-color:' + rarity.color + '">';
   html += '<span class="rarity" style="color:' + rarity.color + '">[' + rarity.name + "]</span>";
@@ -61,15 +70,17 @@ function cardHtml(choice, index) {
     html += '<span class="family" style="color:' + family.color + '">' + family.name + " (지금 " + count + "/" + cfg.familyBonusCount + ")" +
             (opens ? " · 고르면 계열 보너스!" : "") + "</span>";
   }
+  // 계열이 없는 카드는 강화 카드(무기 강화, 레벨 업)입니다
+  if (!family) html += '<span class="family upgrade">강화</span>';
   html += '<span class="desc">' + describePerk(perk, choice.rarity) + "</span>";
   html += '<span class="own">' + ownText + "</span>";
   html += "</button>";
   return html;
 }
 
-// 가진 선택지 목록의 HTML. 계열별로 한 줄씩 보여 줍니다
+// 가진 선택지 목록의 HTML. 맨 위에 무기 단계와 레벨을, 그 아래에 계열별로 한 줄씩 보여 줍니다
 function ownedHtml() {
-  let html = "";
+  let html = '<div><b class="upgrade">강화</b>무기 ' + getWeaponStage() + "/" + CONFIG.weapon.maxStage + "단계 · Lv." + getLevel() + "</div>";
   for (const key in cfg.families) {
     const family = cfg.families[key];
     const names = [];
@@ -84,9 +95,10 @@ function ownedHtml() {
       names.push(perk.name + " " + detail);
     }
     if (names.length === 0) continue;
-    // 계열 이름 옆에 "모은 개수/보너스에 필요한 개수"를 보여 주고, 보너스가 열렸으면 그 내용을 덧붙입니다
+    // 계열 이름 옆에 "모은 개수/보너스에 필요한 개수"를 보여 주고(다 모았으면 개수만), 보너스가 열렸으면 그 내용을 덧붙입니다
     const count = familyCount(key);
-    html += '<div><b style="color:' + family.color + '">' + family.name + " " + count + "/" + cfg.familyBonusCount + "</b>";
+    const countText = count < cfg.familyBonusCount ? count + "/" + cfg.familyBonusCount : count + "개";
+    html += '<div><b style="color:' + family.color + '">' + family.name + " " + countText + "</b>";
     html += names.join(" · ");
     if (hasFamilyBonus(key)) html += ' <span class="bonus">★ 계열 보너스: ' + family.bonus + "</span>";
     html += "</div>";

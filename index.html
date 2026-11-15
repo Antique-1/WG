@@ -39,7 +39,6 @@
     #timeText { margin-top: 5px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
     #timeText.hit { color: #ff6b6b; font-weight: 700; }
     #stats { margin-top: 10px; padding-top: 9px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 13px; line-height: 1.65; }
-    #weaponGrade { font-weight: 700; }
     #statLoot { color: var(--gold); }
 
     #message {
@@ -121,6 +120,7 @@
     .shopbox .owned { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--dim); max-width: 900px; }
     .shopbox .owned b { margin-right: 8px; }
     .shopbox .owned .bonus { color: var(--gold); font-weight: 700; }
+    .shopbox .upgrade { color: var(--gold); }
     /* 캐릭터 선택 카드: 마지막으로 고른 캐릭터는 밝게, 잠긴 캐릭터는 해금 조건을 강조 */
     .shopbox .card.character { width: 220px; min-height: 230px; }
     .shopbox .card.character.selected { background: rgba(255,255,255,0.16); }
@@ -139,7 +139,7 @@
       <div id="timeText">침식까지 3:00</div>
       <div id="stats">
         <div id="statLevel">Lv.1</div>
-        <div><span id="weaponGrade">[일반]</span><span id="weaponDamage"> 무기 12</span></div>
+        <div id="statWeapon">무기 1/20단계</div>
         <div id="statLoot">환금 아이템 0개 (값 0)</div>
       </div>
     </div>

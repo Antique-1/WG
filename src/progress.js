@@ -4,7 +4,7 @@ import { getStat, hasFamilyBonus } from "./perk.js";
 
 // ─────────────────────────────────────────────
 // 성장: 캐릭터의 지금 수치(공격력, 공격 간격·거리·각도, 이동 속도, 구르기)와 환금 아이템
-// 탑에서는 환금 아이템(돈)만 모읍니다. 캐릭터는 기지에서 뽑은 선택지로만 강해집니다
+// 탑에서는 환금 아이템(돈)만 모읍니다. 캐릭터는 기지에서 뽑은 선택지로만 강해집니다(무기 단계와 레벨도 선택지입니다)
 //
 // 수치는 "기본값(CONFIG) × 기지 선택지의 효과(perk.js의 getStat)"로 그때그때 계산합니다.
 // 계산한 값을 따로 저장해 두지 않으므로, 선택지가 늘거나 조건이 바뀌면 바로 반영됩니다
@@ -15,11 +15,24 @@ export function getCharacter() {
   return CONFIG.characters[game.character];
 }
 
+// 지금의 무기 단계 (1 ~ maxStage). 기지에서 고른 "무기 강화" 카드의 합만큼 오릅니다
+export function getWeaponStage() {
+  return 1 + getStat("weapon");
+}
+
+// 지금의 레벨. 기지에서 고른 "레벨 업" 카드의 합만큼 오릅니다
+export function getLevel() {
+  return 1 + getStat("level");
+}
+
 // 지금의 공격력 = 무기 공격력 × 캐릭터의 피해 배수 × 레벨 보정 × 선택지의 공격력 증가
+//   무기 공격력: 한 단계마다 일정 비율씩 곱해집니다 (1.1배씩이면 20단계에서 약 6.1배)
+//   레벨 보정:   레벨 1마다 일정 비율씩 더해집니다
 // (한 대의 실제 피해는 여기에 "피해 증가"와 치명타가 더 곱해집니다 → combat.js의 attack)
 export function getDamage() {
-  const levelMult = 1 + CONFIG.level.damagePerLevel * (game.level - 1);
-  return Math.round(game.weapon.damage * getCharacter().damageMult * levelMult * (1 + getStat("power") / 100));
+  const weaponDamage = CONFIG.weapon.baseDamage * Math.pow(1 + CONFIG.weapon.damagePerStage, getWeaponStage() - 1);
+  const levelMult = 1 + CONFIG.level.damagePerLevel * (getLevel() - 1);
+  return Math.round(weaponDamage * getCharacter().damageMult * levelMult * (1 + getStat("power") / 100));
 }
 
 // 지금의 공격 간격(초). 선택지의 "공격 간격 감소"(haste)만큼 짧아지고, 대가로 붙은 "공격 간격 증가"(slow)만큼 길어집니다

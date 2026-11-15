@@ -15,7 +15,7 @@ function cardHtml(id, records) {
   const unlocked = records.unlocked[id];
   const record = records.characters[id];
   const color = hexToCss(c.color);
-  const damage = Math.round(CONFIG.equipment.baseDamage * c.damageMult);
+  const damage = Math.round(CONFIG.weapon.baseDamage * c.damageMult);
 
   let html = '<button class="card character' + (id === records.selected ? " selected" : "") + '" data-id="' + id + '"';
   html += ' style="border-color:' + color + '"' + (unlocked ? "" : " disabled") + ">";

@@ -46,11 +46,16 @@ export function describePerk(perk, rarity) {
 // ── 뽑기와 획득 ──
 
 // 이 선택지가 rarity 등급으로 뽑기에 나올 수 있는지.
-// "항상" 선택지는 몇 번이든 나옵니다. 조건이 붙은 선택지는 하나만 가지므로, 가진 것보다 높은 등급일 때만 나옵니다
+//   "항상" 선택지: 몇 번이든 나옵니다. 다만 합친 값이 상한(statCaps)에 닿았으면 골라도 소용없으므로 나오지 않습니다
+//                  (예: 무기가 이미 20단계면 "무기 강화"는 더 나오지 않음)
+//   조건이 붙은 선택지: 하나만 가지므로, 가진 것보다 높은 등급일 때만 나옵니다
 function canOffer(perk, rarity) {
   const owned = game.perks[perk.id];
   if (!owned) return true;
-  if (perk.when === "always") return true;
+  if (perk.when === "always") {
+    const cap = cfg.statCaps[perk.stat];
+    return cap === undefined || owned.total < cap;
+  }
   return rarity > owned.rarity;
 }
 
