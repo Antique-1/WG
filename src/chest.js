@@ -2,22 +2,45 @@ import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
+import { game } from "./state.js";
+import { showToast } from "./toast.js";
+import { lootValueAt } from "./progress.js";
 import { collide } from "./room.js";
 import { player } from "./player.js";
+import { spawnLoot } from "./drop.js";
 
 // ─────────────────────────────────────────────
-// 방 가운데에 놓이는 물체: 황금 상자 또는 침식 상점
+// 방 가운데에 놓이는 물체: 황금 상자 또는 침식 상점. 한 방에 하나만 있습니다
 // (일반·엘리트 전투 방에는 상자가 없습니다. 그 방의 보상은 몹이 떨어뜨리는 환금 조각입니다 → drop.js)
-// 한 방에 하나만 있고, 플레이어가 몸으로 닿으면 사라지면서 "무엇에 닿았는지"를 알려 줍니다.
-// 닿았을 때 실제로 무슨 일이 일어나는지(보상 지급, 상점 열기)는 floor.js가 정합니다
+//
+// 황금 상자: 공격해서 엽니다.
+//   때릴 때마다 확률로 등급이 오르고(레어 → 에픽 → 유니크 → 레전드리),
+//   정해진 타격 수만큼 때리면 그때의 등급으로 열리면서 환금 조각을 쏟습니다.
+//   공격이 상자에 닿았는지는 combat.js가 판정해서 hitChest를 부릅니다
+// 침식 상점: 몸으로 닿으면 창이 열립니다(창을 여는 일은 floor.js가 합니다)
 // ─────────────────────────────────────────────
-const TOUCH_DIST = 1.4;   // 이 거리 안으로 들어오면 닿은 것으로 봅니다
+const TOUCH_DIST = 1.4;      // 침식 상점: 이 거리 안으로 들어오면 닿은 것으로 봅니다
+const TICK_ROW_WIDTH = 2.4;  // 상자 위 눈금 줄의 전체 너비
 
-let current = null;   // 지금 방에 놓여 있는 물체. 없으면 null. { kind, mesh }
+// 지금 방에 놓여 있는 물체. 없으면 null
+//   공통: kind("gold" 또는 "timeshop"), mesh
+//   황금 상자만: grade(등급 순서), hitsLeft(남은 타격 수), ticks(눈금들), flash(번쩍임 남은 시간)
+let current = null;
+
+// 눈금 한 칸: 항상 카메라를 향하는 작은 사각형(스프라이트)
+function makeTick(width) {
+  const tick = new THREE.Sprite(new THREE.SpriteMaterial({ color: CONFIG.goldChest.tickColor, depthTest: false }));
+  tick.scale.set(width, 0.2, 1);
+  return tick;
+}
 
 // kind 종류의 물체를 방 가운데에 놓습니다. kind: "gold"(황금 상자), "timeshop"(침식 상점)
 export function placeCenterObject(kind) {
   clearCenterObject();
+
+  // 가운데에 기둥이 있으면 그 옆으로 밀어내서 놓습니다
+  const spot = new THREE.Vector3(0, 0, 0);
+  collide(spot, 0.9);
 
   let mesh;
   if (kind === "timeshop") {
@@ -28,29 +51,34 @@ export function placeCenterObject(kind) {
         color: CONFIG.timeShop.color, emissive: CONFIG.timeShop.color, emissiveIntensity: 0.6, roughness: 0.4,
       })
     );
-    mesh.position.y = 0.6;
+    mesh.position.set(spot.x, 0.6, spot.z);
+    current = { kind: kind, mesh: mesh };
   } else {
-    // 상자: 종류마다 색이 다릅니다
-    const color = CONFIG.chest[kind].color;
+    // 황금 상자: 첫 등급(레어)의 색으로 시작합니다
+    const color = CONFIG.goldChest.grades[0].color;
     mesh = new THREE.Mesh(
       new THREE.BoxGeometry(1.3, 0.9, 0.9),
       new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 0.35, roughness: 0.5 })
     );
-    mesh.position.y = 0.45;
+    mesh.position.set(spot.x, 0.45, spot.z);
+
+    // 남은 타격 수 눈금: 타격 수만큼의 칸을 상자 위에 한 줄로 놓습니다. 때릴 때마다 오른쪽부터 하나씩 어두워집니다
+    const hits = CONFIG.player.chestHits;
+    const step = TICK_ROW_WIDTH / hits;          // 칸 하나가 차지하는 너비(틈 포함)
+    const ticks = [];
+    for (let i = 0; i < hits; i++) {
+      const tick = makeTick(step * 0.75);
+      tick.position.set((i - (hits - 1) / 2) * step, 1.3, 0);
+      mesh.add(tick);   // 상자의 자식이라 상자와 함께 움직이고 함께 지워집니다
+      ticks.push(tick);
+    }
+    current = { kind: kind, mesh: mesh, grade: 0, hitsLeft: hits, ticks: ticks, flash: 0 };
   }
   mesh.castShadow = true;
-
-  // 가운데에 기둥이 있으면 그 옆으로 밀어내서 놓습니다
-  const spot = new THREE.Vector3(0, 0, 0);
-  collide(spot, 0.9);
-  mesh.position.x = spot.x;
-  mesh.position.z = spot.z;
-
   scene.add(mesh);
-  current = { kind: kind, mesh: mesh };
 }
 
-// 놓여 있는 물체를 치웁니다 (새 방을 만들 때 호출)
+// 놓여 있는 물체를 치웁니다 (새 방을 만들 때, 상자가 열렸을 때)
 export function clearCenterObject() {
   if (!current) return;
   scene.remove(current.mesh);
@@ -58,19 +86,84 @@ export function clearCenterObject() {
   current = null;
 }
 
-// 지금 방에 물체가 놓여 있는지
-export function hasCenterObject() {
-  return current !== null;
+// 지금 방에 놓여 있는 물체의 종류. 없으면 null
+export function centerObjectKind() {
+  return current ? current.kind : null;
 }
 
-// 매 프레임 호출: 플레이어가 물체에 닿았으면 물체를 치우고 그 종류를 돌려줍니다. 아니면 null
-export function takeTouchedObject() {
-  if (!current) return null;
+// 매 프레임 호출: 플레이어가 침식 상점에 닿았으면 상점을 치우고 true를 돌려줍니다
+export function touchedTimeShop() {
+  if (!current || current.kind !== "timeshop") return false;
   const dx = player.position.x - current.mesh.position.x;
   const dz = player.position.z - current.mesh.position.z;
-  if (Math.hypot(dx, dz) > TOUCH_DIST) return null;
-
-  const kind = current.kind;
+  if (Math.hypot(dx, dz) > TOUCH_DIST) return false;
   clearCenterObject();
-  return kind;
+  return true;
+}
+
+// ── 황금 상자 ──
+
+// 공격 판정용: 상자가 있으면 그 위치와 크기를 돌려줍니다. 없으면 null
+export function getChestTarget() {
+  if (!current || current.kind !== "gold") return null;
+  return { x: current.mesh.position.x, z: current.mesh.position.z, radius: CONFIG.goldChest.radius };
+}
+
+// 상자가 한 대 맞았을 때 (combat.js가 호출)
+export function hitChest() {
+  if (!current || current.kind !== "gold") return;
+  const cfg = CONFIG.goldChest;
+  const grade = cfg.grades[current.grade];
+
+  // 1) 등급 승급 굴림. 확률은 "기준 타격 수(검)일 때의 확률 × (기준 타격 수 ÷ 이 캐릭터의 타격 수)"입니다.
+  //    적게 때리는 캐릭터는 한 번에 오를 확률이 높아져서, 다 열었을 때의 기대 등급이 비슷해집니다
+  const chance = grade.upChance * (cfg.baseHits / CONFIG.player.chestHits);
+  if (Math.random() < chance) {
+    current.grade += 1;
+    current.flash = cfg.flashTime;
+    const next = cfg.grades[current.grade];
+    current.mesh.material.color.set(next.color);
+    current.mesh.material.emissive.set(next.color);
+    showToast(next.name + " 등급으로 상승!");
+    // (효과음 자리) 상자 등급이 올랐을 때
+  }
+
+  // 2) 눈금 하나를 어둡게 하고, 다 때렸으면 엽니다
+  current.hitsLeft -= 1;
+  current.ticks[current.hitsLeft].material.color.set(CONFIG.goldChest.tickUsedColor);
+  // (효과음 자리) 상자를 때렸을 때
+  if (current.hitsLeft <= 0) openChest();
+}
+
+// 상자가 열림: 지금 등급의 보상을 환금 조각으로 쏟고 상자를 치웁니다
+function openChest() {
+  const grade = CONFIG.goldChest.grades[current.grade];
+  const value = Math.round(lootValueAt(game.floor) * grade.rewardMult);
+  spawnLoot(current.mesh.position, value, grade.pieces);
+  showToast(grade.name + " 상자! (값 " + value + ")");
+  // (효과음 자리) 상자가 열렸을 때. 등급이 높을수록 다른 소리
+  clearCenterObject();
+}
+
+// 매 프레임 호출: 등급이 오른 순간의 번쩍임(잠깐 커지고 밝아졌다가 돌아옴).
+// 히트 스톱 중에도 보여야 하므로 실제 시간(rawDt)을 받습니다
+export function updateChest(rawDt) {
+  if (!current || current.kind !== "gold") return;
+  current.flash = Math.max(0, current.flash - rawDt);
+  const t = current.flash / CONFIG.goldChest.flashTime;   // 1에서 시작해 0으로
+  current.mesh.scale.setScalar(1 + 0.35 * t);
+  current.mesh.material.emissiveIntensity = 0.35 + 1.4 * t;
+}
+
+// 플레이어가 상자를 뚫고 지나가지 못하게 밀어냅니다 (상자 옆에 서서 때리게 하기 위해)
+export function blockByChest(pos, radius) {
+  if (!current || current.kind !== "gold") return;
+  const dx = pos.x - current.mesh.position.x;
+  const dz = pos.z - current.mesh.position.z;
+  const d = Math.hypot(dx, dz);
+  const min = CONFIG.goldChest.radius + radius;
+  if (d < min && d > 0.0001) {
+    pos.x += (dx / d) * (min - d);
+    pos.z += (dz / d) * (min - d);
+  }
 }

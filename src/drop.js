@@ -34,7 +34,27 @@ const bigMat = new THREE.MeshStandardMaterial({
 // 지금 떠 있는 조각 목록. { mesh, vx, vz, age, value, big }
 const pieces = [];
 
-// position 자리에서 조각 count개를 튀어나오게 합니다.
+// 값이 value인 조각 하나를 position 자리에서 튀어나오게 합니다. big이면 큰 조각 모양입니다
+function addPiece(position, value, big) {
+  const mesh = new THREE.Mesh(geometry, big ? bigMat : normalMat);
+  if (big) mesh.scale.setScalar(cfg.bigScale);
+  mesh.position.set(position.x, cfg.height, position.z);
+  scene.add(mesh);
+
+  // 튀어나오는 방향과 세기는 조각마다 무작위
+  const angle = rand(0, Math.PI * 2);
+  const speed = rand(cfg.scatterSpeed * 0.5, cfg.scatterSpeed);
+  pieces.push({
+    mesh: mesh,
+    vx: Math.sin(angle) * speed,
+    vz: Math.cos(angle) * speed,
+    age: 0,          // 만들어진 뒤 흐른 시간
+    value: value,
+    big: big,
+  });
+}
+
+// 몹이 죽었을 때: position 자리에서 조각 count개를 튀어나오게 합니다.
 // 조각마다 따로 값을 정합니다: 그 층 환금 값의 valueRatio배이고, bigChance 확률로 bigMult배짜리 큰 조각이 됩니다.
 // 침식 상점에서 조각 값을 올렸다면(game.dropValueMult) 그 배수도 곱합니다
 export function spawnDrops(position, count) {
@@ -43,23 +63,17 @@ export function spawnDrops(position, count) {
     const value = Math.max(1, Math.round(
       lootValueAt(game.floor) * cfg.valueRatio * (big ? cfg.bigMult : 1) * game.dropValueMult
     ));
+    addPiece(position, value, big);
+  }
+}
 
-    const mesh = new THREE.Mesh(geometry, big ? bigMat : normalMat);
-    if (big) mesh.scale.setScalar(cfg.bigScale);
-    mesh.position.set(position.x, cfg.height, position.z);
-    scene.add(mesh);
-
-    // 튀어나오는 방향과 세기는 조각마다 무작위
-    const angle = rand(0, Math.PI * 2);
-    const speed = rand(cfg.scatterSpeed * 0.5, cfg.scatterSpeed);
-    pieces.push({
-      mesh: mesh,
-      vx: Math.sin(angle) * speed,
-      vz: Math.cos(angle) * speed,
-      age: 0,          // 만들어진 뒤 흐른 시간
-      value: value,
-      big: big,
-    });
+// 황금 상자가 열렸을 때: 정해진 값(total)을 조각 count개로 똑같이 나눠서 쏟습니다.
+// 나누어떨어지지 않는 나머지는 첫 조각에 얹어서, 조각 값의 합이 정확히 total이 되게 합니다
+export function spawnLoot(position, total, count) {
+  const each = Math.floor(total / count);
+  const rest = total - each * count;
+  for (let i = 0; i < count; i++) {
+    addPiece(position, each + (i === 0 ? rest : 0), false);
   }
 }
 

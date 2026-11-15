@@ -16,6 +16,7 @@ export const CONFIG = {
     attackRange: 2.6,          // 공격이 닿는 거리
     attackArc: Math.PI * 0.6,  // 부채꼴 각도 (108도)
     attackCooldown: 0.38,
+    chestHits: 8,              // 황금 상자를 여는 데 필요한 타격 수 (8 × 0.38초 = 약 3초)
     invulnTime: 0.5,           // 맞은 뒤 무적 시간
     knockback: 6,              // 때렸을 때 적을 밀어내는 세기
     // 구르기 (임시값: 직접 플레이해 보고 조정)
@@ -81,14 +82,32 @@ export const CONFIG = {
       normal:   { label: "일반 전투",   color: 0x9aa3ad, weight: 60 },  // 몹이 죽을 때 환금 조각을 떨어뜨림
       elite:    { label: "엘리트 전투", color: 0xff5a4a, weight: 16 },  // 엘리트 추가. 시간이 더 들지만 엘리트가 조각을 많이 쏟음
       timeshop: { label: "침식 상점",   color: 0x4fd1c5, weight: 16 },  // 몹 없음. 침식 시간을 내고 물건을 삼
-      gold:     { label: "황금 상자",   color: 0xffd24a, weight: 8 },   // 몹 없음. 상자는 이 방에서만 나옴
+      gold:     { label: "황금 상자",   color: 0xffd24a, weight: 8 },   // 몹 없음. 공격해서 여는 상자. 상자는 이 방에서만 나옴
     },
   },
 
-  // 상자에서 나오는 것 (전부 임시값). 상자는 황금 상자 방에만 있고, 몸으로 닿으면 열립니다
-  //   loot: 환금 아이템 개수 / lootMult: 환금 아이템 값의 배수
-  chest: {
-    gold: { color: 0xffd24a, loot: 3, lootMult: 1.5 },  // 황금 상자 방
+  // 황금 상자: 황금 상자 방에만 있고, 공격해서 엽니다 (전부 임시값)
+  //   때릴 때마다 확률로 등급이 한 단계 오르고, 정해진 타격 수만큼 때리면 그때의 등급으로 열립니다.
+  //   때리는 동안에도 침식 타이머는 흐릅니다. 그 시간만큼 보상이 큽니다
+  //   타격 수는 캐릭터마다 다릅니다(CONFIG.player.chestHits). 여는 데 걸리는 시간을 비슷하게 맞추기 위해서입니다
+  goldChest: {
+    // 등급 4단계. 레어에서 시작합니다
+    //   rewardMult: 열렸을 때 받는 값 = 그 층 환금 아이템 값 × 이 배수
+    //   upChance: 한 번 때릴 때 다음 등급으로 오를 확률. 타격 수가 baseHits일 때의 값이고,
+    //             타격 수가 다르면 코드에서 upChance × (baseHits ÷ 타격 수)로 자동 계산합니다
+    //             (적게 때리는 캐릭터는 한 번에 오를 확률이 높아서, 끝까지 열었을 때의 기대는 비슷합니다)
+    //   pieces: 열릴 때 쏟아지는 조각 수 (보상 값을 이 개수로 나눠서 쏟음. 보이는 양만 다름)
+    grades: [
+      { name: "레어",     color: 0x4fa3ff, rewardMult: 3,  upChance: 0.25, pieces: 6 },
+      { name: "에픽",     color: 0xb06bff, rewardMult: 6,  upChance: 0.12, pieces: 9 },
+      { name: "유니크",   color: 0xffd24a, rewardMult: 12, upChance: 0.05, pieces: 12 },
+      { name: "레전드리", color: 0x5bd66f, rewardMult: 30, upChance: 0,    pieces: 18 },
+    ],
+    baseHits: 8,               // upChance의 기준이 되는 타격 수 (검)
+    radius: 0.8,               // 상자의 크기(공격이 닿는 판정과 몸이 막히는 범위)
+    flashTime: 0.35,           // 등급이 오르는 순간 번쩍이는 시간(초)
+    tickColor: 0xffffff,       // 상자 위 눈금(남은 타격 수)의 색
+    tickUsedColor: 0x3a3f4a,   // 이미 때린 칸의 색
   },
 
   // 침식 상점: 탑 안에 있는 상점. 돈이 아니라 침식 시간(초)을 내고 삽니다 (전부 임시값. 대충 정해 둔 것)

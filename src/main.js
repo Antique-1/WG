@@ -6,6 +6,7 @@ import { updateTimer } from "./timer.js";
 import { player, tryRoll, updatePlayer, wantsAttack, updateSwingEffect } from "./player.js";
 import { updateEnemies } from "./enemy.js";
 import { updateDrops } from "./drop.js";
+import { updateChest } from "./chest.js";
 import { attack } from "./combat.js";
 import { updateFloor } from "./floor.js";
 import { startRun, updateRun } from "./run.js";
@@ -22,15 +23,15 @@ import { startRun, updateRun } from "./run.js";
 //   toast.js    알림 문구 띄우기
 //   timer.js    침식 타이머 (시간 감소, 0이 되면 알림)
 //   progress.js 공격력 계산, 환금 아이템 (탑에서는 돈만 법니다)
-//   reward.js   방 종류 뽑기, 상자 내용 지급
+//   reward.js   방 종류 뽑기
 //   hud.js      화면 글자 표시, 결과 화면
 //   room.js     방 생성, 문, 벽·기둥 충돌
 //   input.js    키보드·마우스 상태
 //   player.js   플레이어 이동·조준·구르기·피격
 //   enemy.js    적 생성과 행동
 //   drop.js     환금 조각 (몹이 죽으면 튀어나와 플레이어에게 빨려 옴)
-//   combat.js   플레이어 공격 판정
-//   chest.js    방 가운데의 황금 상자·침식 상점 물체
+//   chest.js    방 가운데의 황금 상자(공격해서 엶)·침식 상점 물체
+//   combat.js   플레이어 공격 판정 (적, 황금 상자)
 //   timeshop.js 침식 상점 창 (침식 시간으로 구매)
 //   floor.js    층 시작·클리어·다음 층
 //   shop.js     판이 끝난 뒤의 쇼핑 화면 (돈으로 구매)
@@ -80,6 +81,7 @@ function frame() {
 
   // 연출은 히트 스톱 중에도 계속 흘러가야 하므로 실제 시간(rawDt)으로 갱신
   updateSwingEffect(rawDt);
+  updateChest(rawDt);
   game.shake = Math.max(0, game.shake - rawDt * 2.5);
   followTarget(player.position, game.shake);
 
