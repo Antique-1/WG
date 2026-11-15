@@ -6,7 +6,8 @@ import { collide } from "./room.js";
 import { player } from "./player.js";
 
 // ─────────────────────────────────────────────
-// 방 가운데에 놓이는 물체: 상자(파밍 상자, 황금 상자) 또는 침식 상점
+// 방 가운데에 놓이는 물체: 황금 상자 또는 침식 상점
+// (일반·엘리트 전투 방에는 상자가 없습니다. 그 방의 보상은 몹이 떨어뜨리는 환금 조각입니다 → drop.js)
 // 한 방에 하나만 있고, 플레이어가 몸으로 닿으면 사라지면서 "무엇에 닿았는지"를 알려 줍니다.
 // 닿았을 때 실제로 무슨 일이 일어나는지(보상 지급, 상점 열기)는 floor.js가 정합니다
 // ─────────────────────────────────────────────
@@ -14,7 +15,7 @@ const TOUCH_DIST = 1.4;   // 이 거리 안으로 들어오면 닿은 것으로 
 
 let current = null;   // 지금 방에 놓여 있는 물체. 없으면 null. { kind, mesh }
 
-// kind 종류의 물체를 방 가운데에 놓습니다. kind: "normal", "elite", "gold", "timeshop"
+// kind 종류의 물체를 방 가운데에 놓습니다. kind: "gold"(황금 상자), "timeshop"(침식 상점)
 export function placeCenterObject(kind) {
   clearCenterObject();
 

@@ -56,24 +56,44 @@ export const CONFIG = {
     variance: 0.2,             // 값이 ±20% 범위에서 무작위로 흔들림
   },
 
+  // 환금 조각: 몹이 죽을 때 떨어뜨리는 보상 (전부 임시값)
+  //   조각은 튀어나와 잠깐 흩어졌다가 플레이어에게 자동으로 빨려 들어옵니다. 걸어가서 줍지 않습니다
+  //   몹 종류마다 몇 개를 떨어뜨리는지는 아래 enemy.types의 drops에 있습니다
+  drop: {
+    valueRatio: 1 / 3,         // 조각 하나의 값 = 그 층 환금 아이템 값의 1/3
+    bigChance: 0.05,           // 조각이 큰 조각으로 나올 확률 (5%)
+    bigMult: 5,                // 큰 조각은 값이 5배
+    // 아래는 움직임과 겉모습
+    scatterTime: 0.3,          // 튀어나와 흩어지는 시간(초). 이 시간이 지나면 플레이어에게 빨려 옴
+    scatterSpeed: 7,           // 튀어나오는 속도의 최댓값 (조각마다 이 값의 절반 ~ 이 값 사이에서 무작위)
+    hopHeight: 0.8,            // 흩어지는 동안 떠오르는 높이
+    pullSpeed: 12,             // 빨려 오기 시작할 때의 속도
+    pullAccel: 60,             // 1초마다 빨라지는 정도. 플레이어가 도망쳐도 따라잡게 하는 값
+    pickupDist: 0.6,           // 플레이어와 이 거리 안이면 주운 것으로 봄
+    height: 0.5,               // 조각이 떠 있는 높이
+    size: 0.3,                 // 조각 크기
+    bigScale: 1.8,             // 큰 조각은 이만큼 더 크게 보임
+    spinSpeed: 6,              // 제자리에서 도는 속도
+    color: 0xffd24a,           // 금색
+    bigColor: 0xff7ad9,        // 큰 조각은 분홍색
+  },
+
   // 방 종류: 문 2개에 아래 종류 중 하나씩을 가중치에 따라 무작위로 뽑습니다 (가중치는 임시값)
   //   weight가 클수록 자주 나옵니다. 좋은 방(황금 상자)과 엘리트 전투는 낮게 잡았습니다
   //   침식 시간을 회복하는 방은 없습니다. 주어진 시간을 어디에 쓸지가 문 선택입니다
   rooms: {
     kinds: {
-      normal:   { label: "일반 전투",   color: 0x9aa3ad, weight: 60 },  // 몹을 다 잡으면 파밍 상자
-      elite:    { label: "엘리트 전투", color: 0xff5a4a, weight: 16 },  // 엘리트 추가. 시간이 더 들지만 더 좋은 파밍 상자
+      normal:   { label: "일반 전투",   color: 0x9aa3ad, weight: 60 },  // 몹이 죽을 때 환금 조각을 떨어뜨림
+      elite:    { label: "엘리트 전투", color: 0xff5a4a, weight: 16 },  // 엘리트 추가. 시간이 더 들지만 엘리트가 조각을 많이 쏟음
       timeshop: { label: "침식 상점",   color: 0x4fd1c5, weight: 16 },  // 몹 없음. 침식 시간을 내고 물건을 삼
-      gold:     { label: "황금 상자",   color: 0xffd24a, weight: 8 },   // 몹 없음. 여러 가지가 나오는 상자
+      gold:     { label: "황금 상자",   color: 0xffd24a, weight: 8 },   // 몹 없음. 상자는 이 방에서만 나옴
     },
   },
 
-  // 상자에서 나오는 것 (전부 임시값). 상자는 몸으로 닿으면 열립니다
+  // 상자에서 나오는 것 (전부 임시값). 상자는 황금 상자 방에만 있고, 몸으로 닿으면 열립니다
   //   loot: 환금 아이템 개수 / lootMult: 환금 아이템 값의 배수
   //   gearChance: 장비가 나올 확률(1이면 반드시) / gradeBoost: 장비 등급을 몇 단계 올려 주는지
   chest: {
-    normal: { color: 0x9a6a3a, loot: 1, lootMult: 1,   gearChance: 0.35, gradeBoost: 0 },  // 일반 전투 뒤의 파밍 상자
-    elite:  { color: 0xff5a4a, loot: 1, lootMult: 2,   gearChance: 1,    gradeBoost: 1 },  // 엘리트 전투 뒤의 파밍 상자
     gold:   { color: 0xffd24a, loot: 3, lootMult: 1.5, gearChance: 1,    gradeBoost: 1 },  // 황금 상자 방
   },
 
@@ -130,6 +150,7 @@ export const CONFIG = {
     //   lunge: start 이 거리 안이면 예고 시작 / windup 예고 시간 / speed 돌진 속도 / time 돌진 시간
     //   공통: speed 이동 속도 / recover 공격 후 빈틈 / hpMult 체력 배수 / xp 잡으면 주는 경험치
     //         knockbackMult 넉백을 받는 비율(없으면 1)
+    //         drops 죽을 때 떨어뜨리는 환금 조각 수 [최소, 최대]. 없으면 떨어뜨리지 않음
     types: {
       // 근접 몹(기본형): 바짝 붙어서 플레이어처럼 앞쪽 부채꼴을 휘두름
       melee: {
@@ -139,6 +160,7 @@ export const CONFIG = {
         recover: 0.7,
         hpMult: 1,
         xp: 1,
+        drops: [1, 1],
         melee: { start: 1.45, windup: 0.3, reach: 1.9, arc: Math.PI * 0.6 },
       },
       // 돌진 몹: 멀리서 방향을 정한 뒤 직선으로 돌진
@@ -149,6 +171,7 @@ export const CONFIG = {
         recover: 0.7,
         hpMult: 1,
         xp: 1,
+        drops: [1, 1],
         // start는 플레이어 공격이 닿는 거리(약 3.15)보다 훨씬 멀어서, 예고 중인 돌진 몹을 때리려면
         // 돌진 경로 안으로 들어가야 합니다. 돌진 거리(speed × time = 약 6.8칸)는 start보다 길어야 닿습니다
         lunge: { start: 5.0, windup: 0.5, speed: 17, time: 0.4 },
@@ -162,6 +185,7 @@ export const CONFIG = {
         recover: 0.6,
         hpMult: 6,
         xp: 5,
+        drops: [6, 8],         // 일반 몹 6~8마리 분량을 한꺼번에 쏟음
         knockbackMult: 0.4,
         melee: { start: 2.0, windup: 0.4, reach: 2.8, arc: Math.PI * 0.7 },
         lunge: { start: 6.5, windup: 0.55, speed: 18, time: 0.45 },

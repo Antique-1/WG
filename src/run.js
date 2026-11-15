@@ -6,6 +6,7 @@ import { showResult, hideResult } from "./hud.js";
 import { buildRoom } from "./room.js";
 import { player } from "./player.js";
 import { spawnBoss, clearEnemies } from "./enemy.js";
+import { collectAllDrops } from "./drop.js";
 import { clearCenterObject } from "./chest.js";
 import { closeTimeShop } from "./timeshop.js";
 import { startFloor } from "./floor.js";
@@ -35,6 +36,7 @@ export function startRun() {
 // 파밍 종료: 환금 아이템을 전부 돈으로 바꾸고 쇼핑 화면을 엽니다
 function enterShop() {
   game.phase = "shop";
+  collectAllDrops();   // 아직 날아오던 조각도 번 것이므로, 돈으로 바꾸기 전에 전부 줍습니다
   game.money = game.lootValue;
   openShop(startBoss);
 }

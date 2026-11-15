@@ -1,0 +1,109 @@
+import * as THREE from "three";
+import { CONFIG } from "./config.js";
+import { rand } from "./utils.js";
+import { scene } from "./scene.js";
+import { game } from "./state.js";
+import { showToast } from "./toast.js";
+import { addLoot, lootValueAt } from "./progress.js";
+import { collide } from "./room.js";
+import { player } from "./player.js";
+
+// ─────────────────────────────────────────────
+// 환금 조각: 몹이 죽을 때 떨어뜨리는 보상
+//
+// 조각 하나의 일생은 두 구간입니다.
+//   1) 흩어짐: 죽은 자리에서 튀어나와 잠깐(CONFIG.drop.scatterTime) 사방으로 퍼집니다
+//   2) 빨려 옴: 그 뒤에는 플레이어 쪽으로 점점 빠르게 날아오고, 닿으면 환금 아이템으로 들어갑니다
+// 걸어가서 줍는 과정이 없습니다. 탑에서는 시간이 목숨이라 줍는 데 시간을 쓰게 하지 않기 위해서입니다.
+//
+// 값은 조각을 만드는 순간에 정해 두고, 플레이어에게 닿는 순간에 더합니다.
+// 방을 떠나거나 파밍이 끝날 때 아직 날아오는 중인 조각은 collectAllDrops가 그 자리에서 전부 줍니다
+// ─────────────────────────────────────────────
+
+// 조각은 모양이 전부 같아서 도형과 재질을 한 번만 만들어 같이 씁니다.
+// (같이 쓰는 것이므로 조각을 지울 때 메모리 해제(dispose)를 하지 않습니다)
+const cfg = CONFIG.drop;
+const geometry = new THREE.OctahedronGeometry(cfg.size);
+const normalMat = new THREE.MeshStandardMaterial({
+  color: cfg.color, emissive: cfg.color, emissiveIntensity: 0.7, roughness: 0.4,
+});
+const bigMat = new THREE.MeshStandardMaterial({
+  color: cfg.bigColor, emissive: cfg.bigColor, emissiveIntensity: 0.9, roughness: 0.4,
+});
+
+// 지금 떠 있는 조각 목록. { mesh, vx, vz, age, value, big }
+const pieces = [];
+
+// position 자리에서 조각 count개를 튀어나오게 합니다.
+// 조각마다 따로 값을 정합니다: 그 층 환금 값의 valueRatio배이고, bigChance 확률로 bigMult배짜리 큰 조각이 됩니다
+export function spawnDrops(position, count) {
+  for (let i = 0; i < count; i++) {
+    const big = Math.random() < cfg.bigChance;
+    const value = Math.max(1, Math.round(lootValueAt(game.floor) * cfg.valueRatio * (big ? cfg.bigMult : 1)));
+
+    const mesh = new THREE.Mesh(geometry, big ? bigMat : normalMat);
+    if (big) mesh.scale.setScalar(cfg.bigScale);
+    mesh.position.set(position.x, cfg.height, position.z);
+    scene.add(mesh);
+
+    // 튀어나오는 방향과 세기는 조각마다 무작위
+    const angle = rand(0, Math.PI * 2);
+    const speed = rand(cfg.scatterSpeed * 0.5, cfg.scatterSpeed);
+    pieces.push({
+      mesh: mesh,
+      vx: Math.sin(angle) * speed,
+      vz: Math.cos(angle) * speed,
+      age: 0,          // 만들어진 뒤 흐른 시간
+      value: value,
+      big: big,
+    });
+  }
+}
+
+// 조각 하나를 줍습니다: 값을 환금 아이템에 더하고 화면에서 지웁니다
+function collect(piece) {
+  addLoot(piece.value);
+  if (piece.big) showToast("큰 조각! (값 " + piece.value + ")");
+  // (효과음 자리) 조각을 주웠을 때. 큰 조각은 다른 소리
+  scene.remove(piece.mesh);
+  pieces.splice(pieces.indexOf(piece), 1);
+}
+
+// 떠 있는 조각을 지금 전부 줍습니다. 방을 떠날 때와 파밍이 끝날 때 호출합니다.
+// 날아오는 도중에 문에 들어가거나 타이머가 끝나도 번 것을 잃지 않게 하기 위해서입니다
+export function collectAllDrops() {
+  while (pieces.length > 0) collect(pieces[0]);
+}
+
+// 매 프레임 호출: 조각을 움직이고, 플레이어에게 닿은 조각을 줍습니다
+export function updateDrops(dt) {
+  // 도중에 주운 조각이 목록에서 빠져도 순회가 꼬이지 않도록 복사본(slice)을 돕니다
+  for (const p of pieces.slice()) {
+    const pos = p.mesh.position;
+    p.age += dt;
+    p.mesh.rotation.y += cfg.spinSpeed * dt;
+
+    if (p.age < cfg.scatterTime) {
+      // 1) 흩어짐: 처음에는 빠르고 끝으로 갈수록 느려집니다. 살짝 떠올랐다가 내려옵니다
+      const t = p.age / cfg.scatterTime;   // 0에서 시작해 1이 되면 흩어짐 끝
+      pos.x += p.vx * (1 - t) * dt;
+      pos.z += p.vz * (1 - t) * dt;
+      pos.y = cfg.height + cfg.hopHeight * Math.sin(Math.PI * t);
+      collide(pos, cfg.size);   // 벽이나 기둥 속으로 들어가지 않게
+      continue;
+    }
+
+    // 2) 빨려 옴: 플레이어 쪽으로 직선으로 날아옵니다. 시간이 지날수록 빨라져서 도망쳐도 반드시 따라잡습니다
+    const dx = player.position.x - pos.x;
+    const dz = player.position.z - pos.z;
+    const dist = Math.hypot(dx, dz);
+    const step = (cfg.pullSpeed + cfg.pullAccel * (p.age - cfg.scatterTime)) * dt;
+    if (dist <= cfg.pickupDist || step >= dist) {
+      collect(p);
+      continue;
+    }
+    pos.x += (dx / dist) * step;
+    pos.z += (dz / dist) * step;
+    pos.y = cfg.height;
+  }
+}

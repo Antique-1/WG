@@ -24,7 +24,7 @@ export function roomInfo(kind) {
   return CONFIG.rooms.kinds[kind];
 }
 
-// 상자를 열었을 때: kind 종류("normal", "elite", "gold")의 상자 내용을 줍니다.
+// 상자를 열었을 때: kind 종류의 상자 내용을 줍니다. 지금 상자는 황금 상자("gold") 하나뿐입니다.
 // 환금 아이템 몇 개와, 확률에 따라 장비 하나가 나옵니다
 export function grantChest(kind) {
   const chest = CONFIG.chest[kind];

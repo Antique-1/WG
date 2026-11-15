@@ -1,8 +1,10 @@
 import { CONFIG } from "./config.js";
+import { randInt } from "./utils.js";
 import { game, enemies } from "./state.js";
 import { getDamage, gainXp } from "./progress.js";
 import { player, SWING_TIME } from "./player.js";
 import { removeEnemy } from "./enemy.js";
+import { spawnDrops } from "./drop.js";
 
 // ─────────────────────────────────────────────
 // 전투: 플레이어의 공격이 어떤 적에게 맞는지 판정하고 결과를 적용합니다
@@ -57,6 +59,11 @@ export function attack() {
 
     if (e.hp <= 0) {
       gainXp(e.type.xp);
+      // 죽은 자리에 환금 조각을 떨어뜨립니다. 몇 개인지는 종류 설정의 drops [최소, 최대]에서 뽑습니다
+      // (보스처럼 drops가 없는 종류는 떨어뜨리지 않습니다)
+      const drops = e.type.drops;
+      if (drops) spawnDrops(e.group.position, randInt(drops[0], drops[1]));
+      // (효과음 자리) 적이 죽었을 때
       removeEnemy(e);
     }
   }

@@ -5,6 +5,7 @@ import { updateHud } from "./hud.js";
 import { updateTimer } from "./timer.js";
 import { player, tryRoll, updatePlayer, wantsAttack, updateSwingEffect } from "./player.js";
 import { updateEnemies } from "./enemy.js";
+import { updateDrops } from "./drop.js";
 import { attack } from "./combat.js";
 import { updateFloor } from "./floor.js";
 import { startRun, updateRun } from "./run.js";
@@ -27,10 +28,11 @@ import { startRun, updateRun } from "./run.js";
 //   input.js    키보드·마우스 상태
 //   player.js   플레이어 이동·조준·구르기·피격
 //   enemy.js    적 생성과 행동
+//   drop.js     환금 조각 (몹이 죽으면 튀어나와 플레이어에게 빨려 옴)
 //   combat.js   플레이어 공격 판정
-//   chest.js    방 가운데의 상자·침식 상점 물체
+//   chest.js    방 가운데의 황금 상자·침식 상점 물체
 //   timeshop.js 침식 상점 창 (침식 시간으로 구매)
-//   floor.js    층 시작·클리어·보상·다음 층
+//   floor.js    층 시작·클리어·다음 층
 //   shop.js     판이 끝난 뒤의 쇼핑 화면 (돈으로 구매)
 //   record.js   기록 저장 (localStorage)
 //   run.js      한 판의 흐름 (파밍 → 쇼핑 → 보스 → 결과)
@@ -68,6 +70,7 @@ function frame() {
     updatePlayer(dt);
     if (wantsAttack()) attack();
     updateEnemies(dt);
+    updateDrops(dt);
     // 아래 세 줄은 도중에 단계가 바뀔 수 있습니다(예: 맞아서 타이머가 0이 되면 쇼핑으로).
     // 각 함수가 자기 단계가 아니면 아무것도 하지 않으므로 순서대로 불러도 안전합니다
     if (game.phase === "farming") updateFloor();
