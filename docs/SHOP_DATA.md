@@ -14,7 +14,7 @@
 
 | 항목 | 값 | config.js의 이름 |
 |---|---|---|
-| 한 번 뽑는 가격 | 40 | `base.drawPrice` |
+| 선택지 하나를 고를 때 쓰는 돈 | 40 | `base.drawPrice` |
 | 한 번에 나오는 선택지 수 | 3 | `base.choices` |
 | 계열 보너스에 필요한 개수 | 3 | `base.familyBonusCount` |
 | 치명타 피해 배수 | 2 | `base.critMult` |

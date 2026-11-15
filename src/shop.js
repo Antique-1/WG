@@ -6,7 +6,9 @@ import { getDamage, getAttackInterval, getRollCooldown, getWeaponStage, getLevel
 // ─────────────────────────────────────────────
 // 기지(쇼핑): 파밍이 끝난 뒤, 환금 아이템을 판 돈으로 캐릭터를 키우는 화면
 //
-// 돈을 내고 뽑으면 무작위 선택지 3개가 나오고, 그중 하나를 고릅니다. 돈이 떨어질 때까지 반복합니다.
+// 들어오면 바로 무작위 선택지 3개가 나옵니다. 하나를 고르면 돈을 쓰고, 다음 3개가 바로 이어서 나옵니다.
+// 돈이 한 번 고를 값보다 적어질 때까지 반복합니다. 따로 "뽑기" 버튼을 누르지 않습니다.
+// (돈은 고를 때 씁니다. 나온 3개가 마음에 안 들면 고르지 않고 보스에게 가도 돈은 그대로입니다)
 // 무엇이 나오고 고르면 어떻게 되는지(뽑기 규칙)는 perk.js에 있고, 이 파일은 화면과 버튼만 맡습니다.
 // 버튼이 있는 화면이라 HTML을 직접 만들어 넣고, 무언가 바뀔 때마다 통째로 다시 그립니다
 // ─────────────────────────────────────────────
@@ -17,24 +19,29 @@ const cfg = CONFIG.base;
 // shop.js는 "끝났다"만 알리고 그다음(보스전 시작)은 모릅니다
 let doneHandler = null;
 
-// 방금 뽑아서 지금 골라야 하는 선택지들 [{ perk, rarity }, ...]. 뽑지 않은 상태면 null
+// 지금 화면에 나와 있는 선택지들 [{ perk, rarity }, ...]. 돈이 부족해서 더 고를 수 없으면 null
 let offer = null;
 
-// 돈을 내고 선택지 3개를 뽑습니다
-function draw() {
-  if (offer || game.money < cfg.drawPrice) return;
-  game.money -= cfg.drawPrice;
-  offer = rollChoices();
-  // (효과음 자리) 뽑기. 높은 등급이 나오면 다른 소리
-  render();
+// 선택지가 화면에 나온 시각. 나온 직후의 클릭은 무시하는 데 씁니다.
+// 고르면 같은 자리에 바로 다음 카드가 나오기 때문에, 빠르게 두 번 눌리면 보지도 않은 카드를 사게 됩니다
+let offerShownAt = 0;
+const CLICK_GUARD_MS = 200;
+
+// 다음 선택지 3개를 내놓습니다. 한 번 고를 돈이 없으면 내놓지 않습니다
+function nextOffer() {
+  offer = game.money >= cfg.drawPrice ? rollChoices() : null;
+  offerShownAt = performance.now();
+  // (효과음 자리) 새 선택지가 나왔을 때. 높은 등급이 섞여 있으면 다른 소리
 }
 
-// 뽑힌 선택지 중 index번째를 고릅니다
+// 나와 있는 선택지 중 index번째를 고릅니다: 돈을 쓰고, 선택지를 갖고, 다음 3개를 바로 내놓습니다
 function choose(index) {
-  if (!offer) return;
+  if (!offer || game.money < cfg.drawPrice) return;
+  if (performance.now() - offerShownAt < CLICK_GUARD_MS) return;
+  game.money -= cfg.drawPrice;
   takePerk(offer[index].perk, offer[index].rarity);
-  offer = null;
   // (효과음 자리) 선택지를 골랐을 때
+  nextOffer();
   render();
 }
 
@@ -108,7 +115,6 @@ function ownedHtml() {
 
 function render() {
   const bossTime = CONFIG.boss.time + getStat("bossTime");
-  const canDraw = game.money >= cfg.drawPrice;
 
   let html = "";
   html += "<h1>기지</h1>";
@@ -116,24 +122,21 @@ function render() {
   html += '<p class="money">가진 돈 ' + game.money + "</p>";
 
   if (offer) {
-    // 뽑은 뒤: 선택지 3개 중 하나를 골라야 합니다
-    html += "<p>하나를 고르세요</p>";
+    // 선택지 3개. 하나를 누르면 돈을 쓰고 바로 다음 3개가 나옵니다
+    html += "<p>하나를 고르면 돈 " + cfg.drawPrice + "을 씁니다 (앞으로 " + Math.floor(game.money / cfg.drawPrice) + "번 고를 수 있음)</p>";
     html += '<div class="items">';
     for (let i = 0; i < offer.length; i++) html += cardHtml(offer[i], i);
     html += "</div>";
   } else {
-    // 뽑기 전: 뽑기 버튼
-    html += '<button class="primary" id="shopDraw"' + (canDraw ? "" : " disabled") + ">";
-    html += "뽑기 (돈 " + cfg.drawPrice + ")</button>";
-    html += "<p>" + (canDraw ? "무작위 선택지 " + cfg.choices + "개 중 하나를 고릅니다" : "돈이 부족해서 더 뽑을 수 없습니다") + "</p>";
+    html += "<p>돈이 부족해서 더 고를 수 없습니다 (한 번에 돈 " + cfg.drawPrice + ")</p>";
   }
 
   html += '<div class="owned">' + ownedHtml() + "</div>";
   html += '<p class="summary">보스전: 제한 시간 ' + bossTime + "초 · 공격력 " + getDamage() +
           " · 공격 간격 " + getAttackInterval().toFixed(2) + "초 · 구르기 쿨타임 " + getRollCooldown().toFixed(2) + "초" +
           " · 맞으면 -" + CONFIG.boss.hitPenalty + "초 · 보스 체력 " + CONFIG.boss.hp + "</p>";
-  // 뽑아 놓고 고르지 않은 채로는 떠날 수 없습니다(낸 돈이 사라지는 실수를 막음)
-  html += '<button class="primary" id="shopStart"' + (offer ? " disabled" : "") + ">보스에게 도전</button>";
+  // 돈은 고를 때 쓰므로, 선택지가 나와 있어도 고르지 않고 떠날 수 있습니다
+  html += '<button class="primary" id="shopStart">보스에게 도전</button>';
   html += '<p class="note">남은 돈은 다음 판으로 이어지지 않습니다</p>';
   shopEl.innerHTML = html;
 
@@ -141,18 +144,17 @@ function render() {
   for (const button of shopEl.querySelectorAll(".card")) {
     button.addEventListener("click", function () { choose(Number(button.dataset.index)); });
   }
-  const drawButton = document.getElementById("shopDraw");
-  if (drawButton) drawButton.addEventListener("click", draw);
   document.getElementById("shopStart").addEventListener("click", function () {
     shopEl.classList.remove("show");
     if (doneHandler) doneHandler();
   });
 }
 
-// 기지 화면을 엽니다. onDone은 "보스에게 도전"을 눌렀을 때 부를 함수입니다
+// 기지 화면을 엽니다. 들어오자마자 첫 선택지 3개가 나옵니다.
+// onDone은 "보스에게 도전"을 눌렀을 때 부를 함수입니다
 export function openShop(onDone) {
   doneHandler = onDone;
-  offer = null;
+  nextOffer();
   render();
   shopEl.classList.add("show");
 }

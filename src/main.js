@@ -36,7 +36,7 @@ import { openSelect, updateRun } from "./run.js";
 //   combat.js   플레이어 공격 판정 (적, 황금 상자)
 //   timeshop.js 침식 상점 창 (침식 시간으로 구매)
 //   floor.js    층 시작·클리어·다음 층
-//   shop.js     판이 끝난 뒤의 기지 화면 (돈을 내고 선택지 뽑기)
+//   shop.js     판이 끝난 뒤의 기지 화면 (선택지 3개 중 하나를 돈을 내고 고르기)
 //   record.js   기록과 캐릭터 해금 저장 (localStorage)
 //   character.js 캐릭터 선택 화면
 //   run.js      한 판의 흐름 (캐릭터 선택 → 파밍 → 기지 → 보스 → 결과)

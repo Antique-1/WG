@@ -87,7 +87,7 @@ add();
 add("고칠 곳: `src/config.js`의 `base`");
 add();
 table(["항목", "값", "config.js의 이름"], [
-  ["한 번 뽑는 가격", base.drawPrice, "`base.drawPrice`"],
+  ["선택지 하나를 고를 때 쓰는 돈", base.drawPrice, "`base.drawPrice`"],
   ["한 번에 나오는 선택지 수", base.choices, "`base.choices`"],
   ["계열 보너스에 필요한 개수", base.familyBonusCount, "`base.familyBonusCount`"],
   ["치명타 피해 배수", base.critMult, "`base.critMult`"],
