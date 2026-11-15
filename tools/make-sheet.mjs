@@ -69,6 +69,24 @@ function perkRow(perk) {
   ];
 }
 
+// 황금 상자를 끝까지 열었을 때의 평균 보상 배수를 계산합니다(기준 타격 수로 때렸을 때).
+// 방법: "지금 각 등급일 확률"을 들고, 한 대 때릴 때마다 승급 확률만큼을 다음 등급으로 옮깁니다
+function chestAverageMult() {
+  const grades = CONFIG.goldChest.grades;
+  let chance = grades.map(function (g, i) { return i === 0 ? 1 : 0; });   // 처음에는 전부 첫 등급
+  for (let hit = 0; hit < CONFIG.goldChest.baseHits; hit++) {
+    const next = chance.slice();
+    for (let i = 0; i < grades.length - 1; i++) {
+      const moved = chance[i] * grades[i].upChance;
+      next[i] -= moved;
+      next[i + 1] += moved;
+    }
+    chance = next;
+  }
+  return chance.reduce(function (sum, c, i) { return sum + c * grades[i].rewardMult; }, 0);
+}
+const chestAvg = chestAverageMult();
+
 // ── 문서 내용 ──
 
 add("# 상점 데이터 시트");
@@ -183,7 +201,7 @@ add();
 add("- 그 층의 환금 아이템 값 = " + CONFIG.loot.baseValue + " × " + CONFIG.enemy.growth + "^(층 - 1), ±" + num(CONFIG.loot.variance * 100, 0) + "%");
 add("- 일반 몹 한 마리: 그 값의 " + num(CONFIG.drop.valueRatio, 3) + "배짜리 조각 1개 (" + num(CONFIG.drop.bigChance * 100, 0) + "% 확률로 " + CONFIG.drop.bigMult + "배짜리 큰 조각)");
 add("- 엘리트: 조각 " + CONFIG.enemy.types.elite.drops[0] + "~" + CONFIG.enemy.types.elite.drops[1] + "개");
-add("- 황금 상자: 등급에 따라 그 값의 " + CONFIG.goldChest.grades.map(function (g) { return g.rewardMult; }).join(" / ") + "배 (자동으로 열어 본 평균은 약 9배)");
+add("- 황금 상자: 등급에 따라 그 값의 " + CONFIG.goldChest.grades.map(function (g) { return g.rewardMult; }).join(" / ") + "배 (끝까지 열었을 때의 평균은 약 " + num(chestAvg, 1) + "배)");
 add();
 // 큰 조각까지 넣은 조각 하나의 평균 배수
 const pieceAvg = CONFIG.drop.valueRatio * (1 + CONFIG.drop.bigChance * (CONFIG.drop.bigMult - 1));
@@ -196,7 +214,7 @@ for (const floor of [1, 3, 5, 8, 10, 15, 20]) {
     floor + "층", Math.round(value), mobs,
     Math.round(value * pieceAvg * mobs),
     Math.round(value * pieceAvg * (mobs + eliteAvg)),
-    Math.round(value * 9),
+    Math.round(value * chestAvg),
     num(value * pieceAvg * mobs / base.drawPrice, 1) + "번",
   ]);
 }

@@ -60,8 +60,10 @@ function damageEnemy(e, damage) {
   // 슈퍼아머가 아닐 때만 잠깐 경직.
   // 이미 빈틈(recover) 상태였다면 남은 시간과 비교해 긴 쪽을 유지합니다.
   // 그러지 않으면 공격 후의 긴 빈틈이 한 대 맞는 순간 짧은 경직으로 줄어들어 버립니다
-  if (!armored) {
-    const stun = CONFIG.enemy.hitStun;
+  // 종류 설정에 stunMult가 있으면 그 비율만큼만 멈칫하고, 0이면(보스) 멈칫하지 않습니다
+  const stunMult = e.type.stunMult === undefined ? 1 : e.type.stunMult;
+  const stun = CONFIG.enemy.hitStun * stunMult;
+  if (!armored && stun > 0) {
     e.timer = e.state === "recover" ? Math.max(e.timer, stun) : stun;
     e.state = "recover";
   }

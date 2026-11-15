@@ -73,7 +73,7 @@ export const CONFIG = {
     damagePerStage: 0.10,      // 한 단계마다 공격력이 10%씩 곱해짐 (20단계면 1.1^19 = 약 6.1배). 임시값
   },
   level: {
-    damagePerLevel: 0.06,      // 레벨 1마다 공격력 +6% (더해짐. 레벨 11이면 +60%). 상한 없음. 임시값
+    damagePerLevel: 0.10,      // 레벨 1마다 공격력 +10% (더해짐. 레벨 11이면 +100%). 상한 없음. 임시값
   },
 
   // 환금 아이템: 탑에서는 쓸 수 없고, 쇼핑 단계에서 돈이 됩니다 (전부 임시값)
@@ -122,16 +122,16 @@ export const CONFIG = {
   //   타격 수는 캐릭터마다 다릅니다(characters의 chestHits). 여는 데 걸리는 시간을 비슷하게 맞추기 위해서입니다
   goldChest: {
     // 등급 4단계. 레어에서 시작합니다
-    //   rewardMult: 열렸을 때 받는 값 = 그 층 환금 아이템 값 × 이 배수
+    //   rewardMult: 열렸을 때 받는 값 = 그 층 환금 아이템 값 × 이 배수 (평균 약 4.5배. 일반 전투 방의 1.5~4배 수입을 3초에 버는 정도)
     //   upChance: 한 번 때릴 때 다음 등급으로 오를 확률. 타격 수가 baseHits일 때의 값이고,
     //             타격 수가 다르면 코드에서 upChance × (baseHits ÷ 타격 수)로 자동 계산합니다
     //             (적게 때리는 캐릭터는 한 번에 오를 확률이 높아서, 끝까지 열었을 때의 기대는 비슷합니다)
     //   pieces: 열릴 때 쏟아지는 조각 수 (보상 값을 이 개수로 나눠서 쏟음. 보이는 양만 다름)
     grades: [
-      { name: "레어",     color: 0x4fa3ff, rewardMult: 3,  upChance: 0.25, pieces: 6 },
-      { name: "에픽",     color: 0xb06bff, rewardMult: 6,  upChance: 0.12, pieces: 9 },
-      { name: "유니크",   color: 0xffd24a, rewardMult: 12, upChance: 0.05, pieces: 12 },
-      { name: "레전드리", color: 0x5bd66f, rewardMult: 30, upChance: 0,    pieces: 18 },
+      { name: "레어",     color: 0x4fa3ff, rewardMult: 1.5, upChance: 0.25, pieces: 6 },
+      { name: "에픽",     color: 0xb06bff, rewardMult: 3,   upChance: 0.12, pieces: 9 },
+      { name: "유니크",   color: 0xffd24a, rewardMult: 6,   upChance: 0.05, pieces: 12 },
+      { name: "레전드리", color: 0x5bd66f, rewardMult: 15,  upChance: 0,    pieces: 18 },
     ],
     baseHits: 8,               // upChance의 기준이 되는 타격 수 (검)
     radius: 0.8,               // 상자의 크기(공격이 닿는 판정과 몸이 막히는 범위)
@@ -148,8 +148,8 @@ export const CONFIG = {
   timeShop: {
     color: 0x4fd1c5,
     items: [
-      { id: "loot",      name: "환금 아이템 (값 2배)",        cost: 15, lootMult: 2 },
-      { id: "bigLoot",   name: "환금 아이템 꾸러미 (값 5배)", cost: 30, lootMult: 5 },
+      { id: "loot",      name: "환금 아이템 (값 1.5배)",      cost: 15, lootMult: 1.5 },
+      { id: "bigLoot",   name: "환금 아이템 꾸러미 (값 4배)", cost: 30, lootMult: 4 },
       { id: "dropBoost", name: "이번 판 동안 조각의 값 +20%", cost: 20, dropMult: 1.2 },
     ],
   },
@@ -159,7 +159,7 @@ export const CONFIG = {
   //   돈이 떨어질 때까지 반복합니다
   //   선택지는 "조건(when) × 효과(stat 또는 area)" 부품으로 만듭니다. 계산은 perk.js가 합니다
   base: {
-    drawPrice: 40,             // 선택지 하나를 고를 때 쓰는 돈 (고정)
+    drawPrice: 80,             // 선택지 하나를 고를 때 쓰는 돈 (고정). 보통 한 판에 8~11번 고르게 맞춘 값
     choices: 3,                // 한 번에 나오는 선택지 수
     lowTime: 20,               // "남은 시간 20초 이하" 조건의 기준(초)
     stackResetTime: 2,         // 누적 효과(연속 베기): 이 시간(초) 동안 못 때리면 초기화
@@ -258,9 +258,9 @@ export const CONFIG = {
   // 보스전: 제한 시간 안에 보스를 잡아야 합니다. 맞으면 시간이 깎입니다 (전부 임시값)
   //   보스 체력 ÷ 제한 시간 = 필요한 초당 피해량. 파밍이 부족하면 시간 안에 못 잡게 하는 숫자입니다
   boss: {
-    time: 60,                  // 기본 제한 시간(초). 쇼핑으로 늘릴 수 있음
-    hp: 4000,
-    hitPenalty: 8,             // 보스에게 한 대 맞으면 깎이는 시간(초)
+    time: 60,                  // 기본 제한 시간(초). 기지 선택지 "여유"로 늘릴 수 있음
+    hp: 9000,                  // npm run sim으로 맞춘 값: 잘하는 플레이어의 처치율이 약 20%
+    hitPenalty: 6,             // 보스에게 한 대 맞으면 깎이는 시간(초)
     roomW: 30,
     roomH: 22,
   },
@@ -285,6 +285,7 @@ export const CONFIG = {
     //   lunge: start 이 거리 안이면 예고 시작 / windup 예고 시간 / speed 돌진 속도 / time 돌진 시간
     //   공통: speed 이동 속도 / recover 공격 후 빈틈 / hpMult 체력 배수
     //         knockbackMult 넉백을 받는 비율(없으면 1)
+    //         stunMult 맞았을 때 멈칫하는 시간의 비율(없으면 1). 0이면 맞아도 멈칫하지 않음
     //         drops 죽을 때 떨어뜨리는 환금 조각 수 [최소, 최대]. 없으면 떨어뜨리지 않음
     types: {
       // 근접 몹(기본형): 바짝 붙어서 플레이어처럼 앞쪽 부채꼴을 휘두름
@@ -331,6 +332,9 @@ export const CONFIG = {
         recover: 0.6,
         hpMult: 1,
         knockbackMult: 0.1,
+        // 보스는 맞아도 멈칫하지 않습니다. 멈칫하게 두면 공격 간격이 멈칫 시간(hitStun)보다 짧아졌을 때
+        // 보스가 계속 멈춰 있어서 한 대도 못 때리게 됩니다(쌍검에 공격 간격 감소를 모으면 일어남)
+        stunMult: 0,
         melee: { start: 2.8, windup: 0.45, reach: 3.8, arc: Math.PI * 0.8 },
         lunge: { start: 9, windup: 0.6, speed: 20, time: 0.5 },
       },

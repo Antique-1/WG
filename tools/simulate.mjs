@@ -1,0 +1,299 @@
+// ─────────────────────────────────────────────
+// 밸런스 시뮬레이터: src/config.js의 숫자로 수천 판을 계산해서 "한 판에 돈이 얼마나 벌리고,
+// 몇 번 고르고, 보스 체력을 얼마나 깎는지"의 분포를 보여 줍니다
+//
+// 실행: npm run sim
+//
+// 실제 게임을 돌리는 것이 아니라 "어림 계산"입니다. 화면도 조작도 없고, 플레이어의 실력은
+// 아래 SKILLS의 숫자 몇 개(공격을 넣는 시간의 비율, 피하는 확률 등)로 가정합니다.
+// 그래서 결과의 절대값보다 "숫자를 바꿨을 때 어느 쪽으로 얼마나 움직이는지"를 보는 데 씁니다.
+// 실제 체감과 다르면 SKILLS의 가정을 고쳐서 맞춥니다
+//
+// 뽑기 규칙(무엇이 나오는지, 합산·교체)은 게임 코드(src/perk.js)를 그대로 가져다 씁니다.
+// 전투는 src/combat.js와 같은 계산식을 "평균값"으로 옮긴 것입니다(expectedFight)
+// ─────────────────────────────────────────────
+import { CONFIG } from "../src/config.js";
+import { game } from "../src/state.js";
+import { rollChoices, perkById } from "../src/perk.js";
+
+const base = CONFIG.base;
+
+// 플레이어 실력 가정. 실제 플레이와 다르면 여기를 고칩니다
+export const SKILLS = {
+  보통: {
+    uptime: 0.50,        // 보스전에서 공격을 넣고 있는 시간의 비율 (나머지는 피하고 쫓아가는 시간)
+    dodge: 0.65,         // 보스의 공격 한 번을 피할 확률
+    hitChance: 0.12,     // 탑에서 몹 한 마리당 한 대 맞을 확률
+    cleave: 1.25,        // 한 번 휘두를 때 평균 몇 마리가 맞는지
+    roomOverhead: 5,     // 방 하나에서 싸움 말고 드는 시간(초): 다가가기, 조준
+    perMobOverhead: 0.6, // 몹 한 마리마다 더 드는 시간(초)
+    doorTime: 3,         // 문까지 걸어가는 시간(초)
+    smart: 0.6,          // 선택지 3개 중 가장 좋은 것을 고를 확률 (아니면 아무거나)
+  },
+  잘함: {
+    uptime: 0.68, dodge: 0.88, hitChance: 0.05, cleave: 1.45,
+    roomOverhead: 4, perMobOverhead: 0.4, doorTime: 2.5, smart: 0.9,
+  },
+};
+
+const BOSS_CYCLE = 2.4;   // 보스가 공격 한 번을 하고 다음 공격을 할 때까지 걸리는 시간(초) 어림값
+const BOSS_GAP = 0.6;     // 그중 공격 뒤의 빈틈(초)
+
+function rand(min, max) { return min + Math.random() * (max - min); }
+function randInt(min, max) { return Math.floor(rand(min, max + 1)); }
+
+// ── 탑 파밍 ──
+
+// 문 두 개의 방 종류를 뽑고 하나를 고릅니다. 고르는 순서: 황금 상자 > 엘리트 > 일반 > 침식 상점
+function pickDoor() {
+  const kinds = CONFIG.rooms.kinds;
+  const roll = function () {
+    let total = 0;
+    for (const k in kinds) total += kinds[k].weight;
+    let point = Math.random() * total;
+    for (const k in kinds) { point -= kinds[k].weight; if (point < 0) return k; }
+    return "normal";
+  };
+  const doors = [roll(), roll()];
+  for (const want of ["gold", "elite", "normal", "timeshop"]) if (doors.includes(want)) return want;
+  return "normal";
+}
+
+// 한 판의 파밍을 계산합니다. { money 번 돈, floor 도달 층 }
+export function simulateFarming(skill, charId) {
+  const char = CONFIG.characters[charId];
+  const damage = Math.round(CONFIG.weapon.baseDamage * char.damageMult);
+  let time = CONFIG.timer.start;
+  let floor = 1;
+  let money = 0;
+  let dropMult = 1;
+  let kind = "normal";
+
+  while (time > 0) {
+    const scale = Math.pow(CONFIG.enemy.growth, floor - 1);
+    const value = CONFIG.loot.baseValue * scale;
+    let cost = 0;    // 이 방에서 쓰는 시간
+    let income = 0;  // 이 방에서 버는 돈
+
+    if (kind === "normal" || kind === "elite") {
+      const mobs = Math.min(CONFIG.enemy.baseCount + Math.floor(floor / 2), CONFIG.enemy.maxCount);
+      const hp = CONFIG.enemy.baseHp * scale;
+      let swings = mobs * Math.ceil(hp / damage) / skill.cleave;
+      let pieces = mobs;
+      let threats = mobs;   // 맞을 기회의 수
+      if (kind === "elite") {
+        const elite = CONFIG.enemy.types.elite;
+        swings += Math.ceil(hp * elite.hpMult / damage);
+        pieces += randInt(elite.drops[0], elite.drops[1]);
+        threats += 3;
+      }
+      // (공격이 맞을 때의 히트 스톱 동안에는 침식 타이머도 멈추므로 시간에 넣지 않습니다)
+      cost = swings * char.attackCooldown + skill.roomOverhead + mobs * skill.perMobOverhead;
+      for (let i = 0; i < threats; i++) {
+        if (Math.random() < skill.hitChance) cost += CONFIG.enemy.baseHitPenalty * scale;
+      }
+      for (let i = 0; i < pieces; i++) {
+        const big = Math.random() < CONFIG.drop.bigChance ? CONFIG.drop.bigMult : 1;
+        income += value * CONFIG.drop.valueRatio * big * dropMult;
+      }
+    } else if (kind === "gold") {
+      const chest = CONFIG.goldChest;
+      let grade = 0;
+      for (let i = 0; i < char.chestHits; i++) {
+        if (Math.random() < chest.grades[grade].upChance * (chest.baseHits / char.chestHits)) grade += 1;
+      }
+      cost = char.chestHits * char.attackCooldown + 3;
+      income = value * chest.grades[grade].rewardMult;
+    } else {
+      // 침식 상점: 초반이면 조각 값 증가를, 시간이 넉넉하면 환금 아이템을 삽니다
+      cost = 3;
+      for (const item of CONFIG.timeShop.items) {
+        if (item.dropMult && floor <= 4 && time - cost > 100) { cost += item.cost; dropMult *= item.dropMult; }
+        if (item.lootMult && time - cost > item.cost + 40) { cost += item.cost; income += value * item.lootMult; }
+      }
+    }
+
+    // 방을 다 끝내기 전에 시간이 끝나면, 전투 방은 그때까지 잡은 만큼만 벌고 상자는 못 엽니다
+    if (cost >= time) {
+      if (kind === "normal" || kind === "elite") money += income * (time / cost);
+      break;
+    }
+    money += income;
+    time -= cost + skill.doorTime;
+    kind = pickDoor();
+    floor += 1;
+  }
+  return { money: Math.round(money), floor: floor };
+}
+
+// ── 보스전 ──
+
+// 가진 선택지(perks)로 보스전을 치렀을 때의 평균 결과를 계산합니다.
+// 조건이 붙은 선택지는 "그 조건이 맞는 시간의 비율"만큼만 효과가 있는 것으로 칩니다.
+// 돌려주는 값: { hit 한 대의 평균 피해, interval 공격 간격, dps 쉬지 않고 때릴 때의 초당 피해, seconds 실제로 싸우는 시간, damage 보스에게 주는 피해 }
+export function expectedFight(perks, charId, skill) {
+  const char = CONFIG.characters[charId];
+
+  // 계열 개수
+  const family = {};
+  for (const id in perks) {
+    const f = perkById(id).family;
+    if (f) family[f] = (family[f] || 0) + perks[id].picks;
+  }
+  const bonus = function (f) { return (family[f] || 0) >= base.familyBonusCount; };
+
+  // 조건이 맞는 시간의 비율을 넣어 수치의 평균을 구합니다. 보스 둔화가 다시 비율에 영향을 주므로 두 번 돕니다
+  let avg = {};
+  let cycle = BOSS_CYCLE;
+  let seconds = CONFIG.boss.time;
+  let dodge = skill.dodge;
+  let interval = char.attackCooldown;
+  let areaThird = 0;
+  let areaDodge = 0;
+  for (let pass = 0; pass < 3; pass++) {
+    const dodgesPerSec = dodge / cycle;
+    const hurtsPerSec = (1 - dodge) / cycle;
+    const rollsPerSec = 1 / cycle;   // 보스가 공격할 때마다 한 번 구른다고 봅니다
+    avg = {};
+    areaThird = 0;
+    areaDodge = 0;
+    for (const id in perks) {
+      const perk = perkById(id);
+      const owned = perks[id];
+      let active = 0;   // 조건이 맞는 시간의 비율 (누적형은 평균 누적 횟수)
+      if (perk.when === "always") active = 1;
+      else if (perk.when === "onHit") active = perk.stacks * 0.8 * dodge;   // 맞으면 초기화되므로 잘 피할수록 많이 쌓임
+      else if (perk.when === "third") active = 1 / 3;
+      else if (perk.when === "afterRoll") active = Math.min(1, rollsPerSec * (perk.duration || interval / skill.uptime));
+      else if (perk.when === "onDodge") active = Math.min(1, dodgesPerSec * (perk.duration || 0));
+      else if (perk.when === "onHurt") active = Math.min(1, hurtsPerSec * perk.duration);
+      else if (perk.when === "lowTime") active = Math.min(1, base.lowTime / seconds);
+      else if (perk.when === "bossGap") active = BOSS_GAP / BOSS_CYCLE;
+
+      if (perk.area) {
+        if (perk.when === "third") areaThird += owned.total;
+        if (perk.when === "onDodge") areaDodge += owned.total;
+      } else {
+        avg[perk.stat] = (avg[perk.stat] || 0) + owned.total * active;
+      }
+      if (perk.also) avg[perk.also.stat] = (avg[perk.also.stat] || 0) + perk.also.value * owned.picks * active;
+    }
+    for (const stat in base.statCaps) if (avg[stat] > base.statCaps[stat]) avg[stat] = base.statCaps[stat];
+
+    interval = char.attackCooldown * (1 - (avg.haste || 0) / 100) * (1 + (avg.slow || 0) / 100);
+    cycle = BOSS_CYCLE / (1 - (avg.bossSlow || 0) / 100);
+    // 구르기가 자주 돌거나 발이 빠르면 조금 더 잘 피한다고 봅니다 (어림)
+    dodge = Math.min(0.97, skill.dodge + 0.0015 * (avg.rollHaste || 0) + 0.002 * (avg.moveSpeed || 0) + (bonus("evade") ? 0.04 : 0));
+
+    // 실제로 싸우는 시간: 맞을 때마다 시간이 깎이므로 제한 시간보다 짧습니다
+    const penalty = CONFIG.boss.hitPenalty * (1 - (avg.guard || 0) / 100);
+    const free = bonus("grit") ? base.families.grit.freeHits * penalty : 0;
+    seconds = (CONFIG.boss.time + (avg.bossTime || 0) + free) / (1 + (1 - dodge) / cycle * penalty);
+  }
+
+  // 공격력과 한 대의 평균 피해 (src/progress.js, src/combat.js와 같은 식)
+  const stage = 1 + (avg.weapon || 0);
+  const level = 1 + (avg.level || 0);
+  const power = CONFIG.weapon.baseDamage * Math.pow(1 + CONFIG.weapon.damagePerStage, stage - 1) * char.damageMult *
+                (1 + CONFIG.level.damagePerLevel * (level - 1)) * (1 + (avg.power || 0) / 100);
+  const critMult = bonus("heavy") ? base.families.heavy.critMult : base.critMult;
+  const crit = Math.min(100, avg.crit || 0) / 100;
+  const twice = bonus("combo") ? 1 + base.families.combo.extraHitChance : 1;
+  const hit = power * (1 + (avg.damage || 0) / 100) * (1 + crit * (critMult - 1)) * twice + power * areaThird / 100 / 3;
+
+  // 공격을 넣는 시간의 비율: 멀리, 넓게 닿거나 발이 빠르면 조금 더 오래 때린다고 봅니다 (어림)
+  const uptime = Math.min(0.92, skill.uptime * (1 + 0.04 * (avg.range || 0) + 0.0015 * (avg.arc || 0) + 0.004 * (avg.moveSpeed || 0)));
+  const dps = hit / interval;
+  const damage = (dps * uptime + (dodge / cycle) * power * areaDodge / 100) * seconds;
+  return { hit: hit, interval: interval, dps: dps, seconds: seconds, damage: damage, stage: stage, level: level };
+}
+
+// 선택지를 가집니다 (src/perk.js의 takePerk와 같은 규칙. 여기서는 game이 아닌 perks 객체에 넣습니다)
+function take(perks, choice) {
+  const perk = choice.perk;
+  const value = perk.values[choice.rarity];
+  const owned = perks[perk.id];
+  if (owned && perk.when === "always") {
+    perks[perk.id] = { rarity: Math.max(owned.rarity, choice.rarity), total: owned.total + value, picks: owned.picks + 1 };
+  } else {
+    perks[perk.id] = { rarity: choice.rarity, total: value, picks: 1 };
+  }
+}
+
+// 기지: 돈이 떨어질 때까지 고릅니다. 가진 선택지를 돌려줍니다
+export function simulateBase(money, charId, skill) {
+  let perks = {};
+  let picks = 0;
+  while (money >= base.drawPrice) {
+    game.perks = perks;                 // rollChoices는 game.perks를 보고 나올 수 있는 것을 정합니다
+    const choices = rollChoices();
+    let chosen = choices[randInt(0, choices.length - 1)];
+    if (Math.random() < skill.smart) {
+      // 보스전 피해가 가장 커지는 것을 고릅니다
+      let best = -1;
+      for (const c of choices) {
+        const trial = Object.assign({}, perks);
+        take(trial, c);
+        const d = expectedFight(trial, charId, skill).damage;
+        if (d > best) { best = d; chosen = c; }
+      }
+    }
+    perks = Object.assign({}, perks);
+    take(perks, chosen);
+    money -= base.drawPrice;
+    picks += 1;
+  }
+  return { perks: perks, picks: picks };
+}
+
+// ── 여러 판 돌리기 ──
+
+function percentile(sorted, p) {
+  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
+}
+
+// runs판을 돌려 요약합니다
+export function simulate(skillName, charId, runs) {
+  const skill = SKILLS[skillName];
+  const rows = [];
+  for (let i = 0; i < runs; i++) {
+    const farm = simulateFarming(skill, charId);
+    const b = simulateBase(farm.money, charId, skill);
+    const fight = expectedFight(b.perks, charId, skill);
+    rows.push({ floor: farm.floor, money: farm.money, picks: b.picks, pct: Math.min(100, fight.damage / CONFIG.boss.hp * 100),
+      dps: fight.dps, stage: fight.stage, level: fight.level });
+  }
+  const col = function (key) { return rows.map(function (r) { return r[key]; }).sort(function (a, b) { return a - b; }); };
+  const three = function (key, digits) {
+    const s = col(key);
+    return [0.1, 0.5, 0.9].map(function (p) { return percentile(s, p).toFixed(digits || 0); }).join(" / ");
+  };
+  const rate = function (test) { return (rows.filter(test).length / runs * 100).toFixed(1) + "%"; };
+  return {
+    "도달 층 (하위 10% / 중간 / 상위 10%)": three("floor"),
+    "번 돈": three("money"),
+    "고른 횟수": three("picks"),
+    "무기 단계": three("stage"),
+    "레벨": three("level"),
+    "쉬지 않고 때릴 때 초당 피해": three("dps"),
+    "보스 체력을 깎은 비율(%)": three("pct"),
+    "보스 처치율": rate(function (r) { return r.pct >= 100; }),
+    "10층 이상 도달": rate(function (r) { return r.floor >= 10; }),
+    "보스 체력 50% 이상": rate(function (r) { return r.pct >= 50; }),
+  };
+}
+
+// 터미널에서 직접 실행했을 때만 표를 찍습니다 (다른 파일이 가져다 쓸 때는 찍지 않음)
+if (typeof process !== "undefined" && process.argv[1] && process.argv[1].endsWith("simulate.mjs")) {
+  const runs = Number(process.argv[2]) || 3000;
+  console.log("밸런스 시뮬레이션: " + runs + "판씩 · 보스 체력 " + CONFIG.boss.hp + " · 보스전 " + CONFIG.boss.time + "초 · 고를 때마다 돈 " + base.drawPrice);
+  console.log("(어림 계산입니다. 실력 가정은 tools/simulate.mjs의 SKILLS)\n");
+  for (const charId of process.argv[3] ? [process.argv[3]] : ["sword"]) {
+    for (const skillName in SKILLS) {
+      console.log("■ " + CONFIG.characters[charId].name + " · 실력 " + skillName);
+      const result = simulate(skillName, charId, runs);
+      for (const key in result) console.log("  " + key.padEnd(28, " ") + result[key]);
+      console.log();
+    }
+  }
+}

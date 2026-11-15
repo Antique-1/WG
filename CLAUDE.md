@@ -26,6 +26,7 @@ Three.js로 만드는 브라우저 3D 액션 로그라이크. 대학 "바이브 
 npm run dev      # 개발 서버 (저장하면 자동 새로고침)
 npm run build    # 배포용 빌드, 오류 확인용으로도 사용
 npm run sheet    # docs/SHOP_DATA.md(상점 데이터 시트)를 config.js에서 다시 만든다
+npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 판을 어림 계산해 번 돈, 고른 횟수, 보스 처치율을 보여 준다
 ```
 
 ## 기술 구성
@@ -64,6 +65,7 @@ npm run sheet    # docs/SHOP_DATA.md(상점 데이터 시트)를 config.js에서
   - `run.js`: 한 판의 흐름. 단계 전환(캐릭터 선택 → 파밍 → 기지 → 보스 → 결과)은 전부 여기서 한다
   - `main.js`: 시작점. 한 번 누르는 키 동작과 메인 루프(`frame`)
 - `tools/make-sheet.mjs`: 상점 데이터 시트를 만드는 스크립트(게임 코드가 아니다)
+- `tools/simulate.mjs`: 밸런스 시뮬레이터(게임 코드가 아니다). 뽑기 규칙은 `perk.js`를 그대로 쓰고, 전투는 `combat.js`의 계산식을 평균값으로 옮긴 것이다. **`combat.js`나 `progress.js`의 피해 계산을 바꾸면 이 파일의 `expectedFight`도 같이 고친다.** 플레이어 실력은 `SKILLS`의 가정값이다
 
 새 기능은 맞는 파일에 넣고, 맞는 파일이 없으면 새 모듈을 먼저 제안할 것.
 
@@ -71,6 +73,7 @@ npm run sheet    # docs/SHOP_DATA.md(상점 데이터 시트)를 config.js에서
 
 - **밸런스 숫자는 전부 `CONFIG`에 둔다.** 코드 중간에 숫자를 직접 쓰지 않는다
 - 상점에 관한 숫자(`CONFIG.base`, `weapon`, `level`, `timeShop` 등)를 바꾸면 `npm run sheet`로 `docs/SHOP_DATA.md`를 다시 만든다
+- 밸런스 숫자를 바꿀 때는 `npm run sim`으로 바꾸기 전과 후를 견줘 본다
 - 주석과 화면 문구는 한국어로 쓴다. 초보자가 읽고 이해할 수 있게 "왜 이렇게 하는지"를 주석으로 남긴다
 - 키 입력은 `e.code`(예: `KeyW`)를 쓴다. 한글 입력 상태에서도 동작해야 한다
 - 한 번에 한 단계만 구현한다. `docs/ROADMAP.md`의 순서를 따르고, 요청받지 않은 단계는 미리 만들지 않는다
