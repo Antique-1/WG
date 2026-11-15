@@ -1,7 +1,7 @@
 import { CONFIG } from "./config.js";
 import { randInt } from "./utils.js";
 import { game, enemies } from "./state.js";
-import { getDamage, gainXp } from "./progress.js";
+import { getDamage } from "./progress.js";
 import { player, SWING_TIME } from "./player.js";
 import { removeEnemy } from "./enemy.js";
 import { spawnDrops } from "./drop.js";
@@ -15,7 +15,7 @@ export function attack() {
   game.attackCd = cfg.attackCooldown;
   game.swing = SWING_TIME;
 
-  const damage = getDamage();   // 무기·레벨·쇼핑 효과가 반영된 지금의 공격력
+  const damage = getDamage();   // 무기·레벨·쇼핑 효과가 반영된 지금의 공격력 (탑에서는 변하지 않음)
   const facing = player.rotation.y;
   const fx = Math.sin(facing);
   const fz = Math.cos(facing);
@@ -58,7 +58,6 @@ export function attack() {
     }
 
     if (e.hp <= 0) {
-      gainXp(e.type.xp);
       // 죽은 자리에 환금 조각을 떨어뜨립니다. 몇 개인지는 종류 설정의 drops [최소, 최대]에서 뽑습니다
       // (보스처럼 drops가 없는 종류는 떨어뜨리지 않습니다)
       const drops = e.type.drops;

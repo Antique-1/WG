@@ -2,7 +2,7 @@ import { CONFIG } from "./config.js";
 import { pickWeighted } from "./utils.js";
 import { game } from "./state.js";
 import { showToast } from "./toast.js";
-import { addLoot, lootValueAt, giveWeapon } from "./progress.js";
+import { addLoot, lootValueAt } from "./progress.js";
 
 // ─────────────────────────────────────────────
 // 방 종류와 보상: 문에 걸 방 종류를 뽑고, 상자를 열었을 때 내용을 줍니다
@@ -25,23 +25,15 @@ export function roomInfo(kind) {
 }
 
 // 상자를 열었을 때: kind 종류의 상자 내용을 줍니다. 지금 상자는 황금 상자("gold") 하나뿐입니다.
-// 환금 아이템 몇 개와, 확률에 따라 장비 하나가 나옵니다
+// 환금 아이템만 나옵니다(탑에서는 돈만 법니다)
 export function grantChest(kind) {
   const chest = CONFIG.chest[kind];
-  const floor = game.floor;
-  const messages = [];
 
   let lootTotal = 0;
   for (let i = 0; i < chest.loot; i++) {
-    const value = Math.round(lootValueAt(floor) * chest.lootMult);
+    const value = Math.round(lootValueAt(game.floor) * chest.lootMult);
     addLoot(value);
     lootTotal += value;
   }
-  if (chest.loot > 0) messages.push("환금 아이템 " + chest.loot + "개 (값 " + lootTotal + ")");
-
-  if (Math.random() < chest.gearChance) {
-    messages.push(giveWeapon(floor, chest.gradeBoost));
-  }
-
-  showToast(messages.join(" · "));
+  showToast("환금 아이템 " + chest.loot + "개 (값 " + lootTotal + ")");
 }

@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.js";
 import { game, enemies } from "./state.js";
-import { getDamage, xpToNext } from "./progress.js";
+import { getDamage } from "./progress.js";
 
 // ─────────────────────────────────────────────
 // 화면 정보 (HTML): index.html의 요소를 찾아서 글자와 표시 여부만 바꿉니다.
@@ -57,8 +57,8 @@ export function updateHud(rawDt) {
   // 맞은 직후(무적 시간 동안)에는 글자를 강조해서 시간이 깎였음을 알립니다
   el.timeText.classList.toggle("hit", game.invuln > 0);
 
-  // 성장
-  setText(el.statLevel, "Lv." + game.level + " · 경험치 " + game.xp + "/" + xpToNext() + " · 공격력 " + getDamage());
+  // 캐릭터의 강함 (탑에서는 변하지 않고 기지에서만 오릅니다)
+  setText(el.statLevel, "Lv." + game.level + " · 공격력 " + getDamage());
   const grade = CONFIG.equipment.grades[game.weapon.grade];
   setText(el.weaponGrade, "[" + grade.name + "]");
   el.weaponGrade.style.color = grade.color;

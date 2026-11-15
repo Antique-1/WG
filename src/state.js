@@ -25,12 +25,14 @@ function initialGame() {
     toast: "",          // 보상을 받았을 때 잠깐 띄우는 문구
     toastTime: 0,
 
-    // 성장
-    level: 1,
-    xp: 0,
-    weapon: { grade: 0, damage: CONFIG.equipment.baseDamage },  // grade는 등급 목록에서의 순서(0 = 일반)
+    // 탑에서 번 것. 탑에서는 돈(환금 아이템)만 법니다
     lootCount: 0,       // 모은 환금 아이템 개수
     lootValue: 0,       // 모은 환금 아이템의 값 합계 (쇼핑에서 이만큼의 돈이 됨)
+    dropValueMult: 1,   // 몹이 떨어뜨리는 조각의 값에 곱하는 배수 (침식 상점에서 올릴 수 있음)
+
+    // 캐릭터의 강함. 탑에서는 바뀌지 않고, 기지에서만 올립니다(올리는 방법은 아직 만들지 않음)
+    level: 1,
+    weapon: { grade: 0, damage: CONFIG.equipment.baseDamage },  // grade는 등급 목록에서의 순서(0 = 일반)
 
     // 쇼핑
     money: 0,

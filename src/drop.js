@@ -35,11 +35,14 @@ const bigMat = new THREE.MeshStandardMaterial({
 const pieces = [];
 
 // position 자리에서 조각 count개를 튀어나오게 합니다.
-// 조각마다 따로 값을 정합니다: 그 층 환금 값의 valueRatio배이고, bigChance 확률로 bigMult배짜리 큰 조각이 됩니다
+// 조각마다 따로 값을 정합니다: 그 층 환금 값의 valueRatio배이고, bigChance 확률로 bigMult배짜리 큰 조각이 됩니다.
+// 침식 상점에서 조각 값을 올렸다면(game.dropValueMult) 그 배수도 곱합니다
 export function spawnDrops(position, count) {
   for (let i = 0; i < count; i++) {
     const big = Math.random() < cfg.bigChance;
-    const value = Math.max(1, Math.round(lootValueAt(game.floor) * cfg.valueRatio * (big ? cfg.bigMult : 1)));
+    const value = Math.max(1, Math.round(
+      lootValueAt(game.floor) * cfg.valueRatio * (big ? cfg.bigMult : 1) * game.dropValueMult
+    ));
 
     const mesh = new THREE.Mesh(geometry, big ? bigMat : normalMat);
     if (big) mesh.scale.setScalar(cfg.bigScale);

@@ -21,7 +21,7 @@ import { startRun, updateRun } from "./run.js";
 //   state.js    게임 상태 데이터 (game, room, enemies)
 //   toast.js    알림 문구 띄우기
 //   timer.js    침식 타이머 (시간 감소, 0이 되면 알림)
-//   progress.js 성장 (레벨, 무기, 환금 아이템, 공격력 계산)
+//   progress.js 공격력 계산, 환금 아이템 (탑에서는 돈만 법니다)
 //   reward.js   방 종류 뽑기, 상자 내용 지급
 //   hud.js      화면 글자 표시, 결과 화면
 //   room.js     방 생성, 문, 벽·기둥 충돌

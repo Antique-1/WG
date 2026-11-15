@@ -25,29 +25,24 @@ export const CONFIG = {
     rollCooldown: 0.8,         // 구르기를 시작한 순간부터 다음 구르기까지 걸리는 시간
   },
 
-  // 레벨: 적을 잡아 얻는 경험치로만 오릅니다 (전부 임시값)
+  // 레벨과 무기는 탑에서는 오르지 않습니다. 탑은 돈(환금 아이템)만 버는 구간이고,
+  // 레벨과 무기는 파밍이 끝난 뒤 기지에서만 올립니다. 기지에서 어떻게 올리는지는 아직 만들지 않았습니다
+  // (무기를 약 20단계로 바꾸는 작업과 함께 넣을 예정). 그래서 지금은 한 판 내내 레벨 1, 처음 무기입니다
   level: {
-    xpBase: 4,                 // 다음 레벨까지 필요한 경험치 = xpBase + xpPerLevel × 현재 레벨
-    xpPerLevel: 2,             // (레벨 1 → 2는 6, 레벨 2 → 3은 8 ...)
-    damagePerLevel: 0.06,      // 레벨 1마다 공격력 +6%
+    damagePerLevel: 0.06,      // 레벨 1마다 공격력 +6% (임시값)
   },
 
   // 장비(무기): 공격력 = 무기 공격력 × 레벨 보정 × 쇼핑 보정
   equipment: {
     baseDamage: 12,            // 맨 처음 들고 있는 무기의 공격력
-    growthRatio: 0.7,          // 보상이 몬스터 성장을 따라가는 비율. 무기 공격력은
-                               // baseDamage × (몬스터 성장률)^(0.7 × 층) 으로 커집니다
-    // 등급 5단계. 이름과 색은 임시입니다.
-    //   weight: 뽑힐 가중치 (합이 100이라 그대로 퍼센트)
-    //   floorsAhead: 그 층보다 몇 층 앞선 수준의 무기인지 (등급이 높을수록 앞선 무기)
+    // 등급 5단계. 이름과 색은 임시이고, 약 20단계 구조로 바꿀 예정입니다
     grades: [
-      { name: "일반", color: "#9aa3ad", weight: 50, floorsAhead: 0 },
-      { name: "고급", color: "#5bd66f", weight: 28, floorsAhead: 2 },
-      { name: "희귀", color: "#4fa3ff", weight: 15, floorsAhead: 4 },
-      { name: "영웅", color: "#b06bff", weight: 6, floorsAhead: 7 },
-      { name: "전설", color: "#ff9a3d", weight: 1, floorsAhead: 11 },
+      { name: "일반", color: "#9aa3ad" },
+      { name: "고급", color: "#5bd66f" },
+      { name: "희귀", color: "#4fa3ff" },
+      { name: "영웅", color: "#b06bff" },
+      { name: "전설", color: "#ff9a3d" },
     ],
-    sellRatio: 0.5,            // 지금 무기보다 약한 무기가 나오면 환금 아이템 값의 이 비율로 바뀜
   },
 
   // 환금 아이템: 탑에서는 쓸 수 없고, 쇼핑 단계에서 돈이 됩니다 (전부 임시값)
@@ -92,19 +87,21 @@ export const CONFIG = {
 
   // 상자에서 나오는 것 (전부 임시값). 상자는 황금 상자 방에만 있고, 몸으로 닿으면 열립니다
   //   loot: 환금 아이템 개수 / lootMult: 환금 아이템 값의 배수
-  //   gearChance: 장비가 나올 확률(1이면 반드시) / gradeBoost: 장비 등급을 몇 단계 올려 주는지
   chest: {
-    gold:   { color: 0xffd24a, loot: 3, lootMult: 1.5, gearChance: 1,    gradeBoost: 1 },  // 황금 상자 방
+    gold: { color: 0xffd24a, loot: 3, lootMult: 1.5 },  // 황금 상자 방
   },
 
-  // 침식 상점: 탑 안에 있는 상점. 돈이 아니라 침식 시간(초)을 내고 삽니다 (전부 임시값)
-  //   물건마다 한 번 들를 때 한 번씩만 살 수 있습니다
+  // 침식 상점: 탑 안에 있는 상점. 돈이 아니라 침식 시간(초)을 내고 삽니다 (전부 임시값. 대충 정해 둔 것)
+  //   탑에서는 돈만 벌기 때문에 물건도 전부 돈에 관한 것입니다. 물건마다 한 번 들를 때 한 번씩만 살 수 있습니다
+  //   cost: 내는 시간(초)
+  //   lootMult: 그 층 환금 아이템 값의 이 배수만큼을 바로 받음
+  //   dropMult: 이번 판 동안 몹이 떨어뜨리는 조각의 값에 이 배수를 곱함 (일찍 살수록 이득)
   timeShop: {
     color: 0x4fd1c5,
     items: [
-      { id: "weapon", name: "무기 뽑기 (등급 한 단계 높게)", cost: 25, gradeBoost: 1 },
-      { id: "loot",   name: "환금 아이템 (값 2배)",          cost: 15, lootMult: 2 },
-      { id: "damage", name: "이번 판 동안 공격력 +10%",       cost: 20, mul: 1.1 },
+      { id: "loot",      name: "환금 아이템 (값 2배)",        cost: 15, lootMult: 2 },
+      { id: "bigLoot",   name: "환금 아이템 꾸러미 (값 5배)", cost: 30, lootMult: 5 },
+      { id: "dropBoost", name: "이번 판 동안 조각의 값 +20%", cost: 20, dropMult: 1.2 },
     ],
   },
 
@@ -148,7 +145,7 @@ export const CONFIG = {
     // 종류마다 가진 공격만 적습니다. 둘 다 가진 종류는 가까우면 휘두르고 멀면 돌진합니다.
     //   melee: start 이 거리 안이면 예고 시작 / windup 예고 시간 / reach 닿는 거리 / arc 부채꼴 각도
     //   lunge: start 이 거리 안이면 예고 시작 / windup 예고 시간 / speed 돌진 속도 / time 돌진 시간
-    //   공통: speed 이동 속도 / recover 공격 후 빈틈 / hpMult 체력 배수 / xp 잡으면 주는 경험치
+    //   공통: speed 이동 속도 / recover 공격 후 빈틈 / hpMult 체력 배수
     //         knockbackMult 넉백을 받는 비율(없으면 1)
     //         drops 죽을 때 떨어뜨리는 환금 조각 수 [최소, 최대]. 없으면 떨어뜨리지 않음
     types: {
@@ -159,7 +156,6 @@ export const CONFIG = {
         speed: 4.5,
         recover: 0.7,
         hpMult: 1,
-        xp: 1,
         drops: [1, 1],
         melee: { start: 1.45, windup: 0.3, reach: 1.9, arc: Math.PI * 0.6 },
       },
@@ -170,7 +166,6 @@ export const CONFIG = {
         speed: 3.2,
         recover: 0.7,
         hpMult: 1,
-        xp: 1,
         drops: [1, 1],
         // start는 플레이어 공격이 닿는 거리(약 3.15)보다 훨씬 멀어서, 예고 중인 돌진 몹을 때리려면
         // 돌진 경로 안으로 들어가야 합니다. 돌진 거리(speed × time = 약 6.8칸)는 start보다 길어야 닿습니다
@@ -184,7 +179,6 @@ export const CONFIG = {
         speed: 3.8,
         recover: 0.6,
         hpMult: 6,
-        xp: 5,
         drops: [6, 8],         // 일반 몹 6~8마리 분량을 한꺼번에 쏟음
         knockbackMult: 0.4,
         melee: { start: 2.0, windup: 0.4, reach: 2.8, arc: Math.PI * 0.7 },
@@ -198,7 +192,6 @@ export const CONFIG = {
         speed: 3.4,
         recover: 0.6,
         hpMult: 1,
-        xp: 0,
         knockbackMult: 0.1,
         melee: { start: 2.8, windup: 0.45, reach: 3.8, arc: Math.PI * 0.8 },
         lunge: { start: 9, windup: 0.6, speed: 20, time: 0.5 },

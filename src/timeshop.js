@@ -1,15 +1,16 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
-import { addLoot, lootValueAt, giveWeapon, getDamage } from "./progress.js";
+import { addLoot, lootValueAt } from "./progress.js";
 
 // ─────────────────────────────────────────────
 // 침식 상점: 탑 안에서 만나는 상점. 돈이 아니라 침식 시간(초)을 내고 삽니다
+// 탑에서는 돈만 벌기 때문에 파는 것도 전부 돈에 관한 것입니다(물건 목록은 CONFIG.timeShop.items)
 // 창이 열려 있는 동안에는 game.paused가 true라서 게임과 타이머가 멈춥니다
 // (판이 끝난 뒤 돈으로 사는 쇼핑은 shop.js입니다)
 // ─────────────────────────────────────────────
 const shopEl = document.getElementById("timeshop");
 
-let sold = {};        // 이번에 들러서 이미 산 물건. 예: { weapon: true }
+let sold = {};        // 이번에 들러서 이미 산 물건. 예: { loot: true }
 let lastResult = "";  // 방금 산 물건의 결과 문구
 
 // 살 수 있는지: 아직 안 샀고, 사고 나서도 시간이 남아야 합니다(시간이 0이 되게 살 수는 없음)
@@ -22,16 +23,20 @@ function buy(item) {
   game.time -= item.cost;
   sold[item.id] = true;
 
-  if (item.id === "weapon") {
-    lastResult = giveWeapon(game.floor, item.gradeBoost);
-  } else if (item.id === "loot") {
+  // 물건이 무엇을 주는지는 물건 설정에 적힌 항목으로 정해집니다.
+  // (이름으로 구분하지 않으므로, 같은 종류의 물건은 config.js에 한 줄만 추가하면 됩니다)
+  if (item.lootMult) {
+    // 환금 아이템을 바로 받음
     const value = Math.round(lootValueAt(game.floor) * item.lootMult);
     addLoot(value);
     lastResult = "환금 아이템 획득 (값 " + value + ")";
-  } else if (item.id === "damage") {
-    game.bonus.damageMult *= item.mul;
-    lastResult = "공격력이 " + getDamage() + "(으)로 올랐습니다";
   }
+  if (item.dropMult) {
+    // 이번 판 동안 몹이 떨어뜨리는 조각의 값이 커짐
+    game.dropValueMult *= item.dropMult;
+    lastResult = "조각의 값이 " + Math.round(game.dropValueMult * 100) + "%가 됐습니다";
+  }
+  // (효과음 자리) 침식 상점에서 물건을 샀을 때
   render();
 }
 
