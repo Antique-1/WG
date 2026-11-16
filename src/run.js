@@ -8,7 +8,7 @@ import { buildRoom } from "./room.js";
 import { player, applyCharacterLook } from "./player.js";
 import { spawnBoss, clearEnemies } from "./enemy.js";
 import { collectAllDrops } from "./drop.js";
-import { clearCenterObject } from "./chest.js";
+import { clearCenterObject, finishChest } from "./chest.js";
 import { closeTimeShop } from "./timeshop.js";
 import { startFloor } from "./floor.js";
 import { openShop, closeShop } from "./shop.js";
@@ -51,6 +51,7 @@ export function startRun(characterId) {
 // 파밍 종료: 환금 아이템을 전부 돈으로 바꾸고 기지(쇼핑) 화면을 엽니다
 function enterShop() {
   game.phase = "shop";
+  finishChest();       // 다 때린 상자가 열리기를 기다리는 중에 시간이 끝났다면, 그 보상도 번 것이므로 지금 엽니다
   collectAllDrops();   // 아직 날아오던 조각도 번 것이므로, 돈으로 바꾸기 전에 전부 줍습니다
   game.money = game.lootValue;
   openShop(startBoss);

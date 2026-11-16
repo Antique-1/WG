@@ -139,14 +139,17 @@ export const CONFIG = {
       { name: "레전드리", color: 0x5bd66f, rewardMult: 30,  upChance: 0,    pieces: 18 },
     ],
     baseHits: 8,               // upChance의 기준이 되는 타격 수 (검)
-    radius: 0.8,               // 상자의 크기(공격이 닿는 판정과 몸이 막히는 범위)
+    radius: 1.0,               // 상자의 크기(공격이 닿는 판정과 몸이 막히는 범위). 모델을 키우면 같이 키웁니다
     flashTime: 0.35,           // 등급이 오르는 순간 번쩍이는 시간(초)
+    openDelay: 0.6,            // 다 때린 뒤 열릴 때까지 기다리는 시간(초). 마지막 한 대에서 등급이 올랐을 때 그것을 볼 시간입니다.
+                               // flashTime보다 길어야 번쩍임이 끝나고 새 등급 색이 잠깐 보입니다. 이 동안에도 침식 타이머는 흐릅니다
+    openSwell: 0.15,           // 열리기를 기다리는 동안 부풀어 오르는 비율 (0.15 = 열리는 순간 15% 커져 있음)
     tickColor: 0xffffff,       // 상자 위 눈금(남은 타격 수)의 색
     tickUsedColor: 0x3a3f4a,   // 이미 때린 칸의 색
-    tickHeight: 1.9,           // 눈금 줄의 높이(바닥에서). 상자 모델이 번쩍이며 커져도 가리지 않는 높이
+    tickHeight: 2.2,           // 눈금 줄의 높이(바닥에서). 상자 모델(높이 약 1.6칸)보다 높아야 가리지 않습니다
     // 등급을 보여 주는 방법: 바닥 고리의 색 + 몸통이 등급 색으로 은은하게 빛남. 등급이 오르는 순간에는 잠깐 커지고 밝아짐
-    ringInner: 1.0,            // 바닥 고리의 안쪽 반지름
-    ringOuter: 1.25,           // 바닥 고리의 바깥 반지름
+    ringInner: 1.3,            // 바닥 고리의 안쪽 반지름
+    ringOuter: 1.55,           // 바닥 고리의 바깥 반지름
     ringOpacity: 0.85,         // 바닥 고리의 진하기
     modelGlow: 0.18,           // 모델이 평소에 등급 색으로 빛나는 세기. 높이면 모델의 금색이 등급 색에 묻힘
     boxGlow: 0.35,             // 모델이 없을 때 쓰는 임시 상자 도형이 빛나는 세기
@@ -363,8 +366,9 @@ export const CONFIG = {
   //   rotationY    세워 둔 채로 돌리는 각도(도). 앞면이 카메라를 향하게 맞춥니다
   //   envIntensity 금속 표면에 주변이 비치는 세기. 높이면 금속이 밝고 반짝입니다
   models: {
-    // 황금 상자: 원래 크기는 가로 0.98, 높이 0.87, 깊이 0.71칸. 임시 상자 도형(가로 1.3칸)과 비슷하게 키웠습니다
-    goldChest: { file: "GoldChest.glb", scale: 1.35, rotationY: 0, envIntensity: 1.0 },
+    // 황금 상자: 원래 크기는 가로 0.98, 높이 0.87, 깊이 0.71칸. 1.8배면 가로 약 1.8칸, 높이 약 1.6칸
+    // (1.35배에서 디렉터 요청으로 키움. 크기를 바꾸면 goldChest의 radius, tickHeight, ringInner·ringOuter도 같이 맞춥니다)
+    goldChest: { file: "GoldChest.glb", scale: 1.8, rotationY: 0, envIntensity: 1.0 },
   },
 
   // 방 크기(가로 W, 세로 H)와 기둥 개수. 방이 화면보다 커서 카메라가 플레이어를 따라갑니다

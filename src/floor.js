@@ -5,7 +5,7 @@ import { buildRoom, openDoors } from "./room.js";
 import { player } from "./player.js";
 import { spawnRoomEnemies, clearEnemies } from "./enemy.js";
 import { collectAllDrops } from "./drop.js";
-import { placeCenterObject, clearCenterObject, centerObjectKind, touchedTimeShop, blockByChest } from "./chest.js";
+import { placeCenterObject, clearCenterObject, centerObjectKind, touchedTimeShop, blockByChest, finishChest } from "./chest.js";
 import { openTimeShop } from "./timeshop.js";
 
 // ─────────────────────────────────────────────
@@ -24,6 +24,7 @@ export function startFloor(kind) {
   game.roomKind = kind;
   game.cleared = false;
   game.doorHint = "";
+  finishChest();       // 다 때린 상자가 열리기를 기다리는 중이었다면 지금 엽니다(아래에서 그 조각까지 줍습니다)
   collectAllDrops();   // 앞 방에서 아직 날아오던 조각은 방을 떠나는 순간 전부 줍습니다
   clearEnemies();
   clearCenterObject();

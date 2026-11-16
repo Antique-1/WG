@@ -102,7 +102,7 @@ export function simulateFarming(skill, charId) {
       for (let i = 0; i < char.chestHits; i++) {
         if (Math.random() < chest.grades[grade].upChance * (chest.baseHits / char.chestHits)) grade += 1;
       }
-      cost = char.chestHits * char.attackCooldown + 3;
+      cost = char.chestHits * char.attackCooldown + 3 + chest.openDelay;   // 다 때린 뒤 열릴 때까지 기다리는 시간 포함
       income = value * chest.grades[grade].rewardMult;
     } else {
       // 침식 상점: 초반이면 조각 값 증가를, 시간이 넉넉하면 환금 아이템을 삽니다

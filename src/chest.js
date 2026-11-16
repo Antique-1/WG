@@ -26,6 +26,7 @@ const TICK_ROW_WIDTH = 2.4;  // 상자 위 눈금 줄의 전체 너비
 // 지금 방에 놓여 있는 물체. 없으면 null
 //   공통: kind("gold" 또는 "timeshop"), mesh(장면에 넣은 물체. 황금 상자는 몸통·눈금·바닥 고리를 묶은 그룹)
 //   황금 상자만: grade(등급 순서), hitsLeft(남은 타격 수), ticks(눈금들), flash(번쩍임 남은 시간),
+//               opening(다 때려서 열리기를 기다리는 중인지), openTimer(열릴 때까지 남은 시간),
 //               model(모델 복사본. 임시 도형이면 null), materials(등급 색을 입힐 몸통 재질들), ring(바닥 고리),
 //               glow(평소에 등급 색으로 빛나는 세기)
 let current = null;
@@ -97,7 +98,7 @@ export function placeCenterObject(kind) {
       ticks.push(tick);
     }
     current = {
-      kind: kind, mesh: mesh, grade: 0, hitsLeft: hits, ticks: ticks, flash: 0,
+      kind: kind, mesh: mesh, grade: 0, hitsLeft: hits, ticks: ticks, flash: 0, opening: false, openTimer: 0,
       model: model, materials: materials, ring: ring,
       glow: model ? cfg.modelGlow : cfg.boxGlow,
     };
@@ -158,6 +159,7 @@ export function getChestTarget() {
 // 상자가 한 대 맞았을 때 (combat.js가 호출)
 export function hitChest() {
   if (!current || current.kind !== "gold") return;
+  if (current.opening) return;   // 다 때려서 열리기를 기다리는 중에는 더 맞지 않습니다
   const cfg = CONFIG.goldChest;
   const grade = cfg.grades[current.grade];
 
@@ -173,11 +175,22 @@ export function hitChest() {
     // (효과음 자리) 상자 등급이 올랐을 때
   }
 
-  // 2) 눈금 하나를 어둡게 하고, 다 때렸으면 엽니다
+  // 2) 눈금 하나를 어둡게 하고, 다 때렸으면 잠깐 뒤에 엽니다.
+  //    바로 열면 마지막 한 대에서 등급이 올랐을 때 그 순간(번쩍임과 색 변화)이 보이기도 전에 상자가 사라집니다.
+  //    그래서 openDelay만큼 기다렸다가 엽니다(기다리는 것은 updateChest가 합니다)
   current.hitsLeft -= 1;
   current.ticks[current.hitsLeft].material.color.set(CONFIG.goldChest.tickUsedColor);
   // (효과음 자리) 상자를 때렸을 때
-  if (current.hitsLeft <= 0) openChest();
+  if (current.hitsLeft <= 0) {
+    current.opening = true;
+    current.openTimer = cfg.openDelay;
+  }
+}
+
+// 다 때려서 열리기를 기다리는 상자가 있으면 지금 바로 엽니다.
+// 방을 떠나거나 침식 타이머가 끝나는 순간에 부릅니다(기다리는 사이에 상자가 치워져서 보상을 못 받는 일을 막음)
+export function finishChest() {
+  if (current && current.kind === "gold" && current.opening) openChest();
 }
 
 // 상자가 열림: 지금 등급의 보상을 환금 조각으로 쏟고 상자를 치웁니다
@@ -196,8 +209,15 @@ export function updateChest(rawDt) {
   if (!current || current.kind !== "gold") return;
   current.flash = Math.max(0, current.flash - rawDt);
   const t = current.flash / CONFIG.goldChest.flashTime;   // 1에서 시작해 0으로
-  current.mesh.scale.setScalar(1 + CONFIG.goldChest.flashScale * t);
+  // 열리기를 기다리는 동안에는 조금씩 부풀어 오릅니다(곧 터진다는 신호). swell: 0에서 시작해 열리는 순간 1
+  let swell = 0;
+  if (current.opening) {
+    current.openTimer -= rawDt;
+    swell = 1 - Math.max(0, current.openTimer) / CONFIG.goldChest.openDelay;
+  }
+  current.mesh.scale.setScalar(1 + CONFIG.goldChest.flashScale * t + CONFIG.goldChest.openSwell * swell);
   for (const material of current.materials) material.emissiveIntensity = current.glow + CONFIG.goldChest.flashGlow * t;
+  if (current.opening && current.openTimer <= 0) openChest();   // 이 줄 뒤로는 current가 없습니다(상자가 치워짐)
 }
 
 // 플레이어가 상자를 뚫고 지나가지 못하게 밀어냅니다 (상자 옆에 서서 때리게 하기 위해)
