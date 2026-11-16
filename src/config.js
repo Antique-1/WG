@@ -295,7 +295,7 @@ export const CONFIG = {
         color: 0xc8524a,       // 붉은색
         size: [1, 1.3, 1],     // 몸통 상자의 가로, 높이, 세로
         speed: 4.5,
-        recover: 0.7,
+        recover: 0.6,          // 0.7 → 0.6: 공격 속도를 조금만 올림(디렉터 요청). 붙어서 한 번 공격하는 주기가 1.0초 → 0.9초
         hpMult: 1,
         drops: [1, 1],
         melee: { start: 1.45, windup: 0.3, reach: 1.9, arc: Math.PI * 0.6 },
@@ -305,12 +305,13 @@ export const CONFIG = {
         color: 0x8f5bd6,       // 보라색
         size: [0.9, 1.1, 1.3],
         speed: 3.2,
-        recover: 0.7,
+        recover: 0.6,          // 0.7 → 0.6: 근접 몹과 같이 조금만 올림. 예고 + 돌진 + 빈틈 = 1.6초 → 1.4초
         hpMult: 1,
         drops: [1, 1],
         // start는 플레이어 공격이 닿는 거리(약 3.15)보다 훨씬 멀어서, 예고 중인 돌진 몹을 때리려면
         // 돌진 경로 안으로 들어가야 합니다. 돌진 거리(speed × time = 약 6.8칸)는 start보다 길어야 닿습니다
-        lunge: { start: 5.0, windup: 0.5, speed: 17, time: 0.4 },
+        // windup은 0.5 → 0.4 (디렉터 지정). 보고 구를 수 있는 시간이 그만큼 짧아집니다
+        lunge: { start: 5.0, windup: 0.4, speed: 17, time: 0.4 },
       },
       // 엘리트(미니 보스): 엘리트 방에 한 마리 추가로 나오는 크고 튼튼한 적. 두 공격을 다 씀 (임시값)
       elite: {
