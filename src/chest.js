@@ -8,6 +8,7 @@ import { lootValueAt, getChestHits } from "./progress.js";
 import { collide } from "./room.js";
 import { player } from "./player.js";
 import { spawnLoot } from "./drop.js";
+import { getModel, releaseModel, modelMaterials } from "./models.js";
 
 // ─────────────────────────────────────────────
 // 방 가운데에 놓이는 물체: 황금 상자 또는 침식 상점. 한 방에 하나만 있습니다
@@ -23,8 +24,10 @@ const TOUCH_DIST = 1.4;      // 침식 상점: 이 거리 안으로 들어오면
 const TICK_ROW_WIDTH = 2.4;  // 상자 위 눈금 줄의 전체 너비
 
 // 지금 방에 놓여 있는 물체. 없으면 null
-//   공통: kind("gold" 또는 "timeshop"), mesh
-//   황금 상자만: grade(등급 순서), hitsLeft(남은 타격 수), ticks(눈금들), flash(번쩍임 남은 시간)
+//   공통: kind("gold" 또는 "timeshop"), mesh(장면에 넣은 물체. 황금 상자는 몸통·눈금·바닥 고리를 묶은 그룹)
+//   황금 상자만: grade(등급 순서), hitsLeft(남은 타격 수), ticks(눈금들), flash(번쩍임 남은 시간),
+//               model(모델 복사본. 임시 도형이면 null), materials(등급 색을 입힐 몸통 재질들), ring(바닥 고리),
+//               glow(평소에 등급 색으로 빛나는 세기)
 let current = null;
 
 // 눈금 한 칸: 항상 카메라를 향하는 작은 사각형(스프라이트)
@@ -54,13 +57,34 @@ export function placeCenterObject(kind) {
     mesh.position.set(spot.x, 0.6, spot.z);
     current = { kind: kind, mesh: mesh };
   } else {
-    // 황금 상자: 첫 등급(레어)의 색으로 시작합니다
-    const color = CONFIG.goldChest.grades[0].color;
-    mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1.3, 0.9, 0.9),
-      new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 0.35, roughness: 0.5 })
+    // 황금 상자: 몸통 + 바닥 고리 + 눈금을 한 그룹으로 묶습니다. 그룹의 원점은 바닥(y = 0)입니다
+    const cfg = CONFIG.goldChest;
+    mesh = new THREE.Group();
+    mesh.position.set(spot.x, 0, spot.z);
+
+    // 몸통: 모델(public/models의 GoldChest.glb)을 쓰고, 아직 못 불렀거나 파일이 없으면 임시 상자 도형을 씁니다
+    const model = getModel("goldChest");
+    let materials;
+    if (model) {
+      mesh.add(model);
+      materials = modelMaterials(model);
+    } else {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.9, 0.9), new THREE.MeshStandardMaterial({ roughness: 0.5 }));
+      box.position.y = 0.45;
+      box.castShadow = true;
+      mesh.add(box);
+      materials = [box.material];
+    }
+
+    // 바닥 고리: 등급을 색으로 알려 줍니다. 모델은 제 그림(금색)을 그대로 보여 주므로,
+    // 임시 도형처럼 몸통 전체를 등급 색으로 칠하는 대신 고리와 은은한 빛으로 등급을 나타냅니다
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(cfg.ringInner, cfg.ringOuter, 40),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: cfg.ringOpacity, side: THREE.DoubleSide, depthWrite: false })
     );
-    mesh.position.set(spot.x, 0.45, spot.z);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.04;   // 바닥과 겹쳐 깜빡이지 않게 살짝 띄움
+    mesh.add(ring);
 
     // 남은 타격 수 눈금: 타격 수만큼의 칸을 상자 위에 한 줄로 놓습니다. 때릴 때마다 오른쪽부터 하나씩 어두워집니다
     const hits = getChestHits();
@@ -68,13 +92,18 @@ export function placeCenterObject(kind) {
     const ticks = [];
     for (let i = 0; i < hits; i++) {
       const tick = makeTick(step * 0.75);
-      tick.position.set((i - (hits - 1) / 2) * step, 1.3, 0);
-      mesh.add(tick);   // 상자의 자식이라 상자와 함께 움직이고 함께 지워집니다
+      tick.position.set((i - (hits - 1) / 2) * step, cfg.tickHeight, 0);
+      mesh.add(tick);   // 상자 그룹의 자식이라 상자와 함께 움직이고 함께 지워집니다
       ticks.push(tick);
     }
-    current = { kind: kind, mesh: mesh, grade: 0, hitsLeft: hits, ticks: ticks, flash: 0 };
+    current = {
+      kind: kind, mesh: mesh, grade: 0, hitsLeft: hits, ticks: ticks, flash: 0,
+      model: model, materials: materials, ring: ring,
+      glow: model ? cfg.modelGlow : cfg.boxGlow,
+    };
+    paintGrade();   // 첫 등급(레어)의 색으로 시작합니다
   }
-  mesh.castShadow = true;
+  mesh.castShadow = true;   // (침식 상점용. 황금 상자는 그룹이라 안의 몸통에 따로 켜 둡니다)
   scene.add(mesh);
 }
 
@@ -82,6 +111,11 @@ export function placeCenterObject(kind) {
 export function clearCenterObject() {
   if (!current) return;
   scene.remove(current.mesh);
+  // 모델 복사본은 원본과 도형·그림을 같이 쓰므로 따로 떼어 내서 재질만 지웁니다(이유는 models.js 맨 위)
+  if (current.model) {
+    current.mesh.remove(current.model);
+    releaseModel(current.model);
+  }
   disposeObject(current.mesh);
   current = null;
 }
@@ -103,6 +137,18 @@ export function touchedTimeShop() {
 
 // ── 황금 상자 ──
 
+// 지금 등급의 색을 상자에 입힙니다: 바닥 고리의 색, 몸통이 내는 빛의 색.
+// 임시 상자 도형은 제 그림이 없으므로 몸통의 바탕색도 등급 색으로 칠합니다
+function paintGrade() {
+  const color = CONFIG.goldChest.grades[current.grade].color;
+  current.ring.material.color.set(color);
+  for (const material of current.materials) {
+    material.emissive.set(color);
+    material.emissiveIntensity = current.glow;
+    if (!current.model) material.color.set(color);
+  }
+}
+
 // 공격 판정용: 상자가 있으면 그 위치와 크기를 돌려줍니다. 없으면 null
 export function getChestTarget() {
   if (!current || current.kind !== "gold") return null;
@@ -122,8 +168,7 @@ export function hitChest() {
     current.grade += 1;
     current.flash = cfg.flashTime;
     const next = cfg.grades[current.grade];
-    current.mesh.material.color.set(next.color);
-    current.mesh.material.emissive.set(next.color);
+    paintGrade();
     showToast(next.name + " 등급으로 상승!");
     // (효과음 자리) 상자 등급이 올랐을 때
   }
@@ -151,8 +196,8 @@ export function updateChest(rawDt) {
   if (!current || current.kind !== "gold") return;
   current.flash = Math.max(0, current.flash - rawDt);
   const t = current.flash / CONFIG.goldChest.flashTime;   // 1에서 시작해 0으로
-  current.mesh.scale.setScalar(1 + 0.35 * t);
-  current.mesh.material.emissiveIntensity = 0.35 + 1.4 * t;
+  current.mesh.scale.setScalar(1 + CONFIG.goldChest.flashScale * t);
+  for (const material of current.materials) material.emissiveIntensity = current.glow + CONFIG.goldChest.flashGlow * t;
 }
 
 // 플레이어가 상자를 뚫고 지나가지 못하게 밀어냅니다 (상자 옆에 서서 때리게 하기 위해)
