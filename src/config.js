@@ -370,7 +370,8 @@ export const CONFIG = {
   models: {
     // 황금 상자: 원래 크기는 가로 0.98, 높이 0.87, 깊이 0.71칸. 1.8배면 가로 약 1.8칸, 높이 약 1.6칸
     // (1.35배에서 디렉터 요청으로 키움. 크기를 바꾸면 goldChest의 radius, tickHeight, ringInner·ringOuter도 같이 맞춥니다)
-    goldChest: { file: "GoldChest.glb", scale: 1.8, rotationY: 0, envIntensity: 1.0 },
+    // envIntensity는 1.0이면 밝게 떠 보여서 0.4로 낮췄습니다(디렉터: 더 진하게). 0이면 어둡고 탁합니다
+    goldChest: { file: "GoldChest.glb", scale: 1.8, rotationY: 0, envIntensity: 0.4 },
   },
 
   // 방 크기(가로 W, 세로 H)와 기둥 개수. 방이 화면보다 커서 카메라가 플레이어를 따라갑니다
