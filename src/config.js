@@ -124,16 +124,19 @@ export const CONFIG = {
   //   타격 수는 캐릭터마다 다릅니다(characters의 chestHits). 여는 데 걸리는 시간을 비슷하게 맞추기 위해서입니다
   goldChest: {
     // 등급 4단계. 레어에서 시작합니다
-    //   rewardMult: 열렸을 때 받는 값 = 그 층 환금 아이템 값 × 이 배수 (평균 약 4.5배. 일반 전투 방의 1.5~4배 수입을 3초에 버는 정도)
+    //   rewardMult: 열렸을 때 받는 값 = 그 층 환금 아이템 값 × 이 배수 (평균 약 5.6배)
+    //               낮은 등급은 적게, 높은 등급은 훨씬 많이 줍니다. 한 판에 번 돈이 판마다 크게 달라지게 하려는 것입니다
+    //               (디렉터 방향: 편차가 커야 "운 좋은 한 판"이 생긴다. 편차의 대부분이 이 상자에서 나옵니다).
+    //               그전 값은 1.5 / 3 / 6 / 15였습니다. 이 배수를 바꾸면 보스 처치율이 같이 움직이므로 boss.hp를 다시 맞춥니다
     //   upChance: 한 번 때릴 때 다음 등급으로 오를 확률. 타격 수가 baseHits일 때의 값이고,
     //             타격 수가 다르면 코드에서 upChance × (baseHits ÷ 타격 수)로 자동 계산합니다
     //             (적게 때리는 캐릭터는 한 번에 오를 확률이 높아서, 끝까지 열었을 때의 기대는 비슷합니다)
     //   pieces: 열릴 때 쏟아지는 조각 수 (보상 값을 이 개수로 나눠서 쏟음. 보이는 양만 다름)
     grades: [
-      { name: "레어",     color: 0x4fa3ff, rewardMult: 1.5, upChance: 0.25, pieces: 6 },
-      { name: "에픽",     color: 0xb06bff, rewardMult: 3,   upChance: 0.12, pieces: 9 },
-      { name: "유니크",   color: 0xffd24a, rewardMult: 6,   upChance: 0.05, pieces: 12 },
-      { name: "레전드리", color: 0x5bd66f, rewardMult: 15,  upChance: 0,    pieces: 18 },
+      { name: "레어",     color: 0x4fa3ff, rewardMult: 1,   upChance: 0.25, pieces: 6 },
+      { name: "에픽",     color: 0xb06bff, rewardMult: 2.5, upChance: 0.12, pieces: 9 },
+      { name: "유니크",   color: 0xffd24a, rewardMult: 8,   upChance: 0.05, pieces: 12 },
+      { name: "레전드리", color: 0x5bd66f, rewardMult: 30,  upChance: 0,    pieces: 18 },
     ],
     baseHits: 8,               // upChance의 기준이 되는 타격 수 (검)
     radius: 0.8,               // 상자의 크기(공격이 닿는 판정과 몸이 막히는 범위)
@@ -261,7 +264,7 @@ export const CONFIG = {
   //   보스 체력 ÷ 제한 시간 = 필요한 초당 피해량. 파밍이 부족하면 시간 안에 못 잡게 하는 숫자입니다
   boss: {
     time: 60,                  // 기본 제한 시간(초). 기지 선택지 "여유"로 늘릴 수 있음
-    hp: 9000,                  // npm run sim으로 맞춘 값: 잘하는 플레이어의 처치율이 약 20%
+    hp: 10000,                 // npm run sim으로 맞춘 값: 잘하는 플레이어의 처치율이 약 20% (황금 상자 보상을 가파르게 하면서 9000 → 10000)
     hitPenalty: 6,             // 보스에게 한 대 맞으면 깎이는 시간(초)
     roomW: 30,
     roomH: 22,
