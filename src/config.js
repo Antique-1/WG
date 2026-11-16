@@ -15,7 +15,6 @@ export const CONFIG = {
     speed: 7,
     radius: 0.5,
     invulnTime: 0.5,           // 맞은 뒤 무적 시간
-    knockback: 6,              // 때렸을 때 적을 밀어내는 세기
     // 구르기 (임시값: 직접 플레이해 보고 조정)
     rollSpeed: 14,             // 구르는 동안의 이동 속도 (걷기의 2배)
     rollTime: 0.3,             // 구르기 지속 시간. 거리 = 속도 × 시간 = 약 4.2칸
@@ -26,6 +25,9 @@ export const CONFIG = {
   //   attackRange    공격이 닿는 거리(칸)
   //   attackArcDeg   부채꼴 각도(도)
   //   attackCooldown 공격 간격(초)
+  //   knockback      때렸을 때 적을 밀어내는 세기. 밀려나는 거리는 약 "세기 ÷ 10"칸입니다(enemy.js에서 빠르게 줄어들기 때문).
+  //                  한 대가 셀수록 더 밀도록 "6 × damageMult"에 맞췄습니다(검 0.6칸, 창 0.7칸, 쌍검 0.35칸, 대검 1.2칸).
+  //                  쌍검이 검사만큼(0.6칸) 밀면 연타 서너 대 만에 적이 짧은 공격 거리 밖으로 밀려납니다
   //   damageMult     한 대의 피해 배수. 쉬지 않고 때릴 때의 초당 피해가 비슷하도록 "공격 간격 ÷ 0.38"에 맞췄습니다
   //                  (검 12 ÷ 0.38초 ≈ 창 14 ÷ 0.45초 ≈ 쌍검 7 ÷ 0.22초 ≈ 대검 25 ÷ 0.8초 ≈ 초당 31)
   //   rollCooldown   구르기 횟수 하나가 다시 차는 시간(초)
@@ -37,25 +39,25 @@ export const CONFIG = {
   characters: {
     sword: {
       name: "검사", desc: "고르게 넓은 베기", color: 0x4fb3ff,
-      attackRange: 2.6, attackArcDeg: 80, attackCooldown: 0.38, damageMult: 1,   // 각도는 108 → 80 (넓어 보인다는 디렉터 평가)
+      attackRange: 2.6, attackArcDeg: 80, attackCooldown: 0.38, damageMult: 1, knockback: 6,   // 각도는 108 → 80 (넓어 보인다는 디렉터 평가)
       rollCooldown: 0.8, chestHits: 8,
       unlock: null,
     },
     spear: {
       name: "창병", desc: "좁고 긴 찌르기", color: 0x6fe0a0,
-      attackRange: 4.2, attackArcDeg: 30, attackCooldown: 0.45, damageMult: 1.18,
+      attackRange: 4.2, attackArcDeg: 30, attackCooldown: 0.45, damageMult: 1.18, knockback: 7,
       rollCooldown: 0.8, chestHits: 7,
       unlock: { stat: "floor", value: 10, text: "한 판에 10층 도달" },
     },
     dual: {
       name: "쌍검", desc: "짧고 빠른 연타. 구르기 쿨타임이 짧음", color: 0xffb86b,
-      attackRange: 1.8, attackArcDeg: 80, attackCooldown: 0.22, damageMult: 0.58,   // 각도는 100 → 80 (검사와 같은 이유)
+      attackRange: 1.8, attackArcDeg: 80, attackCooldown: 0.22, damageMult: 0.58, knockback: 3.5,   // 각도는 100 → 80 (검사와 같은 이유)
       rollCooldown: 0.5, chestHits: 14,
       unlock: { stat: "dodges", value: 30, text: "한 판에 무적 구르기로 30번 회피" },
     },
     great: {
       name: "대검", desc: "느리고 강한 한 방", color: 0xd67bff,
-      attackRange: 3.0, attackArcDeg: 150, attackCooldown: 0.8, damageMult: 2.1,
+      attackRange: 3.0, attackArcDeg: 150, attackCooldown: 0.8, damageMult: 2.1, knockback: 12,
       rollCooldown: 0.8, chestHits: 4,
       unlock: { stat: "bossDamagePct", value: 50, text: "보스 체력을 50% 이상 깎기" },
     },

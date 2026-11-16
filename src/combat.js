@@ -4,7 +4,7 @@ import { randInt, disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
 import { game, enemies } from "./state.js";
 import { getStat, ownedAreas, hasFamilyBonus, onAttackStart, onAttackEnd } from "./perk.js";
-import { getDamage, getAttackInterval, getAttackRange, getAttackArc, getCritMult } from "./progress.js";
+import { getDamage, getAttackInterval, getAttackRange, getAttackArc, getCritMult, getKnockback } from "./progress.js";
 import { player, showSwing } from "./player.js";
 import { removeEnemy } from "./enemy.js";
 import { spawnDrops } from "./drop.js";
@@ -38,7 +38,6 @@ function swingDistance(x, z, radius) {
 
 // 적 하나에게 피해를 줍니다. 넉백과 경직, 죽었을 때의 처리까지 여기서 합니다
 function damageEnemy(e, damage) {
-  const cfg = CONFIG.player;
   const dx = e.group.position.x - player.position.x;
   const dz = e.group.position.z - player.position.z;
   const dist = Math.hypot(dx, dz);
@@ -54,7 +53,7 @@ function damageEnemy(e, damage) {
   const armored = e.state === "windup" || e.state === "lunge";
   // 큰 적(엘리트·보스)은 종류 설정의 knockbackMult만큼만 밀립니다
   const typeMult = e.type.knockbackMult === undefined ? 1 : e.type.knockbackMult;
-  const knock = cfg.knockback * typeMult * (armored ? CONFIG.enemy.armorKnockback : 1);
+  const knock = getKnockback() * typeMult * (armored ? CONFIG.enemy.armorKnockback : 1);
   if (dist > 0.0001) e.knock.set((dx / dist) * knock, 0, (dz / dist) * knock);
 
   // 슈퍼아머가 아닐 때만 잠깐 경직.

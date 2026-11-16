@@ -51,6 +51,11 @@ export function getAttackArc() {
   return degrees * Math.PI / 180;
 }
 
+// 때렸을 때 적을 밀어내는 세기 (캐릭터마다 다름. 큰 적이 덜 밀리는 것은 combat.js에서 곱합니다)
+export function getKnockback() {
+  return getCharacter().knockback;
+}
+
 // 치명타가 났을 때 피해가 몇 배가 되는지. 강타 계열 보너스가 열리면 더 커집니다
 export function getCritMult() {
   return hasFamilyBonus("heavy") ? CONFIG.base.families.heavy.critMult : CONFIG.base.critMult;
