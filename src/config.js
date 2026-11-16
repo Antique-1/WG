@@ -37,7 +37,7 @@ export const CONFIG = {
   characters: {
     sword: {
       name: "검사", desc: "고르게 넓은 베기", color: 0x4fb3ff,
-      attackRange: 2.6, attackArcDeg: 108, attackCooldown: 0.38, damageMult: 1,
+      attackRange: 2.6, attackArcDeg: 80, attackCooldown: 0.38, damageMult: 1,   // 각도는 108 → 80 (넓어 보인다는 디렉터 평가)
       rollCooldown: 0.8, chestHits: 8,
       unlock: null,
     },
@@ -49,7 +49,7 @@ export const CONFIG = {
     },
     dual: {
       name: "쌍검", desc: "짧고 빠른 연타. 구르기 쿨타임이 짧음", color: 0xffb86b,
-      attackRange: 1.8, attackArcDeg: 100, attackCooldown: 0.22, damageMult: 0.58,
+      attackRange: 1.8, attackArcDeg: 80, attackCooldown: 0.22, damageMult: 0.58,   // 각도는 100 → 80 (검사와 같은 이유)
       rollCooldown: 0.5, chestHits: 14,
       unlock: { stat: "dodges", value: 30, text: "한 판에 무적 구르기로 30번 회피" },
     },
