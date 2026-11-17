@@ -52,7 +52,7 @@ export function placeCenterObject(kind) {
     mesh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.7, 0.9, 1.2, 8),
       new THREE.MeshStandardMaterial({
-        color: CONFIG.timeShop.color, emissive: CONFIG.timeShop.color, emissiveIntensity: 0.6, roughness: 0.4,
+        color: CONFIG.colors.roomType.timeshop, emissive: CONFIG.colors.roomType.timeshop, emissiveIntensity: 0.6, roughness: 0.4,
       })
     );
     mesh.position.set(spot.x, 0.6, spot.z);

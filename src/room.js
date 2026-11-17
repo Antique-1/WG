@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { rand, randInt, makeRng, hash01, disposeObject, hexToCss } from "./utils.js";
 import { scene } from "./scene.js";
+import { markGlow } from "./postfx.js";
 import { game, room } from "./state.js";
 import { rollDoorKind, roomInfo } from "./reward.js";
 import { buildRoomArt } from "./roomart.js";
@@ -12,6 +13,133 @@ import { buildRoomArt } from "./roomart.js";
 // ─────────────────────────────────────────────
 const roomGroup = new THREE.Group();   // 문과 팻말
 scene.add(roomGroup);
+
+// 색 hex를 factor배 밝게(1보다 작으면 어둡게) 한 색. 화면에 보이는 밝기 기준으로 곱합니다
+function shade(hex, factor) {
+  const c = new THREE.Color(hex).convertLinearToSRGB();
+  return new THREE.Color().setRGB(c.r * factor, c.g * factor, c.b * factor, THREE.SRGBColorSpace);
+}
+
+// 꼭짓점마다 색을 준 네모 판들을 도형 하나로 만듭니다.
+// quads: [{ corners: [[x, y, z] × 4], colors: [색 × 4] }]. 꼭짓점 사이의 색은 자연스럽게 섞입니다(그라데이션)
+function quadGeometry(quads) {
+  const positions = [];
+  const colors = [];
+  const indices = [];
+  for (const q of quads) {
+    const start = positions.length / 3;
+    for (let i = 0; i < 4; i++) {
+      positions.push(q.corners[i][0], q.corners[i][1], q.corners[i][2]);
+      colors.push(q.colors[i].r, q.colors[i].g, q.colors[i].b);
+    }
+    indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+// 문 하나의 겉모습을 만듭니다. 닫힌 모습과 열린 모습을 둘 다 만들어 두고, 열릴 때 바꿔 보여 줍니다(openDoors).
+//   닫힘: 빛나지 않는 어두운 문짝 두 장
+//   열림: 어두운 통로(아래로 갈수록 조금 밝아짐) + 문틀 안쪽 가장자리의 발광 테두리 + 문 앞 바닥에 번지는 빛.
+//         테두리와 바닥의 빛은 그 문 뒤에 있는 방 종류의 색입니다. 열렸다는 것을 밝기가 아니라 색으로 알립니다
+//   x 문의 가로 위치 / wallZ 뒤쪽 벽의 앞면 / colorHex 방 종류 색
+function makeDoorLook(x, wallZ, colorHex) {
+  const cfg = CONFIG.env.door;
+  const biome = CONFIG.env.biomes[CONFIG.env.biome];
+  const half = cfg.width / 2;
+  const top = cfg.frameHeight - cfg.frameWidth;      // 문틀의 윗틀 아래 = 문이 뚫린 높이
+  const depth = CONFIG.env.wall.thickness;           // 문이 뚫린 깊이 = 벽의 두께
+
+  // 닫힌 문: 문짝 두 장. 가운데에 가는 틈을 둬서 양쪽으로 열리는 문으로 보이게 합니다
+  const closed = new THREE.Group();
+  const leafColor = shade(biome.wall, cfg.closedShade);
+  const seam = 0.05;
+  const leafZ = wallZ - 0.1;                         // 문짝은 벽 면보다 조금 들어가 있습니다
+  const leaf = function (x0, x1) {
+    return { corners: [[x0, 0, leafZ], [x1, 0, leafZ], [x1, top, leafZ], [x0, top, leafZ]], colors: [leafColor, leafColor, leafColor, leafColor] };
+  };
+  const seamColor = shade(biome.wall, cfg.closedShade * 0.5);
+  closed.add(new THREE.Mesh(
+    quadGeometry([
+      leaf(x - half, x - seam),
+      leaf(x + seam, x + half),
+      { corners: [[x - seam, 0, leafZ], [x + seam, 0, leafZ], [x + seam, top, leafZ], [x - seam, top, leafZ]], colors: [seamColor, seamColor, seamColor, seamColor] },
+    ]),
+    new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })
+  ));
+
+  // 열린 문
+  const open = new THREE.Group();
+  open.visible = false;
+
+  // 통로 안쪽: 뚫린 자리의 맨 뒤에 세운 어두운 판. 위는 거의 검정, 아래로 갈수록 조금 밝아집니다
+  const backZ = wallZ - depth + 0.02;
+  const dark = shade(biome.floor, cfg.insideTopShade);
+  const lit = shade(biome.floor, cfg.insideBottomShade);
+  open.add(new THREE.Mesh(
+    quadGeometry([{ corners: [[x - half, 0, backZ], [x + half, 0, backZ], [x + half, top, backZ], [x - half, top, backZ]], colors: [lit, lit, dark, dark] }]),
+    new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })
+  ));
+
+  // 발광 테두리: 문틀의 앞면에서 뚫린 자리에 맞닿은 가장자리(양쪽 세로 줄과 위쪽 가로 줄)
+  const glowColor = new THREE.Color(colorHex).multiplyScalar(cfg.glow);
+  const g = cfg.glowWidth;
+  const rimZ = wallZ + 0.015;                        // 문틀 앞면보다 살짝 앞(겹쳐서 깜빡이지 않게)
+  const flat = [glowColor, glowColor, glowColor, glowColor];
+  const rim = new THREE.Mesh(
+    quadGeometry([
+      { corners: [[x - half - g, 0, rimZ], [x - half, 0, rimZ], [x - half, top, rimZ], [x - half - g, top, rimZ]], colors: flat },
+      { corners: [[x + half, 0, rimZ], [x + half + g, 0, rimZ], [x + half + g, top, rimZ], [x + half, top, rimZ]], colors: flat },
+      { corners: [[x - half - g, top, rimZ], [x + half + g, top, rimZ], [x + half + g, top + g, rimZ], [x - half - g, top + g, rimZ]], colors: flat },
+    ]),
+    new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })
+  );
+  markGlow(rim);   // 빛 번짐(블룸)이 걸리는 물체로 지정
+  open.add(rim);
+
+  // 문 앞 바닥에 번지는 빛: 색을 더하는 그라데이션 판. 문 바로 앞 가운데가 가장 밝고, 멀어질수록·옆으로 갈수록 사라집니다
+  if (cfg.floorGlow > 0 && cfg.floorGlowTiles > 0) {
+    const reach = cfg.floorGlowTiles * CONFIG.env.tileSize;     // 방 안쪽으로 번지는 거리
+    const spread = half + cfg.frameWidth + reach * 0.6;         // 좌우로 퍼지는 폭의 절반
+    const light = new THREE.Color(colorHex).multiplyScalar(cfg.floorGlow);
+    const y = 0.005;
+    // 판을 잘게 나눠 꼭짓점마다 밝기를 줍니다(성기게 나누면 빛의 가장자리가 각져 보입니다).
+    // 밝기 = 가로 감쇠 × 세로 감쇠. 가로는 문 너비 안에서 1이고 그 밖으로 갈수록 줄며, 세로는 문에서 멀어질수록 줍니다
+    const cols = 12;
+    const rows = 6;
+    const core = half / spread;                                 // 문 너비가 전체 폭에서 차지하는 비율
+    const power = function (c, r) {
+      const u = Math.abs((c / cols) * 2 - 1);                   // 0 가운데 ~ 1 좌우 끝
+      const side = u <= core ? 1 : Math.pow(1 - (u - core) / (1 - core), 2);
+      return side * Math.pow(1 - r / rows, 2);
+    };
+    const at = function (c, r) { return light.clone().multiplyScalar(power(c, r)); };
+    const px = function (c) { return x - spread + (c / cols) * spread * 2; };
+    const pz = function (r) { return wallZ + (r / rows) * reach; };
+    const quads = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        quads.push({
+          corners: [[px(c), y, pz(r)], [px(c + 1), y, pz(r)], [px(c + 1), y, pz(r + 1)], [px(c), y, pz(r + 1)]],
+          colors: [at(c, r), at(c + 1, r), at(c + 1, r + 1), at(c, r + 1)],
+        });
+      }
+    }
+    const glow = new THREE.Mesh(
+      quadGeometry(quads),
+      new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide })
+    );
+    glow.renderOrder = -2;   // 공격 예고 같은 다른 바닥 표시보다 먼저 그려서 그 밑에 깔리게 합니다
+    open.add(glow);
+  }
+
+  roomGroup.add(closed);
+  roomGroup.add(open);
+  return { closed: closed, open: open };
+}
 
 // 방 벽과 기둥 밖으로 밀어내는 충돌 처리 (원 기준)
 // 충돌은 벽의 모양과 관계없이 걸을 수 있는 범위(room.halfW, halfH)의 가장자리에서 막힙니다. 벽은 그 선에 맞춰 세워져 있습니다
@@ -103,35 +231,27 @@ export function buildRoom(options = {}) {
   // 겉모습: 바닥, 벽(문 자리는 뚫고 문틀을 세움), 기둥
   buildRoomArt({ w: w, h: h, kind: kind, seed: seed, pillars: room.pillars, doorXs: doorXs });
 
-  // 문짝과 팻말. 문짝은 문틀 안에 살짝 들어가 서 있고, 열리면 방 종류의 색으로 빛납니다(openDoors).
-  // 문마다 그 뒤에 있는 방의 종류를 무작위로 뽑아 걸고, 문 위 팻말에 보여 줍니다
+  // 문과 팻말. 문마다 그 뒤에 있는 방의 종류를 무작위로 뽑아 걸고, 문 위 팻말에 보여 줍니다.
+  // 처음에는 닫혀 있고(어두운 문짝), 방을 클리어하면 열립니다(openDoors)
   const doorCfg = CONFIG.env.door;
-  const leafHeight = doorCfg.frameHeight - doorCfg.frameWidth;   // 문틀의 윗틀 아래까지
   for (const x of doorXs) {
     const doorKind = rollDoorKind();
     const info = roomInfo(doorKind);
 
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0x3a3f4a, emissive: 0x000000, roughness: 0.6,
-    });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(doorCfg.width, leafHeight, 0.4), mat);
-    mesh.position.set(x, leafHeight / 2, -room.halfH - 0.3);   // 앞면이 벽 면보다 0.1칸 들어가 있습니다
-    roomGroup.add(mesh);
+    const look = makeDoorLook(x, -room.halfH, info.color);
 
     const label = makeLabel(info.label, hexToCss(info.color));
     label.position.set(x, doorCfg.frameHeight + 0.9, -room.halfH - 0.1);
     roomGroup.add(label);
 
-    room.doors.push({ x: x, z: -room.halfH + 0.6, mesh: mesh, mat: mat, kind: doorKind });
+    room.doors.push({ x: x, z: -room.halfH + 0.6, kind: doorKind, look: look });
   }
 }
 
-// 문을 엽니다. 방 종류의 색으로 빛나게 해서 열렸음을 알립니다
+// 문을 엽니다. 문짝이 사라지고 어두운 통로가 보이며, 문틀 안쪽 테두리와 문 앞 바닥이 방 종류의 색으로 빛납니다
 export function openDoors() {
   for (const door of room.doors) {
-    const color = roomInfo(door.kind).color;
-    door.mat.color.set(color);
-    door.mat.emissive.set(color);
-    door.mat.emissiveIntensity = 0.7;
+    door.look.closed.visible = false;
+    door.look.open.visible = true;
   }
 }

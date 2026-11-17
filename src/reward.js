@@ -16,7 +16,7 @@ export function rollDoorKind() {
   return pickWeighted(list).kind;
 }
 
-// 방 종류의 표시 정보(이름, 색)
+// 방 종류의 표시 정보(이름, 색). 이름은 CONFIG.rooms.kinds, 색은 CONFIG.colors.roomType에 있습니다
 export function roomInfo(kind) {
-  return CONFIG.rooms.kinds[kind];
+  return { label: CONFIG.rooms.kinds[kind].label, color: CONFIG.colors.roomType[kind] };
 }
