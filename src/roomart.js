@@ -3,6 +3,7 @@ import { CONFIG } from "./config.js";
 import { hash01, pickWeighted } from "./utils.js";
 import { scene } from "./scene.js";
 import { markGlow } from "./postfx.js";
+import { buildLights } from "./lighting.js";
 import { getModel, releaseModel } from "./models.js";
 import { tileTexture, emblemTexture } from "./tempart.js";
 
@@ -56,9 +57,9 @@ function palette() {
   return CONFIG.env.biomes[CONFIG.env.biome];
 }
 
-// 장식이 내는 빛의 색: 지금 바이옴의 것을 씁니다(CONFIG.colors.decorGlow에 바이옴별로 있습니다)
+// 장식이 내는 빛의 색: CONFIG.colors.decorGlow(지금 바이옴의 조명색을 가리킵니다)
 function decorGlow() {
-  return new THREE.Color(CONFIG.colors.decorGlow[CONFIG.env.biome]);
+  return new THREE.Color(CONFIG.colors.decorGlow);
 }
 
 // 화면에 보이는 밝기 v(0 ~ 1)를 계산용 밝기로 바꿉니다(색끼리 곱할 때는 계산용 값을 써야 합니다)
@@ -619,6 +620,7 @@ export function buildRoomArt(options) {
   placeFloor(nx, nz, options.seed);
   addWalls(halfW, halfH, options.doorXs || []);
   addEdgeGlow(halfW, halfH, options.doorXs || []);   // 외곽 타일의 빛(유지하는 요소)
+  buildLights({ halfW: halfW, halfH: halfH, doorXs: options.doorXs || [] });   // 바이옴의 광원(화로 등)과 환경광 색조
   addEmblem(options.kind);
   addShadowCatcher(halfW, halfH);   // 캐릭터의 그림자는 벽 면까지만 받습니다
   addPillars(options.pillars);

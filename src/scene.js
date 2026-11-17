@@ -41,7 +41,17 @@ const CAMERA_BASE = new THREE.Vector3(0, 25, 15);
 camera.position.copy(CAMERA_BASE);
 camera.lookAt(0, 0, 1.5);
 
-scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x20242c, 1.1));
+// 환경광: 장면 전체를 고르게 비추는 빛(하늘 쪽 색, 땅 쪽 색). 조명을 받는 물체(캐릭터, 몹, 상자, 방 안 기둥)에만 영향을 줍니다
+const AMBIENT_SKY = 0xcfd8ff;   // 바이옴 조명색을 섞기 전의 기본 하늘색
+const ambient = new THREE.HemisphereLight(AMBIENT_SKY, 0x20242c, 1.1);
+scene.add(ambient);
+
+// 환경광에 바이옴의 조명색을 섞습니다. amount는 섞는 비율(0 = 기본 색 그대로, 1 = 조명색으로 완전히 바뀜).
+// 방을 만들 때 lighting.js가 부릅니다
+const tintColor = new THREE.Color();
+export function setAmbientTint(colorHex, amount) {
+  ambient.color.set(AMBIENT_SKY).lerp(tintColor.set(colorHex), amount);
+}
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
 // 그림자는 조명 주변 일정 범위(아래 ±18)에만 그려집니다.
 // 방이 그보다 크므로 조명도 플레이어를 따라다니게 합니다(followTarget에서 위치 갱신)

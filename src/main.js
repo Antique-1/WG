@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { followTarget } from "./scene.js";
 import { renderFrame } from "./postfx.js";
+import { updateLights } from "./lighting.js";
 import { game } from "./state.js";
 import { updateHud } from "./hud.js";
 import { updateTimer } from "./timer.js";
@@ -23,6 +24,7 @@ import { openSelect, updateRun } from "./run.js";
 //   scene.js    렌더러·카메라·조명
 //   postfx.js   후처리 (블룸, 비네트). 한 프레임을 화면에 그리는 renderFrame
 //   models.js   3D 모델(.glb) 불러오기
+//   lighting.js 바이옴 광원 (화로, 빛 번짐, 포인트 라이트, 환경광 색조)
 //   state.js    게임 상태 데이터 (game, room, enemies)
 //   toast.js    알림 문구 띄우기
 //   timer.js    침식 타이머 (시간 감소, 0이 되면 알림)
@@ -93,6 +95,7 @@ function frame() {
   updateSwingEffect(rawDt);
   updateChest(rawDt);
   updateAreaFx(rawDt);
+  updateLights(rawDt, player.position);   // 화로의 불빛 흔들림. 진짜 광원 2개는 플레이어와 가까운 화로에 붙입니다
   game.shake = Math.max(0, game.shake - rawDt * 2.5);
   followTarget(player.position, game.shake);
 
