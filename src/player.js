@@ -111,7 +111,13 @@ export function updatePlayer(dt) {
     if (Math.hypot(dx, dz) > 0.2) player.rotation.y = Math.atan2(dx, dz);
   }
 
-  game.attackCd = Math.max(0, game.attackCd - dt);
+  // 공격 대기 시간. 0 아래로 내려간 만큼은 "이번 프레임 도중에 이미 지나간 시간"입니다.
+  // 이 프레임에 바로 공격하면 combat.js의 attack이 그 자투리를 다음 공격의 대기 시간에서 빼 줍니다(시간 이월).
+  // 자투리를 버리면 공격 간격이 프레임 단위로 올림돼서, 화면 주사율이 낮거나 공격이 빠를수록 설정값보다 느려집니다
+  // (고치기 전: 60Hz에서 쌍검 4.5%, 공격 간격 감소를 다 모은 쌍검 9.2% 느림).
+  // 준비가 됐는데 공격하지 않고 넘어간 프레임의 자투리는 버립니다(else). 쌓아 두면 쉬었다가 누를 때 연달아 나가게 됩니다
+  if (game.attackCd > 0) game.attackCd -= dt;
+  else game.attackCd = 0;
   game.invuln = Math.max(0, game.invuln - dt);
   game.roll = Math.max(0, game.roll - dt);
   game.rollInvuln = Math.max(0, game.rollInvuln - dt);

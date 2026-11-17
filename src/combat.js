@@ -38,6 +38,9 @@ function swingDistance(x, z, radius) {
 
 // 적 하나에게 피해를 줍니다. 넉백과 경직, 죽었을 때의 처리까지 여기서 합니다
 function damageEnemy(e, damage) {
+  // 이미 죽은 적은 다시 맞지 않습니다. 지금은 그런 경로가 없지만, 한 번에 여러 번 피해를 주는 기능
+  // (지속 피해, 겹치는 범위 공격)을 넣을 때 죽은 적이 조각을 두 번 떨어뜨리는 것을 미리 막습니다
+  if (e.hp <= 0) return;
   const dx = e.group.position.x - player.position.x;
   const dz = e.group.position.z - player.position.z;
   const dist = Math.hypot(dx, dz);
@@ -135,7 +138,9 @@ export function updateAreaFx(rawDt) {
 // ── 공격 ──
 
 export function attack() {
-  game.attackCd = getAttackInterval();
+  // 대기 시간을 새로 재되, 프레임 도중에 이미 지나간 자투리(0 이하인 attackCd)를 빼고 시작합니다.
+  // 이렇게 해야 평균 공격 간격이 화면 주사율과 관계없이 설정값과 같아집니다(이유는 player.js의 updatePlayer)
+  game.attackCd = Math.min(game.attackCd, 0) + getAttackInterval();
   showSwing(getAttackRange(), getAttackArc());   // 지금의 공격 거리와 각도대로 궤적을 보여 줌
   // (효과음 자리) 공격을 휘둘렀을 때
 

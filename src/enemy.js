@@ -65,17 +65,35 @@ function createStripMark(lunge, radius) {
 // 적을 놓을 자리를 고릅니다(결과는 target에 씀).
 // 후보 위치를 여러 개 뽑아서, 이미 놓인 적들과 가장 멀리 떨어진 후보를 고릅니다.
 // 완전 무작위로 놓으면 한쪽에 뭉치는 일이 잦은데, 이렇게 하면 빈 곳부터 채워집니다
+//
+// 플레이어 시작 지점 근처(안전 거리 안)에 떨어진 후보는 세지 않고 다시 뽑습니다.
+// 전에는 후보 3개를 뽑고 끝이라, 3개가 전부 안전 거리 안이면 자리를 못 정해서 적이 방 정중앙(0, 0)에 놓였습니다
+// (적 100마리 중 1.4마리. 작은 방에서는 정중앙이 안전 거리 안쪽입니다)
+const SPAWN_MAX_TRIES = 30;   // 혹시라도 끝없이 도는 것을 막는 안전장치. 보통은 3~5번 안에 끝납니다
+
 function pickSpawnPosition(target, radius) {
   const cfg = CONFIG.enemy;
   let bestGap = -1;
-  for (let c = 0; c < cfg.spawnCandidates; c++) {
+  let found = 0;        // 안전 거리 밖에서 찾은 후보 수
+  let farthest = -1;    // 예비용: 안전 거리 안의 후보 중 플레이어에게서 가장 먼 거리
+  for (let tries = 0; found < cfg.spawnCandidates && tries < SPAWN_MAX_TRIES; tries++) {
     tmp.set(
       rand(-room.halfW + 1.5, room.halfW - 1.5), 0,
       rand(-room.halfH + 1.5, room.halfH - 1.5)
     );
     collide(tmp, radius);
     // 플레이어 시작 지점 근처는 제외
-    if (tmp.distanceTo(player.position) < cfg.spawnSafeDist) continue;
+    const fromPlayer = tmp.distanceTo(player.position);
+    if (fromPlayer < cfg.spawnSafeDist) {
+      // 쓸 수 있는 후보를 끝내 하나도 못 찾았을 때를 대비해, 그나마 가장 먼 자리를 적어 둡니다
+      // (방이 안전 거리보다 작아지게 설정값을 바꿨을 때만 쓰이는 길입니다)
+      if (found === 0 && fromPlayer > farthest) {
+        farthest = fromPlayer;
+        target.copy(tmp);
+      }
+      continue;
+    }
+    found += 1;
 
     // 이 후보에서 가장 가까운 적까지의 거리 (클수록 빈 곳)
     let gap = Infinity;
@@ -167,9 +185,13 @@ export function spawnBoss() {
 }
 
 export function removeEnemy(enemy) {
+  // 이미 지운 적이면 아무것도 하지 않습니다. 목록에 없는 적은 indexOf가 -1을 돌려주는데,
+  // 그대로 splice(-1, 1)을 하면 목록의 "마지막 적"이 대신 지워집니다(엉뚱한 적이 사라지는 버그)
+  const index = enemies.indexOf(enemy);
+  if (index === -1) return;
   scene.remove(enemy.group);
   disposeObject(enemy.group);
-  enemies.splice(enemies.indexOf(enemy), 1);
+  enemies.splice(index, 1);
 }
 
 export function clearEnemies() {
