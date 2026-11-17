@@ -55,8 +55,8 @@ npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 
   - `reward.js`: 문에 걸 방 종류 뽑기(`rollDoorKind`)
   - `hud.js`: HTML 요소의 글자와 표시 여부 변경, 결과 화면. `updateHud`는 메인 루프가 매 프레임 호출한다
   - `tempart.js`: 임시 그림. 타일 모델과 문양 그림 파일이 없을 때 대신 쓰는 타일 무늬(`tileTexture`)와 가운데 문양(`emblemTexture`)을 코드로 그린다. 실제 에셋이 다 들어오면 없앨 수 있는 파일이다
-  - `roomart.js`: 방 환경 아트(`buildRoomArt`). 바닥 타일(시드로 고정된 가중치 배치, 중앙은 기본 타일만), 테두리 타일(직선·코너), 번지는 빛, 가운데 문양, 그림자 받이, 플랫폼 옆면, 기둥을 그린다. 색은 지금 바이옴의 바탕색 계열(`void`, `floor`, `wall`, `trim`)만 쓴다. 타일 한 종류는 "부품 목록(킷)"으로 다루고, 모델이 등록돼 있으면 모델에서, 없으면 임시 도형으로 킷을 만든다. 같은 타일은 인스턴싱으로 한 번에 그린다. 킷의 도형·재질은 방이 바뀌어도 계속 쓰므로 `disposeObject`로 지우지 않는다(이 파일의 그룹에 따로 담는다)
-  - `room.js`: 방 생성(크기·기둥 위치는 방 시드에서 나온다), 문과 방 종류 팻말, 벽·기둥 충돌(`collide`). 벽은 보이지 않고 테두리 타일이 시작되는 선에서 막힌다. 겉모습은 `roomart.js`에 맡긴다
+  - `roomart.js`: 방 환경 아트(`buildRoomArt`). 바닥 타일(시드로 고정된 가중치 배치, 중앙은 기본 타일만), 벽(뒤쪽·좌우는 높게, 앞쪽은 낮은 턱. 좌우 벽을 따라 기둥, 뒤쪽 벽의 문 자리에 문틀), 접지 그림자, 가운데 문양, 그림자 받이, 방 안 기둥을 그린다. 색은 지금 바이옴의 바탕색 계열(`void`, `floor`, `wall`, `trim`)만 쓴다. 바닥 타일 한 종류는 "부품 목록(킷)"으로 다루고, 모델이 등록돼 있으면 모델에서, 없으면 임시 도형으로 킷을 만들어 인스턴싱으로 한 번에 그린다. 벽은 상자들을 도형 하나로 모아 그린다. 킷의 도형·재질은 방이 바뀌어도 계속 쓰므로 `disposeObject`로 지우지 않는다(이 파일의 그룹에 따로 담는다). 직교 카메라에서는 수직인 좌우 벽면이 보이지 않아서 좌우 벽의 안쪽 면을 기울여 둔다(`CONFIG.env.wall.sideLean`)
+  - `room.js`: 방 생성(크기·기둥 위치는 방 시드에서 나온다), 문짝과 방 종류 팻말, 벽·기둥 충돌(`collide`). 충돌은 벽의 모양과 관계없이 걸을 수 있는 범위(`room.halfW`, `halfH`)의 가장자리에서 막히고, 벽은 그 선에 맞춰 세운 겉모습이다. 겉모습은 `roomart.js`에 맡긴다
   - `input.js`: 키보드·마우스의 현재 상태
   - `player.js`: 플레이어 겉모습, 이동, 조준, 구르기, 맞았을 때의 처리(`hitPlayer`)
   - `enemy.js`: 적 생성·제거, 상태에 따른 행동. 공격 방식은 휘두르기(melee)와 돌진(lunge)
@@ -70,7 +70,7 @@ npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 
   - `character.js`: 캐릭터 선택 화면
   - `run.js`: 한 판의 흐름. 단계 전환(캐릭터 선택 → 파밍 → 기지 → 보스 → 결과)은 전부 여기서 한다
   - `main.js`: 시작점. 한 번 누르는 키 동작과 메인 루프(`frame`)
-- `public/models/`: 3D 모델 파일(.glb)을 두는 폴더. 디렉터가 만든 파일을 여기에 넣고 `CONFIG.models`에 한 줄 등록한다. `public/` 안의 파일은 빌드할 때 그대로 복사된다. 바닥·테두리 타일 모델은 등록한 이름을 `CONFIG.env.floor.tiles`의 `model`이나 `CONFIG.env.border`의 `straightModel`·`cornerModel`에 적으면 임시 타일 대신 나온다(만드는 기준은 `config.js`의 `env.border` 주석과 `docs/GAME_DESIGN.md`의 "방 환경 아트")
+- `public/models/`: 3D 모델 파일(.glb)을 두는 폴더. 디렉터가 만든 파일을 여기에 넣고 `CONFIG.models`에 한 줄 등록한다. `public/` 안의 파일은 빌드할 때 그대로 복사된다. 바닥 타일 모델은 등록한 이름을 `CONFIG.env.floor.tiles`의 `model`에 적으면 임시 타일 대신 나온다(만드는 기준은 `docs/GAME_DESIGN.md`의 "방 환경 아트")
 - `public/textures/`: 가운데 문양 그림(투명 배경 + 흰색 문양 PNG)을 두는 폴더. 아직 없다. 파일을 넣고 `CONFIG.env.emblem.textures`에 방 종류별로 이름을 적는다
 - `tools/make-sheet.mjs`: 상점 데이터 시트를 만드는 스크립트(게임 코드가 아니다)
 - `tools/simulate.mjs`: 밸런스 시뮬레이터(게임 코드가 아니다). 뽑기 규칙은 `perk.js`를 그대로 쓰고, 전투는 `combat.js`의 계산식을 평균값으로 옮긴 것이다. **`combat.js`나 `progress.js`의 피해 계산을 바꾸면 이 파일의 `expectedFight`도 같이 고친다.** 플레이어 실력은 `SKILLS`의 가정값이다

@@ -8,13 +8,13 @@ import { buildRoomArt } from "./roomart.js";
 
 // ─────────────────────────────────────────────
 // 방: 생성, 문, 벽·기둥 충돌
-// 방의 겉모습(바닥 타일, 테두리, 기둥, 문양)은 roomart.js가 그립니다. 이 파일은 크기·기둥 위치·문과 충돌을 맡습니다
+// 방의 겉모습(바닥 타일, 벽과 문틀, 기둥, 문양)은 roomart.js가 그립니다. 이 파일은 크기·기둥 위치·문짝과 충돌을 맡습니다
 // ─────────────────────────────────────────────
 const roomGroup = new THREE.Group();   // 문과 팻말
 scene.add(roomGroup);
 
 // 방 벽과 기둥 밖으로 밀어내는 충돌 처리 (원 기준)
-// 벽은 보이지 않습니다. 플레이 범위의 가장자리(테두리 타일이 시작되는 선)에서 막힙니다
+// 충돌은 벽의 모양과 관계없이 걸을 수 있는 범위(room.halfW, halfH)의 가장자리에서 막힙니다. 벽은 그 선에 맞춰 세워져 있습니다
 export function collide(pos, radius) {
   pos.x = Math.max(-room.halfW + radius, Math.min(room.halfW - radius, pos.x));
   pos.z = Math.max(-room.halfH + radius, Math.min(room.halfH - radius, pos.z));
@@ -97,12 +97,16 @@ export function buildRoom(options = {}) {
     }
   }
 
-  buildRoomArt({ w: w, h: h, kind: kind, seed: seed, pillars: room.pillars });
+  // 문 2개의 가로 위치(뒤쪽 벽). 보스 방에는 문이 없습니다
+  const doorXs = isBoss ? [] : [-w / 4, w / 4];
 
-  if (isBoss) return;
+  // 겉모습: 바닥, 벽(문 자리는 뚫고 문틀을 세움), 기둥
+  buildRoomArt({ w: w, h: h, kind: kind, seed: seed, pillars: room.pillars, doorXs: doorXs });
 
-  // 문 2개 (방 위쪽 가장자리, 테두리 타일 위에 섭니다). 문마다 그 뒤에 있는 방의 종류를 무작위로 뽑아 걸고, 문 위 팻말에 보여 줍니다
-  const doorXs = [-w / 4, w / 4];
+  // 문짝과 팻말. 문짝은 문틀 안에 살짝 들어가 서 있고, 열리면 방 종류의 색으로 빛납니다(openDoors).
+  // 문마다 그 뒤에 있는 방의 종류를 무작위로 뽑아 걸고, 문 위 팻말에 보여 줍니다
+  const doorCfg = CONFIG.env.door;
+  const leafHeight = doorCfg.frameHeight - doorCfg.frameWidth;   // 문틀의 윗틀 아래까지
   for (const x of doorXs) {
     const doorKind = rollDoorKind();
     const info = roomInfo(doorKind);
@@ -110,12 +114,12 @@ export function buildRoom(options = {}) {
     const mat = new THREE.MeshStandardMaterial({
       color: 0x3a3f4a, emissive: 0x000000, roughness: 0.6,
     });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.8, 0.5), mat);
-    mesh.position.set(x, 1.4, -room.halfH - 0.1);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(doorCfg.width, leafHeight, 0.4), mat);
+    mesh.position.set(x, leafHeight / 2, -room.halfH - 0.3);   // 앞면이 벽 면보다 0.1칸 들어가 있습니다
     roomGroup.add(mesh);
 
     const label = makeLabel(info.label, hexToCss(info.color));
-    label.position.set(x, 3.9, -room.halfH - 0.1);
+    label.position.set(x, doorCfg.frameHeight + 0.9, -room.halfH - 0.1);
     roomGroup.add(label);
 
     room.doors.push({ x: x, z: -room.halfH + 0.6, mesh: mesh, mat: mat, kind: doorKind });
