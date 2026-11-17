@@ -33,6 +33,7 @@ import { openSelect, updateRun } from "./run.js";
 //   reward.js   방 종류 뽑기
 //   hud.js      화면 글자 표시, 결과 화면
 //   tempart.js  임시 그림 (타일 무늬, 가운데 문양. 모델·그림 파일이 없을 때 대신 씀)
+//   patterns.js 코드로 그리는 무늬 (방 가장자리 장식 띠의 마름모·점 무늬와 귀퉁이 사각 장식)
 //   roomart.js  방 환경 아트 (바닥 타일, 테두리, 번지는 빛, 문양, 기둥)
 //   room.js     방 생성, 문, 벽·기둥 충돌
 //   input.js    키보드·마우스 상태

@@ -6,6 +6,7 @@ import { markGlow } from "./postfx.js";
 import { buildLights } from "./lighting.js";
 import { getModel, releaseModel } from "./models.js";
 import { tileTexture, emblemTexture } from "./tempart.js";
+import { edgeBandTextures } from "./patterns.js";
 
 // ─────────────────────────────────────────────
 // 방 환경 아트: 방의 겉모습을 그립니다. 충돌과 문은 room.js가 맡고, 이 파일은 보이는 것만 맡습니다.
@@ -16,7 +17,8 @@ import { tileTexture, emblemTexture } from "./tempart.js";
 //   벽 밑 바닥   벽이 선 자리까지 깔리는 어두운 판. 문짝 앞의 좁은 틈으로만 보입니다
 //   바닥 타일    칸마다 타일 하나. 시드로 정해진 종류와 방향
 //   접지 그림자  벽과 바닥이 만나는 선을 따라 끊기지 않고 도는 가는 어두운 띠. 벽이 바닥에 붙어 서 있는 것처럼 보이게 합니다
-//   외곽 타일의 빛  벽과 맞닿는 가장자리 타일 줄을 따라 도는 빛나는 선 + 선 둘레 바닥과 벽 아랫부분에 살짝 번지는 빛.
+//   외곽 타일의 빛  방 가장자리의 타일 줄을 따라 도는 굵은 장식 띠(두 줄의 선 + 되풀이 무늬 + 귀퉁이 사각 장식이 빛남)
+//                 + 띠 둘레 바닥과 벽 아랫부분에 살짝 번지는 빛.
 //                 디렉터가 "유지하는 요소"로 정한 것입니다. 벽이나 다른 작업을 하다가 빼지 않습니다
 //   가운데 문양  방 종류별 그림을 바이옴의 trim 색으로
 //   그림자 받이  바닥은 조명을 받지 않는 재질이라, 그림자만 그리는 투명한 판을 한 장 덮음
@@ -44,8 +46,9 @@ let roomGeometries = [];   // 이 방에서만 쓰는 도형. 다음 방을 만�
 // (적의 공격 예고는 0.06, 황금 상자의 고리는 0.04에 있어서 전부 그 아래에 둡니다)
 const Y_BASE = -0.01;        // 벽 밑 바닥은 바닥 타일보다 살짝 아래
 const Y_CONTACT = 0.004;     // 접지 그림자
+const Y_EDGE_BASE = 0.002;   // 외곽 장식 띠의 바탕(접지 그림자와 빛 번짐이 그 위에 얹힙니다)
 const Y_EDGE_SPILL = 0.0045; // 외곽 타일의 빛이 바닥에 번진 것
-const Y_EDGE_LINE = 0.006;   // 외곽 타일의 빛나는 선
+const Y_EDGE_LINE = 0.006;   // 외곽 장식 띠의 빛나는 무늬와 선
 const Y_PILLAR_RING = 0.008;
 const Y_EMBLEM = 0.012;
 const Y_SHADOW = 0.02;
@@ -361,11 +364,42 @@ function boxesToMesh(boxes) {
 
 // ── 외곽 타일의 빛 ──
 // 유지하는 요소입니다(docs/ART_DIRECTION.md). 세 부분으로 그립니다
-//   1) 빛나는 선: 벽에서 조금 떨어져 가장자리 타일 줄을 따라 한 바퀴 도는 가는 선. 블룸이 걸립니다
-//   2) 바닥에 번진 빛: 선 둘레의 바닥에 색을 더하는 그라데이션
+//   1) 장식 띠: 벽에서 조금 떨어져 가장자리 타일 줄을 따라 한 바퀴 도는 굵은 띠.
+//      바탕은 바닥보다 조금 어두운 단색이고, 그 위의 무늬(두 줄의 선, 되풀이 무늬, 귀퉁이 사각 장식)만 빛납니다. 무늬에 블룸이 걸립니다.
+//      무늬는 patterns.js가 코드로 그린 그림이고, 어떤 무늬를 쓸지는 바이옴 정의의 edgePattern에 있습니다
+//   2) 바닥에 번진 빛: 띠 둘레의 바닥에 색을 더하는 그라데이션
 //   3) 벽 아랫부분에 번진 빛: 뒤쪽 벽과 좌우 벽의 아랫부분에 색을 더하는 그라데이션(문이 뚫린 자리는 뺍니다)
 // 벽과 문의 도형은 건드리지 않고 그 위에 빛만 얹습니다
-const edgeLineMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+const edgeBaseMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+// 빛나는 무늬용 재질(변과 귀퉁이). 검은 바탕에 흰 무늬인 그림을 "색을 더하는 방식"으로 얹으므로 흰 곳만 조명색으로 빛납니다
+function makePatternMaterial() {
+  return new THREE.MeshBasicMaterial({
+    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  });
+}
+const edgeStraightMaterial = makePatternMaterial();
+const edgeCornerMaterial = makePatternMaterial();
+
+// 그림을 입힐 네모 판들을 도형 하나로 만듭니다. quads: [{ corners: [[x, z] × 4], uvs: [[u, v] × 4] }] (높이는 y로 같습니다)
+function texturedQuads(quads, y) {
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  for (const q of quads) {
+    const start = positions.length / 3;
+    for (let i = 0; i < 4; i++) {
+      positions.push(q.corners[i][0], y, q.corners[i][1]);
+      uvs.push(q.uvs[i][0], q.uvs[i][1]);
+    }
+    indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  roomGeometries.push(geometry);
+  return geometry;
+}
 // 색을 더하는 재질: 그려지는 색이 뒤의 색에 더해집니다(검정은 아무것도 더하지 않음).
 // polygonOffset: 벽 면과 같은 자리에 겹쳐 그려도 깜빡이지 않게 화면 쪽으로 아주 조금 당깁니다
 const lightMaterial = new THREE.MeshBasicMaterial({
@@ -379,30 +413,74 @@ function addEdgeGlow(halfW, halfH, doorXs) {
   const color = decorGlow();
   const black = new THREE.Color(0, 0, 0);
 
-  // 1) 빛나는 선
-  const lineColor = color.clone().multiplyScalar(cfg.glow);
-  const half = cfg.width / 2;
-  const line = new THREE.Mesh(
-    loopStrip([
-      { hw: halfW - cfg.offset + half, hh: halfH - cfg.offset + half, y: Y_EDGE_LINE, color: lineColor },
-      { hw: halfW - cfg.offset - half, hh: halfH - cfg.offset - half, y: Y_EDGE_LINE, color: lineColor },
-    ]),
-    edgeLineMaterial
-  );
-  markGlow(line);
-  artGroup.add(line);
+  // 1) 장식 띠
+  // 띠가 차지하는 고리: 바깥 가장자리는 벽에서 offset, 안쪽 가장자리는 거기서 width만큼 더 안쪽
+  const a = halfW - cfg.offset;      // 바깥 가장자리(가로 절반)
+  const c = halfH - cfg.offset;      // 바깥 가장자리(세로 절반)
+  const b = a - cfg.width;           // 안쪽 가장자리(가로 절반)
+  const d = c - cfg.width;           // 안쪽 가장자리(세로 절반)
+  if (b > 0 && d > 0) {
+    // 바탕: 바닥보다 조금 어두운 단색 고리
+    const baseColor = shade(palette().floor, cfg.baseShade);
+    artGroup.add(new THREE.Mesh(
+      loopStrip([
+        { hw: a, hh: c, y: Y_EDGE_BASE, color: baseColor },
+        { hw: b, hh: d, y: Y_EDGE_BASE, color: baseColor },
+      ]),
+      edgeBaseMaterial
+    ));
 
-  // 2) 바닥에 번진 빛: 선에서 멀어질수록 약해집니다. 벽 쪽으로는 벽까지, 방 안쪽으로는 spillReach까지
+    // 변: 귀퉁이 사이를 무늬로 채웁니다. 무늬가 잘리지 않게 마디 수를 "정수 + 반"으로 맞춥니다
+    // (그림의 가운데에 마름모, 양 끝 이음매에 점이 있어서, 0.25에서 시작해 정수 + 반 마디를 가면 마름모로 시작해 마름모로 끝납니다)
+    const span = function (length) {
+      const count = Math.max(0.5, Math.round(length / cfg.period - 0.5) + 0.5);
+      return [0.25, 0.25 + count];
+    };
+    const ux = span(b * 2);   // 위아래 변(가로 방향)의 그림 범위
+    const uz = span(d * 2);   // 좌우 변(세로 방향)의 그림 범위
+    // 그림의 세로(v)는 띠의 폭 방향입니다: 0이 바깥 가장자리, 1이 안쪽 가장자리
+    const straights = [
+      { corners: [[-b, -c], [b, -c], [b, -d], [-b, -d]], uvs: [[ux[0], 0], [ux[1], 0], [ux[1], 1], [ux[0], 1]] },   // 뒤쪽 변
+      { corners: [[-b, c], [b, c], [b, d], [-b, d]], uvs: [[ux[0], 0], [ux[1], 0], [ux[1], 1], [ux[0], 1]] },       // 앞쪽 변
+      { corners: [[-a, -d], [-a, d], [-b, d], [-b, -d]], uvs: [[uz[0], 0], [uz[1], 0], [uz[1], 1], [uz[0], 1]] },   // 왼쪽 변
+      { corners: [[a, -d], [a, d], [b, d], [b, -d]], uvs: [[uz[0], 0], [uz[1], 0], [uz[1], 1], [uz[0], 1]] },       // 오른쪽 변
+    ];
+    // 귀퉁이: 띠의 폭과 같은 크기의 정사각형 넷. 사방을 두른 선이 이웃한 변의 두 줄과 이어집니다
+    const corners = [];
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        corners.push({
+          corners: [[sx * a, sz * c], [sx * b, sz * c], [sx * b, sz * d], [sx * a, sz * d]],
+          uvs: [[0, 0], [1, 0], [1, 1], [0, 1]],
+        });
+      }
+    }
+    const textures = edgeBandTextures(palette().edgePattern);
+    const glowColor = color.clone().multiplyScalar(cfg.glow);
+    edgeStraightMaterial.map = textures.straight;
+    edgeStraightMaterial.color.copy(glowColor);
+    edgeCornerMaterial.map = textures.corner;
+    edgeCornerMaterial.color.copy(glowColor);
+    for (const part of [[straights, edgeStraightMaterial], [corners, edgeCornerMaterial]]) {
+      const mesh = new THREE.Mesh(texturedQuads(part[0], Y_EDGE_LINE), part[1]);
+      mesh.renderOrder = -3;   // 공격 예고 같은 다른 바닥 표시보다 먼저 그려서 그 밑에 깔리게 합니다
+      markGlow(mesh);          // 무늬에 블룸이 걸립니다
+      artGroup.add(mesh);
+    }
+  }
+
+  // 2) 바닥에 번진 빛: 띠의 가운데에서 멀어질수록 약해집니다. 벽 쪽으로는 벽까지, 방 안쪽으로는 spillReach까지
   if (cfg.spill > 0) {
-    const reach = Math.max(cfg.spillReach, cfg.offset);
+    const center = cfg.offset + cfg.width / 2;   // 띠의 가운데가 벽에서 떨어진 거리
+    const reach = Math.max(cfg.spillReach, center);
     const loop = function (fromWall) {   // fromWall: 벽에서 방 안쪽으로 떨어진 거리
-      const fade = Math.max(0, 1 - Math.abs(fromWall - cfg.offset) / reach);
+      const fade = Math.max(0, 1 - Math.abs(fromWall - center) / reach);
       return {
         hw: Math.max(0, halfW - fromWall), hh: Math.max(0, halfH - fromWall), y: Y_EDGE_SPILL,
         color: color.clone().multiplyScalar(cfg.spill * fade * fade),
       };
     };
-    const o = cfg.offset;
+    const o = center;
     const r = cfg.spillReach;
     const spill = new THREE.Mesh(
       loopStrip([loop(0), loop(o * 0.5), loop(o), loop(o + r * 0.3), loop(o + r * 0.65), loop(o + r)]),
