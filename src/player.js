@@ -6,7 +6,7 @@ import { collide } from "./room.js";
 import { mouse, readMoveInput } from "./input.js";
 import { loseTime } from "./timer.js";
 import { getStat, onRoll, onDodge, onHurt, useFreeHit } from "./perk.js";
-import { getCharacter, getRollCooldown, getRollCharges, getMoveSpeed } from "./progress.js";
+import { getRollCooldown, getRollCharges, getMoveSpeed } from "./progress.js";
 
 // ─────────────────────────────────────────────
 // 플레이어: 겉모습, 이동, 조준, 구르기, 맞았을 때의 처리
@@ -15,15 +15,17 @@ import { getCharacter, getRollCooldown, getRollCharges, getMoveSpeed } from "./p
 export const player = new THREE.Group();
 scene.add(player);
 
-const playerMat = new THREE.MeshStandardMaterial({ color: 0x4fb3ff, roughness: 0.5 });
+const playerMat = new THREE.MeshStandardMaterial({ color: CONFIG.colors.player, roughness: 0.5 });
 const playerBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 0.9, 6, 14), playerMat);
 playerBody.position.y = 0.95;
 playerBody.castShadow = true;
 player.add(playerBody);
 
-// 이번 판 캐릭터의 색으로 몸을 칠합니다 (판을 시작할 때 run.js가 호출)
+// 캐릭터의 겉모습을 맞춥니다 (판을 시작할 때 run.js가 호출). 지금은 몸 색만 칠합니다
 export function applyCharacterLook() {
-  playerMat.color.set(getCharacter().color);
+  // 몸 색은 어느 캐릭터든 같은 노랑입니다(배경에 없는 색이라 어디서든 눈에 띕니다. docs/ART_DIRECTION.md).
+  // 캐릭터마다 다른 색(CONFIG.characters의 color)은 선택 화면의 카드에만 씁니다
+  playerMat.color.set(CONFIG.colors.player);
 }
 
 // 바라보는 방향 표시
@@ -38,7 +40,7 @@ player.add(nose);
 // 공격 거리와 각도는 기지 선택지에 따라 달라지므로, 도형은 공격할 때 그때의 크기로 만듭니다(showSwing)
 const SWING_TIME = 0.14;
 const swingMat = new THREE.MeshBasicMaterial({
-  color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false,
+  color: CONFIG.colors.impact, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false,
 });
 const swingMesh = new THREE.Mesh(new THREE.BufferGeometry(), swingMat);
 swingMesh.rotation.x = -Math.PI / 2;

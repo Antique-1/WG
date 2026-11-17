@@ -11,7 +11,8 @@ renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 
 export const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x000000);   // 방 밖은 순수한 검정(허공)
+// 방 밖(허공)의 색은 바이옴의 void입니다. 방을 만들 때 roomart.js가 그 바이옴의 색으로 다시 맞춥니다
+scene.background = new THREE.Color(CONFIG.env.biomes[CONFIG.env.biome].void);
 
 // 카메라: 직교(멀어도 크기가 같게 보임)와 원근(멀면 작게 보임) 가운데 CONFIG.camera.projection에 적힌 것을 씁니다.
 // 보는 각도와 위치는 둘이 같습니다. 직교 카메라는 "화면에 들어오는 범위"를 상하좌우 길이로 정합니다

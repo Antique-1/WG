@@ -36,7 +36,7 @@ const tmp = new THREE.Vector3();
 // 적 그룹의 자식으로 넣기 때문에 적이 도는 방향을 그대로 따라갑니다
 function makeMarkMaterial() {
   return new THREE.MeshBasicMaterial({
-    color: 0xff8a1f, transparent: true, opacity: 0, depthWrite: false,
+    color: CONFIG.colors.danger, transparent: true, opacity: 0, depthWrite: false,   // 보라 = 위험(공격 예고)
   });
 }
 
@@ -299,19 +299,20 @@ export function updateEnemies(frameDt) {
     }
     collide(pos, e.radius);
 
-    // 겉모습: 피격 시 흰색, 예고 중에는 주황색으로 부풀어 오름, 돌진 중에는 붉은색
+    // 겉모습: 피격 시 흰색, 예고 중에는 보라색으로 부풀어 오름, 돌진 중에는 더 밝은 보라색
+    // (색의 의미는 CONFIG.colors: 흰색 = 타격 순간, 보라 = 위험)
     // progress는 예고가 얼마나 진행됐는지 (0에서 시작해 1이 되면 공격)
     const inWindup = e.state === "windup";
     const progress = inWindup ? 1 - e.timer / type[e.attack].windup : 0;
     e.flash = Math.max(0, e.flash - dt);
     if (e.flash > 0) {
-      e.mat.emissive.set(0xffffff);
+      e.mat.emissive.set(CONFIG.colors.impact);
       e.mat.emissiveIntensity = 1;
     } else if (inWindup) {
-      e.mat.emissive.set(0xff8a1f);
+      e.mat.emissive.set(CONFIG.colors.danger);
       e.mat.emissiveIntensity = 0.9;
     } else if (e.state === "lunge") {
-      e.mat.emissive.set(0xff3b1f);
+      e.mat.emissive.set(CONFIG.colors.dangerHot);
       e.mat.emissiveIntensity = 1;
     } else {
       e.mat.emissiveIntensity = 0;

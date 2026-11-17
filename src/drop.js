@@ -25,10 +25,10 @@ import { player } from "./player.js";
 const cfg = CONFIG.drop;
 const geometry = new THREE.OctahedronGeometry(cfg.size);
 const normalMat = new THREE.MeshStandardMaterial({
-  color: cfg.color, emissive: cfg.color, emissiveIntensity: 0.7, roughness: 0.4,
+  color: CONFIG.colors.reward, emissive: CONFIG.colors.reward, emissiveIntensity: 0.7, roughness: 0.4,
 });
 const bigMat = new THREE.MeshStandardMaterial({
-  color: cfg.bigColor, emissive: cfg.bigColor, emissiveIntensity: 0.9, roughness: 0.4,
+  color: CONFIG.colors.rewardBig, emissive: CONFIG.colors.rewardBig, emissiveIntensity: 0.9, roughness: 0.4,
 });
 
 // 지금 떠 있는 조각 목록. { mesh, vx, vz, age, value, big }

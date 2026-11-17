@@ -107,6 +107,7 @@ window.addEventListener("resize", function () {
 
 // 빛 번짐용 그림을 그리는 동안만, 빛나지 않는 물체를 검게 바꿔 둡니다
 const blackMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
+const blackBackground = new THREE.Color(0x000000);
 const swapped = [];   // [물체, 원래 재질] 쌍
 const hidden = [];    // 잠깐 숨긴 물체
 
@@ -150,9 +151,13 @@ export function renderFrame() {
     bloomPass.strength = cfg.bloom.strength;
     bloomPass.radius = cfg.bloom.radius;
     scene.traverseVisible(darkenOthers);
+    // 배경도 검정으로 바꿔 둡니다. 허공의 색(남색)을 그대로 두면 화면 전체가 "빛나는 것"으로 잡혀 뿌옇게 번집니다
+    const background = scene.background;
+    scene.background = blackBackground;
     renderer.shadowMap.autoUpdate = false;   // 검게 칠한 그림에는 그림자가 필요 없으므로 그림자 계산을 건너뜁니다
     bloomComposer.render();
     renderer.shadowMap.autoUpdate = true;
+    scene.background = background;
     restoreOthers();
   }
 

@@ -42,9 +42,9 @@ npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 
 
 - `index.html`: HUD(층, 침식 타이머, 성장 정보, 안내 문구, 보스 체력), 쇼핑·결과 화면의 마크업과 스타일
 - `src/` 아래에 용도별 모듈로 나뉘어 있다. 아래 순서대로 뒤 파일이 앞 파일을 가져다 쓴다(서로 물고 물리는 import는 만들지 않는다)
-  - `config.js`: 밸런스 숫자(`CONFIG`). 적 종류별 값은 `CONFIG.enemy.types`, 캐릭터별 값은 `CONFIG.characters`에 종류마다 한 항목씩 둔다. 방의 겉모습(팔레트, 타일 가중치, 블룸, 비네트 등)은 전부 `CONFIG.env` 하나에, 카메라 투영 방식은 `CONFIG.camera`에 있다
+  - `config.js`: 밸런스 숫자(`CONFIG`). 적 종류별 값은 `CONFIG.enemy.types`, 캐릭터별 값은 `CONFIG.characters`에 종류마다 한 항목씩 둔다. 의미가 고정된 강조색(금 = 보상, 보라 = 위험·공격 예고, 흰색 = 플레이어의 공격·타격, 노랑 = 캐릭터)은 `CONFIG.colors`에 있고 그 의미로만 쓴다. 방의 겉모습(바이옴의 바탕색, 타일 가중치, 블룸, 비네트 등)은 전부 `CONFIG.env` 하나에, 카메라 투영 방식은 `CONFIG.camera`에 있다. 배경에는 바이옴의 바탕색 계열만 쓰고 강조색은 쓰지 않는다
   - `utils.js`: 난수, 가중치 뽑기(`pickWeighted`), 메모리 해제 같은 작은 도구 함수. 시드 난수 두 가지: 부른 순서대로 값이 나오는 `makeRng(시드)`와, 넣은 값(시드, 칸 번호)만으로 정해지는 `hash01`
-  - `scene.js`: 렌더러, 카메라(직교/원근은 `CONFIG.camera.projection`), 조명, 카메라 따라가기(`followTarget`). 배경은 순수 검정
+  - `scene.js`: 렌더러, 카메라(직교/원근은 `CONFIG.camera.projection`), 조명, 카메라 따라가기(`followTarget`). 배경(화면 밖)의 색은 바이옴의 `void`
   - `postfx.js`: 후처리(블룸, 비네트). 메인 루프는 `renderer.render` 대신 `renderFrame()`을 부른다. 블룸은 `markGlow(물체)`로 지정한 물체에만 걸린다(선택 블룸: 그 물체만 빼고 전부 검게 칠해 한 번 더 그린 뒤 번지게 한다)
   - `models.js`: 3D 모델(.glb) 불러오기. `CONFIG.models`에 등록된 파일을 켜질 때 미리 불러 두고, 쓰는 쪽은 `getModel("이름")`으로 복사본을 받는다(못 불렀으면 null → 임시 도형으로 대신). 복사본을 치울 때는 `disposeObject`가 아니라 `releaseModel`을 쓴다
   - `state.js`: 여러 파일이 같이 쓰는 데이터(`game`, `room`, `enemies`). 함수는 두지 않는다(처음 상태로 되돌리는 `resetGame`만 예외). 지금 단계는 `game.phase`(select/farming/shop/boss/result), 이번 판의 캐릭터는 `game.character`. 기지에서 뽑아 가진 선택지는 `game.perks`. 판마다 새로 정해지는 시드는 `game.seed`, 지금 방의 시드는 `room.seed`
@@ -55,7 +55,7 @@ npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 
   - `reward.js`: 문에 걸 방 종류 뽑기(`rollDoorKind`)
   - `hud.js`: HTML 요소의 글자와 표시 여부 변경, 결과 화면. `updateHud`는 메인 루프가 매 프레임 호출한다
   - `tempart.js`: 임시 그림. 타일 모델과 문양 그림 파일이 없을 때 대신 쓰는 타일 무늬(`tileTexture`)와 가운데 문양(`emblemTexture`)을 코드로 그린다. 실제 에셋이 다 들어오면 없앨 수 있는 파일이다
-  - `roomart.js`: 방 환경 아트(`buildRoomArt`). 바닥 타일(시드로 고정된 가중치 배치, 중앙은 기본 타일만), 테두리 타일(직선·코너), 번지는 빛, 가운데 문양, 그림자 받이, 플랫폼 옆면, 기둥을 그린다. 타일 한 종류는 "부품 목록(킷)"으로 다루고, 모델이 등록돼 있으면 모델에서, 없으면 임시 도형으로 킷을 만든다. 같은 타일은 인스턴싱으로 한 번에 그린다. 킷의 도형·재질은 방이 바뀌어도 계속 쓰므로 `disposeObject`로 지우지 않는다(이 파일의 그룹에 따로 담는다)
+  - `roomart.js`: 방 환경 아트(`buildRoomArt`). 바닥 타일(시드로 고정된 가중치 배치, 중앙은 기본 타일만), 테두리 타일(직선·코너), 번지는 빛, 가운데 문양, 그림자 받이, 플랫폼 옆면, 기둥을 그린다. 색은 지금 바이옴의 바탕색 계열(`void`, `floor`, `wall`, `trim`)만 쓴다. 타일 한 종류는 "부품 목록(킷)"으로 다루고, 모델이 등록돼 있으면 모델에서, 없으면 임시 도형으로 킷을 만든다. 같은 타일은 인스턴싱으로 한 번에 그린다. 킷의 도형·재질은 방이 바뀌어도 계속 쓰므로 `disposeObject`로 지우지 않는다(이 파일의 그룹에 따로 담는다)
   - `room.js`: 방 생성(크기·기둥 위치는 방 시드에서 나온다), 문과 방 종류 팻말, 벽·기둥 충돌(`collide`). 벽은 보이지 않고 테두리 타일이 시작되는 선에서 막힌다. 겉모습은 `roomart.js`에 맡긴다
   - `input.js`: 키보드·마우스의 현재 상태
   - `player.js`: 플레이어 겉모습, 이동, 조준, 구르기, 맞았을 때의 처리(`hitPlayer`)

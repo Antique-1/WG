@@ -9,16 +9,17 @@ import { tileTexture, emblemTexture } from "./tempart.js";
 
 // ─────────────────────────────────────────────
 // 방 환경 아트: 방의 겉모습을 그립니다. 충돌과 문은 room.js가 맡고, 이 파일은 보이는 것만 맡습니다.
-// 수치와 색은 전부 CONFIG.env에 있습니다
+// 수치와 색은 전부 CONFIG.env에 있습니다. 색은 바이옴의 바탕색 계열(void, floor, wall, trim)만 씁니다.
+// 강조색(CONFIG.colors)은 의미가 고정된 색이라 배경에는 쓰지 않습니다(docs/ART_DIRECTION.md)
 //
 // 그리는 것 (아래에서 위로 쌓이는 순서)
 //   바닥 타일    칸마다 타일 하나. 시드로 정해진 종류와 방향
 //   테두리 타일  플레이 범위 바로 바깥 한 칸. 직선과 코너를 외곽선 방향에 맞춰 놓음
 //   번지는 빛    테두리의 홈에서 바닥으로 퍼지는 빛(색을 더하는 그라데이션 띠)
-//   가운데 문양  방 종류별 그림을 primary 색으로
+//   가운데 문양  방 종류별 그림을 바이옴의 trim 색으로
 //   그림자 받이  바닥은 조명을 받지 않는 재질이라, 그림자만 그리는 투명한 판을 한 장 덮음
 //   플랫폼 옆면  테두리 바깥쪽 아래로 내려가는 면. 아래로 갈수록 검정으로 사라짐
-//   기둥         무채색 + 밑동의 accent 색 고리
+//   기둥         바이옴의 wall 색 + 밑동의 trim 색 고리
 //
 // 타일 한 종류는 "부품 목록(킷)"으로 다룹니다. 부품 하나 = 도형 + 재질 + 타일 안에서의 위치.
 // 모델이 등록돼 있으면 모델에서 부품을 뽑고, 없으면 임시 도형으로 부품을 만듭니다. 놓는 코드는 둘을 구분하지 않습니다.
@@ -47,14 +48,21 @@ function palette() {
   return CONFIG.env.biomes[CONFIG.env.biome];
 }
 
-// 명도 v(0 ~ 1, 화면에 보이는 밝기)의 회색
-function gray(v) {
-  return new THREE.Color().setRGB(v, v, v, THREE.SRGBColorSpace);
+// 화면에 보이는 밝기 v(0 ~ 1)를 계산용 밝기로 바꿉니다(색끼리 곱할 때는 계산용 값을 써야 합니다)
+function toLinear(v) {
+  return new THREE.Color().setRGB(v, v, v, THREE.SRGBColorSpace).r;
 }
 
-// 화면에 보이는 밝기 v를 계산용 밝기로 바꿉니다(색끼리 곱할 때는 계산용 값을 써야 합니다)
-function toLinear(v) {
-  return gray(v).r;
+// 색 hex를 factor배 밝게(1보다 작으면 어둡게) 한 색. "화면에 보이는 밝기" 기준으로 곱하므로 0.75면 눈에 25% 어두워 보입니다
+function shade(hex, factor) {
+  const c = new THREE.Color(hex).convertLinearToSRGB();
+  return new THREE.Color().setRGB(c.r * factor, c.g * factor, c.b * factor, THREE.SRGBColorSpace);
+}
+
+// 색 hex의 명도(0 ~ 1): 빨강·초록·파랑 가운데 가장 큰 값
+function valueOf(hex) {
+  const c = new THREE.Color(hex).convertLinearToSRGB();
+  return Math.max(c.r, c.g, c.b);
 }
 
 // ── 킷: 타일 한 종류의 부품 목록 ──
@@ -110,7 +118,7 @@ function tempBorderKit(corner) {
 }
 
 // 재질의 평균 명도(0 ~ 1)를 어림합니다. 그림을 16×16으로 줄여 평균을 내고 재질의 색을 곱합니다.
-// 모델 타일의 밝기를 CONFIG.env.floor.value에 맞추는 데 씁니다
+// 모델 타일의 밝기를 바이옴의 바닥 색에 맞추는 데 씁니다
 function meanValue(material) {
   let mean = 1;
   const image = material.map && material.map.image;
@@ -178,18 +186,18 @@ function getKit(modelName, tempKey, makeTemp, isBorder) {
 // 킷의 재질 색을 지금의 설정값으로 맞춥니다(방을 만들 때마다 부릅니다. 팔레트나 명도를 바꾸면 다음 방부터 반영됩니다)
 function applyKitColors(parts) {
   const env = CONFIG.env;
-  const v = env.floor.value;
+  const v = valueOf(palette().floor);
   for (const part of parts) {
     const color = part.material.color;
     if (part.role === "glow") {
-      color.set(palette().primary).multiplyScalar(env.border.glow);
+      color.set(palette().trim).multiplyScalar(env.border.glow);
     } else if (part.role === "border") {
       // 바닥보다 약간 어둡게. 만든 그대로 보여 주는 모델은 "바닥 대비 어두워지는 비율"만 곱합니다
       color.copy(part.tint);
       if (part.authored) color.multiplyScalar(toLinear(v * env.border.darken) / toLinear(v));
-      else color.multiply(gray(v * env.border.darken));
+      else color.multiply(shade(palette().floor, env.border.darken));
     } else {
-      color.copy(part.tint);   // 바닥의 명도는 타일마다 다르므로 칸마다 따로 곱합니다(placeTiles의 colors)
+      color.copy(part.tint);   // 바닥의 색은 타일마다 명도가 조금씩 다르므로 칸마다 따로 곱합니다(placeFloor에서 정한 색)
     }
   }
 }
@@ -249,12 +257,13 @@ function placeFloor(nx, nz, seed) {
   const want = total > 0 ? (variantTotal / total) * cells.length : 0;
   const scale = edgeSum > 0 && bases.length > 0 ? want / edgeSum : 0;
 
+  const floorValue = valueOf(palette().floor);
   const spotsByTile = new Map();   // 타일 → 놓을 자리들
   for (const cell of cells) {
     // hash01의 마지막 숫자는 "같은 칸에서 서로 다른 용도의 값"을 얻기 위한 번호입니다
     const isVariant = variants.length > 0 && (bases.length === 0 || hash01(seed, cell.ix, cell.iz, 1) < cell.edge * scale);
     const tile = pickWeighted(isVariant ? variants : bases, hash01(seed, cell.ix, cell.iz, 2));
-    const value = cfg.value + (hash01(seed, cell.ix, cell.iz, 4) * 2 - 1) * cfg.valueJitter;
+    const value = floorValue + (hash01(seed, cell.ix, cell.iz, 4) * 2 - 1) * cfg.valueJitter;
     if (!spotsByTile.has(tile)) spotsByTile.set(tile, []);
     spotsByTile.get(tile).push({
       x: (cell.ix - cx) * t,
@@ -268,8 +277,10 @@ function placeFloor(nx, nz, seed) {
     const parts = getKit(tile.model, "floor:" + tile.id, function () { return tempFloorKit(tile.id); }, false);
     const authored = parts[0].authored;
     for (const s of spots) {
-      // 밝기를 맞추는 타일은 명도를 그대로 곱하고, 만든 그대로 보여 주는 모델은 흔들림(기준 대비 비율)만 곱합니다
-      s.color = authored ? new THREE.Color().setScalar(toLinear(s.value) / toLinear(cfg.value)) : gray(s.value);
+      // 밝기를 맞추는 타일은 바닥 색(명도 흔들림 포함)을 그대로 곱하고, 만든 그대로 보여 주는 모델은 흔들림(기준 대비 비율)만 곱합니다
+      s.color = authored
+        ? new THREE.Color().setScalar(toLinear(s.value) / toLinear(floorValue))
+        : shade(palette().floor, s.value / floorValue);
     }
     placeTiles(parts, spots);
   }
@@ -342,12 +353,12 @@ function addSpill(halfW, halfH) {
   const t = env.tileSize;
   const gap = t * (0.5 - env.border.grooveOffset);    // 홈이 플레이 범위의 가장자리에서 바깥으로 떨어진 거리
   const reach = gap + env.spill.tiles * t;            // 홈에서 빛이 닿는 거리
-  const primary = new THREE.Color(palette().primary);
+  const trim = new THREE.Color(palette().trim);
   const loop = function (offset) {                    // offset: 플레이 범위의 가장자리에서 바깥(+) 또는 안(-)으로 떨어진 거리
     const fade = Math.max(0, 1 - Math.abs(offset - gap) / reach);
     return {
       hw: Math.max(0, halfW + offset), hh: Math.max(0, halfH + offset), y: Y_SPILL,
-      color: primary.clone().multiplyScalar(env.spill.opacity * fade * fade),   // 제곱: 홈 근처에서 빠르게, 멀리서 천천히 약해짐
+      color: trim.clone().multiplyScalar(env.spill.opacity * fade * fade),   // 제곱: 홈 근처에서 빠르게, 멀리서 천천히 약해짐
     };
   };
   const loops = [loop(t), loop((t + gap) / 2), loop(gap)];
@@ -357,14 +368,14 @@ function addSpill(halfW, halfH) {
   artGroup.add(mesh);
 }
 
-// 플랫폼 옆면: 바깥 가장자리에서 아래로 내려가는 면. 위는 어두운 회색, 아래는 검정
+// 플랫폼 옆면: 바깥 가장자리에서 아래로 내려가는 면. 위는 테두리 면보다 어두운 색, 아래는 허공의 색(허공에 녹아듭니다)
 function addSkirt(outerW, outerH) {
   const cfg = CONFIG.env.platform;
   if (cfg.depth <= 0) return;
   const mesh = new THREE.Mesh(
     loopStrip([
-      { hw: outerW, hh: outerH, y: 0, color: gray(cfg.sideValue) },
-      { hw: outerW, hh: outerH, y: -cfg.depth, color: new THREE.Color(0, 0, 0) },
+      { hw: outerW, hh: outerH, y: 0, color: shade(palette().floor, CONFIG.env.border.darken * cfg.sideDarken) },
+      { hw: outerW, hh: outerH, y: -cfg.depth, color: new THREE.Color(palette().void) },
     ]),
     skirtMaterial
   );
@@ -402,7 +413,7 @@ function addEmblem(kind) {
   }
   const material = emblemMaterials[kind];
   material.map = emblemFiles[kind] || emblemTexture(kind);
-  material.color.set(palette().primary);   // 흰 문양에 색을 곱해 primary 색으로 만듭니다
+  material.color.set(palette().trim);   // 흰 문양에 색을 곱해 바이옴의 trim 색으로 만듭니다
   material.opacity = cfg.opacity;
   const size = kind === "boss" ? cfg.bossSize : cfg.size;
   const mesh = new THREE.Mesh(unitPlane, material);
@@ -437,8 +448,8 @@ function addPillars(pillars) {
   if (!pillarRingGeometry) {
     pillarRingGeometry = new THREE.RingGeometry(1, 1 + cfg.ringWidth, 40).rotateX(-Math.PI / 2);
   }
-  pillarMaterial.color.copy(gray(cfg.value));
-  pillarRingMaterial.color.set(palette().accent).multiplyScalar(cfg.ringGlow);
+  pillarMaterial.color.copy(shade(palette().wall, cfg.brightness));
+  pillarRingMaterial.color.set(palette().trim).multiplyScalar(cfg.ringGlow);
   for (const p of pillars) {
     const body = new THREE.Mesh(pillarGeometry, pillarMaterial);
     body.scale.set(p.r, cfg.height, p.r);
@@ -471,6 +482,7 @@ function clearRoomArt() {
 //   pillars  기둥 목록 [{ x, z, r }]
 export function buildRoomArt(options) {
   clearRoomArt();
+  scene.background.set(palette().void);   // 화면 밖(허공)의 색도 바이옴을 따릅니다
   const t = CONFIG.env.tileSize;
   const nx = Math.round(options.w / t);
   const nz = Math.round(options.h / t);

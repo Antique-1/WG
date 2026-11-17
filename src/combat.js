@@ -90,7 +90,7 @@ function areaDamage(x, z, radius, damage) {
   const mesh = new THREE.Mesh(
     new THREE.RingGeometry(radius * 0.8, radius, 48),
     new THREE.MeshBasicMaterial({
-      color: 0xffe08a, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false,
+      color: CONFIG.colors.impact, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false,   // 흰색 = 플레이어의 공격
     })
   );
   mesh.rotation.x = -Math.PI / 2;
