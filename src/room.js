@@ -1,17 +1,20 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
-import { rand, randInt, disposeObject, hexToCss } from "./utils.js";
+import { rand, randInt, makeRng, hash01, disposeObject, hexToCss } from "./utils.js";
 import { scene } from "./scene.js";
-import { room } from "./state.js";
+import { game, room } from "./state.js";
 import { rollDoorKind, roomInfo } from "./reward.js";
+import { buildRoomArt } from "./roomart.js";
 
 // ─────────────────────────────────────────────
 // 방: 생성, 문, 벽·기둥 충돌
+// 방의 겉모습(바닥 타일, 테두리, 기둥, 문양)은 roomart.js가 그립니다. 이 파일은 크기·기둥 위치·문과 충돌을 맡습니다
 // ─────────────────────────────────────────────
-const roomGroup = new THREE.Group();
+const roomGroup = new THREE.Group();   // 문과 팻말
 scene.add(roomGroup);
 
 // 방 벽과 기둥 밖으로 밀어내는 충돌 처리 (원 기준)
+// 벽은 보이지 않습니다. 플레이 범위의 가장자리(테두리 타일이 시작되는 선)에서 막힙니다
 export function collide(pos, radius) {
   pos.x = Math.max(-room.halfW + radius, Math.min(room.halfW - radius, pos.x));
   pos.z = Math.max(-room.halfH + radius, Math.min(room.halfH - radius, pos.z));
@@ -53,68 +56,56 @@ function makeLabel(text, cssColor) {
   return sprite;
 }
 
-// 방 생성. 크기와 기둥 배치가 매번 달라집니다.
-// options.boss가 true면 보스 방: 크기가 정해져 있고 기둥과 문이 없습니다
+// 길이를 타일 한 칸의 배수로 맞춥니다(바닥 타일이 방 가장자리에서 잘리지 않게)
+function snapToTile(length) {
+  const t = CONFIG.env.tileSize;
+  return Math.max(t, Math.round(length / t) * t);
+}
+
+// 방 생성. 크기와 기둥 배치가 방마다 달라집니다.
+//   options.kind  방 종류(가운데 문양을 고르는 데 씁니다). 적지 않으면 "normal"
+//   options.boss  true면 보스 방: 크기가 정해져 있고 기둥과 문이 없습니다
+//   options.seed  방 시드(정수). 적지 않으면 이번 판의 시드와 층 번호로 만듭니다
+// 방의 크기, 기둥, 바닥 타일 배치는 전부 방 시드에서 나옵니다. 시드가 같으면 같은 방이 만들어집니다
+// (문 뒤의 방 종류와 적의 배치는 시드와 관계없이 매번 무작위입니다)
 export function buildRoom(options = {}) {
   const isBoss = options.boss === true;
+  const kind = isBoss ? "boss" : options.kind || "normal";
+  // 보스 방은 층 번호 대신 0을 섞습니다(탑의 층은 1부터라 겹치지 않습니다)
+  const seed = options.seed !== undefined ? options.seed : Math.floor(hash01(game.seed, isBoss ? 0 : game.floor) * 4294967296);
+  const rng = makeRng(seed);
 
   disposeObject(roomGroup);
   roomGroup.clear();
   room.pillars = [];
   room.doors = [];
+  room.seed = seed;
 
-  const w = isBoss ? CONFIG.boss.roomW : Math.round(rand(CONFIG.room.minW, CONFIG.room.maxW));
-  const h = isBoss ? CONFIG.boss.roomH : Math.round(rand(CONFIG.room.minH, CONFIG.room.maxH));
+  const w = snapToTile(isBoss ? CONFIG.boss.roomW : rand(CONFIG.room.minW, CONFIG.room.maxW, rng));
+  const h = snapToTile(isBoss ? CONFIG.boss.roomH : rand(CONFIG.room.minH, CONFIG.room.maxH, rng));
   room.halfW = w / 2;
   room.halfH = h / 2;
 
-  const floorMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(w, h),
-    new THREE.MeshStandardMaterial({ color: isBoss ? 0x2b2530 : 0x2a303b, roughness: 0.95 })
-  );
-  floorMesh.rotation.x = -Math.PI / 2;
-  floorMesh.receiveShadow = true;
-  roomGroup.add(floorMesh);
-
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x4a5261, roughness: 0.9 });
-  const wallDefs = [
-    [w + 1, 0.5, 0, -room.halfH - 0.25],
-    [w + 1, 0.5, 0, room.halfH + 0.25],
-    [0.5, h, -room.halfW - 0.25, 0],
-    [0.5, h, room.halfW + 0.25, 0],
-  ];
-  for (const d of wallDefs) {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(d[0], 2, d[1]), wallMat.clone());
-    wall.position.set(d[2], 1, d[3]);
-    wall.castShadow = true;
-    wall.receiveShadow = true;
-    roomGroup.add(wall);
+  // 기둥 (문 앞과 시작 지점은 비워 둠). 보스 방에는 없습니다
+  if (!isBoss) {
+    const pillarCount = randInt(CONFIG.room.minPillars, CONFIG.room.maxPillars, rng);
+    for (let i = 0; i < pillarCount; i++) {
+      const r = rand(0.7, 1.1, rng);
+      const x = rand(-room.halfW + 3, room.halfW - 3, rng);
+      const z = rand(-room.halfH + 3.5, room.halfH - 4.5, rng);
+      room.pillars.push({ x: x, z: z, r: r });
+    }
   }
+
+  buildRoomArt({ w: w, h: h, kind: kind, seed: seed, pillars: room.pillars });
 
   if (isBoss) return;
 
-  // 기둥 (문 앞과 시작 지점은 비워 둠)
-  const pillarCount = randInt(CONFIG.room.minPillars, CONFIG.room.maxPillars);
-  for (let i = 0; i < pillarCount; i++) {
-    const r = rand(0.7, 1.1);
-    const x = rand(-room.halfW + 3, room.halfW - 3);
-    const z = rand(-room.halfH + 3.5, room.halfH - 4.5);
-    const pillar = new THREE.Mesh(
-      new THREE.CylinderGeometry(r, r, 2.4, 20),
-      new THREE.MeshStandardMaterial({ color: 0x596273, roughness: 0.85 })
-    );
-    pillar.position.set(x, 1.2, z);
-    pillar.castShadow = true;
-    pillar.receiveShadow = true;
-    roomGroup.add(pillar);
-    room.pillars.push({ x: x, z: z, r: r });
-  }
-
-  // 문 2개 (위쪽 벽). 문마다 그 뒤에 있는 방의 종류를 무작위로 뽑아 걸고, 문 위 팻말에 보여 줍니다
+  // 문 2개 (방 위쪽 가장자리, 테두리 타일 위에 섭니다). 문마다 그 뒤에 있는 방의 종류를 무작위로 뽑아 걸고, 문 위 팻말에 보여 줍니다
   const doorXs = [-w / 4, w / 4];
   for (const x of doorXs) {
-    const kind = rollDoorKind();
-    const info = roomInfo(kind);
+    const doorKind = rollDoorKind();
+    const info = roomInfo(doorKind);
 
     const mat = new THREE.MeshStandardMaterial({
       color: 0x3a3f4a, emissive: 0x000000, roughness: 0.6,
@@ -127,7 +118,7 @@ export function buildRoom(options = {}) {
     label.position.set(x, 3.9, -room.halfH - 0.1);
     roomGroup.add(label);
 
-    room.doors.push({ x: x, z: -room.halfH + 0.6, mesh: mesh, mat: mat, kind: kind });
+    room.doors.push({ x: x, z: -room.halfH + 0.6, mesh: mesh, mat: mat, kind: doorKind });
   }
 }
 

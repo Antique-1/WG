@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { CONFIG } from "./config.js";
 
 // ─────────────────────────────────────────────
 // 기본 장면: 렌더러, 카메라, 조명
@@ -10,9 +11,31 @@ renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 
 export const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x12151b);
+scene.background = new THREE.Color(0x000000);   // 방 밖은 순수한 검정(허공)
 
-export const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+// 카메라: 직교(멀어도 크기가 같게 보임)와 원근(멀면 작게 보임) 가운데 CONFIG.camera.projection에 적힌 것을 씁니다.
+// 보는 각도와 위치는 둘이 같습니다. 직교 카메라는 "화면에 들어오는 범위"를 상하좌우 길이로 정합니다
+const isOrtho = CONFIG.camera.projection === "orthographic";
+export const camera = isOrtho
+  ? new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200)
+  : new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 0.1, 200);
+
+// 화면 비율에 맞춰 카메라가 보는 범위를 다시 계산합니다(처음 한 번, 그리고 창 크기가 바뀔 때마다)
+function fitCamera() {
+  const aspect = window.innerWidth / window.innerHeight;
+  if (isOrtho) {
+    const halfH = CONFIG.camera.viewHeight / 2;
+    camera.left = -halfH * aspect;
+    camera.right = halfH * aspect;
+    camera.top = halfH;
+    camera.bottom = -halfH;
+  } else {
+    camera.aspect = aspect;
+  }
+  camera.updateProjectionMatrix();
+}
+fitCamera();
+
 const CAMERA_BASE = new THREE.Vector3(0, 25, 15);
 camera.position.copy(CAMERA_BASE);
 camera.lookAt(0, 0, 1.5);
@@ -33,8 +56,7 @@ sun.shadow.camera.bottom = -18;
 scene.add(sun);
 
 window.addEventListener("resize", function () {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
+  fitCamera();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 

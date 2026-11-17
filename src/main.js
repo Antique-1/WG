@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { renderer, scene, camera, followTarget } from "./scene.js";
+import { followTarget } from "./scene.js";
+import { renderFrame } from "./postfx.js";
 import { game } from "./state.js";
 import { updateHud } from "./hud.js";
 import { updateTimer } from "./timer.js";
@@ -20,6 +21,8 @@ import { openSelect, updateRun } from "./run.js";
 //   config.js   밸런스 숫자
 //   utils.js    작은 도구 함수
 //   scene.js    렌더러·카메라·조명
+//   postfx.js   후처리 (블룸, 비네트). 한 프레임을 화면에 그리는 renderFrame
+//   models.js   3D 모델(.glb) 불러오기
 //   state.js    게임 상태 데이터 (game, room, enemies)
 //   toast.js    알림 문구 띄우기
 //   timer.js    침식 타이머 (시간 감소, 0이 되면 알림)
@@ -27,6 +30,8 @@ import { openSelect, updateRun } from "./run.js";
 //   progress.js 캐릭터의 지금 수치(공격력, 공격 간격 등), 환금 아이템
 //   reward.js   방 종류 뽑기
 //   hud.js      화면 글자 표시, 결과 화면
+//   tempart.js  임시 그림 (타일 무늬, 가운데 문양. 모델·그림 파일이 없을 때 대신 씀)
+//   roomart.js  방 환경 아트 (바닥 타일, 테두리, 번지는 빛, 문양, 기둥)
 //   room.js     방 생성, 문, 벽·기둥 충돌
 //   input.js    키보드·마우스 상태
 //   player.js   플레이어 이동·조준·구르기·피격
@@ -92,7 +97,7 @@ function frame() {
   followTarget(player.position, game.shake);
 
   updateHud(rawDt);
-  renderer.render(scene, camera);
+  renderFrame();   // 장면을 그리고 블룸·비네트를 입혀 화면에 내보냅니다(postfx.js)
 }
 
 openSelect();   // 캐릭터를 고르면 판이 시작됩니다

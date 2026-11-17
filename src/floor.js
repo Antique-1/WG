@@ -28,7 +28,7 @@ export function startFloor(kind) {
   collectAllDrops();   // 앞 방에서 아직 날아오던 조각은 방을 떠나는 순간 전부 줍습니다
   clearEnemies();
   clearCenterObject();
-  buildRoom();
+  buildRoom({ kind: kind });
   player.position.set(0, 0, room.halfH - 2);
   spawnRoomEnemies(kind);
 

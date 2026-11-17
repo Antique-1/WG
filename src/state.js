@@ -27,7 +27,8 @@ function initialGame() {
     phase: "farming",
     character: "sword", // 이번 판의 캐릭터 (CONFIG.characters의 이름). 판을 시작할 때 run.js가 고른 것으로 바꿉니다
     floor: 1,
-    dodges: 0,          // 이번 판에 무적 구르기로 공격을 피한 횟수 (캐릭터 해금 조건에 씀)
+    seed: Math.floor(Math.random() * 4294967296),   // 이번 판의 시드(정수). 층 번호와 섞어 방마다의 시드를 만듭니다(room.js)
+    dodges: 0,         // 이번 판에 무적 구르기로 공격을 피한 횟수 (캐릭터 해금 조건에 씀)
 
     // 침식 타이머
     time: CONFIG.timer.start,     // 남은 시간(초). 0이 되면 파밍 또는 보스전이 끝남
@@ -82,7 +83,8 @@ export function resetGame() {
 }
 
 // 현재 방의 크기와 충돌용 정보 (room.js의 buildRoom이 채웁니다)
-export const room = { halfW: 10, halfH: 7, pillars: [], doors: [] };
+//   seed  이 방을 만든 시드. 같은 시드로 다시 만들면 크기, 기둥, 바닥 타일 배치가 같습니다
+export const room = { halfW: 10, halfH: 7, pillars: [], doors: [], seed: 0 };
 
 // 현재 방에 살아 있는 적 목록 (enemy.js가 넣고 뺍니다)
 export const enemies = [];
