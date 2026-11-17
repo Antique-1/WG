@@ -450,7 +450,7 @@ export const CONFIG = {
       // 석조 지하(남색). trim과 lightColor는 임시값. lightColor는 그전의 colors.decorGlow 값을 그대로 옮긴 것입니다
       stone: {
         void: 0x0e1220, floor: 0x1e2540, wall: 0x2a3358, trim: 0x55679f,
-        lightColor: 0x5f78c8,    // 밝은 파랑
+        lightColor: 0xcf5f2a,    // 주황(시험. 그전에는 밝은 파랑 0x5f78c8). 보상의 금색(0xf2b632)보다 붉고 어둡게 잡았습니다
         fog: 0x0e1220,           // 화면 밖과 같은 색
         lights: ["brazier"],     // 화로
       },
