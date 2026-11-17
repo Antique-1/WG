@@ -12,12 +12,12 @@ import { tileTexture, emblemTexture } from "./tempart.js";
 // 강조색(CONFIG.colors)은 의미가 고정된 색이라 배경에는 쓰지 않습니다(docs/ART_DIRECTION.md)
 //
 // 그리는 것
-//   벽 밑 바닥   벽이 선 자리까지 깔리는 어두운 판. 기둥 사이와 문 밑으로 보입니다
+//   벽 밑 바닥   벽이 선 자리까지 깔리는 어두운 판. 문짝 앞의 좁은 틈으로만 보입니다
 //   바닥 타일    칸마다 타일 하나. 시드로 정해진 종류와 방향
-//   접지 그림자  벽과 바닥이 만나는 선의 어두운 띠. 벽이 바닥에 붙어 서 있는 것처럼 보이게 합니다
+//   접지 그림자  벽과 바닥이 만나는 선을 따라 끊기지 않고 도는 가는 어두운 띠. 벽이 바닥에 붙어 서 있는 것처럼 보이게 합니다
 //   가운데 문양  방 종류별 그림을 바이옴의 trim 색으로
 //   그림자 받이  바닥은 조명을 받지 않는 재질이라, 그림자만 그리는 투명한 판을 한 장 덮음
-//   벽           뒤쪽·좌우는 높게, 앞쪽(카메라 쪽)은 낮은 턱. 좌우 벽을 따라 기둥. 뒤쪽 벽의 문 자리는 뚫고 문틀을 세움
+//   벽           뒤쪽·좌우는 높게, 앞쪽(카메라 쪽)은 낮은 턱. 안쪽 면은 일직선. 뒤쪽 벽의 문 자리는 뚫고 문틀을 세움
 //   방 안 기둥   바이옴의 wall 색 + 밑동의 trim 색 고리
 //
 // 벽은 보이는 모습일 뿐입니다. 충돌은 room.js의 collide가 걸을 수 있는 범위의 가장자리에서 막습니다.
@@ -345,21 +345,20 @@ function boxesToMesh(boxes) {
   return new THREE.Mesh(geometry, wallMaterial);
 }
 
-// 벽, 벽을 따라 선 기둥, 문틀을 세웁니다.
+// 벽과 문틀을 세웁니다.
 //   halfW, halfH  걸을 수 있는 범위의 절반 크기
 //   doorXs        뒤쪽 벽에 뚫을 문의 가로 위치들(없으면 빈 배열)
 // 자리 잡기(위에서 본 모습)
-//   뒤쪽 벽과 앞쪽 턱의 안쪽 면은 범위의 가장자리(z = ∓halfH)에 딱 붙습니다
-//   좌우 벽의 안쪽 면은 범위에서 pillarOut만큼 물러나 있고, 기둥이 그만큼 나와 기둥의 앞면이 가장자리와 맞닿습니다
+//   네 벽 모두 안쪽 면의 밑동이 범위의 가장자리(x = ±halfW, z = ∓halfH)에 딱 붙습니다. 안쪽 면은 일직선입니다
 //   좌우 벽의 안쪽 면은 위로 갈수록 바깥으로 sideLean만큼 기웁니다(직교 카메라에서 벽면이 보이게 하는 눈속임)
+//   벽의 바깥쪽에는 아무것도 두지 않습니다. 벽 뒤는 화면 밖 색(배경)만 보입니다
 //   좌우 벽은 뒤쪽 끝에서 앞쪽 끝까지 통으로 서서 네 귀퉁이를 맡습니다(앞쪽 끝의 단면이 보여서 벽의 높이가 읽힙니다)
 function addWalls(halfW, halfH, doorXs) {
   const cfg = CONFIG.env.wall;
   const door = CONFIG.env.door;
   const t = cfg.thickness;
-  const faceW = halfW + cfg.pillarOut;        // 좌우 벽의 안쪽 면이 바닥과 만나는 선
+  const faceW = halfW;                        // 좌우 벽의 안쪽 면이 바닥과 만나는 선 = 걸을 수 있는 범위의 가장자리
   const topW = faceW + cfg.sideLean;          // 좌우 벽의 안쪽 면의 꼭대기(윗면의 안쪽 끝)
-  const outerW = topW + t;                    // 좌우 벽의 바깥 면
   const outerH = halfH + t;              // 뒤쪽 벽·앞쪽 턱의 바깥 면
 
   const wallTop = shade(palette().wall, cfg.topShade);
@@ -394,30 +393,17 @@ function addWalls(halfW, halfH, doorXs) {
     addBox(boxes, x - inner, x + inner, lintel, door.frameHeight, -outerH, -halfH, frameTop, frameSide);
   }
 
-  // 좌우 벽을 따라 선 기둥: 방 길이를 간격에 가깝게 고르게 나눠 세웁니다.
-  // 벽의 두께 전체를 가로지르고 벽보다 조금 높아서, 위에서 보면 벽 윗면을 끊는 마디로 보입니다
-  const count = Math.max(1, Math.round((halfH * 2) / cfg.pillarSpacing));
-  const step = (halfH * 2) / count;
-  const pillarHeight = cfg.height + cfg.pillarRise;
-  for (let i = 0; i < count; i++) {
-    const z = -halfH + step * (i + 0.5);
-    const z0 = z - cfg.pillarWidth / 2;
-    const z1 = z + cfg.pillarWidth / 2;
-    addBox(boxes, -outerW, -halfW, 0, pillarHeight, z0, z1, wallTop, wallSide);
-    addBox(boxes, halfW, outerW, 0, pillarHeight, z0, z1, wallTop, wallSide);
-  }
-
   artGroup.add(boxesToMesh(boxes));
 
-  // 벽 밑 바닥: 벽의 바깥 면까지 깔리는 어두운 판. 기둥 사이의 틈과 문 밑으로 보입니다
+  // 벽 밑 바닥: 문짝이 벽 면보다 조금 들어가 있어서 그 앞에 생기는 좁은 틈을 메웁니다.
+  // 가로는 걸을 수 있는 범위까지만 깝니다(좌우 벽의 바깥으로 삐져나와 벽 뒤에 다른 것이 보이지 않게)
   baseMaterial.color.copy(shade(palette().floor, cfg.baseShade));
   const base = new THREE.Mesh(unitPlane, baseMaterial);
-  base.scale.set(outerW * 2, 1, outerH * 2);
+  base.scale.set(halfW * 2, 1, outerH * 2);
   base.position.y = Y_BASE;
   artGroup.add(base);
 
-  addContactShadow(faceW, halfH);
-  return { faceW: faceW };
+  addContactShadow(halfW, halfH);
 }
 
 // ── 가운데 문양 ──
@@ -529,8 +515,8 @@ export function buildRoomArt(options) {
   const halfH = options.h / 2;
 
   placeFloor(nx, nz, options.seed);
-  const walls = addWalls(halfW, halfH, options.doorXs || []);
+  addWalls(halfW, halfH, options.doorXs || []);
   addEmblem(options.kind);
-  addShadowCatcher(walls.faceW, halfH);   // 캐릭터의 그림자는 벽 면까지만 받습니다
+  addShadowCatcher(halfW, halfH);   // 캐릭터의 그림자는 벽 면까지만 받습니다
   addPillars(options.pillars);
 }
