@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { scene, camera } from "./scene.js";
-import { markGlow } from "./postfx.js";
 import { game } from "./state.js";
 import { collide } from "./room.js";
 import { mouse, readMoveInput } from "./input.js";
@@ -46,7 +45,6 @@ const swingMat = new THREE.MeshBasicMaterial({
 const swingMesh = new THREE.Mesh(new THREE.BufferGeometry(), swingMat);
 swingMesh.rotation.x = -Math.PI / 2;
 swingMesh.position.y = 0.15;
-markGlow(swingMesh);   // 흰색 = 플레이어의 공격. 신호색이라 블룸이 걸립니다
 player.add(swingMesh);
 let swingRange = 0;   // 지금 궤적 도형이 어떤 거리와 각도로 만들어져 있는지
 let swingArc = 0;

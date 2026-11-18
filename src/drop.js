@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { rand } from "./utils.js";
 import { scene } from "./scene.js";
-import { markGlow } from "./postfx.js";
 import { game } from "./state.js";
 import { showToast } from "./toast.js";
 import { addLoot, lootValueAt } from "./progress.js";
@@ -40,7 +39,6 @@ function addPiece(position, value, big) {
   const mesh = new THREE.Mesh(geometry, big ? bigMat : normalMat);
   if (big) mesh.scale.setScalar(cfg.bigScale);
   mesh.position.set(position.x, cfg.height, position.z);
-  markGlow(mesh);   // 금색 = 보상. 신호색이라 블룸이 걸립니다
   scene.add(mesh);
 
   // 튀어나오는 방향과 세기는 조각마다 무작위
