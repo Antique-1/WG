@@ -86,6 +86,21 @@ function mixSeen(a, b, t) {
   return new THREE.Color().setRGB(p.r + (q.r - p.r) * t, p.g + (q.g - p.g) * t, p.b + (q.b - p.b) * t, THREE.SRGBColorSpace);
 }
 
+// 불꽃의 색: 지금 바이옴의 조명색에서 채도만 올린 색(CONFIG.env.lighting.flameSaturation).
+// 가장 밝은 색 성분은 그대로 두고 나머지 성분을 낮춰서, 밝기는 지키고 흰 기운만 뺍니다(HSV의 채도 S를 1 쪽으로 옮기는 것).
+// 화면에 보이는 색(sRGB) 기준으로 계산합니다
+function flameColor() {
+  const boost = Math.max(0, Math.min(1, CONFIG.env.lighting.flameSaturation));
+  const seen = new THREE.Color(biome().lightColor).getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace);
+  const max = Math.max(seen.r, seen.g, seen.b);
+  const min = Math.min(seen.r, seen.g, seen.b);
+  if (max <= 0 || max === min || boost === 0) return new THREE.Color(biome().lightColor);   // 검정이나 회색은 올릴 채도가 없습니다
+  const saturation = (max - min) / max;
+  const factor = (saturation + (1 - saturation) * boost) / saturation;
+  const push = function (c) { return Math.max(0, max - (max - c) * factor); };
+  return new THREE.Color().setRGB(push(seen.r), push(seen.g), push(seen.b), THREE.SRGBColorSpace);
+}
+
 // 기둥마다 불꽃을 놓습니다. pillars: [{ x, z, r }]
 function buildPillarFlames(pillars) {
   pillarFlameGroup.clear();
@@ -94,11 +109,12 @@ function buildPillarFlames(pillars) {
   const pillar = CONFIG.env.pillar;
   const cfg = pillar.flame;
   const light = new THREE.Color(biome().lightColor);
-  pillarBodyMaterial.color.copy(light);
+  const flame = flameColor();   // 몸체와 빛무리는 채도를 올린 색으로
+  pillarBodyMaterial.color.copy(flame);
   // 심지의 색: 바이옴이 정해 두었으면(flameCore) 그 색, 아니면 조명색을 흰색 쪽으로 섞은 색
   if (biome().flameCore !== undefined) pillarCoreMaterial.color.set(biome().flameCore);
   else pillarCoreMaterial.color.copy(mixSeen(light, new THREE.Color(1, 1, 1), cfg.coreWhite));
-  pillarHaloMaterial.color.copy(light).multiplyScalar(cfg.haloGlow);
+  pillarHaloMaterial.color.copy(flame).multiplyScalar(cfg.haloGlow);
 
   // 카메라 쪽 방향. 심지와 빛무리를 이쪽으로 조금 당겨 놓습니다(직교 카메라에서는 당겨도 화면에서의 자리가 그대로입니다)
   //   심지: 몸체 속에 넣으면 몸체에 가려 안 보이므로 몸체 앞에 둡니다
@@ -217,6 +233,7 @@ function addBrazier(x, wallZ, index) {
   sources.push({
     x: x, y: y + 0.5 * k, z: wallZ + out + 0.25,
     color: color,
+    flameColor: flameColor(),   // 불꽃만 채도를 올린 색으로 칠합니다(빛 번짐과 포인트 라이트는 조명색 그대로)
     flame: flameMaterial, floor: floorMaterial, wall: wallMaterial,
     // 화로마다 흔들림이 엇갈리게 하는 값. 번호로 정해지므로 같은 방은 언제나 같게 흔들립니다
     phase: [hash01(7, index, 1) * 100, hash01(7, index, 2) * 100, hash01(7, index, 3) * 100],
@@ -274,7 +291,7 @@ function flickerAt(source, time) {
 function applyPower() {
   const cfg = CONFIG.env.lightTypes.brazier;
   for (const s of sources) {
-    s.flame.color.copy(s.color).multiplyScalar(cfg.flameGlow * s.power);
+    s.flame.color.copy(s.flameColor).multiplyScalar(cfg.flameGlow * s.power);
     s.floor.color.copy(s.color).multiplyScalar(cfg.floorGlow * s.power);
     s.wall.color.copy(s.color).multiplyScalar(cfg.wallGlow * s.power);
   }
