@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { scene, camera } from "./scene.js";
+import { addOutline } from "./outline.js";
 import { game } from "./state.js";
 import { collide } from "./room.js";
 import { mouse, readMoveInput } from "./input.js";
@@ -19,6 +20,7 @@ const playerMat = new THREE.MeshStandardMaterial({ color: CONFIG.colors.player, 
 const playerBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 0.9, 6, 14), playerMat);
 playerBody.position.y = 0.95;
 playerBody.castShadow = true;
+addOutline(playerBody, "round");   // 어두운 외곽선(밝은 바닥 위에서도 윤곽이 보이게)
 player.add(playerBody);
 
 // 캐릭터의 겉모습을 맞춥니다 (판을 시작할 때 run.js가 호출). 지금은 몸 색만 칠합니다
@@ -34,6 +36,7 @@ const nose = new THREE.Mesh(
   new THREE.MeshStandardMaterial({ color: 0xe9edf2 })
 );
 nose.position.set(0, 1.15, 0.55);
+addOutline(nose, "box");
 player.add(nose);
 
 // 공격 궤적 (부채꼴). 공격하면 잠깐 나타났다가 사라집니다.

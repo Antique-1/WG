@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { rand, disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
+import { addOutline } from "./outline.js";
 import { game, room, enemies } from "./state.js";
 import { collide } from "./room.js";
 import { getStat } from "./perk.js";
@@ -72,6 +73,7 @@ export function makeEnemyDummy(kind) {
   );
   body.position.y = type.size[1] / 2;
   body.castShadow = true;
+  addOutline(body, "box");
   group.add(body);
   return group;
 }
@@ -143,6 +145,7 @@ function spawnEnemy(kind, options = {}) {
   const body = new THREE.Mesh(new THREE.BoxGeometry(type.size[0], type.size[1], type.size[2]), mat);
   body.position.y = type.size[1] / 2;
   body.castShadow = true;
+  addOutline(body, "box");   // 어두운 외곽선(밝은 바닥 위에서도 윤곽이 보이게). 몸의 자식이라 공격할 때 몸과 같이 부풉니다
   group.add(body);
 
   // 체력 막대 (맞기 전에는 숨김). 큰 적은 막대도 길게
