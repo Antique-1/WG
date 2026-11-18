@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { CONFIG } from "./config.js";
 import { hash01, pickWeighted } from "./utils.js";
 import { scene } from "./scene.js";
-import { buildLights, brazierSpots } from "./lighting.js";
+import { buildLights, brazierSpots, flameColor } from "./lighting.js";
 import { tileLight, lightShare } from "./floorlight.js";
 import { getModel, releaseModel } from "./models.js";
 import { tileTexture, emblemTexture } from "./tempart.js";
@@ -886,7 +886,7 @@ function addFloorLamps() {
   const cfg = CONFIG.env.floorLamp;
   const halfW = floorInfo.halfW;
   const halfH = floorInfo.halfH;
-  const light = new THREE.Color(palette().lightColor);
+  const light = flameColor();   // 기둥과 화로의 불꽃처럼 조명색에서 채도를 올린 색(틈, 홈, 바닥의 선, 퍼지는 빛이 전부 이 색)
   const core = mixSeen(light, new THREE.Color(1, 1, 1), cfg.slitWhite);
   const blockSide = shade(palette().wall, cfg.blockShade);
   const blockTop = shade(palette().wall, cfg.blockShade * 1.25);

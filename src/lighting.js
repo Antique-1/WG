@@ -89,7 +89,7 @@ function mixSeen(a, b, t) {
 // 불꽃의 색: 지금 바이옴의 조명색에서 채도만 올린 색(CONFIG.env.lighting.flameSaturation).
 // 가장 밝은 색 성분은 그대로 두고 나머지 성분을 낮춰서, 밝기는 지키고 흰 기운만 뺍니다(HSV의 채도 S를 1 쪽으로 옮기는 것).
 // 화면에 보이는 색(sRGB) 기준으로 계산합니다
-function flameColor() {
+export function flameColor() {
   const boost = Math.max(0, Math.min(1, CONFIG.env.lighting.flameSaturation));
   const seen = new THREE.Color(biome().lightColor).getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace);
   const max = Math.max(seen.r, seen.g, seen.b);
