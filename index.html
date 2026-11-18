@@ -61,6 +61,12 @@
       position: absolute; right: 20px; bottom: 18px; display: none;
       font-size: 13px; color: var(--dim, #8a93b0); opacity: 0.85; white-space: pre;
     }
+    /* 데미지 숫자: 맞은 자리 위에 떠오르는 피해 숫자(damagetext.js가 만들어 넣습니다). 밝은 바닥에서도 읽히게 어두운 테두리 */
+    #damageText { position: absolute; inset: 0; overflow: hidden; }
+    .damageNumber {
+      position: absolute; left: 0; top: 0; display: none; font-weight: 900; line-height: 1; white-space: nowrap;
+      text-shadow: 0 0 2px #0a0c12, 0 0 2px #0a0c12, 1px 1px 0 #0a0c12, -1px -1px 0 #0a0c12, 1px -1px 0 #0a0c12, -1px 1px 0 #0a0c12;
+    }
     #toast {
       position: absolute; left: 50%; top: 72px; transform: translateX(-50%);
       background: rgba(16, 20, 28, 0.88); border: 1px solid rgba(255,255,255,0.18);
@@ -154,6 +160,7 @@
         <div id="statLoot">환금 아이템 0개 (값 0)</div>
       </div>
     </div>
+    <div id="damageText"></div>
     <div id="edgeArrows"></div>
     <div id="debugInfo"></div>
     <div id="message"></div>

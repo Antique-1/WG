@@ -8,6 +8,7 @@ import { getDamage, getAttackInterval, getAttackRange, getAttackArc, getCritMult
 import { player, showSwing } from "./player.js";
 import { removeEnemy } from "./enemy.js";
 import { spawnDrops, spawnTickets } from "./drop.js";
+import { spawnDamageText } from "./damagetext.js";
 import { getChestTarget, hitChest } from "./chest.js";
 
 // ─────────────────────────────────────────────
@@ -36,8 +37,8 @@ function swingDistance(x, z, radius) {
   return dist;
 }
 
-// 적 하나에게 피해를 줍니다. 넉백과 경직, 죽었을 때의 처리까지 여기서 합니다
-function damageEnemy(e, damage) {
+// 적 하나에게 피해를 줍니다. 넉백과 경직, 죽었을 때의 처리까지 여기서 합니다. crit이면 치명타(데미지 숫자가 크게 나옴)
+function damageEnemy(e, damage, crit) {
   // 이미 죽은 적은 다시 맞지 않습니다. 지금은 그런 경로가 없지만, 한 번에 여러 번 피해를 주는 기능
   // (지속 피해, 겹치는 범위 공격)을 넣을 때 죽은 적이 조각을 두 번 떨어뜨리는 것을 미리 막습니다
   if (e.hp <= 0) return;
@@ -47,6 +48,8 @@ function damageEnemy(e, damage) {
 
   e.hp -= damage;
   e.flash = 0.12;
+  // 데미지 숫자: 맞은 적의 머리 위에
+  spawnDamageText(e.group.position.x, e.type.size[1] + 0.4, e.group.position.z, damage, !!crit);
   e.bar.visible = true;
   e.bar.scale.x = e.barWidth * Math.max(0, e.hp / e.maxHp);
 
@@ -166,8 +169,8 @@ export function attack() {
   for (const e of enemies.slice()) {
     if (swingDistance(e.group.position.x, e.group.position.z, e.radius) < 0) continue;
     hitAny = true;
-    damageEnemy(e, damage);
-    if (twice && e.hp > 0) damageEnemy(e, damage);
+    damageEnemy(e, damage, crit);
+    if (twice && e.hp > 0) damageEnemy(e, damage, crit);
   }
 
   // 2) 황금 상자: 부채꼴 안에 있으면 한 대 때린 것으로 칩니다.

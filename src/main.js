@@ -8,6 +8,7 @@ import { toggleReadability, updateDebugView } from "./debugview.js";
 import { updateEdgeArrows } from "./edgearrows.js";
 import { updatePlayerGlow } from "./playerglow.js";
 import { tickRunLog } from "./runlog.js";
+import { updateDamageText } from "./damagetext.js";
 import { mouse } from "./input.js";
 import { updateLights } from "./lighting.js";
 import { game } from "./state.js";
@@ -139,7 +140,8 @@ function frame() {
   game.shake = Math.max(0, game.shake - rawDt * 2.5);
   // 카메라: 캐릭터를 부드럽게 따라가고, 마우스가 가리키는 쪽으로 화면을 조금 밀어 줍니다
   followTarget(player.position, game.shake, rawDt, mouse.ndc);
-  updateEdgeArrows();   // 화면 밖의 몹과 열린 문의 방향 화살표(카메라가 자리를 잡은 뒤에 계산합니다)
+  updateEdgeArrows();
+  updateDamageText(rawDt);   // 데미지 숫자(히트 스톱 중에도 떠오르게 실제 시간으로)   // 화면 밖의 몹과 열린 문의 방향 화살표(카메라가 자리를 잡은 뒤에 계산합니다)
 
   updateHud(rawDt);
   renderFrame();   // 장면을 그리고 블룸·비네트를 입혀 화면에 내보냅니다(postfx.js)
