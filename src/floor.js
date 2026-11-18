@@ -6,8 +6,8 @@ import { player } from "./player.js";
 import { spawnRoomEnemies, clearEnemies, getDangerTier } from "./enemy.js";
 import { startRoomLog, markRoomCleared } from "./runlog.js";
 import { collectAllDrops } from "./drop.js";
-import { placeCenterObject, clearCenterObject, centerObjectKind, touchedTimeShop, blockByChest, finishChest } from "./chest.js";
-import { openTimeShop } from "./timeshop.js";
+import { placeCenterObject, clearCenterObject, centerObjectKind, touchedAltar, blockByChest, finishChest } from "./chest.js";
+import { openAltar } from "./altar.js";
 import { showToast } from "./toast.js";
 
 // ─────────────────────────────────────────────
@@ -17,7 +17,7 @@ import { showToast } from "./toast.js";
 //   normal   일반 전투: 몹이 죽을 때마다 환금 조각을 떨어뜨림(combat.js → drop.js). 상자는 없음
 //   elite    엘리트 전투: 위와 같고, 엘리트가 조각을 많이 쏟음
 //   gold     황금 상자: 몹이 없고 처음부터 가운데에 황금 상자. 공격해서 엽니다(combat.js → chest.js)
-//   timeshop 침식 상점: 몹이 없고 처음부터 가운데에 상점
+//   altar    침식 제단: 몹이 없고 처음부터 가운데에 제단. 닿으면 침식 시간을 바칠지 고르는 창이 열림
 // 어느 방이든 몹이 없어지면 문 2개가 열립니다
 // ─────────────────────────────────────────────
 
@@ -48,7 +48,7 @@ export function startFloor(kind) {
   startRoomLog(game.floor, kind, getDangerTier());   // 확인용 판 기록(runlog.js)
 
   // 몹이 없는 방은 처음부터 가운데에 물체가 놓여 있습니다
-  if (kind === "gold" || kind === "timeshop") placeCenterObject(kind);
+  if (kind === "gold" || kind === "altar") placeCenterObject(kind);
 }
 
 // 매 프레임 호출
@@ -72,7 +72,7 @@ export function updateFloor() {
 
   // 2) 가운데 물체: 침식 상점은 닿으면 창이 열리고, 황금 상자는 몸으로 뚫고 지나갈 수 없습니다
   //    (황금 상자를 여는 것은 공격입니다. combat.js의 attack이 처리합니다)
-  if (touchedTimeShop()) openTimeShop();
+  if (touchedAltar()) openAltar();
   blockByChest(player.position, CONFIG.player.radius);
 
   // 방이 화면보다 커서 문과 상자가 안 보일 수 있으므로, 위치와 문 뒤의 방 종류를 글로도 알려 줍니다.
@@ -80,7 +80,7 @@ export function updateFloor() {
   if (game.cleared) {
     const center = centerObjectKind();
     const centerText =
-      center === "timeshop" ? "가운데에 침식 상점 · " :
+      center === "altar" ? "가운데에 침식 제단 · " :
       center === "gold" ? "가운데에 황금 상자(공격해서 열기) · " : "";
     game.doorHint =
       centerText + "문(방 위쪽) 왼쪽: " + roomInfo(room.doors[0].kind).label +

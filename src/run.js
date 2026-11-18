@@ -10,7 +10,7 @@ import { player, applyCharacterLook } from "./player.js";
 import { spawnBoss, clearEnemies } from "./enemy.js";
 import { collectAllDrops } from "./drop.js";
 import { clearCenterObject, finishChest } from "./chest.js";
-import { closeTimeShop } from "./timeshop.js";
+import { closeAltar } from "./altar.js";
 import { startFloor } from "./floor.js";
 import { openShop, closeShop } from "./shop.js";
 import { saveRun } from "./record.js";
@@ -33,7 +33,7 @@ export function openSelect() {
   game.phase = "select";
   hideResult();
   closeShop();
-  closeTimeShop();
+  closeAltar();
   openCharacterSelect(startRun);
 }
 
@@ -45,7 +45,7 @@ export function startRun(characterId) {
   applyCharacterLook();
   hideResult();
   closeShop();
-  closeTimeShop();
+  closeAltar();
   closeCharacterSelect();
   startFloor("normal");
 }

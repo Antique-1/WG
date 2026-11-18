@@ -41,7 +41,7 @@ export function addHitLoss(seconds) {
   current.hits += 1;
 }
 
-const ROOM_NAMES = { normal: "일반 전투", elite: "엘리트 전투", gold: "황금 상자", timeshop: "침식 상점" };
+const ROOM_NAMES = { normal: "일반 전투", elite: "엘리트 전투", gold: "황금 상자", altar: "침식 제단" };
 
 // 파밍이 끝났을 때: 콘솔에 표로 찍고 기록을 닫습니다
 export function printRunLog() {

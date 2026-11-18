@@ -37,7 +37,7 @@ function initialGame() {
     // 현재 방
     paused: false,      // 침식 상점 창이 열려 있는 동안 true (게임과 타이머가 멈춤)
     cleared: false,     // 현재 방의 적을 다 잡았는지
-    roomKind: "normal", // 현재 방의 종류: "normal", "elite", "timeshop", "gold"
+    roomKind: "normal", // 현재 방의 종류: "normal", "elite", "altar", "gold"
     dangerTier: 0,      // 현재 방의 위험도 단계(바이옴 번호). 방에 들어갈 때 정해집니다(floor.js)
     eliteDown: false,   // 현재 방의 엘리트를 잡아서 층수 보너스를 받았는지
     doorHint: "",       // 문이 열렸을 때 화면 위에 띄우는 안내 문구

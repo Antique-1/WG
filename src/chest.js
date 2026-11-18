@@ -18,13 +18,13 @@ import { getModel, releaseModel, modelMaterials } from "./models.js";
 //   때릴 때마다 확률로 등급이 오르고(레어 → 에픽 → 유니크 → 레전드리),
 //   정해진 타격 수만큼 때리면 그때의 등급으로 열리면서 환금 조각을 쏟습니다.
 //   공격이 상자에 닿았는지는 combat.js가 판정해서 hitChest를 부릅니다
-// 침식 상점: 몸으로 닿으면 창이 열립니다(창을 여는 일은 floor.js가 합니다)
+// 침식 제단: 몸으로 닿으면 창이 열립니다(창을 여는 일은 floor.js가 합니다)
 // ─────────────────────────────────────────────
-const TOUCH_DIST = 1.4;      // 침식 상점: 이 거리 안으로 들어오면 닿은 것으로 봅니다
+const TOUCH_DIST = 1.4;      // 침식 제단: 이 거리 안으로 들어오면 닿은 것으로 봅니다
 const TICK_ROW_WIDTH = 2.4;  // 상자 위 눈금 줄의 전체 너비
 
 // 지금 방에 놓여 있는 물체. 없으면 null
-//   공통: kind("gold" 또는 "timeshop"), mesh(장면에 넣은 물체. 황금 상자는 몸통·눈금·바닥 고리를 묶은 그룹)
+//   공통: kind("gold" 또는 "altar"), mesh(장면에 넣은 물체. 황금 상자는 몸통·눈금·바닥 고리를 묶은 그룹)
 //   황금 상자만: grade(등급 순서), hitsLeft(남은 타격 수), ticks(눈금들), flash(번쩍임 남은 시간),
 //               opening(다 때려서 열리기를 기다리는 중인지), openTimer(열릴 때까지 남은 시간),
 //               model(모델 복사본. 임시 도형이면 null), materials(등급 색을 입힐 몸통 재질들), ring(바닥 고리),
@@ -38,7 +38,7 @@ function makeTick(width) {
   return tick;
 }
 
-// kind 종류의 물체를 방 가운데에 놓습니다. kind: "gold"(황금 상자), "timeshop"(침식 상점)
+// kind 종류의 물체를 방 가운데에 놓습니다. kind: "gold"(황금 상자), "altar"(침식 제단)
 export function placeCenterObject(kind) {
   clearCenterObject();
 
@@ -47,12 +47,12 @@ export function placeCenterObject(kind) {
   collide(spot, 0.9);
 
   let mesh;
-  if (kind === "timeshop") {
-    // 침식 상점: 빛나는 받침대
+  if (kind === "altar") {
+    // 침식 제단: 빛나는 받침대(그전 침식 상점의 겉모습 그대로)
     mesh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.7, 0.9, 1.2, 8),
       new THREE.MeshStandardMaterial({
-        color: CONFIG.colors.roomType.timeshop, emissive: CONFIG.colors.roomType.timeshop, emissiveIntensity: 0.6, roughness: 0.4,
+        color: CONFIG.colors.roomType.altar, emissive: CONFIG.colors.roomType.altar, emissiveIntensity: 0.6, roughness: 0.4,
       })
     );
     mesh.position.set(spot.x, 0.6, spot.z);
@@ -169,9 +169,9 @@ export function centerObjectKind() {
   return current ? current.kind : null;
 }
 
-// 매 프레임 호출: 플레이어가 침식 상점에 닿았으면 상점을 치우고 true를 돌려줍니다
-export function touchedTimeShop() {
-  if (!current || current.kind !== "timeshop") return false;
+// 매 프레임 호출: 플레이어가 침식 제단에 닿았으면 제단을 치우고 true를 돌려줍니다
+export function touchedAltar() {
+  if (!current || current.kind !== "altar") return false;
   const dx = player.position.x - current.mesh.position.x;
   const dz = player.position.z - current.mesh.position.z;
   if (Math.hypot(dx, dz) > TOUCH_DIST) return false;

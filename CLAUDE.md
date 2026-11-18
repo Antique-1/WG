@@ -19,7 +19,7 @@ Three.js로 만드는 브라우저 3D 액션 로그라이크. 대학 "바이브 
 - `docs/ART_DIRECTION.md`: 아트 방향(아트 필러, 렌더링 방향, 유지하는 요소, 소재, 색과 그 의미, 밝기, 형태, 연출, 에셋 제작 규칙). **시각 요소를 만들거나 고칠 때 먼저 읽을 것.** "유지하는 요소"에 적힌 것은 다른 작업과 겹쳐도 빼지 않는다(빼야 할 것 같으면 먼저 묻는다). "시도했다가 바꾼 것"에 적힌 방향은 다시 제안하지 않는다. 지금 코드와 어긋나는 곳은 문서 맨 아래 표에 있고, 고치면 그 표에서 지운다
 - `docs/ROADMAP.md`: 단계별 작업 목록과 현재 진행 상태
 - `docs/DEVLOG.md`: 작업 기록 (과제 제출용 과정 자료)
-- `docs/SHOP_DATA.md`: 상점 데이터 시트. 기지 뽑기(선택지, 등급, 계열 보너스, 무기·레벨)와 침식 상점의 숫자를 표로 모은 것. **`npm run sheet`로 `src/config.js`에서 자동으로 만든다.** 표를 직접 고치지 말고 `config.js`를 고친 뒤 다시 만든다(맨 아래 메모 칸은 지워지지 않는다)
+- `docs/SHOP_DATA.md`: 상점 데이터 시트. 기지 뽑기(선택지, 등급, 계열 보너스, 무기·레벨)와 침식 제단의 숫자를 표로 모은 것. **`npm run sheet`로 `src/config.js`에서 자동으로 만든다.** 표를 직접 고치지 말고 `config.js`를 고친 뒤 다시 만든다(맨 아래 메모 칸은 지워지지 않는다)
 - `docs/DEV_NOTE.md`: 특정 시점의 구현 상태를 한 문서로 정리한 노트(기획 수정안을 만들 때 참고용). 맨 위에 기준 날짜와 커밋이 적혀 있다
 
 ## 실행
@@ -68,9 +68,9 @@ npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 
   - `playerglow.js`: 캐릭터 둘레의 은은한 빛. 캐릭터 주변의 바닥을 원래 색 그대로 밝힌다: 캐릭터를 따라다니는 둥근 판 한 장을 "화면에 이미 있는 색 × (1 + 판의 색)"으로 섞이게 그린다(사용자 지정 블렌딩. 바닥 재질은 고치지 않고 타일별 조명도 다시 계산하지 않는다). 바닥의 다른 장식(renderOrder -2 이하)보다 나중에, 그림자 받이(-1)보다 먼저 그려서 장식은 같이 밝아지고 그림자는 그대로 진다. **바닥 위에 새 반투명 장식을 넣을 때 같이 밝아지게 하려면 renderOrder를 -1.5보다 작게 준다.** 가까운 몹의 윗면에 살짝 닿는 약한 포인트 라이트도 여기에 있다(캐릭터 머리 위. 처음부터 장면에 넣어 두고 세기만 바꾼다). 색은 바이옴과 관계없이 고정. `updatePlayerGlow`를 메인 루프가 매 프레임 부른다. 값은 `CONFIG.playerGlow`
   - `enemy.js`: 적 생성·제거, 상태에 따른 행동. 공격 방식은 휘두르기(melee)와 돌진(lunge). 몹 수와 체력은 층과 관계없이 일정하고, 위험도 단계(`getDangerTier`: 지금 방의 바이옴 번호 `game.dangerTier`. 디버그 H 키는 `cycleDangerTier`)에 따라 맞았을 때 잃는 시간(`penaltyOf`), 예고 시간, 동시 예고 수(`windupCount`), 추가 행동(2연타 combo, 방향 전환 redirect, 장판 area, 투사체 projectile)이 달라진다. 단계는 몹을 만들 때가 아니라 공격할 때마다 읽는다. 투사체 목록도 여기에 있다(`updateEnemies`가 같이 움직이고 `clearEnemies`가 같이 치운다). 장판 표시는 몹의 자식이 아니라 방에 직접 놓이므로 `removeEnemy`가 따로 치운다. 보스는 단계와 관계없다
   - `drop.js`: 환금 조각. 몹이 죽으면 튀어나와 흩어졌다가 플레이어에게 빨려 들어온다(`spawnDrops`, `updateDrops`)
-  - `chest.js`: 방 가운데에 놓이는 물체. 황금 상자(공격해서 연다: `hitChest`)와 침식 상점(닿으면 열린다)
+  - `chest.js`: 방 가운데에 놓이는 물체. 황금 상자(공격해서 연다: `hitChest`)와 침식 제단(닿으면 창이 열린다: `touchedAltar`)
   - `combat.js`: 플레이어 공격 판정(`attack`)과 범위 피해. 적과 황금 상자가 맞는다. 적이 죽으면 조각을 떨어뜨린다
-  - `timeshop.js`: 침식 상점 창. 침식 시간으로 산다. 열려 있는 동안 `game.paused`로 게임이 멈춘다
+  - `altar.js`: 침식 제단 창(2026-11-18. 그전의 `timeshop.js` 침식 상점을 대신함). 침식 시간(`CONFIG.altar.cost`)을 한 번 바치면 보상표(`CONFIG.altar.outcomes`)에서 하나를 뽑아 그 층 환금 값의 배수만큼 받는다. 바치지 않고 나가도 된다. 열려 있는 동안 `game.paused`로 게임이 멈춘다
   - `floor.js`: 층 시작, 방 종류별 흐름(클리어 → 문 이동). 방에 들어갈 때 층 번호로 바이옴(`CONFIG.env.biome`. `floorsPerBiome`층마다 `biomeOrder` 차례)과 위험도 단계(`game.dangerTier` = 바이옴 번호)를 정한다(`biomeIndexAt`). 엘리트 방에서 엘리트가 없어지면 층수를 `CONFIG.rooms.eliteFloorBonus`만큼 올린다(`game.eliteDown`으로 한 번만)
   - `shop.js`: 판이 끝난 뒤의 기지(쇼핑) 화면. 들어가면 선택지 3개가 바로 나오고, 하나를 고르면 돈을 쓰고 다음 3개가 이어서 나온다(뽑기 규칙은 `perk.js`)
   - `record.js`: 캐릭터별 기록과 캐릭터 해금 저장(localStorage). 해금 조건 확인도 여기서 한다(`saveRun`)
@@ -88,7 +88,7 @@ npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 
 ## 작업 규칙
 
 - **밸런스 숫자는 전부 `CONFIG`에 둔다.** 코드 중간에 숫자를 직접 쓰지 않는다
-- 상점에 관한 숫자(`CONFIG.base`, `weapon`, `level`, `timeShop` 등)를 바꾸면 `npm run sheet`로 `docs/SHOP_DATA.md`를 다시 만든다
+- 상점에 관한 숫자(`CONFIG.base`, `weapon`, `level`, `altar`, `goldChest`, `loot` 등)를 바꾸면 `npm run sheet`로 `docs/SHOP_DATA.md`를 다시 만든다
 - 밸런스 숫자를 바꿀 때는 `npm run sim`으로 바꾸기 전과 후를 견줘 본다
 - 주석과 화면 문구는 한국어로 쓴다. 다음 세션의 Claude가 이어 갈 수 있게 "왜 이렇게 하는지"를 주석으로 남긴다
 - 키 입력은 `e.code`(예: `KeyW`)를 쓴다. 한글 입력 상태에서도 동작해야 한다

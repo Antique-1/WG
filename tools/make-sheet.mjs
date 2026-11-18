@@ -183,16 +183,17 @@ for (let stage = 1; stage <= CONFIG.weapon.maxStage; stage++) {
 }
 table(["단계", "1단계 대비"].concat(charIds.map(function (id) { return CONFIG.characters[id].name; })), stageRows);
 
-add("## 5. 침식 상점 (탑 안, 침식 시간으로 삼)");
+add("## 5. 침식 제단 (탑 안, 침식 시간을 한 번 바치고 무작위 보상)");
 add();
-add("고칠 곳: `src/config.js`의 `timeShop.items`. 한 번 들를 때 물건마다 한 번씩만 살 수 있다. 대충 정해 둔 임시 물건이다");
+add("고칠 곳: `src/config.js`의 `altar`. 한 방에서 한 번만 바칠 수 있고, 바치지 않고 지나가도 된다. 바치는 시간: " + CONFIG.altar.cost + "초");
 add();
-table(["물건", "내는 시간", "효과", "id"], CONFIG.timeShop.items.map(function (item) {
-  const effects = [];
-  if (item.lootMult) effects.push("그 층 환금 아이템 값의 " + item.lootMult + "배를 바로 받음");
-  if (item.dropMult) effects.push("이번 판 동안 몹이 떨어뜨리는 조각의 값 ×" + item.dropMult);
-  return [item.name, item.cost + "초", effects.join(", "), "`" + item.id + "`"];
+const altarAvg = CONFIG.altar.outcomes.reduce(function (sum, o) { return sum + o.chance * o.mult; }, 0);
+table(["받는 것(그 층 환금 아이템 값의 배수)", "확률"], CONFIG.altar.outcomes.map(function (o) {
+  return [o.mult + "배", num(o.chance * 100, 0) + "%"];
 }));
+add();
+add("- 한 번 바칠 때의 평균: 그 층 환금 아이템 값의 약 " + num(altarAvg, 1) + "배");
+add();
 
 add("## 6. 참고: 돈이 얼마나 벌리는가");
 add();

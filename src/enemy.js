@@ -303,9 +303,9 @@ function spawnEnemy(kind, options = {}) {
 }
 
 // 탑의 방 하나에 적을 채웁니다. roomKind는 이 방의 종류입니다.
-//   황금 상자 방("gold")과 침식 상점("timeshop")은 적이 없고, 엘리트 전투("elite")는 엘리트가 한 마리 더 나옵니다
+//   황금 상자 방("gold")과 침식 제단("altar")은 적이 없고, 엘리트 전투("elite")는 엘리트가 한 마리 더 나옵니다
 export function spawnRoomEnemies(roomKind) {
-  if (roomKind === "gold" || roomKind === "timeshop") return;
+  if (roomKind === "gold" || roomKind === "altar") return;
 
   const cfg = CONFIG.enemy;
   const count = randInt(cfg.mobsPerRoom[0], cfg.mobsPerRoom[1]);   // 층과 관계없이 일정한 범위

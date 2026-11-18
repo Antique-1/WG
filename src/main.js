@@ -50,7 +50,7 @@ import { openSelect, updateRun } from "./run.js";
 //   drop.js     환금 조각 (몹이 죽으면 튀어나와 플레이어에게 빨려 옴)
 //   chest.js    방 가운데의 황금 상자(공격해서 엶)·침식 상점 물체
 //   combat.js   플레이어 공격 판정 (적, 황금 상자)
-//   timeshop.js 침식 상점 창 (침식 시간으로 구매)
+//   altar.js    침식 제단 창 (침식 시간을 한 번 바치고 무작위 보상)
 //   floor.js    층 시작·클리어·다음 층
 //   shop.js     판이 끝난 뒤의 기지 화면 (선택지 3개 중 하나를 돈을 내고 고르기)
 //   record.js   기록과 캐릭터 해금 저장 (localStorage)

@@ -38,13 +38,14 @@ export const SKILLS = {
 
 const BOSS_CYCLE = 2.4;   // 보스가 공격 한 번을 하고 다음 공격을 할 때까지 걸리는 시간(초) 어림값
 const BOSS_GAP = 0.6;     // 그중 공격 뒤의 빈틈(초)
+const ALTAR_KEEP = 25;    // 침식 제단: 바치고 나서도 이만큼(초)은 남아야 바친다고 봅니다
 
 function rand(min, max) { return min + Math.random() * (max - min); }
 function randInt(min, max) { return Math.floor(rand(min, max + 1)); }
 
 // ── 탑 파밍 ──
 
-// 문 두 개의 방 종류를 뽑고 하나를 고릅니다. 고르는 순서: 황금 상자 > 엘리트 > 일반 > 침식 상점
+// 문 두 개의 방 종류를 뽑고 하나를 고릅니다. 고르는 순서: 황금 상자 > 엘리트 > 침식 제단 > 일반
 function pickDoor() {
   const kinds = CONFIG.rooms.kinds;
   const roll = function () {
@@ -55,7 +56,7 @@ function pickDoor() {
     return "normal";
   };
   const doors = [roll(), roll()];
-  for (const want of ["gold", "elite", "normal", "timeshop"]) if (doors.includes(want)) return want;
+  for (const want of ["gold", "elite", "altar", "normal"]) if (doors.includes(want)) return want;
   return "normal";
 }
 
@@ -108,11 +109,14 @@ export function simulateFarming(skill, charId) {
       cost = char.chestHits * char.attackCooldown + 3 + chest.openDelay;   // 다 때린 뒤 열릴 때까지 기다리는 시간 포함
       income = value * chest.grades[grade].rewardMult;
     } else {
-      // 침식 상점: 초반이면 조각 값 증가를, 시간이 넉넉하면 환금 아이템을 삽니다
-      cost = 3;
-      for (const item of CONFIG.timeShop.items) {
-        if (item.dropMult && floor <= 4 && time - cost > 100) { cost += item.cost; dropMult *= item.dropMult; }
-        if (item.lootMult && time - cost > item.cost + 40) { cost += item.cost; income += value * item.lootMult; }
+      // 침식 제단: 바치고 나서도 ALTAR_KEEP초 넘게 남으면 한 번 바칩니다
+      cost = 2;
+      if (time - CONFIG.altar.cost > ALTAR_KEEP) {
+        cost += CONFIG.altar.cost;
+        let point = Math.random();
+        let mult = CONFIG.altar.outcomes[CONFIG.altar.outcomes.length - 1].mult;
+        for (const o of CONFIG.altar.outcomes) { point -= o.chance; if (point < 0) { mult = o.mult; break; } }
+        income = value * mult;
       }
     }
 

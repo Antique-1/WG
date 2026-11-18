@@ -1267,7 +1267,7 @@ function clearRoomArt() {
 
 // 방의 겉모습을 새로 만듭니다. room.js의 buildRoom이 부릅니다
 //   w, h     플레이 범위의 가로·세로(칸). 타일 한 칸(CONFIG.env.tileSize)의 배수여야 합니다
-//   kind     방 종류("normal", "elite", "gold", "timeshop", "boss"). 가운데 문양을 고릅니다
+//   kind     방 종류("normal", "elite", "gold", "altar", "boss"). 가운데 문양을 고릅니다
 //   seed     방 시드(정수). 같은 시드와 같은 크기면 타일 배치가 언제나 같습니다
 //   pillars  방 안의 기둥 목록 [{ x, z, r }]
 //   doorXs   뒤쪽 벽에 난 문의 가로 위치들(문이 없는 방은 빈 배열)

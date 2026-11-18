@@ -176,8 +176,8 @@ const EMBLEM_DRAWERS = {
     polygon(ctx, s, 4, 0.31, 0.01, 0);
     ticks(ctx, s, 4, 0.31, 0.44, 0.01);
   },
-  // 침식 상점: 고리 + 시계 눈금 12개 + 모래시계
-  timeshop: function (ctx, s) {
+  // 침식 제단(그전 침식 상점): 고리 + 시계 눈금 12개 + 모래시계
+  altar: function (ctx, s) {
     ring(ctx, s, 0.46, 0.008);
     ring(ctx, s, 0.4, 0.016);
     ticks(ctx, s, 12, 0.33, 0.38, 0.012);
