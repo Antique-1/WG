@@ -74,7 +74,7 @@ export function simulateFarming(skill, charId) {
     // 위험도 단계(enemy.js의 getDangerTier와 같은 계산). 몹 수와 체력은 층과 관계없이 일정하고, 맞았을 때 잃는 시간만 단계마다 커집니다.
     // (단계마다 늘어나는 공격 패턴은 여기서 따로 계산하지 않습니다. 실력 가정의 hitChance가 그대로입니다)
     const danger = CONFIG.enemy.danger;
-    const tier = danger.tiers[Math.min(danger.tiers.length - 1, Math.floor((floor - 1) / danger.floorsPerTier))];
+    const tier = danger.tiers[Math.min(danger.tiers.length - 1, Math.floor((floor - 1) / CONFIG.env.floorsPerBiome))];   // 바이옴 번호 = 위험도 단계
     let cost = 0;    // 이 방에서 쓰는 시간
     let income = 0;  // 이 방에서 버는 돈
 
@@ -122,6 +122,7 @@ export function simulateFarming(skill, charId) {
       break;
     }
     money += income;
+    if (kind === "elite") floor += CONFIG.rooms.eliteFloorBonus;   // 엘리트를 잡으면 층수 보너스
     time -= cost + skill.doorTime;
     kind = pickDoor();
     floor += 1;

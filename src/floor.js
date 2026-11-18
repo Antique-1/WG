@@ -8,6 +8,7 @@ import { startRoomLog, markRoomCleared } from "./runlog.js";
 import { collectAllDrops } from "./drop.js";
 import { placeCenterObject, clearCenterObject, centerObjectKind, touchedTimeShop, blockByChest, finishChest } from "./chest.js";
 import { openTimeShop } from "./timeshop.js";
+import { showToast } from "./toast.js";
 
 // ─────────────────────────────────────────────
 // 층 진행(탑 파밍): 새 층 시작, 방 클리어, 문으로 다음 층 이동
@@ -20,10 +21,22 @@ import { openTimeShop } from "./timeshop.js";
 // 어느 방이든 몹이 없어지면 문 2개가 열립니다
 // ─────────────────────────────────────────────
 
+// floor층의 바이옴 번호(0부터): CONFIG.env.floorsPerBiome층마다 하나씩 오릅니다
+export function biomeIndexAt(floor) {
+  return Math.floor((floor - 1) / CONFIG.env.floorsPerBiome);
+}
+
 // 새 층을 시작합니다. kind는 이 방의 종류(들어온 문에 걸려 있던 것)이고, 1층은 "normal"입니다
 export function startFloor(kind) {
   game.roomKind = kind;
   game.cleared = false;
+  game.eliteDown = false;
+  // 바이옴과 위험도 단계: 층 번호로 정합니다. 마지막 바이옴을 지나면 마지막 바이옴이 이어집니다.
+  // 방을 만들기 전에 정해야 방의 색이 맞게 나옵니다. 방 안에서는 바뀌지 않습니다(엘리트를 잡아 층이 올라도 다음 방부터)
+  const index = biomeIndexAt(game.floor);
+  const order = CONFIG.env.biomeOrder;
+  CONFIG.env.biome = order[Math.min(index, order.length - 1)];
+  game.dangerTier = index;
   game.doorHint = "";
   finishChest();       // 다 때린 상자가 열리기를 기다리는 중이었다면 지금 엽니다(아래에서 그 조각까지 줍습니다)
   collectAllDrops();   // 앞 방에서 아직 날아오던 조각은 방을 떠나는 순간 전부 줍습니다
@@ -40,6 +53,14 @@ export function startFloor(kind) {
 
 // 매 프레임 호출
 export function updateFloor() {
+  // 0) 엘리트 전투 방에서 엘리트를 잡은 순간: 층수가 CONFIG.rooms.eliteFloorBonus만큼 오릅니다(한 방에 한 번).
+  //    엘리트가 떨어뜨린 조각은 죽는 순간(combat.js) 이미 오르기 전 층의 값으로 정해졌습니다
+  if (game.roomKind === "elite" && !game.eliteDown && !enemies.some(function (e) { return e.kind === "elite"; })) {
+    game.eliteDown = true;
+    game.floor += CONFIG.rooms.eliteFloorBonus;
+    showToast("엘리트 처치! 층수 +" + CONFIG.rooms.eliteFloorBonus);
+  }
+
   // 1) 몹을 다 잡은 순간(몹이 없는 방은 들어오자마자): 문을 엽니다.
   //    전투 방의 보상은 몹이 죽을 때 이미 조각으로 떨어졌으므로 여기서 따로 주는 것은 없습니다
   if (!game.cleared && enemies.length === 0) {

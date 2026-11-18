@@ -50,7 +50,7 @@ npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 
   - `postfx.js`: 후처리(블룸, 비네트). 메인 루프는 `renderer.render` 대신 `renderFrame()`을 부른다. 블룸은 `markGlow(물체)`로 지정한 물체에만 걸린다(선택 블룸: 그 물체만 빼고 전부 검게 칠해 한 번 더 그린 뒤 번지게 한다)
   - `outline.js`: 외곽선. `addOutline(물체, "box" 또는 "round")`가 같은 도형을 굵기만큼 부풀린 어두운 껍데기를 자식으로 붙인다(깊이를 뒤로 조금 밀어 그려서 윤곽 바깥의 테두리만 보인다). 캐릭터와 몹에만 쓴다. 배경 물체에는 넣지 않는다. 굵기와 색은 `CONFIG.outline`
   - `models.js`: 3D 모델(.glb) 불러오기. `CONFIG.models`에 등록된 파일을 켜질 때 미리 불러 두고, 쓰는 쪽은 `getModel("이름")`으로 복사본을 받는다(못 불렀으면 null → 임시 도형으로 대신). 복사본을 치울 때는 `disposeObject`가 아니라 `releaseModel`을 쓴다
-  - `state.js`: 여러 파일이 같이 쓰는 데이터(`game`, `room`, `enemies`). 함수는 두지 않는다(처음 상태로 되돌리는 `resetGame`만 예외). 지금 단계는 `game.phase`(select/farming/shop/boss/result), 이번 판의 캐릭터는 `game.character`. 기지에서 뽑아 가진 선택지는 `game.perks`. 판마다 새로 정해지는 시드는 `game.seed`, 지금 방의 시드는 `room.seed`
+  - `state.js`: 여러 파일이 같이 쓰는 데이터(`game`, `room`, `enemies`). 함수는 두지 않는다(처음 상태로 되돌리는 `resetGame`만 예외). 지금 단계는 `game.phase`(select/farming/shop/boss/result), 이번 판의 캐릭터는 `game.character`. 기지에서 뽑아 가진 선택지는 `game.perks`. 판마다 새로 정해지는 시드는 `game.seed`, 지금 방의 시드는 `room.seed`. 지금 방의 위험도 단계는 `game.dangerTier`
   - `toast.js`: 알림 문구를 상태에 적는다(그리는 것은 `hud.js`)
   - `timer.js`: 침식 타이머. 시간을 줄이는 길은 `loseTime` 하나이고, 0이 되면 `onTimeUp`으로 등록된 함수를 부른다
   - `runlog.js`: 확인용 판 기록. 파밍 동안 방마다 클리어까지 걸린 시간, 머문 시간, 맞은 횟수, 맞아서 잃은 시간을 모아 두었다가 파밍이 끝나면(`run.js`의 `enterShop`) 브라우저 콘솔에 표로 찍는다(`printRunLog`). 시간은 메인 루프가 게임이 진행 중일 때만 센다(`tickRunLog`). `floor.js`가 방의 시작과 클리어를, `player.js`의 `hitPlayer`가 잃은 시간을 알린다
@@ -66,12 +66,12 @@ npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 
   - `input.js`: 키보드·마우스의 현재 상태
   - `player.js`: 플레이어 겉모습, 이동, 조준, 구르기, 맞았을 때의 처리(`hitPlayer`)
   - `playerglow.js`: 캐릭터 둘레의 은은한 빛. 캐릭터 주변의 바닥을 원래 색 그대로 밝힌다: 캐릭터를 따라다니는 둥근 판 한 장을 "화면에 이미 있는 색 × (1 + 판의 색)"으로 섞이게 그린다(사용자 지정 블렌딩. 바닥 재질은 고치지 않고 타일별 조명도 다시 계산하지 않는다). 바닥의 다른 장식(renderOrder -2 이하)보다 나중에, 그림자 받이(-1)보다 먼저 그려서 장식은 같이 밝아지고 그림자는 그대로 진다. **바닥 위에 새 반투명 장식을 넣을 때 같이 밝아지게 하려면 renderOrder를 -1.5보다 작게 준다.** 가까운 몹의 윗면에 살짝 닿는 약한 포인트 라이트도 여기에 있다(캐릭터 머리 위. 처음부터 장면에 넣어 두고 세기만 바꾼다). 색은 바이옴과 관계없이 고정. `updatePlayerGlow`를 메인 루프가 매 프레임 부른다. 값은 `CONFIG.playerGlow`
-  - `enemy.js`: 적 생성·제거, 상태에 따른 행동. 공격 방식은 휘두르기(melee)와 돌진(lunge). 몹 수와 체력은 층과 관계없이 일정하고, 위험도 단계(`getDangerTier`: 층 번호에서 `CONFIG.enemy.danger.floorsPerTier`층마다 하나. 디버그 H 키는 `cycleDangerTier`)에 따라 맞았을 때 잃는 시간(`penaltyOf`), 예고 시간, 동시 예고 수(`windupCount`), 추가 행동(2연타 combo, 방향 전환 redirect, 장판 area, 투사체 projectile)이 달라진다. 단계는 몹을 만들 때가 아니라 공격할 때마다 읽는다. 투사체 목록도 여기에 있다(`updateEnemies`가 같이 움직이고 `clearEnemies`가 같이 치운다). 장판 표시는 몹의 자식이 아니라 방에 직접 놓이므로 `removeEnemy`가 따로 치운다. 보스는 단계와 관계없다
+  - `enemy.js`: 적 생성·제거, 상태에 따른 행동. 공격 방식은 휘두르기(melee)와 돌진(lunge). 몹 수와 체력은 층과 관계없이 일정하고, 위험도 단계(`getDangerTier`: 지금 방의 바이옴 번호 `game.dangerTier`. 디버그 H 키는 `cycleDangerTier`)에 따라 맞았을 때 잃는 시간(`penaltyOf`), 예고 시간, 동시 예고 수(`windupCount`), 추가 행동(2연타 combo, 방향 전환 redirect, 장판 area, 투사체 projectile)이 달라진다. 단계는 몹을 만들 때가 아니라 공격할 때마다 읽는다. 투사체 목록도 여기에 있다(`updateEnemies`가 같이 움직이고 `clearEnemies`가 같이 치운다). 장판 표시는 몹의 자식이 아니라 방에 직접 놓이므로 `removeEnemy`가 따로 치운다. 보스는 단계와 관계없다
   - `drop.js`: 환금 조각. 몹이 죽으면 튀어나와 흩어졌다가 플레이어에게 빨려 들어온다(`spawnDrops`, `updateDrops`)
   - `chest.js`: 방 가운데에 놓이는 물체. 황금 상자(공격해서 연다: `hitChest`)와 침식 상점(닿으면 열린다)
   - `combat.js`: 플레이어 공격 판정(`attack`)과 범위 피해. 적과 황금 상자가 맞는다. 적이 죽으면 조각을 떨어뜨린다
   - `timeshop.js`: 침식 상점 창. 침식 시간으로 산다. 열려 있는 동안 `game.paused`로 게임이 멈춘다
-  - `floor.js`: 층 시작, 방 종류별 흐름(클리어 → 문 이동)
+  - `floor.js`: 층 시작, 방 종류별 흐름(클리어 → 문 이동). 방에 들어갈 때 층 번호로 바이옴(`CONFIG.env.biome`. `floorsPerBiome`층마다 `biomeOrder` 차례)과 위험도 단계(`game.dangerTier` = 바이옴 번호)를 정한다(`biomeIndexAt`). 엘리트 방에서 엘리트가 없어지면 층수를 `CONFIG.rooms.eliteFloorBonus`만큼 올린다(`game.eliteDown`으로 한 번만)
   - `shop.js`: 판이 끝난 뒤의 기지(쇼핑) 화면. 들어가면 선택지 3개가 바로 나오고, 하나를 고르면 돈을 쓰고 다음 3개가 이어서 나온다(뽑기 규칙은 `perk.js`)
   - `record.js`: 캐릭터별 기록과 캐릭터 해금 저장(localStorage). 해금 조건 확인도 여기서 한다(`saveRun`)
   - `character.js`: 캐릭터 선택 화면

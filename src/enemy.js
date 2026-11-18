@@ -48,12 +48,11 @@ const probe = new THREE.Vector3();
 // 디버그 키(H)로 고정한 단계. null이면 층 번호로 계산합니다
 let tierOverride = null;
 
-// 지금의 위험도 단계(0부터). 층 번호에서 floorsPerTier층마다 하나씩 오르고, 표보다 높으면 표의 마지막 단계입니다
+// 지금의 위험도 단계(0부터). 지금 방의 바이옴 번호(floor.js가 방에 들어갈 때 game.dangerTier에 적음)이고, 표보다 높으면 표의 마지막 단계입니다
 export function getDangerTier() {
-  const cfg = CONFIG.enemy.danger;
-  const top = cfg.tiers.length - 1;
+  const top = CONFIG.enemy.danger.tiers.length - 1;
   if (tierOverride !== null) return Math.min(top, tierOverride);
-  return Math.min(top, Math.floor((game.floor - 1) / cfg.floorsPerTier));
+  return Math.min(top, game.dangerTier);
 }
 
 // 디버그용: 단계를 자동 → 0 → 1 → 2 → 자동 … 차례로 바꿉니다. 고정한 단계(자동이면 null)를 돌려줍니다.
