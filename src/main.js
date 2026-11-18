@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { followTarget } from "./scene.js";
+import { followTarget, cycleCameraAngle } from "./scene.js";
 import { renderFrame } from "./postfx.js";
 import { cycleTileStep } from "./roomart.js";
-import { cycleBiome } from "./room.js";
+import { cycleBiome, repaintRoom } from "./room.js";
 import { showToast } from "./toast.js";
 import { toggleReadability, updateDebugView } from "./debugview.js";
 import { updateLights } from "./lighting.js";
@@ -66,6 +66,12 @@ window.addEventListener("keydown", function (e) {
   if (e.code === "KeyT" && !e.repeat && isPlaying()) showToast("타일 끊어짐(tileStep): " + cycleTileStep());
   // 디버그: B 키로 바이옴(구간의 색 묶음)을 차례로 바꿔 지금 방을 그 색으로 다시 그립니다
   if (e.code === "KeyB" && !e.repeat && isPlaying()) showToast("바이옴: " + cycleBiome());
+  // 디버그: C 키로 카메라를 눕힌 각도를 차례로 바꿔 봅니다. 빛무리처럼 카메라 방향에 맞춰 놓는 것들이 있어서 방의 겉모습을 다시 그립니다
+  if (e.code === "KeyC" && !e.repeat && isPlaying()) {
+    const label = cycleCameraAngle();
+    repaintRoom();
+    showToast("카메라: " + label);
+  }
   // 디버그: G 키로 가독성 확인용 물체(몹 종류별 하나씩, 환금 조각, 황금 상자, 공격 범위 표시)를 가장 밝은 타일에 놓거나 치웁니다
   if (e.code === "KeyG" && !e.repeat && isPlaying()) {
     showToast(toggleReadability() ? "가독성 확인용 물체를 놓았습니다 (G: 치우기)" : "가독성 확인용 물체를 치웠습니다");

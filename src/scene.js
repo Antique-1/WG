@@ -25,7 +25,7 @@ export const camera = isOrtho
 function fitCamera() {
   const aspect = window.innerWidth / window.innerHeight;
   if (isOrtho) {
-    const halfH = CONFIG.camera.viewHeight / 2;
+    const halfH = CONFIG.camera.angles[CONFIG.camera.angle].viewHeight / 2;
     camera.left = -halfH * aspect;
     camera.right = halfH * aspect;
     camera.top = halfH;
@@ -35,11 +35,30 @@ function fitCamera() {
   }
   camera.updateProjectionMatrix();
 }
-fitCamera();
+// 카메라의 자리: 캐릭터에서 본 카메라의 위치(CAMERA_BASE)와 카메라가 보는 점(캐릭터의 조금 앞, LOOK_AHEAD).
+// 눕힌 각도(CONFIG.camera.angles의 pitch: 바닥에서 올려 잰 각도)와 거리(distance)에서 계산합니다.
+// 처음부터 쓰던 값(위치 (0, 25, 15), 보는 점 (0, 0, 1.5))은 각도 약 61.6도, 거리 약 28.4에 해당합니다
+const LOOK_AHEAD = 1.5;
+const CAMERA_BASE = new THREE.Vector3();
+function applyCameraAngle() {
+  const angle = CONFIG.camera.angles[CONFIG.camera.angle];
+  const pitch = angle.pitch * Math.PI / 180;
+  CAMERA_BASE.set(0, Math.sin(pitch) * CONFIG.camera.distance, LOOK_AHEAD + Math.cos(pitch) * CONFIG.camera.distance);
+  camera.position.copy(CAMERA_BASE);
+  camera.lookAt(0, 0, LOOK_AHEAD);
+  camera.updateMatrixWorld();
+  fitCamera();
+}
+applyCameraAngle();
 
-const CAMERA_BASE = new THREE.Vector3(0, 25, 15);
-camera.position.copy(CAMERA_BASE);
-camera.lookAt(0, 0, 1.5);
+// 디버그: 카메라의 각도를 CONFIG.camera.angles에 적힌 다음 것으로 바꿉니다. 바뀐 각도의 이름(label)을 돌려줍니다.
+// main.js가 C 키에 걸어 둡니다(각도끼리 견줘 보는 용도. 새로 고치면 CONFIG에 적힌 각도로 돌아갑니다).
+// 화면을 마주 보는 판(빛무리)의 자리는 카메라의 방향에서 나오므로, 부른 쪽이 방의 겉모습을 다시 그려야 합니다
+export function cycleCameraAngle() {
+  CONFIG.camera.angle = (CONFIG.camera.angle + 1) % CONFIG.camera.angles.length;
+  applyCameraAngle();
+  return CONFIG.camera.angles[CONFIG.camera.angle].label;
+}
 
 // 환경광: 장면 전체를 고르게 비추는 빛(하늘 쪽 색, 땅 쪽 색). 조명을 받는 물체(캐릭터, 몹, 상자, 방 안 기둥)에만 영향을 줍니다
 const AMBIENT_SKY = 0xcfd8ff;   // 바이옴 조명색을 섞기 전의 기본 하늘색

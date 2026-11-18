@@ -259,7 +259,7 @@ export function buildRoom(options = {}) {
 
 // 디버그: 방의 겉모습만 다시 그립니다. 방의 크기, 기둥의 자리, 문 뒤의 방 종류, 문이 열렸는지는 그대로 둡니다.
 // (buildRoom을 다시 부르면 문 뒤의 방 종류를 새로 뽑아 버려서 게임의 상태가 달라집니다)
-function repaintRoom() {
+export function repaintRoom() {
   if (!lastArt) return;
   buildRoomArt(lastArt);
   for (const door of room.doors) {
