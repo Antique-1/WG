@@ -81,7 +81,7 @@ npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 
 - `public/models/`: 3D 모델 파일(.glb)을 두는 폴더. 디렉터가 만든 파일을 여기에 넣고 `CONFIG.models`에 한 줄 등록한다. `public/` 안의 파일은 빌드할 때 그대로 복사된다. 바닥 타일 모델은 등록한 이름을 `CONFIG.env.floor.tiles`의 `model`에 적으면 임시 타일 대신 나온다(만드는 기준은 `docs/GAME_DESIGN.md`의 "방 환경 아트")
 - `public/textures/`: 그림 파일을 두는 폴더. 디렉터가 그린 흑백 그림(검은 곳이 빛 없는 곳)이 있다: `light_spill_01.png`, `light_spill_02.png`는 바닥등에서 방 안쪽으로 퍼지는 빛에 쓴다(`CONFIG.env.floorLamp.spillTextures`. 밝은 가장자리가 바닥등 쪽). `light_pool_01.png`, `light_pool_02.png`(없앤 "빛 고임"에 쓰던 것)는 지금은 코드에서 쓰지 않고 파일만 남아 있다. 가운데 문양 그림(투명 배경 + 흰색 문양 PNG)도 여기에 두는데 아직 없다. 파일을 넣고 `CONFIG.env.emblem.textures`에 방 종류별로 이름을 적는다
 - `tools/make-sheet.mjs`: 상점 데이터 시트를 만드는 스크립트(게임 코드가 아니다)
-- `tools/simulate.mjs`: 밸런스 시뮬레이터(게임 코드가 아니다). 뽑기 규칙은 `perk.js`를 그대로 쓰고, 전투는 `combat.js`의 계산식을 평균값으로 옮긴 것이다. **`combat.js`나 `progress.js`의 피해 계산을 바꾸면 이 파일의 `expectedFight`도 같이 고친다.** 플레이어 실력은 `SKILLS`의 가정값이다 몹 수와 체력은 일정하고 맞았을 때 잃는 시간만 위험도 단계의 배수를 곱한다. 단계마다 늘어나는 공격 패턴(2연타, 장판, 투사체)은 계산하지 않는다(실력 가정의 맞을 확률이 그대로다)
+- `tools/simulate.mjs`: 밸런스 시뮬레이터(게임 코드가 아니다). 캐릭터의 부채꼴 각도(한 번에 맞히는 몹 수)와 공격 거리(몹에게 다가가는 시간, 보스전에서 공격을 넣는 시간)도 어림값으로 넣는다(`ARC_CLEAVE_POWER`, `REACH_OVERHEAD_POWER`). 뽑기 규칙은 `perk.js`를 그대로 쓰고, 전투는 `combat.js`의 계산식을 평균값으로 옮긴 것이다. **`combat.js`나 `progress.js`의 피해 계산을 바꾸면 이 파일의 `expectedFight`도 같이 고친다.** 플레이어 실력은 `SKILLS`의 가정값이다 몹 수와 체력은 일정하고 맞았을 때 잃는 시간만 위험도 단계의 배수를 곱한다. 단계마다 늘어나는 공격 패턴(2연타, 장판, 투사체)은 계산하지 않는다(실력 가정의 맞을 확률이 그대로다)
 
 새 기능은 맞는 파일에 넣고, 맞는 파일이 없으면 Claude가 새 모듈을 만든다(제안하고 기다리지 않는다). 모듈을 만들거나 나누거나 없애면 같은 작업 안에서 위 목록을 고치고 `docs/DEVLOG.md`에 이유를 적는다. 이 목록은 다음 세션의 Claude가 보는 지도다.
 

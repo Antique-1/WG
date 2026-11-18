@@ -36,6 +36,14 @@ export const SKILLS = {
   },
 };
 
+// 캐릭터의 공격 모양이 탑 전투와 보스전에 주는 영향(어림. 2026-11-18에 넣음. 그전에는 캐릭터마다 공격 간격과 피해만 달랐습니다)
+//   부채꼴이 넓을수록 한 번에 여러 마리를 맞힙니다: 한 번에 맞는 몹 수 = 실력의 cleave × (각도 ÷ 90도)^ARC_CLEAVE_POWER (1마리 아래로는 내려가지 않음)
+//   공격 거리가 길수록 몹에게 덜 다가갑니다: 몹 한 마리마다 더 드는 시간 = perMobOverhead × (2.6칸 ÷ 거리)^REACH_OVERHEAD_POWER
+//   보스전에서도 공격 거리가 길수록 공격을 넣는 시간이 깁니다: 기지 선택지의 "공격 거리 +1칸"과 같이 칸마다 +4%로 셉니다(검사 2.6칸 기준)
+const ARC_CLEAVE_POWER = 0.6;
+const REACH_OVERHEAD_POWER = 0.5;
+const BASE_RANGE = 2.6;
+
 const BOSS_CYCLE = 2.4;   // 보스가 공격 한 번을 하고 다음 공격을 할 때까지 걸리는 시간(초) 어림값
 const BOSS_GAP = 0.6;     // 그중 공격 뒤의 빈틈(초)
 const ALTAR_KEEP = 25;    // 침식 제단: 바치고 나서도 이만큼(초)은 남아야 바친다고 봅니다
@@ -85,7 +93,9 @@ export function simulateFarming(skill, charId) {
     if (kind === "normal" || kind === "elite") {
       const mobs = randInt(CONFIG.enemy.mobsPerRoom[0], CONFIG.enemy.mobsPerRoom[1]);
       const hp = CONFIG.enemy.baseHp;
-      let swings = mobs * Math.ceil(hp / damage) / skill.cleave;
+      const cleave = Math.max(1, skill.cleave * Math.pow(char.attackArcDeg / 90, ARC_CLEAVE_POWER));
+      const perMob = skill.perMobOverhead * Math.pow(BASE_RANGE / char.attackRange, REACH_OVERHEAD_POWER);
+      let swings = mobs * Math.ceil(hp / damage) / cleave;
       let pieces = mobs;
       let threats = mobs;   // 맞을 기회의 수
       if (kind === "elite") {
@@ -95,7 +105,7 @@ export function simulateFarming(skill, charId) {
         threats += 3;
       }
       // (공격이 맞을 때의 히트 스톱 동안에는 침식 타이머도 멈추므로 시간에 넣지 않습니다)
-      cost = swings * char.attackCooldown + skill.roomOverhead + mobs * skill.perMobOverhead;
+      cost = swings * char.attackCooldown + skill.roomOverhead + mobs * perMob;
       for (let i = 0; i < threats; i++) {
         if (Math.random() < skill.hitChance) cost += CONFIG.enemy.baseHitPenalty * tier.hitPenalty;
       }
@@ -221,7 +231,7 @@ export function expectedFight(perks, charId, skill) {
   const hit = power * (1 + (avg.damage || 0) / 100) * (1 + crit * (critMult - 1)) * twice + power * areaThird / 100 / 3;
 
   // 공격을 넣는 시간의 비율: 멀리, 넓게 닿거나 발이 빠르면 조금 더 오래 때린다고 봅니다 (어림)
-  const uptime = Math.min(0.92, skill.uptime * (1 + 0.04 * (avg.range || 0) + 0.0015 * (avg.arc || 0) + 0.004 * (avg.moveSpeed || 0)));
+  const uptime = Math.min(0.92, skill.uptime * (1 + 0.04 * ((avg.range || 0) + char.attackRange - BASE_RANGE) + 0.0015 * (avg.arc || 0) + 0.004 * (avg.moveSpeed || 0)));
   const dps = hit / interval;
   const damage = (dps * uptime + (dodge / cycle) * power * areaDodge / 100) * seconds;
   return { hit: hit, interval: interval, dps: dps, seconds: seconds, damage: damage, stage: stage, level: level };

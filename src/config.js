@@ -61,8 +61,12 @@ export const CONFIG = {
   //   knockback      때렸을 때 적을 밀어내는 세기. 밀려나는 거리는 약 "세기 ÷ 10"칸입니다(enemy.js에서 빠르게 줄어들기 때문).
   //                  한 대가 셀수록 더 밀도록 "6 × damageMult"에 맞췄습니다(검 0.6칸, 창 0.7칸, 쌍검 0.35칸, 대검 1.2칸).
   //                  쌍검이 검사만큼(0.6칸) 밀면 연타 서너 대 만에 적이 짧은 공격 거리 밖으로 밀려납니다
-  //   damageMult     한 대의 피해 배수. 쉬지 않고 때릴 때의 초당 피해가 비슷하도록 "공격 간격 ÷ 0.38"에 맞췄습니다
-  //                  (검 12 ÷ 0.38초 ≈ 창 14 ÷ 0.45초 ≈ 쌍검 7 ÷ 0.22초 ≈ 대검 25 ÷ 0.8초 ≈ 초당 31)
+  //   damageMult     한 대의 피해 배수(한 대 = 무기 기본 피해 12 × 이 값, 반올림).
+  //                  2026-11-18(디렉터): 무기마다 성격을 나눴습니다. 그전에는 넷 다 쉬지 않고 때릴 때 초당 약 31로 같았습니다.
+  //                    검사 밸런스형(12 ÷ 0.38초 = 초당 31.6) / 창병 좁고 먼 공격(15 ÷ 0.45초 = 33.3)
+  //                    쌍검 몹 잡기는 불편하지만 보스에게 강함(8 ÷ 0.22초 = 36.4, 부채꼴 60도) / 대검 잡몹에 강하고 보스에게 약함(20 ÷ 0.8초 = 25.0, 부채꼴 180도)
+  //                  일반 몹(체력 20)을 쓰러뜨리는 대수는 검·창 2대, 쌍검 3대, 대검 1대입니다(대검의 20은 한 대에 잡는 가장 작은 값).
+  //                  시뮬레이터로 잘하는 실력의 보스 처치율이 넷 다 약 12 ~ 14%가 되게 맞췄습니다. 넉백(knockback)은 그전 값 그대로입니다
   //   rollCooldown   구르기 횟수 하나가 다시 차는 시간(초)
   //   chestHits      황금 상자를 여는 데 필요한 타격 수. 여는 시간이 약 3초로 비슷하도록 맞췄습니다
   //   unlock         해금 조건. 없으면(null) 처음부터 사용 가능
@@ -80,20 +84,20 @@ export const CONFIG = {
       unlock: null,
     },
     spear: {
-      name: "창병", desc: "좁고 긴 찌르기", color: 0x6fe0a0,
-      attackRange: 4.2, attackArcDeg: 30, attackCooldown: 0.45, damageMult: 1.18, knockback: 7,
+      name: "창병", desc: "좁고 긴 찌르기. 먼 거리에서 공격", color: 0x6fe0a0,
+      attackRange: 4.8, attackArcDeg: 24, attackCooldown: 0.45, damageMult: 1.25, knockback: 7,   // 2026-11-18: 거리 4.2 → 4.8, 각도 30 → 24, 피해 배수 1.18 → 1.25
       rollCooldown: 0.8, chestHits: 7,
       unlock: { stat: "floor", value: 10, text: "한 판에 10층 도달" },
     },
     dual: {
-      name: "쌍검", desc: "짧고 빠른 연타. 구르기 쿨타임이 짧음", color: 0xffb86b,
-      attackRange: 1.8, attackArcDeg: 90, attackCooldown: 0.22, damageMult: 0.58, knockback: 3.5,   // 각도는 100 → 80 → 90 (검사와 같은 이유)
+      name: "쌍검", desc: "짧고 빠른 연타. 보스에게 강하고 구르기 쿨타임이 짧음", color: 0xffb86b,
+      attackRange: 1.8, attackArcDeg: 60, attackCooldown: 0.22, damageMult: 0.66, knockback: 3.5,   // 각도는 100 → 80 → 90 → 60(2026-11-18: 여러 마리를 한꺼번에 못 맞히게), 피해 배수 0.58 → 0.66
       rollCooldown: 0.5, chestHits: 14,
       unlock: { stat: "dodges", value: 15, text: "한 판에 무적 구르기로 15번 회피" },   // 2026-11-18: 30 → 15(디렉터: 여는 것이 너무 어렵다)
     },
     great: {
-      name: "대검", desc: "느리고 강한 한 방", color: 0xd67bff,
-      attackRange: 3.0, attackArcDeg: 150, attackCooldown: 0.8, damageMult: 2.1, knockback: 12,
+      name: "대검", desc: "느리고 넓은 한 방. 잡몹에 강하고 보스에게 약함", color: 0xd67bff,
+      attackRange: 3.0, attackArcDeg: 180, attackCooldown: 0.8, damageMult: 1.7, knockback: 12,   // 2026-11-18: 각도 150 → 180, 피해 배수 2.1 → 1.7
       rollCooldown: 0.8, chestHits: 4,
       unlock: { stat: "bossDamagePct", value: 50, text: "보스 체력을 50% 이상 깎기" },
     },
