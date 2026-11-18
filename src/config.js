@@ -523,6 +523,11 @@ export const CONFIG = {
     // 구간이 바뀌면 이 묶음만 바꿉니다. 바이옴을 늘리려면 biomes에 한 줄 추가하고 biome에 그 이름을 적습니다
     // (아트 방향의 예: 석조 지하(남색) → 이끼 낀 폐허(청록) → 용암이 비치는 심층(적갈색) → 침식된 최상층(보라).
     //  지금은 하늘색(blue), 초록(green), 청록(teal) 셋이 있고, 층에 따라 바꾸는 기능은 아직 없습니다. 게임 중 B 키로 차례로 넘겨 볼 수 있습니다)
+    // 밝기의 기준은 초록(green)입니다(디렉터, 2026-11-18). 바이옴끼리는 HSL의 명도(L)가 아니라 상대 휘도(눈에 보이는 밝기. 0 검정 ~ 1 흰색)를 맞춥니다.
+    // 같은 L이라도 파랑은 초록보다 훨씬 어둡게 보이기 때문입니다. 초록의 상대 휘도(기준값):
+    //   shadowColor 0.012 / floor 0.043 / litColor 0.168 / wall 0.021 / lightColor 0.623 / flameCore 0.775
+    // 바이옴을 새로 만들 때는 색상(H)과 채도(S)를 정한 뒤, 이 휘도가 되도록 명도(L)를 맞춥니다(docs/ART_DIRECTION.md의 바이옴 표).
+    // 그늘에서 빛 받은 곳까지 색상이 45 ~ 55도 움직이게 잡습니다(초록: 150 → 110 → 95도). 이 폭이 그린 듯한 느낌을 만듭니다
     // 세 바이옴은 같은 구조로 동작합니다: 조명색을 쓰는 모든 것(기둥의 불꽃, 벽의 화로, 바닥등의 틈과 빛, 외곽 띠의 무늬, 환경광)이 여기의 값만 읽습니다.
     // 강조색(금, 보라, 흰색), 몹과 캐릭터의 색, 문의 방 종류 색은 바이옴과 관계없는 값이라 바이옴이 바뀌어도 그대로입니다
     biome: "blue",
@@ -531,15 +536,18 @@ export const CONFIG = {
       // 색은 디렉터가 hsl로 정한 것을 16진수로 옮겼습니다. void와 trim은 지시에 없어서 석조 지하의 값을 그대로 둡니다
       // (그전 값: floor 0x1e2540, wall 0x161a2c, shadowColor 0x111527, litColor 0x6e3f36, lightColor 0xcf5f2a 주황, 불꽃 심지는 조명색에 흰색을 40% 섞은 색)
       blue: {
+        // 2026-11-18: 초록과 같은 상대 휘도가 되게 명도를 올리고(파랑은 같은 명도에서 훨씬 어둡게 보입니다), 색상이 움직이는 폭을 245 → 222 → 192도로 넓혔습니다.
+        // (그전 값: shadowColor hsl(238, 30%, 9%), floor hsl(222, 30%, 19%), litColor hsl(205, 40%, 36%), wall hsl(226, 25%, 13%), flameCore hsl(200, 70%, 88%))
         void: 0x0e1220,          // 석조 지하의 값 그대로
-        floor: 0x222b3f,         // hsl(222, 30%, 19%). 디렉터의 floorColor
-        wall: 0x191d29,          // hsl(226, 25%, 13%)
+        floor: 0x2e3a56,         // hsl(222, 30%, 25.9%). 디렉터의 floorColor
+        wall: 0x222739,          // hsl(226, 25%, 17.8%)
         trim: 0x55679f,          // 석조 지하의 값 그대로(문틀, 가운데 문양)
-        shadowColor: 0x10111e,   // hsl(238, 30%, 9%)
-        litColor: 0x376281,      // hsl(205, 40%, 36%)
-        lightColor: 0x4c9ef0,    // hsl(210, 85%, 62%). 불꽃 몸체, 바닥등의 틈
-        flameCore: 0xcbe8f6,     // hsl(200, 70%, 88%). 불꽃의 심지
-        fogColor: 0x10111e,      // shadowColor와 같은 값으로 시작
+        shadowColor: 0x1c1a30,   // hsl(245, 30%, 14.5%)
+        litColor: 0x3b7a8a,      // hsl(192, 40%, 38.7%)
+        lightColor: 0x4c9ef0,    // hsl(210, 85%, 62%). 불꽃 몸체, 바닥등의 틈.
+                                 // 휘도 0.32로 초록(0.62)의 절반입니다. 같은 휘도가 되려면 명도가 83%가 되어 색이 옅어지므로(채도가 떨어지므로) 그대로 두었습니다
+        flameCore: 0xcde8f6,     // hsl(200, 70%, 88.4%). 불꽃의 심지
+        fogColor: 0x1c1a30,      // shadowColor와 같은 값
         lights: ["brazier"],     // 화로
         edgePattern: "meander",  // 외곽 장식 띠의 무늬 이름(patterns.js에 그리는 함수가 있습니다).
                                  //   "meander" 뇌문(직각으로 꺾이며 되풀이되는 번개무늬) / "diamond" 마름모와 점이 번갈아 나옴
@@ -560,15 +568,18 @@ export const CONFIG = {
       },
       // 청록(디렉터, 2026-11-18). 색은 디렉터가 hsl로 정한 것을 16진수로 옮겼습니다. void와 trim은 지시에 없어서 초록과 같은 방법으로 Claude가 정한 임시값입니다
       teal: {
+        // 2026-11-18: 초록과 같은 상대 휘도가 되게 명도를 맞추고, 색상이 움직이는 폭을 215 → 192 → 162도로 넓혔습니다.
+        // (그전 값: shadowColor hsl(215, 30%, 8%), floor hsl(192, 30%, 18%), litColor hsl(170, 40%, 34%), wall hsl(198, 25%, 13%),
+        //  lightColor hsl(172, 85%, 52%), flameCore hsl(165, 60%, 86%))
         void: 0x090c11,          // hsl(215, 30%, 5%). 임시값: 바닥의 가장 어두운 색보다 더 어두운 색
-        floor: 0x20363c,         // hsl(192, 30%, 18%). 디렉터의 floorColor
-        wall: 0x192429,          // hsl(198, 25%, 13%)
+        floor: 0x253e45,         // hsl(192, 30%, 20.7%). 디렉터의 floorColor
+        wall: 0x1c2a2f,          // hsl(198, 25%, 14.9%)
         trim: 0x5e7f8d,          // hsl(198, 20%, 46%). 임시값: 벽과 같은 계열에서 조금 밝은 색(문틀, 가운데 문양)
-        shadowColor: 0x0e131b,   // hsl(215, 30%, 8%)
-        litColor: 0x34796e,      // hsl(170, 40%, 34%)
-        lightColor: 0x1dedd1,    // hsl(172, 85%, 52%). 불꽃 몸체, 바닥등의 틈
-        flameCore: 0xc6f1e6,     // hsl(165, 60%, 86%). 불꽃의 심지
-        fogColor: 0x0e131b,      // shadowColor와 같은 값으로 시작
+        shadowColor: 0x151d27,   // hsl(215, 30%, 11.9%)
+        litColor: 0x367e68,      // hsl(162, 40%, 35.3%)
+        lightColor: 0x13e8cc,    // hsl(172, 85%, 49.2%). 불꽃 몸체, 바닥등의 틈
+        flameCore: 0xbceee2,     // hsl(165, 60%, 83.6%). 불꽃의 심지
+        fogColor: 0x151d27,      // shadowColor와 같은 값
         lights: ["brazier"],
         edgePattern: "meander",
       },
