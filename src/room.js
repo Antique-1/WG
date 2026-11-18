@@ -217,11 +217,18 @@ export function buildRoom(options = {}) {
   // 기둥 (문 앞과 시작 지점은 비워 둠). 보스 방에는 없습니다
   if (!isBoss) {
     const pillarCount = randInt(CONFIG.room.minPillars, CONFIG.room.maxPillars, rng);
+    const gap = CONFIG.room.pillarGap * CONFIG.env.tileSize;   // 기둥끼리 떨어져야 하는 최소 거리(칸)
     for (let i = 0; i < pillarCount; i++) {
       const r = rand(0.7, 1.1, rng);
-      const x = rand(-room.halfW + 3, room.halfW - 3, rng);
-      const z = rand(-room.halfH + 3.5, room.halfH - 4.5, rng);
-      room.pillars.push({ x: x, z: z, r: r });
+      // 자리를 뽑아 보고 다른 기둥과 너무 가까우면 다시 뽑습니다. 끝내 못 찾으면 이 기둥은 놓지 않습니다
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const x = rand(-room.halfW + 3, room.halfW - 3, rng);
+        const z = rand(-room.halfH + 3.5, room.halfH - 4.5, rng);
+        const tooClose = room.pillars.some(function (p) { return Math.hypot(p.x - x, p.z - z) < gap; });
+        if (tooClose) continue;
+        room.pillars.push({ x: x, z: z, r: r });
+        break;
+      }
     }
   }
 

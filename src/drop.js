@@ -54,6 +54,15 @@ function addPiece(position, value, big) {
   });
 }
 
+// 디버그용 모형(debugview.js): 가만히 떠 있는 환금 조각 하나. 줍지 못하고 움직이지 않습니다.
+// 도형과 재질은 게임의 조각과 같은 것을 쓰므로 치울 때 해제하지 않습니다
+export function makeDropDummy(big) {
+  const mesh = new THREE.Mesh(geometry, big ? bigMat : normalMat);
+  if (big) mesh.scale.setScalar(cfg.bigScale);
+  mesh.position.y = cfg.height;
+  return mesh;
+}
+
 // 몹이 죽었을 때: position 자리에서 조각 count개를 튀어나오게 합니다.
 // 조각마다 따로 값을 정합니다: 그 층 환금 값의 valueRatio배이고, bigChance 확률로 bigMult배짜리 큰 조각이 됩니다.
 // 침식 상점에서 조각 값을 올렸다면(game.dropValueMult) 그 배수도 곱합니다

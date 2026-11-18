@@ -1,0 +1,76 @@
+import { disposeObject } from "./utils.js";
+import { CONFIG } from "./config.js";
+import { scene } from "./scene.js";
+import { room } from "./state.js";
+import { brightTiles } from "./roomart.js";
+import { makeEnemyDummy, makeDangerMarkDummy } from "./enemy.js";
+import { makeDropDummy } from "./drop.js";
+import { makeChestDummy } from "./chest.js";
+
+// ─────────────────────────────────────────────
+// 디버그: 가독성 확인용 물체. 게임의 기능이 아니라 "빛을 가장 많이 받은 바닥 위에서도 몹·보상·공격 예고가 잘 보이는지"를
+// 눈으로 견줘 보려고 넣어 둔 도구입니다(main.js가 G 키에 걸어 둡니다).
+//
+// 켜면 가장 밝게 물든 타일들 위에 아래 것들을 하나씩 세워 놓고, 다시 누르면 치웁니다
+//   몹 종류별로 하나씩(보스는 뺍니다) / 환금 조각 몇 개 / 황금 상자 하나 / 보라색 공격 범위 표시 하나
+// 전부 "겉모습만 있는 모형"입니다. 적 목록에 들어가지 않아서 움직이지도 공격하지도 맞지도 않고, 방의 클리어 조건과도 관계없습니다.
+// 다른 방으로 넘어가면 저절로 치워집니다
+// ─────────────────────────────────────────────
+
+let placed = [];        // 지금 놓여 있는 모형들: { object, dispose }
+let placedRoom = null;  // 모형을 놓았을 때의 방의 기둥 목록. 방을 새로 만들면 목록이 새것으로 바뀌므로, 이것으로 방이 바뀌었는지 알아냅니다
+
+function clear() {
+  for (const item of placed) {
+    scene.remove(item.object);
+    item.dispose();
+  }
+  placed = [];
+  placedRoom = null;
+}
+
+function put(object, x, z, dispose) {
+  object.position.x += x;
+  object.position.z += z;
+  scene.add(object);
+  placed.push({ object: object, dispose: dispose });
+}
+
+// 모형을 놓거나(꺼져 있을 때) 치웁니다(켜져 있을 때). 놓았으면 true, 치웠으면 false를 돌려줍니다
+export function toggleReadability() {
+  if (placed.length > 0) {
+    clear();
+    return false;
+  }
+  const kinds = Object.keys(CONFIG.enemy.types).filter(function (kind) { return kind !== "boss"; });
+  // 가장 밝은 타일부터 차례로 하나씩 씁니다: 몹들, 환금 조각, 황금 상자, 공격 범위 표시
+  const spots = brightTiles(kinds.length + 3);
+  let next = 0;
+  const take = function () { return spots[Math.min(next++, spots.length - 1)]; };
+  if (spots.length === 0) return false;
+
+  for (const kind of kinds) {
+    const spot = take();
+    const dummy = makeEnemyDummy(kind);
+    put(dummy, spot.x, spot.z, function () { disposeObject(dummy); });
+  }
+  // 환금 조각: 보통 조각 셋과 큰 조각 하나를 타일 한 칸에 흩어 놓습니다(조각의 도형과 재질은 게임의 조각과 같이 쓰므로 해제하지 않습니다)
+  const dropSpot = take();
+  [[-0.5, -0.4, false], [0.45, -0.35, false], [-0.1, 0.45, false], [0.5, 0.4, true]].forEach(function (d) {
+    put(makeDropDummy(d[2]), dropSpot.x + d[0], dropSpot.z + d[1], function () {});
+  });
+  const chestSpot = take();
+  const chest = makeChestDummy();
+  put(chest.object, chestSpot.x, chestSpot.z, chest.dispose);
+  const markSpot = take();
+  const mark = makeDangerMarkDummy();
+  put(mark, markSpot.x, markSpot.z, function () { disposeObject(mark); });
+
+  placedRoom = room.pillars;
+  return true;
+}
+
+// 매 프레임 호출: 모형을 놓은 뒤 방이 바뀌었으면 치웁니다
+export function updateDebugView() {
+  if (placed.length > 0 && placedRoom !== room.pillars) clear();
+}

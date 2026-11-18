@@ -62,6 +62,28 @@ function createStripMark(lunge, radius) {
   return mesh;
 }
 
+// 디버그용 모형(debugview.js): kind 종류 몹의 겉모습만 만든 것. 적 목록에 넣지 않으므로 움직이지도 공격하지도 맞지도 않습니다
+export function makeEnemyDummy(kind) {
+  const type = CONFIG.enemy.types[kind];
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(type.size[0], type.size[1], type.size[2]),
+    new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.6 })
+  );
+  body.position.y = type.size[1] / 2;
+  body.castShadow = true;
+  group.add(body);
+  return group;
+}
+
+// 디버그용 모형: 보라색 공격 범위 표시 하나(근접 몹의 휘두르기 예고. 예고가 중간쯤 진행됐을 때의 진하기)
+export function makeDangerMarkDummy() {
+  const mark = createFanMark(CONFIG.enemy.types.melee.melee);
+  mark.material.opacity = 0.15 + 0.4 * 0.6;
+  mark.visible = true;
+  return mark;
+}
+
 // 적을 놓을 자리를 고릅니다(결과는 target에 씀).
 // 후보 위치를 여러 개 뽑아서, 이미 놓인 적들과 가장 멀리 떨어진 후보를 고릅니다.
 // 완전 무작위로 놓으면 한쪽에 뭉치는 일이 잦은데, 이렇게 하면 빈 곳부터 채워집니다

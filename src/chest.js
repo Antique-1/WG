@@ -108,6 +108,49 @@ export function placeCenterObject(kind) {
   scene.add(mesh);
 }
 
+// 디버그용 모형(debugview.js): 황금 상자의 겉모습만 만든 것(몸통 + 첫 등급 색의 바닥 고리). 때릴 수 없고 열리지 않습니다.
+// 돌려주는 값: { object 장면에 넣을 그룹, dispose 치울 때 부를 함수 }
+export function makeChestDummy() {
+  const cfg = CONFIG.goldChest;
+  const color = cfg.grades[0].color;
+  const group = new THREE.Group();
+  const model = getModel("goldChest");
+  let materials;
+  if (model) {
+    group.add(model);
+    materials = modelMaterials(model);
+  } else {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.9, 0.9), new THREE.MeshStandardMaterial({ roughness: 0.5 }));
+    box.position.y = 0.45;
+    box.castShadow = true;
+    group.add(box);
+    materials = [box.material];
+  }
+  for (const material of materials) {
+    material.emissive.set(color);
+    material.emissiveIntensity = model ? cfg.modelGlow : cfg.boxGlow;
+    if (!model) material.color.set(color);
+  }
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(cfg.ringInner, cfg.ringOuter, 40),
+    new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: cfg.ringOpacity, side: THREE.DoubleSide, depthWrite: false })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.04;
+  group.add(ring);
+  return {
+    object: group,
+    dispose: function () {
+      // 모델 복사본은 원본과 도형·그림을 같이 쓰므로 따로 떼어 내서 재질만 지웁니다(이유는 models.js 맨 위)
+      if (model) {
+        group.remove(model);
+        releaseModel(model);
+      }
+      disposeObject(group);
+    },
+  };
+}
+
 // 놓여 있는 물체를 치웁니다 (새 방을 만들 때, 상자가 열렸을 때)
 export function clearCenterObject() {
   if (!current) return;

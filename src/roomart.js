@@ -423,6 +423,7 @@ function lightFloor() {
   const tint = new THREE.Color();
   for (const cell of floorCells) {
     const center = lightAt(cell.x, cell.z);
+    cell.share = center.share;            // 이 타일이 받은 빛(brightTiles가 씁니다)
     const flat = colorOf(center.share);   // 타일 단위로 끊어지는 방식에서의 이 타일의 색
     // 타일의 개성: 타일마다의 작은 명도 차이를 타일 전체에 곱합니다(화면에 보이는 비율을 계산용 값으로 바꿔서)
     const scale = toLinear(Math.max(0, cell.value)) / toLinear(floorValue);
@@ -485,6 +486,19 @@ function lightFloor() {
 // 광원의 상태가 바뀌었을 때 바닥 타일의 조명을 다시 계산합니다(room.js가 문을 열 때 부릅니다)
 export function refreshFloorLight() {
   lightFloor();
+}
+
+// 디버그: 빛을 가장 많이 받은 타일부터 count개의 자리 [{ x, z, share }]를 돌려줍니다. 기둥이 선 자리와 방의 맨 가장자리 줄은 뺍니다.
+// debugview.js가 가독성 확인용 물체를 놓을 자리를 찾는 데 씁니다
+export function brightTiles(count) {
+  if (!floorInfo) return [];
+  const t = CONFIG.env.tileSize;
+  const free = floorCells.filter(function (cell) {
+    if (Math.abs(cell.x) > floorInfo.halfW - t || Math.abs(cell.z) > floorInfo.halfH - t) return false;
+    return !floorInfo.pillars.some(function (p) { return Math.hypot(p.x - cell.x, p.z - cell.z) < p.r + 1.3; });
+  });
+  free.sort(function (a, b) { return (b.share || 0) - (a.share || 0); });
+  return free.slice(0, count).map(function (cell) { return { x: cell.x, z: cell.z, share: cell.share || 0 }; });
 }
 
 // 디버그: 타일 단위로 끊어지는 정도(tileStep)를 CONFIG의 tileStepDebug에 적힌 값들로 차례로 바꾸고 바닥을 다시 칠합니다.
@@ -974,9 +988,43 @@ function addPillars(pillars) {
     const body = new THREE.Mesh(pillarGeometry, pillarMaterial);
     body.scale.set(p.r, cfg.height, p.r);
     body.position.set(p.x, 0, p.z);
-    body.castShadow = true;
+    // 기둥은 그림자를 드리우지 않습니다(한쪽으로 길게 지는 짙은 그림자를 없앴습니다). 캐릭터와 몹의 그림자는 그대로 받습니다
     body.receiveShadow = true;
     artGroup.add(body);
+  }
+
+  // 접지 그림자: 기둥 밑동 둘레의 좁고 옅은 어두운 고리(벽 밑의 접지 그림자와 같은 방식으로 그려 넣습니다).
+  // 기둥 바로 옆이 가장 어둡고 바깥으로 갈수록 사라집니다. 모든 기둥의 것을 도형 하나에 모읍니다
+  if (cfg.contactWidth > 0 && cfg.contactStrength > 0 && pillars.length > 0) {
+    const segments = 32;
+    const positions = [];
+    const colors = [];
+    const indices = [];
+    const dark = 1 - cfg.contactStrength;
+    for (const p of pillars) {
+      const start = positions.length / 3;
+      // 고리 두 겹: 안쪽(기둥의 옆면보다 조금 안. 어두움)과 바깥쪽(밝음 = 어둡게 하지 않음)
+      for (const ring of [[p.r * 0.85, dark], [p.r + cfg.contactWidth, 1]]) {
+        for (let i = 0; i < segments; i++) {
+          const angle = i / segments * Math.PI * 2;
+          positions.push(p.x + Math.cos(angle) * ring[0], Y_CONTACT, p.z + Math.sin(angle) * ring[0]);
+          colors.push(ring[1], ring[1], ring[1]);
+        }
+      }
+      for (let i = 0; i < segments; i++) {
+        const a = start + i;
+        const b = start + (i + 1) % segments;
+        indices.push(a, b, b + segments, a, b + segments, a + segments);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setIndex(indices);
+    roomGeometries.push(geometry);
+    const shadow = new THREE.Mesh(geometry, contactMaterial);
+    shadow.renderOrder = -3;
+    artGroup.add(shadow);
   }
 }
 

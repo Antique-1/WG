@@ -3,6 +3,7 @@ import { followTarget } from "./scene.js";
 import { renderFrame } from "./postfx.js";
 import { cycleTileStep } from "./roomart.js";
 import { showToast } from "./toast.js";
+import { toggleReadability, updateDebugView } from "./debugview.js";
 import { updateLights } from "./lighting.js";
 import { game } from "./state.js";
 import { updateHud } from "./hud.js";
@@ -62,6 +63,10 @@ window.addEventListener("keydown", function (e) {
   if (e.code === "KeyR" && game.phase === "result") openSelect();
   // 디버그: T 키로 타일별 조명의 "타일 단위로 끊어지는 정도"(tileStep)를 차례로 바꿔 봅니다
   if (e.code === "KeyT" && !e.repeat && isPlaying()) showToast("타일 끊어짐(tileStep): " + cycleTileStep());
+  // 디버그: G 키로 가독성 확인용 물체(몹 종류별 하나씩, 환금 조각, 황금 상자, 공격 범위 표시)를 가장 밝은 타일에 놓거나 치웁니다
+  if (e.code === "KeyG" && !e.repeat && isPlaying()) {
+    showToast(toggleReadability() ? "가독성 확인용 물체를 놓았습니다 (G: 치우기)" : "가독성 확인용 물체를 치웠습니다");
+  }
   if (e.code === "Space") {
     e.preventDefault();          // 스페이스로 페이지가 스크롤되는 것을 막음
     // 누르고 있어도 한 번만 구르도록, 자동 반복 입력은 무시
@@ -100,6 +105,7 @@ function frame() {
   updateSwingEffect(rawDt);
   updateChest(rawDt);
   updateAreaFx(rawDt);
+  updateDebugView();   // 디버그용 물체는 방이 바뀌면 치웁니다
   updateLights(rawDt, player.position);   // 화로의 불빛 흔들림. 진짜 광원 2개는 플레이어와 가까운 화로에 붙입니다
   game.shake = Math.max(0, game.shake - rawDt * 2.5);
   followTarget(player.position, game.shake);
