@@ -45,7 +45,7 @@ npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 
   - `config.js`: 밸런스 숫자(`CONFIG`). 적 종류별 값은 `CONFIG.enemy.types`, 캐릭터별 값은 `CONFIG.characters`에 종류마다 한 항목씩 둔다. 의미가 고정된 강조색(금 = 보상, 보라 = 위험·공격 예고, 흰색 = 플레이어의 공격·타격, 노랑 = 캐릭터)은 `CONFIG.colors`에 있고 그 의미로만 쓴다. 방의 겉모습(바이옴 정의, 타일 가중치, 벽, 광원, 블룸, 비네트 등)은 전부 `CONFIG.env` 하나에 있다. 바이옴 정의(`CONFIG.env.biomes`)는 바닥색, 벽색, 조명색(`lightColor`), 안개색, 광원 종류 목록을 갖고, `CONFIG.colors.decorGlow`는 지금 바이옴의 조명색을 가리키는 게터다. 카메라 투영 방식은 `CONFIG.camera`에 있다. 배경에는 바이옴의 바탕색 계열만 쓰고 강조색은 쓰지 않는다. 종류·등급을 알리는 정보색은 강조색 규칙과 별개다. 방 종류 색은 `CONFIG.colors.roomType`에 모여 있고(쓰는 쪽은 `reward.js`의 `roomInfo(kind).color`), 상자 등급, 선택지 등급·계열, 캐릭터 카드의 색은 각 항목 옆의 `color`에 있다
   - `utils.js`: 난수, 가중치 뽑기(`pickWeighted`), 메모리 해제 같은 작은 도구 함수. 시드 난수 두 가지: 부른 순서대로 값이 나오는 `makeRng(시드)`와, 넣은 값(시드, 칸 번호)만으로 정해지는 `hash01`
   - `scene.js`: 렌더러, 카메라(직교/원근은 `CONFIG.camera.projection`), 조명, 카메라 따라가기(`followTarget`). 배경(화면 밖)의 색은 바이옴의 `void`
-  - `lighting.js`: 바이옴 광원. 방을 만들 때 `buildLights`가 환경광에 조명색을 섞고(`scene.js`의 `setAmbientTint`) 뒤쪽 벽에 화로를 건다(불꽃, 바닥과 벽의 빛 번짐 데칼). `updateLights(dt, 플레이어 위치)`는 메인 루프가 매 프레임 불러 불빛을 흔들고, 진짜 광원(포인트 라이트, 최대 `CONFIG.env.lighting.maxPointLights`개)을 플레이어와 가까운 화로에 붙인다. 포인트 라이트는 처음에 최대 개수만큼 만들어 두고 위치와 세기만 바꾼다(개수가 바뀌면 재질을 다시 준비하느라 화면이 멈춘다). 바닥과 벽은 조명을 받지 않는 재질이라 빛은 데칼로 그려 넣는다
+  - `lighting.js`: 바이옴 광원. 방을 만들 때 `buildLights`가 환경광에 조명색을 섞고(`scene.js`의 `setAmbientTint`) 뒤쪽 벽에 화로를 걸고(불꽃, 바닥과 벽의 빛 번짐 데칼), 바닥에 빛 고임(디렉터가 그린 흑백 그림에 조명색을 입힌 얼룩 3 ~ 5개. 자리는 방 시드로 정해지고, 가장자리 쪽에 치우치며 가운데 문양과 문 앞은 피한다. 수치는 `CONFIG.env.lightPools`)을 깐다. `updateLights(dt, 플레이어 위치)`는 메인 루프가 매 프레임 불러 불빛을 흔들고, 진짜 광원(포인트 라이트, 최대 `CONFIG.env.lighting.maxPointLights`개)을 플레이어와 가까운 화로에 붙인다. 포인트 라이트는 처음에 최대 개수만큼 만들어 두고 위치와 세기만 바꾼다(개수가 바뀌면 재질을 다시 준비하느라 화면이 멈춘다). 바닥과 벽은 조명을 받지 않는 재질이라 빛은 데칼로 그려 넣는다
   - `postfx.js`: 후처리(블룸, 비네트). 메인 루프는 `renderer.render` 대신 `renderFrame()`을 부른다. 블룸은 `markGlow(물체)`로 지정한 물체에만 걸린다(선택 블룸: 그 물체만 빼고 전부 검게 칠해 한 번 더 그린 뒤 번지게 한다)
   - `models.js`: 3D 모델(.glb) 불러오기. `CONFIG.models`에 등록된 파일을 켜질 때 미리 불러 두고, 쓰는 쪽은 `getModel("이름")`으로 복사본을 받는다(못 불렀으면 null → 임시 도형으로 대신). 복사본을 치울 때는 `disposeObject`가 아니라 `releaseModel`을 쓴다
   - `state.js`: 여러 파일이 같이 쓰는 데이터(`game`, `room`, `enemies`). 함수는 두지 않는다(처음 상태로 되돌리는 `resetGame`만 예외). 지금 단계는 `game.phase`(select/farming/shop/boss/result), 이번 판의 캐릭터는 `game.character`. 기지에서 뽑아 가진 선택지는 `game.perks`. 판마다 새로 정해지는 시드는 `game.seed`, 지금 방의 시드는 `room.seed`
@@ -73,7 +73,7 @@ npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 
   - `run.js`: 한 판의 흐름. 단계 전환(캐릭터 선택 → 파밍 → 기지 → 보스 → 결과)은 전부 여기서 한다
   - `main.js`: 시작점. 한 번 누르는 키 동작과 메인 루프(`frame`)
 - `public/models/`: 3D 모델 파일(.glb)을 두는 폴더. 디렉터가 만든 파일을 여기에 넣고 `CONFIG.models`에 한 줄 등록한다. `public/` 안의 파일은 빌드할 때 그대로 복사된다. 바닥 타일 모델은 등록한 이름을 `CONFIG.env.floor.tiles`의 `model`에 적으면 임시 타일 대신 나온다(만드는 기준은 `docs/GAME_DESIGN.md`의 "방 환경 아트")
-- `public/textures/`: 가운데 문양 그림(투명 배경 + 흰색 문양 PNG)을 두는 폴더. 아직 없다. 파일을 넣고 `CONFIG.env.emblem.textures`에 방 종류별로 이름을 적는다
+- `public/textures/`: 그림 파일을 두는 폴더. 지금은 바닥의 빛 고임 그림 두 장(`light_pool_01.png`, `light_pool_02.png`. 흑백이고 검은 곳이 빛 없는 곳. `CONFIG.env.lightPools.textures`에 이름이 적혀 있다)이 있다. 같은 폴더의 `light_spill_*.png`는 디렉터가 넣어 둔 것으로 아직 코드에서 쓰지 않는다(Git에도 올리지 않았다). 가운데 문양 그림(투명 배경 + 흰색 문양 PNG)도 여기에 두는데 아직 없다. 파일을 넣고 `CONFIG.env.emblem.textures`에 방 종류별로 이름을 적는다
 - `tools/make-sheet.mjs`: 상점 데이터 시트를 만드는 스크립트(게임 코드가 아니다)
 - `tools/simulate.mjs`: 밸런스 시뮬레이터(게임 코드가 아니다). 뽑기 규칙은 `perk.js`를 그대로 쓰고, 전투는 `combat.js`의 계산식을 평균값으로 옮긴 것이다. **`combat.js`나 `progress.js`의 피해 계산을 바꾸면 이 파일의 `expectedFight`도 같이 고친다.** 플레이어 실력은 `SKILLS`의 가정값이다
 

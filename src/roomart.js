@@ -700,7 +700,8 @@ export function buildRoomArt(options) {
   placeFloor(nx, nz, options.seed);
   addWalls(halfW, halfH, options.doorXs || []);
   addEdgeGlow(halfW, halfH, options.doorXs || []);   // 외곽 타일의 빛(유지하는 요소)
-  buildLights({ halfW: halfW, halfH: halfH, doorXs: options.doorXs || [] });   // 바이옴의 광원(화로 등)과 환경광 색조
+  // 바이옴의 광원(화로 등), 환경광 색조, 바닥의 빛 고임
+  buildLights({ halfW: halfW, halfH: halfH, doorXs: options.doorXs || [], seed: options.seed, kind: options.kind });
   addEmblem(options.kind);
   addShadowCatcher(halfW, halfH);   // 캐릭터의 그림자는 벽 면까지만 받습니다
   addPillars(options.pillars);
