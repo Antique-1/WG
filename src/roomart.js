@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CONFIG } from "./config.js";
 import { hash01, pickWeighted } from "./utils.js";
 import { scene } from "./scene.js";
@@ -27,7 +28,8 @@ import { edgeBandTextures } from "./patterns.js";
 //   가운데 문양  방 종류별 그림을 바이옴의 trim 색으로
 //   그림자 받이  바닥은 조명을 받지 않는 재질이라, 그림자만 그리는 투명한 판을 한 장 덮음
 //   벽           뒤쪽·좌우는 높게, 앞쪽(카메라 쪽)은 낮은 턱. 안쪽 면은 일직선. 뒤쪽 벽의 문 자리는 뚫고 문틀을 세움
-//   방 안 기둥   바이옴의 wall 색 + 밑동의 빛나는 고리(색은 CONFIG.colors.decorGlow)
+//   방 안 기둥   바이옴의 wall 색. 윗면이 얕은 그릇 모양이고(그 안의 불꽃은 lighting.js가 놓습니다) 윗부분이 조명색으로 물듭니다.
+//                방의 주 광원이라 주변 바닥 타일이 빛을 크게 받습니다(타일별 조명)
 //
 // 벽은 보이는 모습일 뿐입니다. 충돌은 room.js의 collide가 걸을 수 있는 범위의 가장자리에서 막습니다.
 // 직교 카메라는 방을 정면 위에서 내려다보므로, 똑바로 선 좌우 벽의 안쪽 면은 화면에 나오지 않습니다(옆에서 보는 면이라 폭이 0).
@@ -55,7 +57,6 @@ const Y_CONTACT = 0.004;     // 접지 그림자
 const Y_EDGE_BASE = 0.002;   // 외곽 장식 띠의 바탕(접지 그림자와 빛 번짐이 그 위에 얹힙니다)
 const Y_EDGE_SPILL = 0.0045; // 외곽 타일의 빛이 바닥에 번진 것
 const Y_EDGE_LINE = 0.006;   // 외곽 장식 띠의 빛나는 무늬와 선
-const Y_PILLAR_RING = 0.008;
 const Y_EMBLEM = 0.012;
 const Y_SHADOW = 0.02;
 
@@ -350,7 +351,7 @@ function mixSeen(a, b, t) {
 }
 
 // 지금 방의 광원 목록(바닥 타일의 조명 계산용). 종류별 세기와 닿는 거리는 CONFIG.env.floorLight
-//   화로: 벽과 바닥이 만나는 선 위의 점 / 외곽 띠: 띠의 가운데를 따라 방을 한 바퀴 도는 선 / 기둥 밑동의 고리: 기둥의 자리
+//   기둥 위의 불꽃: 기둥의 자리(가장 강한 광원) / 화로: 벽과 바닥이 만나는 선 위의 점 / 외곽 띠: 띠의 가운데를 따라 방을 한 바퀴 도는 선
 function floorSources() {
   const cfg = CONFIG.env.floorLight;
   const t = CONFIG.env.tileSize;
@@ -367,10 +368,8 @@ function floorSources() {
       power: cfg.band.power, range: cfg.band.range * t,
     });
   }
-  if (CONFIG.env.pillar.ringGlow > 0) {
-    for (const p of info.pillars) {
-      sources.push({ kind: "pillar", type: "point", x: p.x, z: p.z, power: cfg.pillar.power, range: cfg.pillar.range * t });
-    }
+  for (const p of info.pillars) {
+    sources.push({ kind: "pillar", type: "point", x: p.x, z: p.z, power: cfg.pillar.power, range: cfg.pillar.range * t });
   }
   return sources;
 }
@@ -387,17 +386,12 @@ function lightFloor() {
   const light = new THREE.Color(palette().lightColor);
   const floorLinear = new THREE.Color(palette().floor);
   const floorValue = valueOf(palette().floor);
-  const emblem = CONFIG.env.emblem;
-  const emblemRadius = emblem.opacity > 0 ? (floorInfo.kind === "boss" ? emblem.bossSize : emblem.size) / 2 : 0;
   const step = Math.max(0, Math.min(1, cfg.tileStep));
 
   // 자리 (x, z)가 받는 빛의 비율(0 ~ 1)과, 가장 많이 비추는 광원 쪽 방향
   const lightAt = function (x, z) {
     const got = tileLight(x, z, sources, cfg.falloff);
-    let share = lightShare(got.amount, cfg.cap, cfg.steps);
-    // 방 가운데의 문양 영역: 문양이 묻히지 않게 조금만 받습니다
-    if (Math.hypot(x, z) < emblemRadius) share = Math.min(share, cfg.emblemCap);
-    return { share: share, dirX: got.dirX, dirZ: got.dirZ };
+    return { share: lightShare(got.amount, cfg.cap, cfg.steps), dirX: got.dirX, dirZ: got.dirZ };
   };
   // 빛을 share만큼 받은 바닥의 색
   const colorOf = function (share) {
@@ -929,32 +923,60 @@ function addShadowCatcher(halfW, halfH) {
   artGroup.add(mesh);
 }
 
-// ── 방 안의 기둥(장애물) ──
-const pillarGeometry = new THREE.CylinderGeometry(1, 1, 1, 24);
-const pillarMaterial = new THREE.MeshToonMaterial();
-const pillarRingMaterial = new THREE.MeshBasicMaterial();
-let pillarRingGeometry = null;
+// ── 방 안의 기둥(장애물이자 주 광원) ──
+// 기둥의 도형: 반지름 1, 높이 1인 기둥(놓을 때 반지름과 높이를 곱합니다). 세 부분을 하나로 합칩니다
+//   몸통   옆면. 위아래로 여러 칸으로 나눠서 꼭짓점마다 색을 줄 수 있게 합니다(윗부분이 조명색으로 물드는 그라데이션)
+//   테두리 윗면의 바깥쪽 고리
+//   그릇   테두리 안쪽으로 얕게 파인 부분. 여기에 불꽃이 놓입니다
+// 높이 1을 기준으로 만들므로 그릇의 깊이는 "기둥 높이에 대한 비율"로 넣습니다
+// (면의 앞뒤를 맞춰서 한쪽 면만 그립니다. 양쪽 면을 다 그리는 재질로 두면 기둥이 제 그림자를 제 몸에 받아 줄무늬가 생깁니다)
+const pillarMaterial = new THREE.MeshToonMaterial({ vertexColors: true });
+let pillarGeometry = null;
+
+function makePillarGeometry() {
+  const cfg = CONFIG.env.pillar;
+  const inner = Math.max(0.2, 1 - cfg.bowlRim);                // 그릇의 반지름
+  const depth = Math.min(0.5, cfg.bowlDepth / cfg.height);     // 그릇의 깊이(높이 1 기준)
+  const body = new THREE.CylinderGeometry(1, 1, 1, 24, 8, true).translate(0, 0.5, 0);
+  const rim = new THREE.RingGeometry(inner, 1, 24).rotateX(-Math.PI / 2).translate(0, 1, 0);
+  // 그릇: 테두리에서 가운데의 바닥까지 내려가는 단면을 한 바퀴 돌린 도형.
+  // 단면의 점을 바깥에서 안쪽 순서로 적어야 면이 위(그릇 안)를 향합니다. 거꾸로 적으면 면이 아래를 향해 위에서 보이지 않습니다
+  const bowl = new THREE.LatheGeometry(
+    [new THREE.Vector2(inner, 1), new THREE.Vector2(inner * 0.62, 1 - depth), new THREE.Vector2(0.001, 1 - depth)], 24
+  );
+  const geometry = mergeGeometries([body.toNonIndexed(), rim.toNonIndexed(), bowl.toNonIndexed()]);
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count * 3), 3));
+  return geometry;
+}
 
 function addPillars(pillars) {
   const cfg = CONFIG.env.pillar;
-  if (!pillarRingGeometry) {
-    pillarRingGeometry = new THREE.RingGeometry(1, 1 + cfg.ringWidth, 40).rotateX(-Math.PI / 2);
+  if (!pillarGeometry) pillarGeometry = makePillarGeometry();
+  // 꼭짓점의 색: 아래는 기둥의 색(wall 색 계열), 위로 갈수록 조명색 쪽으로 물듭니다. 그릇 안은 가장 많이 물듭니다.
+  // 바이옴이 바뀌면 색도 바뀌므로 방을 만들 때마다 다시 칠합니다(기둥이 다 같이 쓰는 도형이라 한 번만 칠하면 됩니다)
+  const base = shade(palette().wall, cfg.brightness);
+  const light = new THREE.Color(palette().lightColor);
+  const position = pillarGeometry.attributes.position;
+  const color = pillarGeometry.attributes.color;
+  const reach = Math.max(0.01, cfg.tintReach);
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    // 그릇 안(테두리의 안쪽 가장자리 포함): 가운데 축에서의 거리가 그릇의 반지름 이하인 꼭짓점
+    const inBowl = Math.hypot(position.getX(i), position.getZ(i)) <= Math.max(0.2, 1 - cfg.bowlRim) + 0.001;
+    const up = Math.max(0, Math.min(1, (y - (1 - reach)) / reach));   // 0 = 물들지 않는 높이, 1 = 맨 위
+    const amount = inBowl ? Math.min(1, cfg.tint * 1.35) : cfg.tint * up * up;
+    const c = mixSeen(base, light, amount);
+    color.setXYZ(i, c.r, c.g, c.b);
   }
-  pillarMaterial.color.copy(shade(palette().wall, cfg.brightness));
-  pillarRingMaterial.color.copy(decorGlow()).multiplyScalar(cfg.ringGlow);
+  color.needsUpdate = true;
+
   for (const p of pillars) {
     const body = new THREE.Mesh(pillarGeometry, pillarMaterial);
     body.scale.set(p.r, cfg.height, p.r);
-    body.position.set(p.x, cfg.height / 2, p.z);
+    body.position.set(p.x, 0, p.z);
     body.castShadow = true;
     body.receiveShadow = true;
     artGroup.add(body);
-
-    const ring = new THREE.Mesh(pillarRingGeometry, pillarRingMaterial);
-    ring.scale.set(p.r, 1, p.r);
-    ring.position.set(p.x, Y_PILLAR_RING, p.z);
-    markGlow(ring);
-    artGroup.add(ring);
   }
 }
 
@@ -994,8 +1016,8 @@ export function buildRoomArt(options) {
   placeFloor(nx, nz, options.seed);
   addWalls(halfW, halfH, options.doorXs || []);
   addEdgeGlow(halfW, halfH, options.doorXs || []);   // 외곽 타일의 빛(유지하는 요소)
-  // 바이옴의 광원(화로 등)과 환경광 색조
-  buildLights({ halfW: halfW, halfH: halfH, doorXs: options.doorXs || [] });
+  // 바이옴의 광원(화로, 기둥 위의 불꽃)과 환경광 색조
+  buildLights({ halfW: halfW, halfH: halfH, doorXs: options.doorXs || [], pillars: options.pillars || [] });
   addEmblem(options.kind);
   addShadowCatcher(halfW, halfH);   // 캐릭터의 그림자는 벽 면까지만 받습니다
   addPillars(options.pillars);

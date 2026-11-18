@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { hash01 } from "./utils.js";
-import { scene, setAmbientTint } from "./scene.js";
+import { scene, camera, setAmbientTint } from "./scene.js";
 import { markGlow } from "./postfx.js";
 
 // ─────────────────────────────────────────────
@@ -12,6 +12,8 @@ import { markGlow } from "./postfx.js";
 //   환경광 색조   장면 전체를 고르게 비추는 빛에 조명색을 약하게 섞습니다
 //   화로          뒤쪽 벽에 문 양옆으로 겁니다. 불꽃은 조명색으로 빛나고 밝기가 불규칙하게 조금 흔들립니다
 //   빛 번짐       화로마다 아래 바닥과 둘레 벽에 조명색의 둥근 그라데이션을 깝니다(색을 더하는 방식). 불꽃과 같이 흔들립니다
+//   기둥의 불꽃   방 안 기둥의 그릇 모양 윗면에 놓는 불꽃. 방의 주 광원입니다(바닥 타일이 받는 빛은 roomart.js가 방을 만들 때 계산합니다).
+//                 심지(흰색에 가까운 가장 밝은 부분) + 몸체(조명색) + 빛무리(색을 더하는 스프라이트). 아주 약하고 느리게 크기만 일렁입니다
 //   포인트 라이트  실제로 주변 물체를 비추는 광원. 계산이 비싸서 최대 개수(CONFIG.env.lighting.maxPointLights)만 씁니다.
 //                 플레이어와 가까운 화로에 붙이고, 나머지 화로의 빛은 빛 번짐으로만 나타냅니다
 //
@@ -45,7 +47,7 @@ function makeGlowTexture() {
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
-export const glowTexture = makeGlowTexture();   // roomart.js도 씁니다(기둥 둘레 바닥의 옅은 빛)
+const glowTexture = makeGlowTexture();
 
 // 같이 쓰는 도형들(화로마다 크기와 위치만 바꿔 씁니다)
 const bowlGeometry = new THREE.CylinderGeometry(0.34, 0.2, 0.28, 8);     // 화로의 그릇
@@ -63,6 +65,82 @@ const floorHalfGeometry = (function () {
 })();
 
 const bodyMaterial = new THREE.MeshBasicMaterial();   // 화로의 그릇과 받침대(빛나지 않는 어두운 색)
+
+// ── 기둥의 불꽃 ──
+// 불꽃의 도형: 밑면의 반지름 1, 높이 2.2인 뿔(밑면이 높이 0에 오게 올려 둡니다). 기둥마다 크기만 바꿔 씁니다
+const pillarFlameGeometry = new THREE.ConeGeometry(1, 2.2, 8).translate(0, 1.1, 0);
+// 심지와 몸체는 조명을 받지 않는 재질, 빛무리는 색을 더하는 스프라이트. 모든 기둥이 같이 씁니다(색은 방을 만들 때 맞춥니다)
+const pillarBodyMaterial = new THREE.MeshBasicMaterial();
+const pillarCoreMaterial = new THREE.MeshBasicMaterial();
+const pillarHaloMaterial = new THREE.SpriteMaterial({
+  map: glowTexture, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+});
+const pillarFlameGroup = new THREE.Group();
+scene.add(pillarFlameGroup);
+let pillarFlames = [];   // 지금 방의 기둥 불꽃들: { parts: [{ object, size }], phase }
+
+// 두 색을 "화면에 보이는 값" 기준으로 섞습니다(t = 0이면 a, 1이면 b)
+function mixSeen(a, b, t) {
+  const p = a.clone().convertLinearToSRGB();
+  const q = b.clone().convertLinearToSRGB();
+  return new THREE.Color().setRGB(p.r + (q.r - p.r) * t, p.g + (q.g - p.g) * t, p.b + (q.b - p.b) * t, THREE.SRGBColorSpace);
+}
+
+// 기둥마다 불꽃을 놓습니다. pillars: [{ x, z, r }]
+function buildPillarFlames(pillars) {
+  pillarFlameGroup.clear();
+  pillarFlames = [];
+  if (!pillars || pillars.length === 0) return;
+  const pillar = CONFIG.env.pillar;
+  const cfg = pillar.flame;
+  const light = new THREE.Color(biome().lightColor);
+  pillarBodyMaterial.color.copy(light);
+  pillarCoreMaterial.color.copy(mixSeen(light, new THREE.Color(1, 1, 1), cfg.coreWhite));
+  pillarHaloMaterial.color.copy(light).multiplyScalar(cfg.haloGlow);
+
+  // 카메라 쪽 방향. 심지와 빛무리를 이쪽으로 조금 당겨 놓습니다(직교 카메라에서는 당겨도 화면에서의 자리가 그대로입니다)
+  //   심지: 몸체 속에 넣으면 몸체에 가려 안 보이므로 몸체 앞에 둡니다
+  //   빛무리: 화면을 마주 보는 판이라 그대로 두면 아래쪽이 기둥 속에 묻혀 잘립니다
+  const toCamera = camera.getWorldDirection(new THREE.Vector3()).negate();
+  pillars.forEach(function (p, index) {
+    const radius = cfg.size * p.r;                   // 몸체의 반지름
+    const baseY = pillar.height - pillar.bowlDepth;  // 그릇의 바닥
+    const parts = [];
+
+    const body = new THREE.Mesh(pillarFlameGeometry, pillarBodyMaterial);
+    body.position.set(p.x, baseY, p.z);
+    parts.push({ object: body, size: radius });
+
+    const core = new THREE.Mesh(pillarFlameGeometry, pillarCoreMaterial);
+    core.position.set(p.x, baseY + radius * 0.15, p.z).addScaledVector(toCamera, radius * 1.1);
+    parts.push({ object: core, size: radius * cfg.coreSize });
+
+    if (cfg.haloGlow > 0 && cfg.haloSize > 0) {
+      const halo = new THREE.Sprite(pillarHaloMaterial);
+      halo.position.set(p.x, baseY + radius * 0.9, p.z).addScaledVector(toCamera, p.r * 1.3);
+      halo.renderOrder = -2;
+      parts.push({ object: halo, size: cfg.haloSize * p.r * 2 });
+    }
+    for (const part of parts) {
+      part.object.scale.setScalar(part.size);
+      pillarFlameGroup.add(part.object);
+    }
+    // 기둥마다 일렁임이 엇갈리게 하는 값. 번호로 정해지므로 같은 방은 언제나 같게 일렁입니다
+    pillarFlames.push({ parts: parts, phase: hash01(11, index, 1) * Math.PI * 2 });
+  });
+}
+
+// 기둥 불꽃의 일렁임: 크기만 아주 조금, 느리게 변합니다(느린 물결 둘을 더해 되풀이되는 티가 덜 나게)
+function flickerPillarFlames(time) {
+  const cfg = CONFIG.env.pillar.flame;
+  if (cfg.flicker <= 0 || pillarFlames.length === 0) return;
+  const speed = Math.PI * 2 / Math.max(0.1, cfg.flickerSeconds);
+  for (const flame of pillarFlames) {
+    const wave = 0.65 * Math.sin(time * speed + flame.phase) + 0.35 * Math.sin(time * speed * 1.7 + flame.phase * 2.3);
+    const k = 1 + cfg.flicker * wave;
+    for (const part of flame.parts) part.object.scale.setScalar(part.size * k);
+  }
+}
 
 // 진짜 광원. 개수가 바뀌면 조명을 받는 재질을 전부 다시 준비해야 해서(화면이 잠깐 멈춥니다),
 // 처음에 최대 개수만큼 만들어 장면에 넣어 두고 방이 바뀌어도 위치와 세기만 바꿉니다
@@ -159,7 +237,7 @@ export function brazierSpots(halfW, doorXs) {
 }
 
 // 방의 광원을 새로 놓습니다. roomart.js가 방을 만들 때 부릅니다
-//   halfW, halfH  걸을 수 있는 범위의 절반 크기 / doorXs 뒤쪽 벽에 난 문의 가로 위치들
+//   halfW, halfH  걸을 수 있는 범위의 절반 크기 / doorXs 뒤쪽 벽에 난 문의 가로 위치들 / pillars 방 안의 기둥들 [{ x, z, r }]
 export function buildLights(options) {
   for (const material of disposables) material.dispose();
   disposables = [];
@@ -174,6 +252,8 @@ export function buildLights(options) {
 
   for (const light of pointLights) light.intensity = 0;
   applyPower();
+
+  buildPillarFlames(options.pillars);
 }
 
 // 불규칙한 흔들림: 빠르기가 서로 다른 물결 셋을 더합니다(주기가 맞아떨어지지 않아서 되풀이되는 것처럼 보이지 않습니다).
@@ -201,8 +281,9 @@ function applyPower() {
 // 매 프레임 호출: 불빛을 흔들고, 진짜 광원을 focus(플레이어 위치)와 가까운 화로에 붙입니다.
 // 연출이므로 게임이 멈춰 있을 때(히트 스톱, 상점 창)에도 계속 흔들립니다
 export function updateLights(dt, focus) {
-  if (sources.length === 0) return;
   clock += dt;
+  flickerPillarFlames(clock);
+  if (sources.length === 0) return;
   for (const s of sources) s.power = flickerAt(s, clock);
   applyPower();
 
