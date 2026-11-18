@@ -10,7 +10,8 @@ import { markGlow } from "./postfx.js";
 //
 // 하는 일
 //   환경광 색조   장면 전체를 고르게 비추는 빛에 조명색을 약하게 섞습니다
-//   화로          뒤쪽 벽에 문 양옆으로 겁니다. 불꽃은 조명색으로 빛나고 밝기가 불규칙하게 조금 흔들립니다
+//   환경 광원의 색 조명색에서 채도와 명도를 낮춘 색(envLightColor). 화로와 외곽 장식 띠가 이 색으로 빛납니다
+//   화로          뒤쪽 벽에 문 양옆으로 겁니다. 불꽃은 환경 광원의 색으로 빛나고 밝기가 불규칙하게 조금 흔들립니다
 //   빛 번짐       화로마다 아래 바닥과 둘레 벽에 조명색의 둥근 그라데이션을 깝니다(색을 더하는 방식). 불꽃과 같이 흔들립니다
 //   포인트 라이트  실제로 주변 물체를 비추는 광원. 계산이 비싸서 최대 개수(CONFIG.env.lighting.maxPointLights)만 씁니다.
 //                 플레이어와 가까운 화로에 붙이고, 나머지 화로의 빛은 빛 번짐으로만 나타냅니다
@@ -18,7 +19,8 @@ import { markGlow } from "./postfx.js";
 // 왜 빛 번짐을 그려 넣는가: 이 게임의 바닥과 벽은 조명을 받지 않는 재질이라 포인트 라이트를 놓아도 밝아지지 않습니다.
 // 그래서 "빛이 닿은 것처럼 보이는 그림"을 바닥과 벽 위에 얹습니다. 포인트 라이트는 캐릭터와 몹에 조명색을 묻히는 데 씁니다
 //
-// 규칙(docs/ART_DIRECTION.md): 광원과 빛 번짐은 벽 쪽에만 둡니다. 밝기는 강조색(금, 보라, 흰색)보다 낮게 둡니다
+// 규칙(docs/ART_DIRECTION.md): 광원과 빛 번짐은 벽 쪽에만 둡니다. 밝기는 강조색(금, 보라, 흰색)보다 낮게 둡니다.
+// 화면을 흑백으로 바꿨을 때 환경 광원이 방 가운데와 캐릭터보다 밝으면 안 됩니다(시각적 위계)
 // ─────────────────────────────────────────────
 
 const lightGroup = new THREE.Group();
@@ -82,10 +84,22 @@ function biome() {
   return CONFIG.env.biomes[CONFIG.env.biome];
 }
 
+// 환경 광원의 색: 바이옴의 조명색에서 채도와 명도를 낮춘 색(색상은 그대로). 화로의 불꽃과 빛 번짐, 외곽 장식 띠가 씁니다.
+// 조명색을 그대로 쓰면 벽 쪽이 화면에서 가장 눈에 띄어서, 시선이 전투 공간(방 가운데와 캐릭터)에 머물도록 한 단계 눌러 둡니다.
+// 배수는 CONFIG.env.lighting의 glowSaturation, glowValue. 색 고르는 도구의 "채도(S)"와 "명도(V)" 막대를 내리는 것과 같은 계산입니다
+export function envLightColor() {
+  const cfg = CONFIG.env.lighting;
+  const c = new THREE.Color(biome().lightColor).convertLinearToSRGB();   // 화면에 보이는 값(0 ~ 1)으로
+  const max = Math.max(c.r, c.g, c.b);
+  // 채도 낮추기: 가장 큰 성분은 그대로 두고 나머지 둘을 그쪽으로 끌어올립니다(셋이 같아지면 회색). 색상은 바뀌지 않습니다
+  const tone = function (v) { return (max - (max - v) * cfg.glowSaturation) * cfg.glowValue; };
+  return new THREE.Color().setRGB(tone(c.r), tone(c.g), tone(c.b), THREE.SRGBColorSpace);
+}
+
 // 화로 하나를 뒤쪽 벽에 겁니다. x 가로 위치, wallZ 벽의 앞면
 function addBrazier(x, wallZ, index) {
   const cfg = CONFIG.env.lightTypes.brazier;
-  const color = new THREE.Color(biome().lightColor);
+  const color = envLightColor();
   const k = cfg.size;                       // 크기 배수
   const out = 0.45 * k;                     // 그릇의 중심이 벽에서 나온 거리
   const y = cfg.height;

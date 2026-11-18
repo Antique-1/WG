@@ -3,7 +3,7 @@ import { CONFIG } from "./config.js";
 import { hash01, pickWeighted } from "./utils.js";
 import { scene } from "./scene.js";
 import { markGlow } from "./postfx.js";
-import { buildLights } from "./lighting.js";
+import { buildLights, envLightColor } from "./lighting.js";
 import { getModel, releaseModel } from "./models.js";
 import { tileTexture, emblemTexture } from "./tempart.js";
 import { edgeBandTextures } from "./patterns.js";
@@ -17,6 +17,7 @@ import { edgeBandTextures } from "./patterns.js";
 //   벽 밑 바닥   벽이 선 자리까지 깔리는 어두운 판. 문짝 앞의 좁은 틈으로만 보입니다
 //   바닥 타일    칸마다 타일 하나. 시드로 정해진 종류와 방향
 //   접지 그림자  벽과 바닥이 만나는 선을 따라 끊기지 않고 도는 가는 어두운 띠. 벽이 바닥에 붙어 서 있는 것처럼 보이게 합니다
+//   가운데 조명  방 가운데(전투 공간)의 바닥을 가장자리보다 조금 밝게 하는 둥근 그라데이션
 //   외곽 타일의 빛  방 가장자리의 타일 줄을 따라 도는 굵은 장식 띠(두 줄의 선 + 되풀이 무늬 + 귀퉁이 사각 장식이 빛남)
 //                 + 띠 둘레 바닥과 벽 아랫부분에 살짝 번지는 빛.
 //                 디렉터가 "유지하는 요소"로 정한 것입니다. 벽이나 다른 작업을 하다가 빼지 않습니다
@@ -47,6 +48,7 @@ let roomGeometries = [];   // 이 방에서만 쓰는 도형. 다음 방을 만�
 const Y_BASE = -0.01;        // 벽 밑 바닥은 바닥 타일보다 살짝 아래
 const Y_CONTACT = 0.004;     // 접지 그림자
 const Y_EDGE_BASE = 0.002;   // 외곽 장식 띠의 바탕(접지 그림자와 빛 번짐이 그 위에 얹힙니다)
+const Y_CENTER_LIGHT = 0.003; // 가운데 조명
 const Y_EDGE_SPILL = 0.0045; // 외곽 타일의 빛이 바닥에 번진 것
 const Y_EDGE_LINE = 0.006;   // 외곽 장식 띠의 빛나는 무늬와 선
 const Y_PILLAR_RING = 0.008;
@@ -60,7 +62,8 @@ function palette() {
   return CONFIG.env.biomes[CONFIG.env.biome];
 }
 
-// 장식이 내는 빛의 색: CONFIG.colors.decorGlow(지금 바이옴의 조명색을 가리킵니다)
+// 장식이 내는 빛의 색: CONFIG.colors.decorGlow(지금 바이옴의 조명색을 가리킵니다). 방 안 기둥의 고리가 씁니다.
+// 외곽 장식 띠는 2026-11-18부터 채도와 명도를 낮춘 색(lighting.js의 envLightColor)을 씁니다
 function decorGlow() {
   return new THREE.Color(CONFIG.colors.decorGlow);
 }
@@ -277,6 +280,45 @@ function loopStrip(loops) {
   return geometry;
 }
 
+// ── 가운데 조명 ──
+// 방 가운데(전투 공간)의 바닥을 가장자리보다 조금 밝게 합니다. 바닥은 조명을 받지 않는 재질이라, 진짜 조명 대신
+// 가운데가 밝고 가장자리로 갈수록 사라지는 둥근 그라데이션을 "색을 더하는 방식"으로 깝니다.
+// 시선이 벽 쪽(화로, 장식 띠)이 아니라 싸우는 곳에 머물게 하려는 것입니다(docs/ART_DIRECTION.md의 "시각적 위계")
+function makePoolTexture() {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  // 가운데는 평평하게 밝고, 바깥으로 갈수록 천천히 → 빠르게 → 천천히 사라집니다(경계가 눈에 띄지 않게)
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16;
+    const v = Math.round(255 * (1 - t * t * (3 - 2 * t)));
+    gradient.addColorStop(t, "rgb(" + v + "," + v + "," + v + ")");
+  }
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+const centerLightMaterial = new THREE.MeshBasicMaterial({
+  map: makePoolTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+});
+
+function addCenterLight(halfW, halfH) {
+  const cfg = CONFIG.env.centerLight;
+  if (cfg.boost <= 1 || cfg.reach <= 0) return;
+  // 더할 색 = (바닥 색 × boost) − 바닥 색. 한가운데의 바닥이 바닥 색의 boost배로 보이게 됩니다(색상은 바닥 그대로)
+  centerLightMaterial.color.copy(shade(palette().floor, cfg.boost)).sub(new THREE.Color(palette().floor));
+  const mesh = new THREE.Mesh(unitPlane, centerLightMaterial);
+  mesh.scale.set(halfW * 2 * cfg.reach, 1, halfH * 2 * cfg.reach);
+  mesh.position.y = Y_CENTER_LIGHT;
+  mesh.renderOrder = -3;   // 문양, 그림자, 공격 예고보다 먼저 그려서 그 밑에 깔리게 합니다
+  artGroup.add(mesh);
+}
+
 // ── 접지 그림자 ──
 // 색을 곱하는 재질: 그려지는 색이 뒤의 색에 곱해집니다(흰색은 그대로 두고, 어두울수록 뒤를 어둡게 만듭니다)
 const contactMaterial = new THREE.MeshBasicMaterial({
@@ -410,7 +452,7 @@ const lightMaterial = new THREE.MeshBasicMaterial({
 function addEdgeGlow(halfW, halfH, doorXs) {
   const cfg = CONFIG.env.edgeGlow;
   if (cfg.glow <= 0) return;
-  const color = decorGlow();
+  const color = envLightColor();   // 바이옴 조명색에서 채도와 명도를 낮춘 색(lighting.js)
   const black = new THREE.Color(0, 0, 0);
 
   // 1) 장식 띠
@@ -471,12 +513,11 @@ function addEdgeGlow(halfW, halfH, doorXs) {
     }
   }
 
-  // 2) 바닥에 번진 빛: 띠의 가운데에서 멀어질수록 약해집니다. 벽 쪽으로는 벽까지, 방 안쪽으로는 spillReach까지
-  if (cfg.spill > 0) {
+  // 2) 바닥에 번진 빛: 띠의 가운데에서 멀어질수록 약해집니다. 벽 쪽으로는 벽에서 0, 방 안쪽으로는 spillReach에서 0이 됩니다
+  if (cfg.spill > 0 && cfg.spillReach > 0) {
     const center = cfg.offset + cfg.width / 2;   // 띠의 가운데가 벽에서 떨어진 거리
-    const reach = Math.max(cfg.spillReach, center);
     const loop = function (fromWall) {   // fromWall: 벽에서 방 안쪽으로 떨어진 거리
-      const fade = Math.max(0, 1 - Math.abs(fromWall - center) / reach);
+      const fade = fromWall <= center ? fromWall / center : Math.max(0, 1 - (fromWall - center) / cfg.spillReach);
       return {
         hw: Math.max(0, halfW - fromWall), hh: Math.max(0, halfH - fromWall), y: Y_EDGE_SPILL,
         color: color.clone().multiplyScalar(cfg.spill * fade * fade),
@@ -566,8 +607,8 @@ function addWalls(halfW, halfH, doorXs) {
   addBox(boxes, from, topW, 0, cfg.height, -outerH, -halfH, wallTop, wallSide);
 
   // 문틀: 양쪽 기둥과 윗틀. 벽보다 높고, 벽과 구분되게 바이옴의 trim 색을 씁니다(윗면과 옆면의 밝기 차이는 벽과 같은 비율)
-  const frameTop = shade(palette().trim, 1);
-  const frameSide = shade(palette().trim, cfg.sideShade / cfg.topShade);
+  const frameTop = shade(palette().trim, door.frameShade);
+  const frameSide = shade(palette().trim, door.frameShade * cfg.sideShade / cfg.topShade);
   for (const x of doorXs) {
     const inner = door.width / 2;
     const lintel = door.frameHeight - door.frameWidth;   // 윗틀의 아랫면 높이 = 문짝의 높이
@@ -698,6 +739,7 @@ export function buildRoomArt(options) {
   const halfH = options.h / 2;
 
   placeFloor(nx, nz, options.seed);
+  addCenterLight(halfW, halfH);     // 방 가운데의 바닥을 조금 밝게(시선을 전투 공간으로)
   addWalls(halfW, halfH, options.doorXs || []);
   addEdgeGlow(halfW, halfH, options.doorXs || []);   // 외곽 타일의 빛(유지하는 요소)
   buildLights({ halfW: halfW, halfH: halfH, doorXs: options.doorXs || [] });   // 바이옴의 광원(화로 등)과 환경광 색조
