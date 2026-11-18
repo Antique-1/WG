@@ -432,7 +432,9 @@ export const CONFIG = {
   //   pillarGap  기둥끼리 떨어져야 하는 최소 거리(타일 칸 수. 가운데에서 가운데까지). 자리가 모자라면 기둥이 덜 놓일 수 있습니다
   // 방의 크기(칸): 가로 minW ~ maxW, 세로 minH ~ maxH에서 무작위. 2026-11-18에 가로와 세로를 타일 한 칸(2칸 길이)씩 늘렸습니다
   // (그전: 가로 24 ~ 36, 세로 18 ~ 24)
-  room: { minW: 26, maxW: 38, minH: 20, maxH: 26, minPillars: 2, maxPillars: 4, pillarGap: 4 },
+  // 2026-11-18: minW 26 → 30. 디렉터가 "좁게 느껴지는 방이 자주 나온다"고 해서 가장 좁은 방 두 단계(타일 13칸, 14칸)를 뺐습니다.
+  // 화면 가로에 타일 20칸이 보이므로(camera.follow.viewTilesAcross) 방의 가로 타일 수 ÷ 20이 방이 화면 폭에서 차지하는 비율입니다
+  room: { minW: 30, maxW: 38, minH: 20, maxH: 26, minPillars: 2, maxPillars: 4, pillarGap: 4 },
 
   // 카메라. 세 가지를 따로 고릅니다: 투영 방식(projection), 눕힌 각도(angle), 화면에 담는 방식(framing).
   // 셋 다 "목록 + 지금 쓰는 번호"로 되어 있고, 게임 중 디버그 키로 차례로 바꿔 볼 수 있습니다(P 투영, C 각도, F 화면에 담는 방식).
