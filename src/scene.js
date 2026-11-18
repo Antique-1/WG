@@ -22,7 +22,16 @@ const orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
 const perspCamera = new THREE.PerspectiveCamera(30, 1, 1, 400);
 export let camera = orthoCamera;
 
-const LOOK_AHEAD = 1.5;              // "캐릭터를 따라감": 카메라가 캐릭터보다 이만큼 앞(화면 아래쪽)을 봅니다
+// "캐릭터를 따라감"일 때의 상태
+const look = { x: 0, z: 0 };         // 카메라가 지금 보는 점(바닥 위). 캐릭터 쪽으로 부드럽게 따라갑니다
+let lookSnap = true;                 // 다음 프레임에 따라가는 과정 없이 바로 그 자리로 옮길지(방이 새로 만들어졌을 때)
+let halfViewWidth = 0;               // 보는 점의 깊이에서 화면의 가로 절반에 들어오는 범위(칸)
+let followFit = false;               // 방의 크기를 알고 있어서 확대와 가장자리 제한을 쓰는지
+// 가장자리 제한: 보는 점이 벗어나면 안 되는 범위. 방이 화면보다 작은 방향은 min > max가 되고, 그때는 가운데에 고정합니다
+let lookMinX = 0;
+let lookMaxX = 0;
+let lookMinZ = 0;
+let lookMaxZ = 0;
 const back = new THREE.Vector3();    // 보는 점에서 카메라 쪽으로 가는 방향(눕힌 각도에서 나옵니다)
 let distance = 0;                    // 보는 점에서 카메라까지의 거리
 let roomInfo = null;                 // 지금 방의 크기(frameRoom이 받습니다). "방에 맞춤"에 씁니다
@@ -80,10 +89,15 @@ function setupCamera() {
   camera.lookAt(0, 0, 0);
 
   roomFit = framing.type === "room" && roomInfo !== null;
+  followFit = framing.type !== "room" && roomInfo !== null;
   // 화면의 세로 절반에 들어오는 범위(보는 점의 깊이에서, 칸)
-  //   캐릭터를 따라감: 각도마다 정해 둔 viewHeight
+  //   캐릭터를 따라감: 화면의 가로에 방 폭의 follow.visible만큼이 보이도록
   //   방에 맞춤: 바닥의 좌우 폭이 화면 폭의 fill만큼 차도록
-  const halfView = roomFit ? roomInfo.halfW / cfg.fill / aspect : angle.viewHeight / 2;
+  //   방이 아직 없을 때: 각도마다 정해 둔 viewHeight
+  let halfView = angle.viewHeight / 2;
+  if (roomFit) halfView = roomInfo.halfW / cfg.fill / aspect;
+  else if (followFit) halfView = roomInfo.halfW * cfg.follow.visible / aspect;
+  halfViewWidth = halfView * aspect;
   if (isOrtho) {
     orthoCamera.left = -halfView * aspect;
     orthoCamera.right = halfView * aspect;
@@ -93,7 +107,7 @@ function setupCamera() {
   } else {
     // 원근 카메라: 시야각이 좁을수록 같은 범위를 담으려면 멀리 물러나야 합니다
     let fov = projection.fov;
-    if (roomFit && projection.backRatio) {
+    if (roomInfo !== null && projection.backRatio) {
       // 방의 뒤쪽 폭 ÷ 앞쪽 폭 = (거리 − 방의 깊이 절반) ÷ (거리 + 방의 깊이 절반). 이 값이 backRatio 이상이 되는 거리를 구하고,
       // 그 거리에서 같은 범위가 화면에 담기도록 시야각을 좁힙니다(방의 깊이는 카메라가 보는 방향으로 잰 것)
       const reach = roomInfo.halfH * Math.cos(pitch);
@@ -114,6 +128,16 @@ function setupCamera() {
       lookTop = solveLook(roomInfo.topHeight + cfg.topMargin, -roomInfo.halfH, 1);
       lookBottom = solveLook(0, roomInfo.halfH + cfg.bottomMargin, -1);
     }
+    if (followFit) {
+      // 가장자리 제한: 화면에 벽 바깥이 edge만큼만 보이는 자리까지만 갈 수 있습니다.
+      //   세로: "벽에서 edge만큼 바깥의 바닥 점"이 화면의 맨 위(뒤쪽)·맨 아래(앞쪽)에 딱 걸리는 자리
+      //   가로: 방의 절반 + edge − 화면의 가로 절반
+      const edge = cfg.follow.edgeTiles * CONFIG.env.tileSize;
+      lookMinZ = solveLook(0, -roomInfo.halfH - edge, 1);
+      lookMaxZ = solveLook(0, roomInfo.halfH + edge, -1);
+      lookMaxX = roomInfo.halfW + edge - halfViewWidth;
+      lookMinX = -lookMaxX;
+    }
   };
   fitDepth();
   if (roomFit && !isOrtho) {
@@ -128,7 +152,7 @@ function setupCamera() {
       fitDepth();
     }
   }
-  placeCamera(0, LOOK_AHEAD);
+  placeCamera(look.x, look.z);
   camera.updateMatrixWorld();
 }
 setupCamera();
@@ -137,6 +161,7 @@ setupCamera();
 //   info: { halfW, halfH 걸을 수 있는 범위의 절반 크기, topHeight 뒤쪽 벽에서 화면에 담을 높이(문틀 꼭대기) }
 export function frameRoom(info) {
   roomInfo = info;
+  lookSnap = true;   // 새 방에서는 그전 방의 자리에서 미끄러져 오지 않고 바로 캐릭터를 비춥니다
   setupCamera();
 }
 
@@ -195,17 +220,45 @@ window.addEventListener("resize", function () {
 // 카메라와 그림자용 조명이 target(플레이어 위치)을 따라가게 합니다.
 // 각도는 그대로 두고 위치만 같이 옮기므로 플레이어가 항상 화면의 같은 자리에 보입니다.
 // shake는 화면 흔들림 세기로, 그만큼 카메라 위치를 무작위로 흔듭니다
-export function followTarget(target, shake) {
+export function followTarget(target, shake, dt, aim) {
+  const cfg = CONFIG.camera.follow;
   let x = target.x;
-  let z = target.z + LOOK_AHEAD;
+  let z = target.z + cfg.lookAhead;
   if (roomFit) {
     // 방에 맞춤: 좌우로는 방의 한가운데에 고정. 세로는 방이 다 들어오면 가운데에 멈춰 있고,
     // 넘치면 "문틀 꼭대기가 화면 맨 위에 오는 자리"와 "바닥등이 화면 맨 아래에 오는 자리" 사이에서 캐릭터를 따라갑니다
     x = 0;
     if (lookBottom <= lookTop) z = (lookBottom + lookTop) / 2;
     else z = Math.max(lookTop, Math.min(lookBottom, z));
+    look.x = x;
+    look.z = z;
+  } else {
+    // 캐릭터를 따라감
+    // 1) 조준 보정: 마우스가 가리키는 쪽으로 화면을 조금 밀어 줍니다(마우스가 화면 끝에 있을 때 화면 폭의 aimShift만큼)
+    if (aim && cfg.aimShift > 0) {
+      const shift = cfg.aimShift * halfViewWidth * 2;
+      x += Math.max(-1, Math.min(1, aim.x)) * shift;
+      z -= Math.max(-1, Math.min(1, aim.y)) * shift;   // 화면의 위쪽은 방의 뒤쪽(z가 작은 쪽)
+    }
+    // 2) 가장자리 제한: 방 밖이 너무 많이 보이는 자리로는 가지 않습니다. 방이 화면보다 작은 방향은 방의 가운데에 고정합니다
+    if (followFit) {
+      x = lookMinX > lookMaxX ? 0 : Math.max(lookMinX, Math.min(lookMaxX, x));
+      z = lookMinZ > lookMaxZ ? (lookMinZ + lookMaxZ) / 2 : Math.max(lookMinZ, Math.min(lookMaxZ, z));
+    }
+    // 3) 감속 보간: 가야 할 자리까지 남은 거리의 일정 비율만큼씩 다가갑니다. 멀면 빨리, 가까우면 천천히 움직여서 살짝 늦게 부드럽게 따라옵니다.
+    //    (프레임 시간이 달라져도 같은 빠르기가 되도록 지수 꼴로 계산합니다)
+    if (lookSnap || !(cfg.speed > 0) || !(dt > 0)) {
+      look.x = x;
+      look.z = z;
+    } else {
+      const step = 1 - Math.exp(-cfg.speed * dt);
+      look.x += (x - look.x) * step;
+      look.z += (z - look.z) * step;
+    }
+    lookSnap = false;
   }
-  placeCamera(x + (Math.random() - 0.5) * shake, z + (Math.random() - 0.5) * shake);
+  placeCamera(look.x + (Math.random() - 0.5) * shake, look.z + (Math.random() - 0.5) * shake);
+  camera.updateMatrixWorld();
   sun.position.copy(target).add(SUN_OFFSET);
   sun.target.position.copy(target);
 }

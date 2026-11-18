@@ -49,6 +49,13 @@
     }
     #message.show { opacity: 1; }
 
+    /* 화면 밖 표시: 화면에 보이지 않는 몹과 열린 문의 방향을 가리키는 화살표(edgearrows.js가 만들어 넣습니다) */
+    #edgeArrows { position: absolute; inset: 0; overflow: hidden; }
+    .edgeArrow {
+      position: absolute; left: 0; top: 0; display: none;
+      clip-path: polygon(100% 50%, 0% 0%, 22% 50%, 0% 100%);   /* 오른쪽을 가리키는 화살촉 */
+      filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
+    }
     #toast {
       position: absolute; left: 50%; top: 72px; transform: translateX(-50%);
       background: rgba(16, 20, 28, 0.88); border: 1px solid rgba(255,255,255,0.18);
@@ -142,6 +149,7 @@
         <div id="statLoot">환금 아이템 0개 (값 0)</div>
       </div>
     </div>
+    <div id="edgeArrows"></div>
     <div id="message"></div>
     <div id="toast"></div>
     <div id="bossBar">
