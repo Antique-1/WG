@@ -3,8 +3,8 @@ import { CONFIG } from "./config.js";
 import { hash01, pickWeighted } from "./utils.js";
 import { scene } from "./scene.js";
 import { markGlow } from "./postfx.js";
-import { buildLights, brazierSpots, glowTexture } from "./lighting.js";
-import { tileLight, lightLevel } from "./floorlight.js";
+import { buildLights, brazierSpots } from "./lighting.js";
+import { tileLight, lightShare } from "./floorlight.js";
 import { getModel, releaseModel } from "./models.js";
 import { tileTexture, emblemTexture } from "./tempart.js";
 import { edgeBandTextures } from "./patterns.js";
@@ -17,7 +17,8 @@ import { edgeBandTextures } from "./patterns.js";
 // 그리는 것
 //   벽 밑 바닥   벽이 선 자리까지 깔리는 어두운 판. 문짝 앞의 좁은 틈으로만 보입니다
 //   바닥 타일    칸마다 타일 하나. 시드로 정해진 종류와 방향.
-//                타일마다 광원(화로, 외곽 띠, 기둥 밑동)에서 받는 빛을 계산해서 타일 전체를 "빛을 받은 색"으로 칠합니다(타일별 조명).
+//                타일의 네 모서리마다 광원(화로, 외곽 띠, 기둥 밑동)에서 받는 빛을 계산해서 타일을 "빛을 받은 색"으로 칠합니다(타일별 조명).
+//                타일 안에서는 네 모서리의 색이 부드럽게 이어지고, 이웃한 타일과 모서리를 같이 써서 경계에서도 색이 이어집니다.
 //                빛을 받는 타일에는 광원 쪽 변에 가는 밝은 선을 넣고, 줄눈은 어두운 색으로 덧그립니다
 //   접지 그림자  벽과 바닥이 만나는 선을 따라 끊기지 않고 도는 가는 어두운 띠. 벽이 바닥에 붙어 서 있는 것처럼 보이게 합니다
 //   외곽 타일의 빛  방 가장자리의 타일 줄을 따라 도는 굵은 장식 띠(두 줄의 선 + 되풀이 무늬 + 귀퉁이 사각 장식이 빛남)
@@ -50,7 +51,6 @@ let roomGeometries = [];   // 이 방에서만 쓰는 도형. 다음 방을 만�
 const Y_BASE = -0.01;        // 벽 밑 바닥은 바닥 타일보다 살짝 아래
 const Y_TILE_EDGE = 0.0008;  // 빛을 받는 타일의 밝은 모서리 선
 const Y_SEAM = 0.0012;       // 줄눈(타일 사이의 틈)
-const Y_WASH = 0.003;        // 옅은 빛 번짐
 const Y_CONTACT = 0.004;     // 접지 그림자
 const Y_EDGE_BASE = 0.002;   // 외곽 장식 띠의 바탕(접지 그림자와 빛 번짐이 그 위에 얹힙니다)
 const Y_EDGE_SPILL = 0.0045; // 외곽 타일의 빛이 바닥에 번진 것
@@ -99,10 +99,68 @@ function tileScale() {
   return new THREE.Matrix4().makeScale(t, 1, t);
 }
 
+// 타일 재질을 만듭니다. 보통의 "조명을 받지 않는 재질"에, 타일마다 네 모서리의 색을 받아 타일 안에서 부드럽게 이어 곱하는 처리를 덧붙입니다.
+// (타일별 조명: 타일 한 장의 색을 하나로 정하면 타일 단위로 뚝뚝 끊어져 보여서, 모서리마다 색을 주고 그 사이를 잇습니다)
+//   타일마다 받는 값(placeTiles가 도형에 붙입니다): tileCenter 타일의 가운데, tileC00 ~ tileC11 네 모서리의 색
+//   모서리의 이름: 첫 숫자는 가로(0 = 왼쪽, 1 = 오른쪽), 둘째 숫자는 세로(0 = 뒤쪽, 1 = 앞쪽)
+// 타일이 90도씩 돌려 놓여 있어도 되도록, 모서리는 타일의 그림이 아니라 방의 방향(가로 x, 세로 z)을 기준으로 잡습니다
+function tileMaterial(map) {
+  const material = new THREE.MeshBasicMaterial({ map: map });
+  material.onBeforeCompile = function (shader) {
+    shader.uniforms.tileSize = { value: CONFIG.env.tileSize };
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", [
+        "#include <common>",
+        "uniform float tileSize;",
+        "attribute vec2 tileCenter;",
+        "attribute vec3 tileC00;",
+        "attribute vec3 tileC10;",
+        "attribute vec3 tileC01;",
+        "attribute vec3 tileC11;",
+        "varying vec2 vTileAt;",
+        "varying vec3 vTileC00;",
+        "varying vec3 vTileC10;",
+        "varying vec3 vTileC01;",
+        "varying vec3 vTileC11;",
+      ].join("\n"))
+      .replace("#include <begin_vertex>", [
+        "#include <begin_vertex>",
+        "#ifdef USE_INSTANCING",
+        "  vec4 tilePlaced = instanceMatrix * vec4(transformed, 1.0);",
+        "#else",
+        "  vec4 tilePlaced = vec4(transformed, 1.0);",
+        "#endif",
+        // 타일 안에서의 자리(0 ~ 1): 가로는 x, 세로는 z
+        "vTileAt = clamp((tilePlaced.xz - tileCenter) / tileSize + 0.5, 0.0, 1.0);",
+        "vTileC00 = tileC00;",
+        "vTileC10 = tileC10;",
+        "vTileC01 = tileC01;",
+        "vTileC11 = tileC11;",
+      ].join("\n"));
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", [
+        "#include <common>",
+        "varying vec2 vTileAt;",
+        "varying vec3 vTileC00;",
+        "varying vec3 vTileC10;",
+        "varying vec3 vTileC01;",
+        "varying vec3 vTileC11;",
+      ].join("\n"))
+      .replace("#include <color_fragment>", [
+        "#include <color_fragment>",
+        // 네 모서리의 색을 타일 안에서의 자리에 따라 섞어 곱합니다
+        "diffuseColor.rgb *= mix(mix(vTileC00, vTileC10, vTileAt.x), mix(vTileC01, vTileC11, vTileAt.x), vTileAt.y);",
+      ].join("\n"));
+  };
+  // 같은 처리를 한 재질끼리만 셰이더를 같이 쓰게 하는 이름표
+  material.customProgramCacheKey = function () { return "tile-corners"; };
+  return material;
+}
+
 function tempFloorKit(id) {
   return [{
     geometry: unitPlane, matrix: tileScale(),
-    material: new THREE.MeshBasicMaterial({ map: tileTexture(id) }),
+    material: tileMaterial(tileTexture(id)),
     tint: new THREE.Color(1, 1, 1), authored: false,
   }];
 }
@@ -146,7 +204,7 @@ function modelKit(modelName) {
     if (match) tint.multiplyScalar(1 / toLinear(meanValue(src)));
     parts.push({
       geometry: child.geometry, matrix: child.matrixWorld.clone(),
-      material: new THREE.MeshBasicMaterial({ map: src.map }),
+      material: tileMaterial(src.map),
       tint: tint, authored: !match,
     });
   });
@@ -173,12 +231,14 @@ function getKit(tile) {
 // ── 놓기 ──
 const cellMatrix = new THREE.Matrix4();
 const partMatrix = new THREE.Matrix4();
-const white = new THREE.Color(1, 1, 1);
 
 // 지금 방의 바닥 정보. 타일별 조명을 다시 계산할 때(refreshFloorLight) 씁니다
 let floorCells = [];        // 칸마다 { ix, iz, x, z, value, authored, meshes: [인스턴스 묶음], index: 묶음 안에서의 번호 }
-let floorInfo = null;       // { halfW, halfH, doorXs, pillars, kind, seed }
+let floorInfo = null;       // { halfW, halfH, doorXs, pillars, kind, seed, nx, nz }
 let floorEdgeMesh = null;   // 빛을 받는 타일의 밝은 모서리 선(조명을 다시 계산하면 새로 만듭니다)
+
+// 타일마다 따로 주는 값들의 이름과 칸 수(tileMaterial의 셰이더가 받는 것과 같아야 합니다)
+const TILE_ATTRIBUTES = [["tileCenter", 2], ["tileC00", 3], ["tileC10", 3], ["tileC01", 3], ["tileC11", 3]];
 
 // 킷 하나를 여러 자리에 놓습니다. spots: [{ x, z, turn, meshes }]
 //   turn  90도 단위로 돌린 횟수(위에서 봤을 때 반시계 방향). 타일의 색은 여기서 정하지 않고 lightFloor가 칠합니다
@@ -186,12 +246,22 @@ function placeTiles(parts, spots) {
   if (spots.length === 0) return;
   for (const part of parts) {
     part.material.color.copy(part.tint);
-    const mesh = new THREE.InstancedMesh(part.geometry, part.material, spots.length);
+    // 타일마다 따로 주는 값(네 모서리의 색 등)은 도형에 붙여야 해서, 이 방에서만 쓰는 도형을 하나 만듭니다.
+    // 꼭짓점 자료는 킷의 도형 것을 그대로 가리키게 해서 복사하지 않습니다
+    const geometry = new THREE.BufferGeometry();
+    geometry.index = part.geometry.index;
+    for (const name in part.geometry.attributes) geometry.setAttribute(name, part.geometry.attributes[name]);
+    for (const item of TILE_ATTRIBUTES) {
+      geometry.setAttribute(item[0], new THREE.InstancedBufferAttribute(new Float32Array(spots.length * item[1]), item[1]));
+    }
+    roomGeometries.push(geometry);
+
+    const mesh = new THREE.InstancedMesh(geometry, part.material, spots.length);
     for (let i = 0; i < spots.length; i++) {
       const s = spots[i];
       cellMatrix.makeRotationY(s.turn * Math.PI / 2).setPosition(s.x, 0, s.z);
       mesh.setMatrixAt(i, partMatrix.multiplyMatrices(cellMatrix, part.matrix));
-      mesh.setColorAt(i, white);
+      geometry.attributes.tileCenter.setXY(i, s.x, s.z);
       s.meshes.push(mesh);
       s.index = i;
     }
@@ -239,19 +309,14 @@ function placeFloor(nx, nz, seed) {
     // hash01의 마지막 숫자는 "같은 칸에서 서로 다른 용도의 값"을 얻기 위한 번호입니다
     const isVariant = variants.length > 0 && (bases.length === 0 || hash01(seed, cell.ix, cell.iz, 1) < cell.edge * scale);
     const tile = pickWeighted(isVariant ? variants : bases, hash01(seed, cell.ix, cell.iz, 2));
-    // 명도: 타일마다 조금씩 다르게. 열에 하나쯤(oddChance)은 눈에 띄게 어둡거나 밝은 타일입니다
-    let value = floorValue + (hash01(seed, cell.ix, cell.iz, 4) * 2 - 1) * cfg.valueJitter;
-    if (hash01(seed, cell.ix, cell.iz, 5) < cfg.oddChance) {
-      const side = hash01(seed, cell.ix, cell.iz, 6) < 0.5 ? -1 : 1;
-      value = floorValue + side * cfg.oddJitter * (0.7 + 0.3 * hash01(seed, cell.ix, cell.iz, 7));
-    }
     if (!spotsByTile.has(tile)) spotsByTile.set(tile, []);
     const spot = {
       ix: cell.ix, iz: cell.iz,
       x: (cell.ix - cx) * t,
       z: (cell.iz - cz) * t,
       turn: Math.floor(hash01(seed, cell.ix, cell.iz, 3) * 4),
-      value: value,
+      // 명도: 타일마다 아주 조금씩 다르게(타일의 개성은 작은 차이로만 둡니다)
+      value: floorValue + (hash01(seed, cell.ix, cell.iz, 4) * 2 - 1) * cfg.valueJitter,
       authored: false,
       meshes: [],
       index: 0,
@@ -272,6 +337,8 @@ function placeFloor(nx, nz, seed) {
 
 // ── 타일별 조명 ──
 // 바닥 타일을 "빛을 받은 색"으로 칠합니다. 계산은 floorlight.js, 수치는 CONFIG.env.floorLight
+//   타일의 네 모서리(이웃한 타일과 같이 쓰는 점)마다 받는 빛을 계산해 색을 정하고, 타일 안에서는 그 넷을 부드럽게 잇습니다(tileMaterial).
+//   그래서 타일의 경계에서 색이 끊기지 않습니다. tileStep을 올리면 타일마다 "가운데에서 받은 빛의 색" 쪽으로 당겨져 타일 단위로 끊어집니다
 const tileEdgeMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
 const seamMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 
@@ -308,19 +375,43 @@ function floorSources() {
   return sources;
 }
 
-// 타일마다 받는 빛을 계산해서 색을 칠하고, 빛을 받는 타일의 밝은 모서리 선을 새로 만듭니다.
+// 바닥의 색을 칠하고, 빛을 받는 타일의 밝은 모서리 선을 새로 만듭니다.
 // 방을 만들 때 한 번, 그리고 광원의 상태가 바뀔 때(refreshFloorLight)만 부릅니다
 function lightFloor() {
   if (!floorInfo) return;
   const cfg = CONFIG.env.floorLight;
   const t = CONFIG.env.tileSize;
-  const seed = floorInfo.seed;
+  const nx = floorInfo.nx;
+  const nz = floorInfo.nz;
   const sources = floorSources();
   const light = new THREE.Color(palette().lightColor);
   const floorLinear = new THREE.Color(palette().floor);
   const floorValue = valueOf(palette().floor);
   const emblem = CONFIG.env.emblem;
   const emblemRadius = emblem.opacity > 0 ? (floorInfo.kind === "boss" ? emblem.bossSize : emblem.size) / 2 : 0;
+  const step = Math.max(0, Math.min(1, cfg.tileStep));
+
+  // 자리 (x, z)가 받는 빛의 비율(0 ~ 1)과, 가장 많이 비추는 광원 쪽 방향
+  const lightAt = function (x, z) {
+    const got = tileLight(x, z, sources, cfg.falloff);
+    let share = lightShare(got.amount, cfg.cap, cfg.steps);
+    // 방 가운데의 문양 영역: 문양이 묻히지 않게 조금만 받습니다
+    if (Math.hypot(x, z) < emblemRadius) share = Math.min(share, cfg.emblemCap);
+    return { share: share, dirX: got.dirX, dirZ: got.dirZ };
+  };
+  // 빛을 share만큼 받은 바닥의 색
+  const colorOf = function (share) {
+    return share > 0 ? mixSeen(floorLinear, light, cfg.mix * share) : floorLinear.clone();
+  };
+
+  // 모서리(격자의 교차점)마다의 색. 가로 nx + 1개 × 세로 nz + 1개
+  const cornerColors = [];
+  for (let iz = 0; iz <= nz; iz++) {
+    for (let ix = 0; ix <= nx; ix++) {
+      cornerColors.push(colorOf(lightAt(-floorInfo.halfW + ix * t, -floorInfo.halfH + iz * t).share));
+    }
+  }
+  const cornerAt = function (ix, iz) { return cornerColors[iz * (nx + 1) + ix]; };
 
   const half = t / 2 - cfg.seam.width / 2;   // 타일의 가운데에서 줄눈 안쪽 가장자리까지
   const positions = [];
@@ -334,46 +425,52 @@ function lightFloor() {
   };
 
   const touched = new Set();
-  const ratio = new THREE.Color();
+  const mixed = new THREE.Color();
+  const tint = new THREE.Color();
   for (const cell of floorCells) {
-    const got = tileLight(cell.x, cell.z, sources, cfg.falloff);
-    let level = lightLevel(got.amount, cfg.cap, cfg.steps, cfg.minLight);
-    // 방 가운데의 문양 영역: 문양이 묻히지 않게 낮은 단계까지만 받습니다
-    if (Math.hypot(cell.x, cell.z) < emblemRadius) level = Math.min(level, cfg.emblemCap);
-
-    // 타일의 색: 바닥색(타일마다의 명도 차이 포함)에서 조명색 쪽으로, 받은 단계만큼 섞습니다
-    const jitter = level > 0 ? (hash01(seed, cell.ix, cell.iz, 8) * 2 - 1) * cfg.stepJitter : 0;
-    const base = shade(palette().floor, Math.max(0, cell.value + jitter) / floorValue);
-    const lit = level > 0 ? mixSeen(base, light, cfg.mix * level / cfg.steps) : base;
-    // 모델의 그림을 만든 그대로 보여 주는 타일(authored)은 색을 통째로 칠하지 않고 "기본 바닥색에 대한 비율"만 곱합니다
-    const color = cell.authored
-      ? ratio.setRGB(lit.r / Math.max(1e-4, floorLinear.r), lit.g / Math.max(1e-4, floorLinear.g), lit.b / Math.max(1e-4, floorLinear.b))
-      : lit;
+    const center = lightAt(cell.x, cell.z);
+    const flat = colorOf(center.share);   // 타일 단위로 끊어지는 방식에서의 이 타일의 색
+    // 타일의 개성: 타일마다의 작은 명도 차이를 타일 전체에 곱합니다(화면에 보이는 비율을 계산용 값으로 바꿔서)
+    const scale = toLinear(Math.max(0, cell.value)) / toLinear(floorValue);
+    const corners = [
+      ["tileC00", cornerAt(cell.ix, cell.iz)], ["tileC10", cornerAt(cell.ix + 1, cell.iz)],
+      ["tileC01", cornerAt(cell.ix, cell.iz + 1)], ["tileC11", cornerAt(cell.ix + 1, cell.iz + 1)],
+    ];
     for (const mesh of cell.meshes) {
-      mesh.setColorAt(cell.index, color);
+      for (const corner of corners) {
+        // 모서리의 색을 tileStep만큼 "이 타일의 색" 쪽으로 당깁니다(0이면 이웃과 이어지고, 1이면 타일 전체가 한 색)
+        mixed.copy(corner[1]).lerp(flat, step).multiplyScalar(scale);
+        // 모델의 그림을 만든 그대로 보여 주는 타일(authored)은 색을 통째로 칠하지 않고 "기본 바닥색에 대한 비율"만 곱합니다
+        if (cell.authored) {
+          mixed.setRGB(mixed.r / Math.max(1e-4, floorLinear.r), mixed.g / Math.max(1e-4, floorLinear.g), mixed.b / Math.max(1e-4, floorLinear.b));
+        }
+        mesh.geometry.attributes[corner[0]].setXYZ(cell.index, mixed.r, mixed.g, mixed.b);
+      }
       touched.add(mesh);
     }
 
     // 밝은 모서리 선: 가장 많이 비추는 광원을 향한 변의 안쪽(줄눈 바로 안)에 가는 선. 광원이 비스듬히 있으면 두 변에 넣습니다
-    if (level > 0 && cfg.edge.width > 0) {
-      const edgeColor = mixSeen(lit, light, cfg.edge.mix * level / cfg.steps);
-      const ax = Math.abs(got.dirX);
-      const az = Math.abs(got.dirZ);
+    if (center.share > cfg.edge.minLight && cfg.edge.width > 0) {
+      const edgeColor = mixSeen(tint.copy(flat).multiplyScalar(scale), light, cfg.edge.mix * center.share);
+      const ax = Math.abs(center.dirX);
+      const az = Math.abs(center.dirZ);
       if (ax > 0 && ax >= az * 0.5) {
-        const sx = got.dirX < 0 ? -1 : 1;
+        const sx = center.dirX < 0 ? -1 : 1;
         const xa = cell.x + sx * (half - cfg.edge.width);
         const xb = cell.x + sx * half;
         edgeQuad(Math.min(xa, xb), Math.max(xa, xb), cell.z - half, cell.z + half, edgeColor);
       }
       if (az > 0 && az >= ax * 0.5) {
-        const sz = got.dirZ < 0 ? -1 : 1;
+        const sz = center.dirZ < 0 ? -1 : 1;
         const za = cell.z + sz * (half - cfg.edge.width);
         const zb = cell.z + sz * half;
         edgeQuad(cell.x - half, cell.x + half, Math.min(za, zb), Math.max(za, zb), edgeColor);
       }
     }
   }
-  for (const mesh of touched) mesh.instanceColor.needsUpdate = true;
+  for (const mesh of touched) {
+    for (const item of TILE_ATTRIBUTES) mesh.geometry.attributes[item[0]].needsUpdate = true;
+  }
 
   // 모서리 선은 통째로 새로 만듭니다(그전 것은 치웁니다)
   if (floorEdgeMesh) {
@@ -394,6 +491,20 @@ function lightFloor() {
 // 광원의 상태가 바뀌었을 때 바닥 타일의 조명을 다시 계산합니다(room.js가 문을 열 때 부릅니다)
 export function refreshFloorLight() {
   lightFloor();
+}
+
+// 디버그: 타일 단위로 끊어지는 정도(tileStep)를 CONFIG의 tileStepDebug에 적힌 값들로 차례로 바꾸고 바닥을 다시 칠합니다.
+// 바뀐 값을 돌려줍니다. main.js가 T 키에 걸어 둡니다(값을 견줘 보는 용도. 새로 고치면 CONFIG에 적힌 값으로 돌아갑니다)
+export function cycleTileStep() {
+  const cfg = CONFIG.env.floorLight;
+  const values = cfg.tileStepDebug;
+  let next = 0;
+  for (let i = 0; i < values.length; i++) {
+    if (Math.abs(values[i] - cfg.tileStep) < 1e-6) next = (i + 1) % values.length;
+  }
+  cfg.tileStep = values[next];
+  lightFloor();
+  return cfg.tileStep;
 }
 
 // 줄눈: 타일 사이의 틈을 어두운 색으로 덧그립니다. 타일이 빛을 받아 밝아져도 틈은 어두운 채로 남습니다
@@ -580,97 +691,6 @@ const lightMaterial = new THREE.MeshBasicMaterial({
   vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide,
   polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
 });
-
-// ── 옅은 빛 번짐 ──
-// 타일별 조명은 타일마다 색이 뚝뚝 바뀌므로, 단계 사이의 경계를 살짝 풀어 주려고 광원마다 아주 약한 빛을 얹습니다(색을 더하는 방식).
-//   화로      디렉터가 그린 그림(위쪽 가장자리에서 아래로 퍼지는 빛). 벽에서 방 안쪽으로 펼칩니다
-//   외곽 띠   띠에서 방 안쪽으로 옅어지는 그라데이션
-//   기둥      기둥 둘레의 둥근 그라데이션
-// 세기는 CONFIG.env.floorLight.wash × 광원의 세기, 범위는 그 광원이 닿는 거리입니다
-const washTextures = CONFIG.env.floorLight.washTextures.map(function (file) {
-  const url = import.meta.env.BASE_URL + "textures/" + file;
-  const texture = new THREE.TextureLoader().load(url, undefined, undefined, function () {
-    console.warn("빛 번짐 그림을 불러오지 못했습니다(화로의 옅은 빛 번짐이 보이지 않습니다): " + url);
-  });
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-});
-function makeWashMaterial(texture) {
-  return new THREE.MeshBasicMaterial({
-    map: texture, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-  });
-}
-const torchWashMaterials = washTextures.map(makeWashMaterial);
-const pillarWashMaterial = makeWashMaterial(glowTexture);
-
-function addFloorWash() {
-  const cfg = CONFIG.env.floorLight;
-  if (cfg.wash <= 0) return;
-  const info = floorInfo;
-  const light = new THREE.Color(palette().lightColor);
-  const sources = floorSources();
-  // 방 밖으로 나가는 부분은 잘라 냅니다(그림도 그만큼만 입힙니다)
-  const clipped = function (cx, cz, rx, z0, z1, uvAt) {
-    const x0 = Math.max(cx - rx, -info.halfW);
-    const x1 = Math.min(cx + rx, info.halfW);
-    const za = Math.max(z0, -info.halfH);
-    const zb = Math.min(z1, info.halfH);
-    if (x1 <= x0 || zb <= za) return null;
-    return { corners: [[x0, za], [x1, za], [x1, zb], [x0, zb]], uvs: [uvAt(x0, za), uvAt(x1, za), uvAt(x1, zb), uvAt(x0, zb)] };
-  };
-  const add = function (quads, material, power) {
-    if (quads.length === 0) return;
-    material.color.copy(light).multiplyScalar(cfg.wash * power);
-    const mesh = new THREE.Mesh(texturedQuads(quads, Y_WASH), material);
-    mesh.renderOrder = -4;   // 바닥에 겹치는 다른 것들(접지 그림자, 외곽 띠, 문양)보다 먼저 그려서 그 밑에 깔리게 합니다
-    artGroup.add(mesh);
-  };
-
-  // 화로: 그림의 위쪽 가장자리(가장 밝은 곳)를 벽에 붙이고 방 안쪽으로 펼칩니다. 그림의 가로세로 비율(1024 : 640)을 지킵니다
-  const torches = sources.filter(function (s) { return s.kind === "torch"; });
-  if (torchWashMaterials.length > 0) {
-    const perTexture = torchWashMaterials.map(function () { return []; });
-    torches.forEach(function (s, index) {
-      const rx = s.range;
-      const depth = rx * 2 * 640 / 1024;
-      const quad = clipped(s.x, 0, rx, s.z, s.z + depth, function (x, z) {
-        return [0.5 + (x - s.x) / (2 * rx), 1 - (z - s.z) / depth];
-      });
-      if (quad) perTexture[index % perTexture.length].push(quad);
-    });
-    perTexture.forEach(function (quads, i) { add(quads, torchWashMaterials[i], cfg.torch.power); });
-  }
-
-  // 기둥: 둥근 그라데이션
-  const pillarQuads = [];
-  for (const s of sources) {
-    if (s.kind !== "pillar") continue;
-    const quad = clipped(s.x, s.z, s.range, s.z - s.range, s.z + s.range, function (x, z) {
-      return [0.5 + (x - s.x) / (2 * s.range), 0.5 + (z - s.z) / (2 * s.range)];
-    });
-    if (quad) pillarQuads.push(quad);
-  }
-  add(pillarQuads, pillarWashMaterial, cfg.pillar.power);
-
-  // 외곽 띠: 띠의 가운데에서 방 안쪽으로 닿는 거리까지 옅어지는 고리
-  const band = sources.find(function (s) { return s.kind === "band"; });
-  if (band) {
-    const top = light.clone().multiplyScalar(cfg.wash * cfg.band.power);
-    const loop = function (inward) {   // inward: 띠의 가운데에서 방 안쪽으로 들어온 거리
-      const fade = Math.max(0, 1 - inward / band.range);
-      return {
-        hw: Math.max(0, band.hw - inward), hh: Math.max(0, band.hh - inward), y: Y_WASH,
-        color: top.clone().multiplyScalar(fade * fade),
-      };
-    };
-    const mesh = new THREE.Mesh(
-      loopStrip([loop(0), loop(band.range * 0.25), loop(band.range * 0.5), loop(band.range * 0.75), loop(band.range)]),
-      lightMaterial
-    );
-    mesh.renderOrder = -4;
-    artGroup.add(mesh);
-  }
-}
 
 function addEdgeGlow(halfW, halfH, doorXs) {
   const cfg = CONFIG.env.edgeGlow;
@@ -968,11 +988,10 @@ export function buildRoomArt(options) {
   // 타일별 조명이 쓰는 방 정보(광원의 자리를 여기서 알아냅니다)
   floorInfo = {
     halfW: halfW, halfH: halfH, doorXs: options.doorXs || [], pillars: options.pillars || [],
-    kind: options.kind, seed: options.seed,
+    kind: options.kind, seed: options.seed, nx: nx, nz: nz,
   };
   floorEdgeMesh = null;   // 그전 방의 것은 clearRoomArt가 이미 치웠습니다
   placeFloor(nx, nz, options.seed);
-  addFloorWash();         // 단계 사이를 풀어 주는 옅은 빛
   addWalls(halfW, halfH, options.doorXs || []);
   addEdgeGlow(halfW, halfH, options.doorXs || []);   // 외곽 타일의 빛(유지하는 요소)
   // 바이옴의 광원(화로 등)과 환경광 색조

@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { followTarget } from "./scene.js";
 import { renderFrame } from "./postfx.js";
+import { cycleTileStep } from "./roomart.js";
+import { showToast } from "./toast.js";
 import { updateLights } from "./lighting.js";
 import { game } from "./state.js";
 import { updateHud } from "./hud.js";
@@ -58,6 +60,8 @@ function isPlaying() {
 // 한 번 누를 때 한 번만 실행되는 동작 (누르고 있는 동안 계속되는 이동은 input.js가 처리)
 window.addEventListener("keydown", function (e) {
   if (e.code === "KeyR" && game.phase === "result") openSelect();
+  // 디버그: T 키로 타일별 조명의 "타일 단위로 끊어지는 정도"(tileStep)를 차례로 바꿔 봅니다
+  if (e.code === "KeyT" && !e.repeat && isPlaying()) showToast("타일 끊어짐(tileStep): " + cycleTileStep());
   if (e.code === "Space") {
     e.preventDefault();          // 스페이스로 페이지가 스크롤되는 것을 막음
     // 누르고 있어도 한 번만 구르도록, 자동 반복 입력은 무시
