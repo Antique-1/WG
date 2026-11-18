@@ -9,7 +9,9 @@
 // roomart.js는 이 계산을 타일의 네 모서리(이웃한 타일과 같이 쓰는 점)와 타일의 가운데에서 합니다
 //
 // 광원의 꼴 (roomart.js가 만들어 넘깁니다)
-//   점광원  { type: "point", x, z, power 세기, range 닿는 거리(칸) }                화로, 기둥 밑동의 고리
+//   점광원  { type: "point", x, z, power 세기, range 닿는 거리(칸) }                기둥 위의 불꽃, 화로
+//           facing: [fx, fz]를 적으면 그 방향으로만 비춥니다(바닥등). 정면이 가장 밝고 옆으로 갈수록 약해지며 뒤쪽은 0입니다.
+//           focus는 옆으로 약해지는 꼴입니다(작을수록 넓게 퍼지고, 클수록 정면에 몰립니다)
 //   띠 광원 { type: "ring", hw, hh 네모 고리의 가로·세로 절반, power, range }      외곽 띠(방 가장자리를 한 바퀴 도는 선)
 // ─────────────────────────────────────────────
 
@@ -43,7 +45,13 @@ export function tileLight(x, z, sources, falloff) {
     const to = toSource(x, z, source);
     const distance = Math.hypot(to[0], to[1]);
     if (distance >= source.range) continue;
-    const got = source.power * Math.pow(1 - distance / source.range, falloff);
+    let got = source.power * Math.pow(1 - distance / source.range, falloff);
+    if (source.facing && distance > 0.001) {
+      // 광원에서 이 자리로 가는 방향이 광원이 향한 방향과 얼마나 같은지(1 = 정면, 0 = 바로 옆, 음수 = 뒤)
+      const front = -(to[0] * source.facing[0] + to[1] * source.facing[1]) / distance;
+      if (front <= 0) continue;
+      got *= Math.pow(front, source.focus || 1);
+    }
     amount += got;
     if (got > best) {
       best = got;

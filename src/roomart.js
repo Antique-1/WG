@@ -22,7 +22,8 @@ import { edgeBandTextures } from "./patterns.js";
 //                빛을 받는 타일에는 광원 쪽 변에 가는 밝은 선을 넣고, 줄눈은 어두운 색으로 덧그립니다
 //   접지 그림자  벽과 바닥이 만나는 선을 따라 끊기지 않고 도는 가는 어두운 띠. 벽이 바닥에 붙어 서 있는 것처럼 보이게 합니다
 //   외곽 타일의 빛  방 가장자리의 타일 줄을 따라 도는 굵은 장식 띠(두 줄의 선 + 되풀이 무늬 + 귀퉁이 사각 장식).
-//                 기본 상태는 돌에 새긴 무늬(빛나지 않는 탁한 색)이고, 광원(기둥, 화로)에 가까운 구간에서만 은은하게 빛납니다.
+//                 스스로 빛나지 않는 새긴 무늬이고, 빛을 받은 구간에서만 무늬가 조명색으로 드러납니다.
+//   바닥등       벽 밑동에 붙은 낮은 돌 블록. 방 안쪽을 향한 틈에서 빛이 나와 띠의 무늬와 바닥을 비춥니다(겉모습뿐이고 충돌은 없습니다)
 //                 디렉터가 "유지하는 요소"로 정한 것입니다. 벽이나 다른 작업을 하다가 빼지 않습니다
 //   가운데 문양  방 종류별 그림을 바이옴의 trim 색으로
 //   그림자 받이  바닥은 조명을 받지 않는 재질이라, 그림자만 그리는 투명한 판을 한 장 덮음
@@ -54,8 +55,8 @@ const Y_TILE_EDGE = 0.0008;  // 빛을 받는 타일의 밝은 모서리 선
 const Y_SEAM = 0.0012;       // 줄눈(타일 사이의 틈)
 const Y_CONTACT = 0.004;     // 접지 그림자
 const Y_EDGE_BASE = 0.002;   // 외곽 장식 띠의 바탕(접지 그림자와 빛 번짐이 그 위에 얹힙니다)
-const Y_EDGE_SPILL = 0.0045; // 외곽 타일의 빛이 바닥에 번진 것
-const Y_EDGE_LINE = 0.006;   // 외곽 장식 띠의 빛나는 무늬와 선
+const Y_EDGE_SPILL = 0.0045; // 바닥등에서 방 안쪽으로 퍼지는 빛
+const Y_EDGE_LINE = 0.006;   // 외곽 장식 띠의 무늬와 선
 const Y_EMBLEM = 0.012;
 const Y_SHADOW = 0.02;
 
@@ -354,18 +355,46 @@ function floorSources() {
   for (const x of brazierSpots(info.halfW, info.doorXs)) {
     sources.push({ kind: "torch", type: "point", x: x, z: -info.halfH, power: cfg.torch.power, range: cfg.torch.range * t });
   }
-  const band = CONFIG.env.edgeGlow;
-  if (band.glow > 0) {
-    const inset = band.offset + band.width / 2;   // 띠의 가운데가 벽에서 떨어진 거리
-    sources.push({
-      kind: "band", type: "ring", hw: info.halfW - inset, hh: info.halfH - inset,
-      power: cfg.band.power, range: cfg.band.range * t,
-    });
-  }
   for (const p of info.pillars) {
     sources.push({ kind: "pillar", type: "point", x: p.x, z: p.z, power: cfg.pillar.power, range: cfg.pillar.range * t });
   }
+  // 바닥등: 벽 쪽에서 방 안쪽으로만 비춥니다
+  for (const lamp of lampSpots()) {
+    sources.push({
+      kind: "lamp", type: "point", x: lamp.x, z: lamp.z, facing: [lamp.fx, lamp.fz],
+      power: cfg.lamp.power, range: cfg.lamp.range * t, focus: cfg.lamp.focus,
+    });
+  }
   return sources;
+}
+
+// 지금 방의 바닥등 자리들: [{ x, z 벽과 바닥이 만나는 선 위의 점, fx, fz 방 안쪽을 향한 방향 }]. 한 번 구하면 방이 바뀔 때까지 그대로 씁니다.
+// 벽마다 CONFIG의 counts에 적힌 개수만큼 놓습니다. 벽을 그 개수로 똑같이 나눠 칸의 한가운데에 하나씩 놓으므로
+// 방 크기가 달라져도 고르게 놓이고 귀퉁이에는 놓이지 않습니다. 뒤쪽 벽에서는 문 앞에 걸리는 자리를 뺍니다
+function lampSpots() {
+  if (!floorInfo) return [];
+  if (floorInfo.lamps) return floorInfo.lamps;
+  const cfg = CONFIG.env.floorLamp;
+  const lamps = [];
+  floorInfo.lamps = lamps;
+  const halfW = floorInfo.halfW;
+  const halfH = floorInfo.halfH;
+  // 길이가 half × 2인 벽을 count칸으로 나눈 칸의 한가운데들(가운데가 0인 좌표)
+  const divide = function (half, count) {
+    const list = [];
+    for (let i = 0; i < count; i++) list.push(-half + half * 2 * (i + 0.5) / count);
+    return list;
+  };
+  for (const x of divide(halfW, cfg.counts.back)) {
+    const atDoor = floorInfo.doorXs.some(function (doorX) { return Math.abs(x - doorX) < cfg.doorClear; });
+    if (!atDoor) lamps.push({ x: x, z: -halfH, fx: 0, fz: 1 });
+  }
+  for (const x of divide(halfW, cfg.counts.front)) lamps.push({ x: x, z: halfH, fx: 0, fz: -1 });
+  for (const z of divide(halfH, cfg.counts.side)) {
+    lamps.push({ x: -halfW, z: z, fx: 1, fz: 0 });
+    lamps.push({ x: halfW, z: z, fx: -1, fz: 0 });
+  }
+  return lamps;
 }
 
 // 바닥의 색을 칠하고, 빛을 받는 타일의 밝은 모서리 선을 새로 만듭니다.
@@ -705,13 +734,20 @@ function texturedQuads(quads, y) {
   return geometry;
 }
 
-// 자리 (x, z)가 광원(기둥, 화로)에서 받는 빛의 비율(0 ~ 1)을 돌려주는 함수를 만듭니다. 외곽 띠 자신이 내는 빛은 셈에 넣지 않습니다.
-// 외곽 띠의 빛과 벽 아랫부분의 빛이 "광원에 가까운 곳에서만" 올라오게 하는 데 씁니다(바닥 타일의 조명과 같은 계산이라 서로 이어집니다)
-function lampLight() {
+// 자리 (x, z)가 받는 빛의 비율(0 ~ 1)을 돌려주는 함수를 만듭니다. 바닥 타일의 조명과 같은 계산입니다.
+//   forWall이 true면 벽 아랫부분용: 바닥등의 빛이 방 안쪽만이 아니라 사방으로(벽을 타고 옆과 위로) 번지는 것으로 셉니다
+function lightField(forWall) {
   const cfg = CONFIG.env.floorLight;
-  const lamps = floorInfo ? floorSources().filter(function (s) { return s.kind !== "band"; }) : [];
+  let sources = floorInfo ? floorSources() : [];
+  if (forWall) {
+    const glow = CONFIG.env.floorLamp.wallGlow;
+    sources = sources.map(function (s) {
+      if (s.kind !== "lamp") return s;
+      return { kind: "lamp", type: "point", x: s.x, z: s.z, power: s.power * glow, range: s.range };
+    });
+  }
   return function (x, z) {
-    return lightShare(tileLight(x, z, lamps, cfg.falloff).amount, cfg.cap, 0);
+    return lightShare(tileLight(x, z, sources, cfg.falloff).amount, cfg.cap, 0);
   };
 }
 
@@ -737,8 +773,10 @@ function addEdgeGlow(halfW, halfH) {
 
   const textures = edgeBandTextures(palette().edgePattern);
   const period = cfg.period * textures.stretch;   // 무늬 한 마디의 기준 길이(칸)
-  const lightAt = lampLight();
-  const glowOn = cfg.glow > 0;
+  // 무늬가 빛에 반응하는 정도(0 = 새긴 무늬 그대로 ~ 1 = 완전히 조명색): 그 자리의 타일 조명 값 × response
+  const fieldAt = lightField(false);
+  const lightAt = function (x, z) { return Math.min(1, fieldAt(x, z) * cfg.response); };
+  const glowOn = cfg.response > 0;
 
   // 네 변. along: 변이 뻗은 방향 / outer, inner: 띠의 바깥·안쪽 가장자리의 자리 / reach: 변의 무늬가 놓이는 범위(±)
   const sides = [
@@ -757,18 +795,20 @@ function addEdgeGlow(halfW, halfH) {
     };
   };
 
-  const carvedQuads = [];   // 새긴 무늬(변 전체)
-  const glowQuads = [];     // 광원 가까이에서 빛나는 부분(같은 무늬를 조명색으로 한 번 더)
+  const carvedQuads = [];   // 새긴 무늬(빛을 받은 곳에서는 그만큼 옅어집니다. 두 색이 겹쳐 탁해지지 않게)
+  const glowQuads = [];     // 빛을 받아 드러난 무늬(같은 무늬를 조명색으로)
   for (const side of sides) {
     // 변을 무늬로 채웁니다. 무늬가 귀퉁이에서 어색하게 잘리지 않게 마디 수를 무늬가 정한 꼴(정수, 또는 정수 + 반)로 맞추고
     // 무늬가 정한 자리에서 시작합니다. 변의 길이에 딱 맞지 않는 만큼은 무늬가 조금 늘거나 줄어듭니다(patterns.js의 start, extra, stretch)
     const length = side.reach * 2;
     const count = Math.max(textures.extra || 1, Math.round(length / period - textures.extra) + textures.extra);
     const step = length / count;   // 이 변에서의 한 마디의 길이
-    carvedQuads.push(sideQuad(side, -side.reach, side.reach, textures.start, textures.start + count, 1, 1));
-    if (!glowOn) continue;
-    // 빛나는 정도는 자리마다 다르므로 4분의 1 마디씩 끊어 판을 만들고, 판의 양 끝에 그 자리가 받는 빛을 밝기로 줍니다.
-    // 빛을 거의 받지 않는 조각은 만들지 않습니다
+    if (!glowOn) {
+      carvedQuads.push(sideQuad(side, -side.reach, side.reach, textures.start, textures.start + count, 1, 1));
+      continue;
+    }
+    // 빛을 받는 정도는 자리마다 다르므로 4분의 1 마디씩 끊어 판을 만들고, 판의 양 끝에 그 자리의 값을 밝기로 줍니다.
+    // 조각마다 새긴 무늬는 (1 − 값)만큼, 조명색 무늬는 값만큼 그립니다
     const middle = (side.outer + side.inner) / 2;
     const pieces = Math.ceil(count * 4);
     for (let k = 0; k < pieces; k++) {
@@ -780,8 +820,8 @@ function addEdgeGlow(halfW, halfH) {
       const p1 = point(side, t1, middle);
       const s0 = lightAt(p0[0], p0[1]);
       const s1 = lightAt(p1[0], p1[1]);
-      if (s0 < 0.01 && s1 < 0.01) continue;
-      glowQuads.push(sideQuad(side, t0, t1, textures.start + i0, textures.start + i1, s0, s1));
+      if (s0 < 1 || s1 < 1) carvedQuads.push(sideQuad(side, t0, t1, textures.start + i0, textures.start + i1, 1 - s0, 1 - s1));
+      if (s0 >= 0.01 || s1 >= 0.01) glowQuads.push(sideQuad(side, t0, t1, textures.start + i0, textures.start + i1, s0, s1));
     }
   }
   // 귀퉁이: 띠의 폭과 같은 크기의 정사각형 넷. 사방을 두른 선이 이웃한 변의 두 줄과 이어집니다.
@@ -792,8 +832,8 @@ function addEdgeGlow(halfW, halfH) {
     for (const sz of [-1, 1]) {
       const corners = [[sx * a, sz * c], [sx * b, sz * c], [sx * b, sz * d], [sx * a, sz * d]];
       const uvs = [[0, 0], [1, 0], [1, 1], [0, 1]];
-      cornerQuads.push({ corners: corners, uvs: uvs });
       const s = glowOn ? lightAt(sx * (a + b) / 2, sz * (c + d) / 2) : 0;
+      if (s < 1) cornerQuads.push({ corners: corners, uvs: uvs, shades: [1 - s, 1 - s, 1 - s, 1 - s] });
       if (s >= 0.01) cornerGlowQuads.push({ corners: corners, uvs: uvs, shades: [s, s, s, s] });
     }
   }
@@ -801,7 +841,7 @@ function addEdgeGlow(halfW, halfH) {
   // 새긴 무늬의 색: 바닥보다 조금 밝은 탁한 색. 색을 더하는 재질이라 "원하는 색 − 띠의 바탕색"을 얹습니다
   const lineColor = shade(palette().floor, cfg.lineShade).sub(baseColor);
   lineColor.setRGB(Math.max(0, lineColor.r), Math.max(0, lineColor.g), Math.max(0, lineColor.b));
-  const glowColor = new THREE.Color(palette().lightColor).multiplyScalar(cfg.glow);
+  const glowColor = new THREE.Color(palette().lightColor).multiplyScalar(cfg.litBright);
   const layers = [
     // [판들, 재질 이름, 그림, 색, 높이]
     [carvedQuads, "straight", textures.straight, lineColor, Y_EDGE_LINE],
@@ -820,8 +860,115 @@ function addEdgeGlow(halfW, halfH) {
   }
 }
 
+// ── 바닥등 ──
+// 벽 밑동에 붙은 낮은 돌 블록. 자리는 lampSpots가 정합니다. 겉모습뿐이고 충돌에는 넣지 않습니다(room.js는 이 물체를 모릅니다).
+//   블록       벽보다 어두운 돌색 상자
+//   틈         방 안쪽을 향한 면의 가로로 긴 빛나는 띠(양 끝은 조명색, 가운데는 흰색에 가깝게)
+//   윗면의 홈  위에서 내려다봐도 빛이 보이게 하는 가는 선. 좌우 벽과 앞쪽 벽의 등은 틈이 화면에 보이지 않아서 이것으로 알아봅니다
+//   바닥의 선  블록 바로 앞 바닥의 가늘고 밝은 선
+//   퍼지는 빛  방 안쪽으로 부채꼴로 퍼지는 빛 그림(색을 더하는 방식)
+// 모든 등의 블록·틈·홈·선은 도형 하나에 모아 한 번에 그립니다. 깜박이지 않습니다
+const lampMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+const lampSpillMaterials = CONFIG.env.floorLamp.spillTextures.map(function (file) {
+  const url = import.meta.env.BASE_URL + "textures/" + file;
+  const texture = new THREE.TextureLoader().load(url, undefined, undefined, function () {
+    console.warn("바닥등의 빛 그림을 불러오지 못했습니다(이 그림을 쓰는 빛은 보이지 않습니다): " + url);
+  });
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({
+    map: texture, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  });
+});
+
+function addFloorLamps() {
+  const lamps = lampSpots();
+  if (lamps.length === 0) return;
+  const cfg = CONFIG.env.floorLamp;
+  const halfW = floorInfo.halfW;
+  const halfH = floorInfo.halfH;
+  const light = new THREE.Color(palette().lightColor);
+  const core = mixSeen(light, new THREE.Color(1, 1, 1), cfg.slitWhite);
+  const blockSide = shade(palette().wall, cfg.blockShade);
+  const blockTop = shade(palette().wall, cfg.blockShade * 1.25);
+
+  const boxes = makeBoxes();   // 블록(상자)과 빛나는 판들을 한 도형에 모읍니다
+  // 색이 꼭짓점마다 다른 네모 판 하나. points: 네 점 [x, y, z], tones: 네 점의 색
+  const quad = function (points, tones) {
+    const start = boxes.positions.length / 3;
+    for (let i = 0; i < 4; i++) {
+      boxes.positions.push(points[i][0], points[i][1], points[i][2]);
+      boxes.colors.push(tones[i].r, tones[i].g, tones[i].b);
+    }
+    boxes.indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+  };
+  const w = cfg.width / 2;
+  const spillQuads = lampSpillMaterials.map(function () { return []; });
+  const spillDepth = cfg.spillDepth * CONFIG.env.tileSize;
+  const spillHalf = spillDepth * 1024 / 640 / 2;   // 그림의 가로세로 비율을 지킵니다
+
+  lamps.forEach(function (lamp, index) {
+    // 등마다의 좌표계: along 벽을 따라가는 방향, into 방 안쪽 방향. at(s, y, d) = 벽을 따라 s, 높이 y, 벽에서 방 안쪽으로 d만큼 간 점
+    const ax = lamp.fz !== 0 ? 1 : 0;
+    const az = lamp.fx !== 0 ? 1 : 0;
+    const at = function (s, y, d) { return [lamp.x + ax * s + lamp.fx * d, y, lamp.z + az * s + lamp.fz * d]; };
+
+    // 블록
+    const p0 = at(-w, 0, 0);
+    const p1 = at(w, 0, cfg.depth);
+    addBox(boxes, Math.min(p0[0], p1[0]), Math.max(p0[0], p1[0]), 0, cfg.height, Math.min(p0[2], p1[2]), Math.max(p0[2], p1[2]), blockTop, blockSide);
+
+    // 틈: 방 안쪽을 향한 면에서 아주 조금 띄운 판 둘(왼쪽 절반과 오른쪽 절반. 가운데가 밝은 그라데이션)
+    const slitHalf = w * 0.72;
+    const y0 = cfg.height * 0.38;
+    const y1 = cfg.height * 0.66;
+    const d = cfg.depth + 0.006;
+    quad([at(-slitHalf, y0, d), at(0, y0, d), at(0, y1, d), at(-slitHalf, y1, d)], [light, core, core, light]);
+    quad([at(0, y0, d), at(slitHalf, y0, d), at(slitHalf, y1, d), at(0, y1, d)], [core, light, light, core]);
+
+    // 윗면의 홈: 윗면에서 아주 조금 띄운 가는 판 둘
+    const grooveHalf = w * 0.6;
+    const g0 = cfg.depth * 0.56;
+    const g1 = cfg.depth * 0.78;
+    const top = cfg.height + 0.004;
+    quad([at(-grooveHalf, top, g0), at(0, top, g0), at(0, top, g1), at(-grooveHalf, top, g1)], [light, core, core, light]);
+    quad([at(0, top, g0), at(grooveHalf, top, g0), at(grooveHalf, top, g1), at(0, top, g1)], [core, light, light, core]);
+
+    // 바닥의 선: 블록 바로 앞 바닥
+    const f0 = cfg.depth + 0.01;
+    const f1 = cfg.depth + 0.055;
+    quad([at(-slitHalf, 0.007, f0), at(slitHalf, 0.007, f0), at(slitHalf, 0.007, f1), at(-slitHalf, 0.007, f1)], [light, light, light, light]);
+
+    // 퍼지는 빛: 그림의 위쪽 가장자리(가장 밝은 곳)를 벽에 붙이고 방 안쪽으로 펼칩니다. 방 밖으로 나가는 부분은 잘라 냅니다
+    if (cfg.spillGlow > 0 && spillQuads.length > 0) {
+      // 벽을 따라 s(-spillHalf ~ spillHalf), 방 안쪽으로 d(0 ~ spillDepth)인 네모를 방의 범위로 자릅니다
+      const limitS = lamp.fz !== 0 ? halfW : halfH;      // 벽을 따라가는 방향의 방 절반 크기
+      const centerS = lamp.fz !== 0 ? lamp.x : lamp.z;   // 그 방향에서의 등의 자리
+      const s0 = Math.max(-spillHalf, -limitS - centerS);
+      const s1 = Math.min(spillHalf, limitS - centerS);
+      const depthLimit = Math.min(spillDepth, (lamp.fz !== 0 ? halfH : halfW) * 2);
+      if (s1 > s0) {
+        const corner = function (s, dd) { const p = at(s, 0, dd); return [p[0], p[2]]; };
+        const uv = function (s, dd) { return [0.5 + s / (spillHalf * 2), 1 - dd / spillDepth]; };
+        spillQuads[index % spillQuads.length].push({
+          corners: [corner(s0, 0), corner(s1, 0), corner(s1, depthLimit), corner(s0, depthLimit)],
+          uvs: [uv(s0, 0), uv(s1, 0), uv(s1, depthLimit), uv(s0, depthLimit)],
+        });
+      }
+    }
+  });
+
+  artGroup.add(new THREE.Mesh(boxesToGeometry(boxes), lampMaterial));
+  spillQuads.forEach(function (quads, i) {
+    if (quads.length === 0) return;
+    lampSpillMaterials[i].color.copy(light).multiplyScalar(cfg.spillGlow);
+    const mesh = new THREE.Mesh(texturedQuads(quads, Y_EDGE_SPILL), lampSpillMaterials[i]);
+    mesh.renderOrder = -2.5;   // 접지 그림자와 외곽 띠 뒤, 가운데 문양 앞
+    artGroup.add(mesh);
+  });
+}
+
 // ── 벽 아랫부분이 받는 빛 ──
-// 가까운 광원(기둥, 화로)의 빛을 받은 것처럼 벽의 아랫부분을 물들입니다. 바닥 타일의 조명과 같은 계산을 쓰고
+// 가까운 광원(바닥등, 기둥, 화로)의 빛을 받은 것처럼 벽의 아랫부분을 물들입니다. 바닥 타일의 조명과 같은 계산을 쓰고
 // 타일의 모서리와 같은 자리에서 값을 구하므로, 바닥의 밝은 곳과 벽의 밝은 곳이 이어집니다.
 // 벽의 도형은 건드리지 않고, 벽 면 위에 "아래는 물든 색, 위는 벽의 원래 색"인 판을 덧댑니다(위쪽 끝에서 벽과 같은 색이 되어 경계가 보이지 않습니다).
 // 뒤쪽 벽과 좌우 벽에만 넣습니다. 문과 문틀의 자리는 뺍니다
@@ -834,7 +981,7 @@ function addWallLight(halfW, halfH, doorXs, wallColor) {
   if (cfg.lightHeight <= 0 || cfg.lightTint <= 0 || !floorInfo) return;
   const t = CONFIG.env.tileSize;
   const h = Math.min(cfg.lightHeight, cfg.height);
-  const lightAt = lampLight();
+  const lightAt = lightField(true);
   const litColor = new THREE.Color(palette().litColor !== undefined ? palette().litColor : palette().lightColor);
   const colorAt = function (x, z) { return mixSeen(wallColor, litColor, cfg.lightTint * lightAt(x, z)); };
   const positions = [];
@@ -1141,6 +1288,7 @@ export function buildRoomArt(options) {
   floorEdgeMesh = null;   // 그전 방의 것은 clearRoomArt가 이미 치웠습니다
   placeFloor(nx, nz, options.seed);
   addWalls(halfW, halfH, options.doorXs || []);
+  addFloorLamps();                  // 벽 밑동의 바닥등과 거기서 퍼지는 빛
   addEdgeGlow(halfW, halfH);   // 외곽 타일의 빛(유지하는 요소)
   // 바이옴의 광원(화로, 기둥 위의 불꽃)과 환경광 색조
   buildLights({ halfW: halfW, halfH: halfH, doorXs: options.doorXs || [], pillars: options.pillars || [] });
