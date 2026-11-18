@@ -38,11 +38,13 @@ const ticketMat = new THREE.MeshStandardMaterial({
   color: CONFIG.colors.reward, emissive: CONFIG.colors.reward, emissiveIntensity: 0.9, roughness: 0.3,
 });
 
-// 지금 떠 있는 조각 목록. { mesh, vx, vz, age, value, big, ticket }
+// 지금 떠 있는 조각 목록. { mesh, vx, vz, age, value, big, ticket, delay, toast }
 const pieces = [];
 
-// 값이 value인 조각 하나를 position 자리에서 튀어나오게 합니다. big이면 큰 조각 모양, ticket이면 리롤권(값 없음)입니다
-function addPiece(position, value, big, ticket) {
+// 값이 value인 조각 하나를 position 자리에서 튀어나오게 합니다. big이면 큰 조각 모양, ticket이면 리롤권(값 없음)입니다.
+// delay: 흩어진 뒤 빨려 오기 시작할 때까지 더 기다리는 시간(나눠 떨어뜨린 조각을 차례로 들어오게)
+// toast: 주울 때 띄울 알림 문구(없으면 null)
+function addPiece(position, value, big, ticket, delay, toast) {
   const mesh = new THREE.Mesh(ticket ? ticketGeometry : geometry, ticket ? ticketMat : big ? bigMat : normalMat);
   if (big) mesh.scale.setScalar(cfg.bigScale);
   mesh.position.set(position.x, cfg.height, position.z);
@@ -59,6 +61,8 @@ function addPiece(position, value, big, ticket) {
     value: value,
     big: big,
     ticket: !!ticket,
+    delay: delay || 0,
+    toast: toast || null,
   });
 }
 
@@ -74,13 +78,24 @@ export function makeDropDummy(big) {
 // 몹이 죽었을 때: position 자리에서 조각 count개를 튀어나오게 합니다.
 // 조각마다 따로 값을 정합니다: 그 층 환금 값의 valueRatio배이고, bigChance 확률로 bigMult배짜리 큰 조각이 됩니다.
 // 조각 값의 배수(game.dropValueMult)도 곱합니다. 그전에는 침식 상점에서 올렸고, 침식 제단으로 바뀐 뒤(2026-11-18)로는 올리는 곳이 없어 언제나 1입니다
+// 조각 하나는 CONFIG.drop.split개로 나뉘어 튀어나오고(값도 나눔. 합은 그대로), splitStagger초씩 차례로 빨려 옵니다.
+// 큰 조각이면 나뉜 조각이 전부 큰 조각 모양이고, 알림은 마지막 조각을 주울 때 합계로 한 번만 띄웁니다
 export function spawnDrops(position, count) {
+  const split = Math.max(1, Math.round(cfg.split || 1));
+  let order = 0;   // 이번에 떨어진 조각 전체에서의 순서(차례로 들어오게)
   for (let i = 0; i < count; i++) {
     const big = Math.random() < cfg.bigChance;
     const value = Math.max(1, Math.round(
       lootValueAt(game.floor) * cfg.valueRatio * (big ? cfg.bigMult : 1) * game.dropValueMult
     ));
-    addPiece(position, value, big);
+    // 나누어떨어지지 않는 나머지는 첫 조각에 얹어서 합이 정확히 value가 되게 합니다(값이 split보다 작으면 0인 조각도 생기지만 합은 같습니다)
+    const each = Math.floor(value / split);
+    const rest = value - each * split;
+    for (let k = 0; k < split; k++) {
+      const toast = big && k === split - 1 ? "큰 조각! (값 " + value + ")" : null;
+      addPiece(position, each + (k === 0 ? rest : 0), big, false, order * cfg.splitStagger, toast);
+      order += 1;
+    }
   }
 }
 
@@ -102,8 +117,8 @@ export function spawnLoot(position, total, count) {
 // 조각 하나를 줍습니다: 값을 환금 아이템에 더하고(리롤권이면 리롤권 수를 늘리고) 화면에서 지웁니다
 function collect(piece) {
   if (piece.ticket) game.rerollTickets += 1;
-  else addLoot(piece.value);
-  if (piece.big) showToast("큰 조각! (값 " + piece.value + ")");
+  else if (piece.value > 0) addLoot(piece.value);
+  if (piece.toast) showToast(piece.toast);
   // (효과음 자리) 조각을 주웠을 때. 큰 조각은 다른 소리
   scene.remove(piece.mesh);
   pieces.splice(pieces.indexOf(piece), 1);
@@ -123,9 +138,10 @@ export function updateDrops(dt) {
     p.age += dt;
     p.mesh.rotation.y += cfg.spinSpeed * dt;
 
-    if (p.age < cfg.scatterTime) {
-      // 1) 흩어짐: 처음에는 빠르고 끝으로 갈수록 느려집니다. 살짝 떠올랐다가 내려옵니다
-      const t = p.age / cfg.scatterTime;   // 0에서 시작해 1이 되면 흩어짐 끝
+    if (p.age < cfg.scatterTime + p.delay) {
+      // 1) 흩어짐: 처음에는 빠르고 끝으로 갈수록 느려집니다. 살짝 떠올랐다가 내려옵니다.
+      //    나눠 떨어뜨린 조각은 흩어진 뒤 제 차례(delay)까지 그 자리에 떠 있습니다
+      const t = Math.min(1, p.age / cfg.scatterTime);   // 0에서 시작해 1이 되면 흩어짐 끝
       pos.x += p.vx * (1 - t) * dt;
       pos.z += p.vz * (1 - t) * dt;
       pos.y = cfg.height + cfg.hopHeight * Math.sin(Math.PI * t);
@@ -137,7 +153,7 @@ export function updateDrops(dt) {
     const dx = player.position.x - pos.x;
     const dz = player.position.z - pos.z;
     const dist = Math.hypot(dx, dz);
-    const step = (cfg.pullSpeed + cfg.pullAccel * (p.age - cfg.scatterTime)) * dt;
+    const step = (cfg.pullSpeed + cfg.pullAccel * (p.age - cfg.scatterTime - p.delay)) * dt;
     if (dist <= cfg.pickupDist || step >= dist) {
       collect(p);
       continue;
