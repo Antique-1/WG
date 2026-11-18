@@ -1,7 +1,7 @@
 import { disposeObject } from "./utils.js";
 import { CONFIG } from "./config.js";
 import { scene } from "./scene.js";
-import { room } from "./state.js";
+import { game, room } from "./state.js";
 import { brightTiles } from "./roomart.js";
 import { makeEnemyDummy, makeDangerMarkDummy } from "./enemy.js";
 import { makeDropDummy } from "./drop.js";
@@ -70,7 +70,21 @@ export function toggleReadability() {
   return true;
 }
 
-// 매 프레임 호출: 모형을 놓은 뒤 방이 바뀌었으면 치웁니다
+// 화면 오른쪽 아래의 디버그 표시: 지금의 확대(화면의 가로에 보이는 타일의 수). 싸우는 중에만 보입니다
+const info = document.getElementById("debugInfo");
+let infoText = "";
+
+function updateInfo() {
+  const playing = game.phase === "farming" || game.phase === "boss";
+  const text = playing ? "화면 가로: 타일 " + CONFIG.camera.follow.viewTilesAcross + "칸  ·  [ 줄이기  ] 늘리기" : "";
+  if (text === infoText) return;   // 글자가 바뀔 때만 화면을 건드립니다
+  infoText = text;
+  info.textContent = text;
+  info.style.display = text ? "block" : "none";
+}
+
+// 매 프레임 호출: 모형을 놓은 뒤 방이 바뀌었으면 치우고, 디버그 표시를 맞춥니다
 export function updateDebugView() {
   if (placed.length > 0 && placedRoom !== room.pillars) clear();
+  updateInfo();
 }

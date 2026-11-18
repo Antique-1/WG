@@ -91,12 +91,10 @@ function setupCamera() {
   roomFit = framing.type === "room" && roomInfo !== null;
   followFit = framing.type !== "room" && roomInfo !== null;
   // 화면의 세로 절반에 들어오는 범위(보는 점의 깊이에서, 칸)
-  //   캐릭터를 따라감: 화면의 가로에 방 폭의 follow.visible만큼이 보이도록
+  //   캐릭터를 따라감(방이 아직 없을 때도): 화면의 가로에 타일 follow.viewTilesAcross칸이 보이도록. 방 크기와 관계없이 같은 확대입니다
   //   방에 맞춤: 바닥의 좌우 폭이 화면 폭의 fill만큼 차도록
-  //   방이 아직 없을 때: 각도마다 정해 둔 viewHeight
-  let halfView = angle.viewHeight / 2;
+  let halfView = cfg.follow.viewTilesAcross * CONFIG.env.tileSize / 2 / aspect;
   if (roomFit) halfView = roomInfo.halfW / cfg.fill / aspect;
-  else if (followFit) halfView = roomInfo.halfW * cfg.follow.visible / aspect;
   halfViewWidth = halfView * aspect;
   if (isOrtho) {
     orthoCamera.left = -halfView * aspect;
@@ -159,6 +157,14 @@ setupCamera();
 
 // 방이 새로 만들어졌을 때 room.js가 부릅니다. "방에 맞춤"일 때 이 크기에 맞춰 카메라를 다시 맞춥니다.
 //   info: { halfW, halfH 걸을 수 있는 범위의 절반 크기, topHeight 뒤쪽 벽에서 화면에 담을 높이(문틀 꼭대기) }
+// 디버그용: 화면의 가로에 보이는 타일의 수를 step만큼 바꾸고(범위 안에서) 바뀐 값을 돌려줍니다
+export function changeViewTiles(step) {
+  const cfg = CONFIG.camera.follow;
+  cfg.viewTilesAcross = Math.max(cfg.viewTilesRange[0], Math.min(cfg.viewTilesRange[1], cfg.viewTilesAcross + step));
+  setupCamera();
+  return cfg.viewTilesAcross;
+}
+
 export function frameRoom(info) {
   roomInfo = info;
   lookSnap = true;   // 새 방에서는 그전 방의 자리에서 미끄러져 오지 않고 바로 캐릭터를 비춥니다

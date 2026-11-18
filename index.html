@@ -56,6 +56,11 @@
       clip-path: polygon(100% 50%, 0% 0%, 22% 50%, 0% 100%);   /* 오른쪽을 가리키는 화살촉 */
       filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
     }
+    /* 디버그 표시: 지금의 확대(화면의 가로에 보이는 타일의 수). debugview.js가 글자를 넣습니다 */
+    #debugInfo {
+      position: absolute; right: 20px; bottom: 18px; display: none;
+      font-size: 13px; color: var(--dim, #8a93b0); opacity: 0.85; white-space: pre;
+    }
     #toast {
       position: absolute; left: 50%; top: 72px; transform: translateX(-50%);
       background: rgba(16, 20, 28, 0.88); border: 1px solid rgba(255,255,255,0.18);
@@ -150,6 +155,7 @@
       </div>
     </div>
     <div id="edgeArrows"></div>
+    <div id="debugInfo"></div>
     <div id="message"></div>
     <div id="toast"></div>
     <div id="bossBar">

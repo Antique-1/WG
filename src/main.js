@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { followTarget, cycleCamera } from "./scene.js";
+import { followTarget, cycleCamera, changeViewTiles } from "./scene.js";
 import { renderFrame } from "./postfx.js";
 import { cycleTileStep } from "./roomart.js";
 import { cycleBiome, repaintRoom } from "./room.js";
@@ -75,6 +75,13 @@ window.addEventListener("keydown", function (e) {
     const label = cycleCamera(cameraKeys[e.code]);
     repaintRoom();
     showToast("카메라: " + label);
+  }
+  // 디버그: [ 키와 ] 키로 확대(화면의 가로에 보이는 타일의 수)를 1칸씩 줄이고 늘립니다. 누르고 있으면 계속 바뀝니다.
+  // 지금 값은 화면 오른쪽 아래에 나옵니다(debugview.js)
+  const zoomKeys = { BracketLeft: -1, BracketRight: 1 };
+  if (zoomKeys[e.code] && isPlaying()) {
+    changeViewTiles(zoomKeys[e.code]);
+    repaintRoom();
   }
   // 디버그: G 키로 가독성 확인용 물체(몹 종류별 하나씩, 환금 조각, 황금 상자, 공격 범위 표시)를 가장 밝은 타일에 놓거나 치웁니다
   if (e.code === "KeyG" && !e.repeat && isPlaying()) {
