@@ -434,7 +434,8 @@ export const CONFIG = {
   // (그전: 가로 24 ~ 36, 세로 18 ~ 24)
   // 2026-11-18: minW 26 → 30. 디렉터가 "좁게 느껴지는 방이 자주 나온다"고 해서 가장 좁은 방 두 단계(타일 13칸, 14칸)를 뺐습니다.
   // 화면 가로에 타일 20칸이 보이므로(camera.follow.viewTilesAcross) 방의 가로 타일 수 ÷ 20이 방이 화면 폭에서 차지하는 비율입니다
-  room: { minW: 30, maxW: 38, minH: 20, maxH: 26, minPillars: 2, maxPillars: 4, pillarGap: 4 },
+  // 2026-11-18: minH 20 → 22. 디렉터가 "한 번씩 세로 폭이 너무 좁은 방이 있다"고 해서 가장 얕은 한 단계(타일 10칸. 여섯 번에 한 번꼴)를 뺐습니다
+  room: { minW: 30, maxW: 38, minH: 22, maxH: 26, minPillars: 2, maxPillars: 4, pillarGap: 4 },
 
   // 카메라. 세 가지를 따로 고릅니다: 투영 방식(projection), 눕힌 각도(angle), 화면에 담는 방식(framing).
   // 셋 다 "목록 + 지금 쓰는 번호"로 되어 있고, 게임 중 디버그 키로 차례로 바꿔 볼 수 있습니다(P 투영, C 각도, F 화면에 담는 방식).
