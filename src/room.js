@@ -5,7 +5,7 @@ import { scene } from "./scene.js";
 import { markGlow } from "./postfx.js";
 import { game, room } from "./state.js";
 import { rollDoorKind, roomInfo } from "./reward.js";
-import { buildRoomArt } from "./roomart.js";
+import { buildRoomArt, refreshFloorLight } from "./roomart.js";
 
 // ─────────────────────────────────────────────
 // 방: 생성, 문, 벽·기둥 충돌
@@ -254,4 +254,7 @@ export function openDoors() {
     door.look.closed.visible = false;
     door.look.open.visible = true;
   }
+  // 광원의 상태가 바뀌는 때이므로 바닥 타일의 조명을 다시 계산합니다
+  // (지금의 세 광원(화로, 외곽 띠, 기둥)은 문과 관계없이 켜져 있어서 결과는 같습니다. 문에 따라 켜지고 꺼지는 광원이 생기면 여기서 반영됩니다)
+  refreshFloorLight();
 }
