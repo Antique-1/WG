@@ -393,9 +393,15 @@ function lightFloor() {
     const got = tileLight(x, z, sources, cfg.falloff);
     return { share: lightShare(got.amount, cfg.cap, cfg.steps), dirX: got.dirX, dirZ: got.dirZ };
   };
-  // 빛을 share만큼 받은 바닥의 색
+  // 빛을 share만큼 받은 바닥의 색: 바이옴의 세 색을 차례로 잇습니다.
+  //   0 = shadowColor(빛이 닿지 않는 곳) → floorAt = floor(기본 바닥색) → 1 = litColor(빛을 가장 많이 받은 곳)
+  // 바닥색에서 조명색으로 곧게 섞는 것과 달리 밝기와 함께 색상도 옮겨 갑니다(shadowColor나 litColor가 없는 바이옴은 기본 바닥색을 대신 씁니다)
+  const shadowColor = new THREE.Color(palette().shadowColor !== undefined ? palette().shadowColor : palette().floor);
+  const litColor = new THREE.Color(palette().litColor !== undefined ? palette().litColor : palette().floor);
+  const floorAt = Math.max(0.001, Math.min(0.999, cfg.floorAt));
   const colorOf = function (share) {
-    return share > 0 ? mixSeen(floorLinear, light, cfg.mix * share) : floorLinear.clone();
+    if (share <= floorAt) return mixSeen(shadowColor, floorLinear, Math.max(0, share) / floorAt);
+    return mixSeen(floorLinear, litColor, Math.min(1, (share - floorAt) / (1 - floorAt)));
   };
 
   // 모서리(격자의 교차점)마다의 색. 가로 nx + 1개 × 세로 nz + 1개
@@ -536,7 +542,8 @@ function addSeams(nx, nz) {
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);
   roomGeometries.push(geometry);
-  seamMaterial.color.copy(shade(palette().floor, cfg.shade));
+  // 가장 어두운 타일(shadowColor)보다도 어두워야 틈으로 보이므로 그 색을 기준으로 잡습니다
+  seamMaterial.color.copy(shade(palette().shadowColor !== undefined ? palette().shadowColor : palette().floor, cfg.shade));
   artGroup.add(new THREE.Mesh(geometry, seamMaterial));
 }
 

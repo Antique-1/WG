@@ -95,7 +95,9 @@ function buildPillarFlames(pillars) {
   const cfg = pillar.flame;
   const light = new THREE.Color(biome().lightColor);
   pillarBodyMaterial.color.copy(light);
-  pillarCoreMaterial.color.copy(mixSeen(light, new THREE.Color(1, 1, 1), cfg.coreWhite));
+  // 심지의 색: 바이옴이 정해 두었으면(flameCore) 그 색, 아니면 조명색을 흰색 쪽으로 섞은 색
+  if (biome().flameCore !== undefined) pillarCoreMaterial.color.set(biome().flameCore);
+  else pillarCoreMaterial.color.copy(mixSeen(light, new THREE.Color(1, 1, 1), cfg.coreWhite));
   pillarHaloMaterial.color.copy(light).multiplyScalar(cfg.haloGlow);
 
   // 카메라 쪽 방향. 심지와 빛무리를 이쪽으로 조금 당겨 놓습니다(직교 카메라에서는 당겨도 화면에서의 자리가 그대로입니다)

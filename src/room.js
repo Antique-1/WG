@@ -13,6 +13,7 @@ import { buildRoomArt, refreshFloorLight } from "./roomart.js";
 // ─────────────────────────────────────────────
 const roomGroup = new THREE.Group();   // 문과 팻말
 scene.add(roomGroup);
+let lastArt = null;                    // 지금 방의 겉모습을 그릴 때 넘긴 값(겉모습만 다시 그릴 때 씁니다)
 
 // 색 hex를 factor배 밝게(1보다 작으면 어둡게) 한 색. 화면에 보이는 밝기 기준으로 곱합니다
 function shade(hex, factor) {
@@ -236,7 +237,8 @@ export function buildRoom(options = {}) {
   const doorXs = isBoss ? [] : [-w / 4, w / 4];
 
   // 겉모습: 바닥, 벽(문 자리는 뚫고 문틀을 세움), 기둥
-  buildRoomArt({ w: w, h: h, kind: kind, seed: seed, pillars: room.pillars, doorXs: doorXs });
+  lastArt = { w: w, h: h, kind: kind, seed: seed, pillars: room.pillars, doorXs: doorXs };
+  buildRoomArt(lastArt);
 
   // 문과 팻말. 문마다 그 뒤에 있는 방의 종류를 무작위로 뽑아 걸고, 문 위 팻말에 보여 줍니다.
   // 처음에는 닫혀 있고(어두운 문짝), 방을 클리어하면 열립니다(openDoors)
@@ -253,6 +255,32 @@ export function buildRoom(options = {}) {
 
     room.doors.push({ x: x, z: -room.halfH + 0.6, kind: doorKind, look: look });
   }
+}
+
+// 디버그: 방의 겉모습만 다시 그립니다. 방의 크기, 기둥의 자리, 문 뒤의 방 종류, 문이 열렸는지는 그대로 둡니다.
+// (buildRoom을 다시 부르면 문 뒤의 방 종류를 새로 뽑아 버려서 게임의 상태가 달라집니다)
+function repaintRoom() {
+  if (!lastArt) return;
+  buildRoomArt(lastArt);
+  for (const door of room.doors) {
+    const wasOpen = door.look.open.visible;
+    for (const part of [door.look.closed, door.look.open]) {
+      roomGroup.remove(part);
+      disposeObject(part);
+    }
+    door.look = makeDoorLook(door.x, -room.halfH, roomInfo(door.kind).color);
+    door.look.closed.visible = !wasOpen;
+    door.look.open.visible = wasOpen;
+  }
+}
+
+// 디버그: 바이옴을 CONFIG.env.biomes에 적힌 다음 것으로 바꾸고 지금 방을 그 색으로 다시 그립니다. 바뀐 바이옴의 이름을 돌려줍니다.
+// main.js가 B 키에 걸어 둡니다(바이옴끼리 견줘 보는 용도. 층에 따라 바이옴이 바뀌는 기능은 아직 없습니다)
+export function cycleBiome() {
+  const names = Object.keys(CONFIG.env.biomes);
+  CONFIG.env.biome = names[(names.indexOf(CONFIG.env.biome) + 1) % names.length];
+  repaintRoom();
+  return CONFIG.env.biome;
 }
 
 // 문을 엽니다. 문짝이 사라지고 어두운 통로가 보이며, 문틀 안쪽 테두리와 문 앞 바닥이 방 종류의 색으로 빛납니다
