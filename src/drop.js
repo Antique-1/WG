@@ -65,7 +65,7 @@ export function makeDropDummy(big) {
 
 // 몹이 죽었을 때: position 자리에서 조각 count개를 튀어나오게 합니다.
 // 조각마다 따로 값을 정합니다: 그 층 환금 값의 valueRatio배이고, bigChance 확률로 bigMult배짜리 큰 조각이 됩니다.
-// 침식 상점에서 조각 값을 올렸다면(game.dropValueMult) 그 배수도 곱합니다
+// 조각 값의 배수(game.dropValueMult)도 곱합니다. 그전에는 침식 상점에서 올렸고, 침식 제단으로 바뀐 뒤(2026-11-18)로는 올리는 곳이 없어 언제나 1입니다
 export function spawnDrops(position, count) {
   for (let i = 0; i < count; i++) {
     const big = Math.random() < cfg.bigChance;
