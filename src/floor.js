@@ -3,7 +3,8 @@ import { CONFIG } from "./config.js";
 import { roomInfo } from "./reward.js";
 import { buildRoom, openDoors } from "./room.js";
 import { player } from "./player.js";
-import { spawnRoomEnemies, clearEnemies } from "./enemy.js";
+import { spawnRoomEnemies, clearEnemies, getDangerTier } from "./enemy.js";
+import { startRoomLog, markRoomCleared } from "./runlog.js";
 import { collectAllDrops } from "./drop.js";
 import { placeCenterObject, clearCenterObject, centerObjectKind, touchedTimeShop, blockByChest, finishChest } from "./chest.js";
 import { openTimeShop } from "./timeshop.js";
@@ -31,6 +32,7 @@ export function startFloor(kind) {
   buildRoom({ kind: kind });
   player.position.set(0, 0, room.halfH - 2);
   spawnRoomEnemies(kind);
+  startRoomLog(game.floor, kind, getDangerTier());   // 확인용 판 기록(runlog.js)
 
   // 몹이 없는 방은 처음부터 가운데에 물체가 놓여 있습니다
   if (kind === "gold" || kind === "timeshop") placeCenterObject(kind);
@@ -42,6 +44,7 @@ export function updateFloor() {
   //    전투 방의 보상은 몹이 죽을 때 이미 조각으로 떨어졌으므로 여기서 따로 주는 것은 없습니다
   if (!game.cleared && enemies.length === 0) {
     game.cleared = true;
+    markRoomCleared();
     openDoors();
     // (효과음 자리) 문이 열렸을 때
   }

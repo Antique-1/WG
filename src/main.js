@@ -7,6 +7,7 @@ import { showToast } from "./toast.js";
 import { toggleReadability, updateDebugView } from "./debugview.js";
 import { updateEdgeArrows } from "./edgearrows.js";
 import { updatePlayerGlow } from "./playerglow.js";
+import { tickRunLog } from "./runlog.js";
 import { mouse } from "./input.js";
 import { updateLights } from "./lighting.js";
 import { game } from "./state.js";
@@ -14,7 +15,7 @@ import { updateHud } from "./hud.js";
 import { updateTimer } from "./timer.js";
 import { updatePerks } from "./perk.js";
 import { player, tryRoll, updatePlayer, wantsAttack, updateSwingEffect } from "./player.js";
-import { updateEnemies } from "./enemy.js";
+import { updateEnemies, cycleDangerTier, getDangerTier } from "./enemy.js";
 import { updateDrops } from "./drop.js";
 import { updateChest } from "./chest.js";
 import { attack, resolveDodgeAreas, updateAreaFx } from "./combat.js";
@@ -84,6 +85,11 @@ window.addEventListener("keydown", function (e) {
     changeViewTiles(zoomKeys[e.code]);
     repaintRoom();
   }
+  // 디버그: H 키로 몹의 위험도 단계를 자동(층에 따라) → 0 → 1 → 2 → 자동 차례로 바꿉니다. 방에 있는 몹에게도 바로 적용됩니다
+  if (e.code === "KeyH" && !e.repeat && isPlaying()) {
+    const fixed = cycleDangerTier();
+    showToast("위험도 단계: " + (fixed === null ? "자동(지금 " + getDangerTier() + "단계)" : fixed + "단계로 고정"));
+  }
   // 디버그: G 키로 가독성 확인용 물체(몹 종류별 하나씩, 환금 조각, 황금 상자, 공격 범위 표시)를 가장 밝은 타일에 놓거나 치웁니다
   if (e.code === "KeyG" && !e.repeat && isPlaying()) {
     showToast(toggleReadability() ? "가독성 확인용 물체를 놓았습니다 (G: 치우기)" : "가독성 확인용 물체를 치웠습니다");
@@ -120,6 +126,7 @@ function frame() {
     if (game.phase === "farming") updateFloor();
     updateRun();
     updateTimer(dt);
+    tickRunLog(dt);   // 확인용 판 기록의 시간
   }
 
   // 연출은 히트 스톱 중에도 계속 흘러가야 하므로 실제 시간(rawDt)으로 갱신

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
-import { rand, disposeObject } from "./utils.js";
+import { rand, randInt, disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
 import { addOutline } from "./outline.js";
 import { game, room, enemies } from "./state.js";
@@ -20,11 +20,21 @@ import { player, hitPlayer } from "./player.js";
 // 공격 방식은 melee(휘두르기)와 lunge(돌진) 두 가지이고, 종류의 설정에 적힌 공격만 씁니다.
 // 둘 다 가진 종류는 가까우면 휘두르고, 멀면 돌진합니다.
 //
+// 위험도 단계(dangerTier. CONFIG.enemy.danger): 몹 수와 체력은 층과 관계없이 일정하고, 바이옴(구간)마다 단계가 오르면서
+//   맞았을 때 잃는 시간, 예고 시간, 동시에 예고할 수 있는 몹의 수, 추가 행동이 달라집니다.
+//   추가 행동(그 단계의 patterns에 이름이 있고 종류에 수치가 있을 때만):
+//     combo       휘두르기를 마치면 플레이어 쪽으로 돌아서서 짧은 예고 뒤 한 번 더 휘두름(2연타)
+//     redirect    돌진을 마치면 플레이어 쪽으로 방향을 다시 잡고 짧은 예고 뒤 한 번 더 돌진
+//     area        휘두르기보다 먼 거리에서, 플레이어가 선 자리에 보라색 장판을 깔고 잠시 뒤 터뜨림(장판은 방에 놓이고 몹을 따라가지 않음)
+//     projectile  돌진보다 먼 거리에서, 보라색 예고 선을 그린 뒤 그 방향으로 투사체를 쏨(벽과 기둥에 닿으면 사라짐)
+//   area와 projectile은 한 번 쓰면 cooldown 동안 다시 쓰지 않습니다. 보스는 단계와 관계없이 0단계처럼 행동합니다
+//
 // 적은 항상 아래 상태 중 하나이고, 상태마다 하는 일과 다음 상태로 넘어가는 조건이 다릅니다.
 //   chase   추적: 플레이어에게 걸어감            → 쓸 수 있는 공격의 시작 거리 안에 들어오면 windup
-//   windup  예고: 방향을 고정하고 멈춰서 공격 준비 → 휘두르기면 그 자리에서 치고 recover
-//                                                   돌진이면 lunge
-//   lunge   돌진: 고정한 방향으로 직진            → 돌진 시간이 끝나면 recover
+//   windup  예고: 방향을 고정하고 멈춰서 공격 준비 → 휘두르기면 그 자리에서 치고 recover(2연타면 한 번 더 windup)
+//                                                   돌진이면 lunge, 장판이면 터뜨리고 recover, 투사체면 쏘고 recover
+//           동시에 예고할 수 있는 몹의 수가 단계마다 정해져 있어서, 자리가 없으면 chase에서 그 자리에 멈춰 기다립니다
+//   lunge   돌진: 고정한 방향으로 직진            → 돌진 시간이 끝나면 recover(방향 전환이 남았으면 다시 windup)
 //   recover 빈틈: 아무것도 못 함(반격 기회)       → 시간이 끝나면 chase
 //           (맞아서 잠깐 멈칫할 때도 이 상태를 씁니다. 공격을 마친 뒤의 진짜 빈틈일 때만 gap이 true입니다)
 // 플레이어에게 맞았을 때의 상태 변화는 combat.js의 attack()에 있습니다
@@ -32,6 +42,46 @@ import { player, hitPlayer } from "./player.js";
 
 // 계산용 임시 벡터 (매번 새로 만들지 않도록 재사용)
 const tmp = new THREE.Vector3();
+const probe = new THREE.Vector3();
+
+// ── 위험도 단계 ──
+// 디버그 키(H)로 고정한 단계. null이면 층 번호로 계산합니다
+let tierOverride = null;
+
+// 지금의 위험도 단계(0부터). 층 번호에서 floorsPerTier층마다 하나씩 오르고, 표보다 높으면 표의 마지막 단계입니다
+export function getDangerTier() {
+  const cfg = CONFIG.enemy.danger;
+  const top = cfg.tiers.length - 1;
+  if (tierOverride !== null) return Math.min(top, tierOverride);
+  return Math.min(top, Math.floor((game.floor - 1) / cfg.floorsPerTier));
+}
+
+// 디버그용: 단계를 자동 → 0 → 1 → 2 → 자동 … 차례로 바꿉니다. 고정한 단계(자동이면 null)를 돌려줍니다.
+// 이미 방에 있는 몹에게도 바로 적용됩니다(단계는 몹을 만들 때가 아니라 공격할 때마다 읽습니다)
+export function cycleDangerTier() {
+  const count = CONFIG.enemy.danger.tiers.length;
+  if (tierOverride === null) tierOverride = 0;
+  else if (tierOverride + 1 < count) tierOverride += 1;
+  else tierOverride = null;
+  return tierOverride;
+}
+
+// 보스는 단계와 관계없이 처음 모습 그대로입니다
+const BOSS_TIER = { hitPenalty: 1, windup: 1, maxWindups: Infinity, patterns: [] };
+
+function tierFor(e) {
+  return e.kind === "boss" ? BOSS_TIER : CONFIG.enemy.danger.tiers[getDangerTier()];
+}
+
+// 이 몹이 지금 단계에서 name 행동을 쓰는지: 단계의 목록에 있고, 종류에 그 수치가 적혀 있어야 합니다
+function uses(tier, type, name) {
+  return tier.patterns.indexOf(name) !== -1 && !!type[name];
+}
+
+// 이 몹에게 맞았을 때 잃는 시간(초). 단계의 배수를 곱하고 소수 첫째 자리까지
+function penaltyOf(e) {
+  return Math.round(e.hitPenalty * tierFor(e).hitPenalty * 10) / 10;
+}
 
 // 공격 예고 표시를 만듭니다. 예고 중에만 바닥에 보이고 "여기 있으면 맞는다"를 알려 줍니다.
 // 적 그룹의 자식으로 넣기 때문에 적이 도는 방향을 그대로 따라갑니다
@@ -55,12 +105,72 @@ function createFanMark(melee) {
   return layFlat(new THREE.Mesh(geometry, makeMarkMaterial()));
 }
 
-// 돌진 표시: 돌진 경로만큼의 띠 (폭은 몸 크기)
-function createStripMark(lunge, radius) {
-  const len = lunge.speed * lunge.time;
-  const mesh = layFlat(new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, len), makeMarkMaterial()));
+// 띠 모양 표시: 적의 발밑에서 앞쪽으로 len만큼 뻗는 폭 width의 띠. 돌진 경로(폭은 몸 크기)와 투사체 경로(폭은 투사체 크기)에 씁니다
+function createStripMark(width, len) {
+  const mesh = layFlat(new THREE.Mesh(new THREE.PlaneGeometry(width, len), makeMarkMaterial()));
   mesh.position.z = len / 2;   // 적의 발밑에서 앞쪽으로 뻗도록
   return mesh;
+}
+
+// 장판 표시: 바닥에 까는 둥근 판. 적의 자식이 아니라 방에 직접 놓습니다(플레이어가 섰던 자리에 고정되어야 하므로)
+function createAreaMark(area) {
+  const mesh = layFlat(new THREE.Mesh(new THREE.CircleGeometry(area.radius, 40), makeMarkMaterial()));
+  scene.add(mesh);
+  return mesh;
+}
+
+// ── 투사체 ──
+// 몹이 쏜 투사체 목록. 몹과 따로 움직이므로(쏜 몹이 죽어도 날아감) 따로 둡니다
+const projectiles = [];
+const PROJECTILE_HEIGHT = 0.9;   // 날아가는 높이(칸). 캐릭터 몸의 가운데쯤
+const AREA_BLAST_TIME = 0.22;    // 장판이 터지는 번쩍임이 보이는 시간(초)
+
+function fireProjectile(e) {
+  const cfg = e.type.projectile;
+  // 도형은 투사체마다 따로 만듭니다(치울 때 도형까지 지우므로 같이 쓰면 다른 투사체의 도형이 사라집니다)
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(cfg.radius, 16, 12),
+    new THREE.MeshBasicMaterial({ color: CONFIG.colors.danger })   // 보라 = 위험
+  );
+  addOutline(mesh, "round");
+  const start = e.radius + cfg.radius;
+  mesh.position.set(e.group.position.x + e.lungeDir.x * start, PROJECTILE_HEIGHT, e.group.position.z + e.lungeDir.z * start);
+  scene.add(mesh);
+  projectiles.push({
+    mesh: mesh, dir: e.lungeDir.clone(), speed: cfg.speed, radius: cfg.radius,
+    left: cfg.range - start,     // 남은 비행 거리
+    penalty: penaltyOf(e),       // 쏜 순간의 단계로 정합니다
+    spent: false,                // 무적 구르기로 피했으면 다시 맞지 않게
+  });
+}
+
+function removeProjectile(index) {
+  const shot = projectiles[index];
+  scene.remove(shot.mesh);
+  disposeObject(shot.mesh);
+  projectiles.splice(index, 1);
+}
+
+function updateProjectiles(dt) {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const shot = projectiles[i];
+    const pos = shot.mesh.position;
+    pos.addScaledVector(shot.dir, shot.speed * dt);
+    shot.left -= shot.speed * dt;
+    // 벽과 기둥: 충돌 계산이 위치를 밀어냈으면 닿은 것입니다
+    probe.copy(pos);
+    collide(probe, shot.radius);
+    const hitWall = Math.abs(probe.x - pos.x) + Math.abs(probe.z - pos.z) > 1e-6;
+    // 플레이어: 바닥에서 본 거리로 판정합니다
+    const touching = Math.hypot(pos.x - player.position.x, pos.z - player.position.z) < shot.radius + CONFIG.player.radius;
+    if (touching && !shot.spent) {
+      const dodged = game.rollInvuln > 0;   // 무적 구르기 중이면 회피(hitPlayer가 회피로 셉니다). 투사체는 그대로 지나갑니다
+      hitPlayer(shot.penalty);
+      if (dodged) shot.spent = true;
+      else { removeProjectile(i); continue; }
+    }
+    if (shot.left <= 0 || hitWall) removeProjectile(i);
+  }
 }
 
 // 디버그용 모형(debugview.js): kind 종류 몹의 겉모습만 만든 것. 적 목록에 넣지 않으므로 움직이지도 공격하지도 맞지도 않습니다
@@ -133,12 +243,11 @@ function pickSpawnPosition(target, radius) {
 
 // kind 종류의 적 한 마리를 만들어 방에 놓습니다.
 // options로 위치(position), 체력(hp), 맞았을 때 깎이는 시간(hitPenalty)을 직접 정할 수 있습니다(보스용).
-// 정하지 않으면 지금 층에 맞춰 계산합니다
+// 정하지 않으면 기본값을 씁니다. 체력과 맞았을 때 잃는 시간은 층과 관계없이 일정합니다(위험도 단계의 배수는 맞을 때 곱합니다)
 function spawnEnemy(kind, options = {}) {
   const cfg = CONFIG.enemy;
   const type = cfg.types[kind];
   const radius = type.radius || cfg.radius;
-  const scale = Math.pow(cfg.growth, game.floor - 1);   // 층에 따른 강화 배수
 
   const group = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.6 });
@@ -159,28 +268,37 @@ function spawnEnemy(kind, options = {}) {
   // 이 종류가 가진 공격마다 예고 표시를 하나씩 만듭니다
   const marks = {};
   if (type.melee) marks.melee = createFanMark(type.melee);
-  if (type.lunge) marks.lunge = createStripMark(type.lunge, radius);
+  if (type.lunge) marks.lunge = createStripMark(radius * 2, type.lunge.speed * type.lunge.time);
+  if (type.projectile) marks.projectile = createStripMark(type.projectile.radius * 2, type.projectile.range);
   for (const key in marks) group.add(marks[key]);
+  const areaMark = type.area ? createAreaMark(type.area) : null;
 
   if (options.position) group.position.copy(options.position);
   else pickSpawnPosition(group.position, radius);
 
   scene.add(group);
-  const hp = options.hp || Math.round(cfg.baseHp * scale * type.hpMult);
+  const hp = options.hp || Math.round(cfg.baseHp * type.hpMult);
   enemies.push({
     kind: kind,      // "melee", "lunger", "elite", "boss"
     type: type,      // 이 종류의 설정값 (CONFIG.enemy.types 안의 항목)
     radius: radius,  // 몸 크기(충돌 반지름)
     group: group, body: body, mat: mat, bar: bar, barWidth: barWidth, marks: marks,
+    areaMark: areaMark,             // 장판 표시(장판 공격을 가진 종류만). 방에 직접 놓여 있어서 적을 지울 때 따로 치웁니다
     hp: hp, maxHp: hp,
-    // 한 대 맞히면 깎는 시간(초), 소수 첫째 자리까지
-    hitPenalty: options.hitPenalty || Math.round(cfg.baseHitPenalty * scale * 10) / 10,
+    // 한 대 맞히면 깎는 시간(초)의 기본값. 실제로는 위험도 단계의 배수를 곱합니다(penaltyOf)
+    hitPenalty: options.hitPenalty || cfg.baseHitPenalty,
     state: "chase", timer: 0,  // 방에 들어오면 바로 쫓아옴
     attack: null,              // 지금 준비 중이거나 하고 있는 공격: "melee" 또는 "lunge"
     knock: new THREE.Vector3(),
     lungeDir: new THREE.Vector3(),  // 공격 방향 (예고를 시작하는 순간에 고정)
     lungeHit: false,                // 이번 돌진에서 이미 플레이어와 닿았는지
     gap: false,                     // 공격을 마친 뒤의 빈틈인지 (맞아서 잠깐 멈칫한 것과 구분. "보스가 빈틈일 때" 조건용)
+    windupTotal: 0,                 // 지금 예고의 전체 시간(진행 정도를 계산하는 데 씀)
+    comboLeft: 0,                   // 남은 연속 휘두르기 횟수
+    redirectLeft: 0,                // 남은 방향 전환 돌진 횟수
+    cool: { area: 0, projectile: 0 },   // 장판·투사체를 다시 쓰기까지 남은 시간
+    areaPos: new THREE.Vector3(),   // 장판을 깐 자리
+    areaBlast: 0,                   // 장판이 터지는 번쩍임이 남은 시간
     flash: 0,
   });
 }
@@ -191,7 +309,7 @@ export function spawnRoomEnemies(roomKind) {
   if (roomKind === "gold" || roomKind === "timeshop") return;
 
   const cfg = CONFIG.enemy;
-  const count = Math.min(cfg.baseCount + Math.floor(game.floor / 2), cfg.maxCount);
+  const count = randInt(cfg.mobsPerRoom[0], cfg.mobsPerRoom[1]);   // 층과 관계없이 일정한 범위
   // 이 방의 적 중 몇 마리를 돌진 몹으로 할지. 나머지는 근접 몹입니다
   const lungerCount = Math.round(count * cfg.lungerRatio);
   for (let i = 0; i < count; i++) {
@@ -216,18 +334,62 @@ export function removeEnemy(enemy) {
   if (index === -1) return;
   scene.remove(enemy.group);
   disposeObject(enemy.group);
+  if (enemy.areaMark) {
+    scene.remove(enemy.areaMark);
+    disposeObject(enemy.areaMark);
+  }
   enemies.splice(index, 1);
 }
 
 export function clearEnemies() {
   while (enemies.length > 0) removeEnemy(enemies[0]);
+  while (projectiles.length > 0) removeProjectile(projectiles.length - 1);
 }
 
-// 지금 거리에서 시작할 공격을 고릅니다. 가까우면 휘두르기, 그보다 멀면 돌진, 더 멀면 없음(null)
-function chooseAttack(type, dist) {
+// 지금 거리에서 시작할 공격을 고릅니다. 가까우면 휘두르기, 그보다 멀면 돌진, 더 멀면 (단계에 따라) 장판, 투사체, 없으면 null
+function chooseAttack(e, dist, tier) {
+  const type = e.type;
   if (type.melee && dist <= type.melee.start) return "melee";
   if (type.lunge && dist <= type.lunge.start) return "lunge";
+  if (uses(tier, type, "area") && e.cool.area <= 0 && dist <= type.area.start) return "area";
+  if (uses(tier, type, "projectile") && e.cool.projectile <= 0 && dist <= type.projectile.start) return "projectile";
   return null;
+}
+
+// 지금 예고 중인 몹의 수(보스는 세지 않습니다)
+function windupCount() {
+  let count = 0;
+  for (const other of enemies) if (other.state === "windup" && other.kind !== "boss") count += 1;
+  return count;
+}
+
+// 예고를 시작합니다. 이 순간 플레이어를 향하는 방향(dir)이 공격 방향으로 고정됩니다.
+// 예고 중에는 플레이어를 따라 돌지 않으므로, 바닥 표시 밖으로 나가면 피할 수 있습니다
+function startWindup(e, attack, dir, tier) {
+  const type = e.type;
+  e.attack = attack;
+  e.lungeDir.copy(dir);
+  e.state = "windup";
+  e.windupTotal = type[attack].windup * tier.windup;
+  e.timer = e.windupTotal;
+  e.comboLeft = attack === "melee" && uses(tier, type, "combo") ? 1 : 0;
+  e.redirectLeft = attack === "lunge" && uses(tier, type, "redirect") ? 1 : 0;
+  if (attack === "area") {
+    e.areaPos.set(player.position.x, 0, player.position.z);   // 플레이어가 지금 선 자리
+    e.cool.area = type.area.cooldown;
+  }
+  if (attack === "projectile") e.cool.projectile = type.projectile.cooldown;
+}
+
+// 이어지는 두 번째 예고(2연타, 방향 전환 돌진): 플레이어 쪽으로 돌아서서 짧게 예고합니다.
+// 2연타는 예고 상태가 끊기지 않고 이어지므로 자리를 그대로 씁니다. 방향 전환은 돌진하는 동안 자리를 비우므로 다시 자리가 있어야 합니다(updateEnemies)
+function continueWindup(e, attack, dir, windup) {
+  e.attack = attack;
+  e.lungeDir.copy(dir);
+  e.group.rotation.y = Math.atan2(dir.x, dir.z);
+  e.state = "windup";
+  e.windupTotal = windup;
+  e.timer = windup;
 }
 
 // frameDt: 이번 프레임에 흐른 시간
@@ -240,6 +402,9 @@ export function updateEnemies(frameDt) {
     const dt = e.kind === "boss" ? bossDt : frameDt;
     const type = e.type;
     const pos = e.group.position;
+    const tier = tierFor(e);
+    e.cool.area = Math.max(0, e.cool.area - dt);
+    e.cool.projectile = Math.max(0, e.cool.projectile - dt);
 
     // 넉백
     pos.addScaledVector(e.knock, dt);
@@ -253,21 +418,30 @@ export function updateEnemies(frameDt) {
 
     if (e.state === "chase") {
       e.group.rotation.y = Math.atan2(tmp.x, tmp.z);
-      const next = chooseAttack(type, dist);
+      const next = chooseAttack(e, dist, tier);
       if (next === null) {
         pos.addScaledVector(tmp, type.speed * dt);
-      } else {
-        // 예고 시작. 이 순간 바라보던 방향이 공격 방향으로 고정됩니다.
-        // 예고 중에는 플레이어를 따라 돌지 않으므로, 바닥 표시 밖으로 나가면 피할 수 있습니다
-        e.attack = next;
-        e.lungeDir.copy(tmp);
-        e.state = "windup";
-        e.timer = type[next].windup;
+      } else if (windupCount() < tier.maxWindups) {
+        startWindup(e, next, tmp, tier);
       }
+      // 공격할 거리인데 예고할 자리가 없으면(동시 예고 수가 꽉 참) 그 자리에 멈춰 기다립니다
     } else if (e.state === "windup") {
       e.timer -= dt;
       if (e.timer <= 0) {
-        if (e.attack === "lunge") {
+        if (e.attack === "area") {
+          // 장판이 터집니다: 그 순간 장판 안에 있으면 맞습니다
+          const inside = Math.hypot(player.position.x - e.areaPos.x, player.position.z - e.areaPos.z) < type.area.radius;
+          if (inside) hitPlayer(penaltyOf(e));
+          e.areaBlast = AREA_BLAST_TIME;
+          e.state = "recover";
+          e.timer = type.recover;
+          e.gap = true;
+        } else if (e.attack === "projectile") {
+          fireProjectile(e);
+          e.state = "recover";
+          e.timer = type.recover;
+          e.gap = true;
+        } else if (e.attack === "lunge") {
           // 예고를 시작할 때 고정해 둔 방향(lungeDir)으로 돌진 시작
           e.lungeHit = false;
           e.state = "lunge";
@@ -281,10 +455,16 @@ export function updateEnemies(frameDt) {
           const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
           // 플레이어가 적의 몸 안에 겹쳐 서 있으면 방향과 관계없이 맞습니다(겹쳐 서면 안전해지는 것을 막음)
           const inArc = angle <= type.melee.arc / 2 || dist < e.radius;
-          if (dist < type.melee.reach && inArc) hitPlayer(e.hitPenalty);
-          e.state = "recover";
-          e.timer = type.recover;
-          e.gap = true;
+          if (dist < type.melee.reach && inArc) hitPlayer(penaltyOf(e));
+          if (e.comboLeft > 0) {
+            // 2연타: 플레이어 쪽으로 돌아서서 짧게 예고하고 한 번 더 휘두릅니다
+            e.comboLeft -= 1;
+            continueWindup(e, "melee", tmp, type.combo.windup * tier.windup);
+          } else {
+            e.state = "recover";
+            e.timer = type.recover;
+            e.gap = true;
+          }
         }
       }
     } else if (e.state === "lunge") {
@@ -294,13 +474,20 @@ export function updateEnemies(frameDt) {
       const touching = pos.distanceTo(player.position) < e.radius + CONFIG.player.radius;
       if (touching && !e.lungeHit) {
         e.lungeHit = true;
-        hitPlayer(e.hitPenalty);
+        hitPlayer(penaltyOf(e));
       }
       e.timer -= dt;
       if (e.timer <= 0) {
-        e.state = "recover";
-        e.timer = type.recover;
-        e.gap = true;
+        if (e.redirectLeft > 0 && windupCount() < tier.maxWindups) {
+          // 방향 전환: 플레이어 쪽으로 방향을 다시 잡고 짧게 예고한 뒤 한 번 더 돌진합니다.
+          // 돌진하는 동안 다른 몹이 예고 자리를 채웠으면 방향 전환 없이 빈틈으로 넘어갑니다(동시 예고 수를 넘지 않게)
+          e.redirectLeft -= 1;
+          continueWindup(e, "lunge", tmp, type.redirect.windup * tier.windup);
+        } else {
+          e.state = "recover";
+          e.timer = type.recover;
+          e.gap = true;
+        }
       }
     } else if (e.state === "recover") {
       e.timer -= dt;
@@ -328,7 +515,7 @@ export function updateEnemies(frameDt) {
     // (색의 의미는 CONFIG.colors: 흰색 = 타격 순간, 보라 = 위험)
     // progress는 예고가 얼마나 진행됐는지 (0에서 시작해 1이 되면 공격)
     const inWindup = e.state === "windup";
-    const progress = inWindup ? 1 - e.timer / type[e.attack].windup : 0;
+    const progress = inWindup ? 1 - e.timer / Math.max(1e-6, e.windupTotal) : 0;
     e.flash = Math.max(0, e.flash - dt);
     if (e.flash > 0) {
       e.mat.emissive.set(CONFIG.colors.impact);
@@ -351,5 +538,24 @@ export function updateEnemies(frameDt) {
       mark.visible = inWindup && e.attack === key;
       mark.material.opacity = 0.15 + 0.4 * progress;
     }
+    // 장판: 예고 중에는 보라색으로 진해지고, 터지는 순간 밝은 보라로 번쩍였다가 사라집니다
+    if (e.areaMark) {
+      const mark = e.areaMark;
+      e.areaBlast = Math.max(0, e.areaBlast - dt);
+      mark.position.set(e.areaPos.x, mark.position.y, e.areaPos.z);
+      if (e.areaBlast > 0) {
+        mark.visible = true;
+        mark.material.color.set(CONFIG.colors.dangerHot);
+        mark.material.opacity = 0.75 * e.areaBlast / AREA_BLAST_TIME;
+      } else if (inWindup && e.attack === "area") {
+        mark.visible = true;
+        mark.material.color.set(CONFIG.colors.danger);
+        mark.material.opacity = 0.15 + 0.45 * progress;
+      } else {
+        mark.visible = false;
+      }
+    }
   }
+
+  updateProjectiles(frameDt);
 }

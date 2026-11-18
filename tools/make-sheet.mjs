@@ -198,7 +198,7 @@ add("## 6. 참고: 돈이 얼마나 벌리는가");
 add();
 add("가격을 정할 때 견줘 볼 숫자다. 고칠 곳은 `loot`(환금 값), `drop`(몹 조각), `goldChest`(황금 상자), `enemy`(몹 수)");
 add();
-add("- 그 층의 환금 아이템 값 = " + CONFIG.loot.baseValue + " × " + CONFIG.enemy.growth + "^(층 - 1), ±" + num(CONFIG.loot.variance * 100, 0) + "%");
+add("- 그 층의 환금 아이템 값 = " + CONFIG.loot.baseValue + " × " + CONFIG.loot.growth + "^(층 - 1), ±" + num(CONFIG.loot.variance * 100, 0) + "%");
 add("- 일반 몹 한 마리: 그 값의 " + num(CONFIG.drop.valueRatio, 3) + "배짜리 조각 1개 (" + num(CONFIG.drop.bigChance * 100, 0) + "% 확률로 " + CONFIG.drop.bigMult + "배짜리 큰 조각)");
 add("- 엘리트: 조각 " + CONFIG.enemy.types.elite.drops[0] + "~" + CONFIG.enemy.types.elite.drops[1] + "개");
 add("- 황금 상자: 등급에 따라 그 값의 " + CONFIG.goldChest.grades.map(function (g) { return g.rewardMult; }).join(" / ") + "배 (끝까지 열었을 때의 평균은 약 " + num(chestAvg, 1) + "배)");
@@ -208,8 +208,8 @@ const pieceAvg = CONFIG.drop.valueRatio * (1 + CONFIG.drop.bigChance * (CONFIG.d
 const eliteAvg = (CONFIG.enemy.types.elite.drops[0] + CONFIG.enemy.types.elite.drops[1]) / 2;
 const incomeRows = [];
 for (const floor of [1, 3, 5, 8, 10, 15, 20]) {
-  const value = CONFIG.loot.baseValue * Math.pow(CONFIG.enemy.growth, floor - 1);
-  const mobs = Math.min(CONFIG.enemy.baseCount + Math.floor(floor / 2), CONFIG.enemy.maxCount);
+  const value = CONFIG.loot.baseValue * Math.pow(CONFIG.loot.growth, floor - 1);
+  const mobs = (CONFIG.enemy.mobsPerRoom[0] + CONFIG.enemy.mobsPerRoom[1]) / 2;   // 층과 관계없이 일정(범위의 가운데)
   incomeRows.push([
     floor + "층", Math.round(value), mobs,
     Math.round(value * pieceAvg * mobs),

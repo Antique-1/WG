@@ -70,14 +70,17 @@ export function simulateFarming(skill, charId) {
   let kind = "normal";
 
   while (time > 0) {
-    const scale = Math.pow(CONFIG.enemy.growth, floor - 1);
-    const value = CONFIG.loot.baseValue * scale;
+    const value = CONFIG.loot.baseValue * Math.pow(CONFIG.loot.growth, floor - 1);
+    // 위험도 단계(enemy.js의 getDangerTier와 같은 계산). 몹 수와 체력은 층과 관계없이 일정하고, 맞았을 때 잃는 시간만 단계마다 커집니다.
+    // (단계마다 늘어나는 공격 패턴은 여기서 따로 계산하지 않습니다. 실력 가정의 hitChance가 그대로입니다)
+    const danger = CONFIG.enemy.danger;
+    const tier = danger.tiers[Math.min(danger.tiers.length - 1, Math.floor((floor - 1) / danger.floorsPerTier))];
     let cost = 0;    // 이 방에서 쓰는 시간
     let income = 0;  // 이 방에서 버는 돈
 
     if (kind === "normal" || kind === "elite") {
-      const mobs = Math.min(CONFIG.enemy.baseCount + Math.floor(floor / 2), CONFIG.enemy.maxCount);
-      const hp = CONFIG.enemy.baseHp * scale;
+      const mobs = randInt(CONFIG.enemy.mobsPerRoom[0], CONFIG.enemy.mobsPerRoom[1]);
+      const hp = CONFIG.enemy.baseHp;
       let swings = mobs * Math.ceil(hp / damage) / skill.cleave;
       let pieces = mobs;
       let threats = mobs;   // 맞을 기회의 수
@@ -90,7 +93,7 @@ export function simulateFarming(skill, charId) {
       // (공격이 맞을 때의 히트 스톱 동안에는 침식 타이머도 멈추므로 시간에 넣지 않습니다)
       cost = swings * char.attackCooldown + skill.roomOverhead + mobs * skill.perMobOverhead;
       for (let i = 0; i < threats; i++) {
-        if (Math.random() < skill.hitChance) cost += CONFIG.enemy.baseHitPenalty * scale;
+        if (Math.random() < skill.hitChance) cost += CONFIG.enemy.baseHitPenalty * tier.hitPenalty;
       }
       for (let i = 0; i < pieces; i++) {
         const big = Math.random() < CONFIG.drop.bigChance ? CONFIG.drop.bigMult : 1;

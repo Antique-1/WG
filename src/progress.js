@@ -83,9 +83,9 @@ export function getChestHits() {
 
 // ── 환금 아이템 ──
 
-// floor층에서 얻는 환금 아이템 한 개의 값. 층이 오를수록 몬스터 성장률만큼 커지고 조금씩 무작위로 흔들립니다
+// floor층에서 얻는 환금 아이템 한 개의 값. 층이 오를수록 CONFIG.loot.growth배씩 커지고 조금씩 무작위로 흔들립니다
 export function lootValueAt(floor) {
-  const base = CONFIG.loot.baseValue * Math.pow(CONFIG.enemy.growth, floor - 1);
+  const base = CONFIG.loot.baseValue * Math.pow(CONFIG.loot.growth, floor - 1);
   const wobble = 1 + (Math.random() * 2 - 1) * CONFIG.loot.variance;
   return Math.round(base * wobble);
 }

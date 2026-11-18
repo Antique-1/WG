@@ -8,6 +8,7 @@ import { mouse, readMoveInput } from "./input.js";
 import { loseTime } from "./timer.js";
 import { getStat, onRoll, onDodge, onHurt, useFreeHit } from "./perk.js";
 import { getRollCooldown, getRollCharges, getMoveSpeed } from "./progress.js";
+import { addHitLoss } from "./runlog.js";
 
 // ─────────────────────────────────────────────
 // 플레이어: 겉모습, 이동, 조준, 구르기, 맞았을 때의 처리
@@ -178,5 +179,7 @@ export function hitPlayer(timeLoss) {
   // 집념 계열 보너스: 보스전에서 처음 맞는 한 대는 시간을 잃지 않습니다
   if (useFreeHit()) return;
   // 선택지 "굳은살"만큼 잃는 시간이 줄어듭니다
-  loseTime(timeLoss * (1 - getStat("guard") / 100));
+  const lost = timeLoss * (1 - getStat("guard") / 100);
+  addHitLoss(lost);   // 확인용 판 기록(runlog.js)
+  loseTime(lost);
 }

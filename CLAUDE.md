@@ -53,6 +53,7 @@ npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 
   - `state.js`: 여러 파일이 같이 쓰는 데이터(`game`, `room`, `enemies`). 함수는 두지 않는다(처음 상태로 되돌리는 `resetGame`만 예외). 지금 단계는 `game.phase`(select/farming/shop/boss/result), 이번 판의 캐릭터는 `game.character`. 기지에서 뽑아 가진 선택지는 `game.perks`. 판마다 새로 정해지는 시드는 `game.seed`, 지금 방의 시드는 `room.seed`
   - `toast.js`: 알림 문구를 상태에 적는다(그리는 것은 `hud.js`)
   - `timer.js`: 침식 타이머. 시간을 줄이는 길은 `loseTime` 하나이고, 0이 되면 `onTimeUp`으로 등록된 함수를 부른다
+  - `runlog.js`: 확인용 판 기록. 파밍 동안 방마다 클리어까지 걸린 시간, 머문 시간, 맞은 횟수, 맞아서 잃은 시간을 모아 두었다가 파밍이 끝나면(`run.js`의 `enterShop`) 브라우저 콘솔에 표로 찍는다(`printRunLog`). 시간은 메인 루프가 게임이 진행 중일 때만 센다(`tickRunLog`). `floor.js`가 방의 시작과 클리어를, `player.js`의 `hitPlayer`가 잃은 시간을 알린다
   - `perk.js`: 기지 선택지. "조건 × 효과"를 계산한다. 다른 파일은 `getStat("haste")`처럼 수치를 묻고, 일어난 일(`onRoll`, `onHurt` 등)을 알리기만 한다. 선택지 목록은 `CONFIG.base.perks`에 한 줄씩
   - `progress.js`: 캐릭터의 지금 수치(`getWeaponStage`, `getLevel`, `getDamage`, `getAttackInterval`, `getAttackRange`, `getMoveSpeed`, `getRollCooldown` 등)와 환금 아이템(`addLoot`, `lootValueAt`). 기본값에 선택지 효과를 곱해 그때그때 계산한다
   - `reward.js`: 문에 걸 방 종류 뽑기(`rollDoorKind`)
@@ -65,7 +66,7 @@ npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 
   - `input.js`: 키보드·마우스의 현재 상태
   - `player.js`: 플레이어 겉모습, 이동, 조준, 구르기, 맞았을 때의 처리(`hitPlayer`)
   - `playerglow.js`: 캐릭터 둘레의 은은한 빛. 캐릭터 주변의 바닥을 원래 색 그대로 밝힌다: 캐릭터를 따라다니는 둥근 판 한 장을 "화면에 이미 있는 색 × (1 + 판의 색)"으로 섞이게 그린다(사용자 지정 블렌딩. 바닥 재질은 고치지 않고 타일별 조명도 다시 계산하지 않는다). 바닥의 다른 장식(renderOrder -2 이하)보다 나중에, 그림자 받이(-1)보다 먼저 그려서 장식은 같이 밝아지고 그림자는 그대로 진다. **바닥 위에 새 반투명 장식을 넣을 때 같이 밝아지게 하려면 renderOrder를 -1.5보다 작게 준다.** 가까운 몹의 윗면에 살짝 닿는 약한 포인트 라이트도 여기에 있다(캐릭터 머리 위. 처음부터 장면에 넣어 두고 세기만 바꾼다). 색은 바이옴과 관계없이 고정. `updatePlayerGlow`를 메인 루프가 매 프레임 부른다. 값은 `CONFIG.playerGlow`
-  - `enemy.js`: 적 생성·제거, 상태에 따른 행동. 공격 방식은 휘두르기(melee)와 돌진(lunge)
+  - `enemy.js`: 적 생성·제거, 상태에 따른 행동. 공격 방식은 휘두르기(melee)와 돌진(lunge). 몹 수와 체력은 층과 관계없이 일정하고, 위험도 단계(`getDangerTier`: 층 번호에서 `CONFIG.enemy.danger.floorsPerTier`층마다 하나. 디버그 H 키는 `cycleDangerTier`)에 따라 맞았을 때 잃는 시간(`penaltyOf`), 예고 시간, 동시 예고 수(`windupCount`), 추가 행동(2연타 combo, 방향 전환 redirect, 장판 area, 투사체 projectile)이 달라진다. 단계는 몹을 만들 때가 아니라 공격할 때마다 읽는다. 투사체 목록도 여기에 있다(`updateEnemies`가 같이 움직이고 `clearEnemies`가 같이 치운다). 장판 표시는 몹의 자식이 아니라 방에 직접 놓이므로 `removeEnemy`가 따로 치운다. 보스는 단계와 관계없다
   - `drop.js`: 환금 조각. 몹이 죽으면 튀어나와 흩어졌다가 플레이어에게 빨려 들어온다(`spawnDrops`, `updateDrops`)
   - `chest.js`: 방 가운데에 놓이는 물체. 황금 상자(공격해서 연다: `hitChest`)와 침식 상점(닿으면 열린다)
   - `combat.js`: 플레이어 공격 판정(`attack`)과 범위 피해. 적과 황금 상자가 맞는다. 적이 죽으면 조각을 떨어뜨린다
@@ -80,7 +81,7 @@ npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 
 - `public/models/`: 3D 모델 파일(.glb)을 두는 폴더. 디렉터가 만든 파일을 여기에 넣고 `CONFIG.models`에 한 줄 등록한다. `public/` 안의 파일은 빌드할 때 그대로 복사된다. 바닥 타일 모델은 등록한 이름을 `CONFIG.env.floor.tiles`의 `model`에 적으면 임시 타일 대신 나온다(만드는 기준은 `docs/GAME_DESIGN.md`의 "방 환경 아트")
 - `public/textures/`: 그림 파일을 두는 폴더. 디렉터가 그린 흑백 그림(검은 곳이 빛 없는 곳)이 있다: `light_spill_01.png`, `light_spill_02.png`는 바닥등에서 방 안쪽으로 퍼지는 빛에 쓴다(`CONFIG.env.floorLamp.spillTextures`. 밝은 가장자리가 바닥등 쪽). `light_pool_01.png`, `light_pool_02.png`(없앤 "빛 고임"에 쓰던 것)는 지금은 코드에서 쓰지 않고 파일만 남아 있다. 가운데 문양 그림(투명 배경 + 흰색 문양 PNG)도 여기에 두는데 아직 없다. 파일을 넣고 `CONFIG.env.emblem.textures`에 방 종류별로 이름을 적는다
 - `tools/make-sheet.mjs`: 상점 데이터 시트를 만드는 스크립트(게임 코드가 아니다)
-- `tools/simulate.mjs`: 밸런스 시뮬레이터(게임 코드가 아니다). 뽑기 규칙은 `perk.js`를 그대로 쓰고, 전투는 `combat.js`의 계산식을 평균값으로 옮긴 것이다. **`combat.js`나 `progress.js`의 피해 계산을 바꾸면 이 파일의 `expectedFight`도 같이 고친다.** 플레이어 실력은 `SKILLS`의 가정값이다
+- `tools/simulate.mjs`: 밸런스 시뮬레이터(게임 코드가 아니다). 뽑기 규칙은 `perk.js`를 그대로 쓰고, 전투는 `combat.js`의 계산식을 평균값으로 옮긴 것이다. **`combat.js`나 `progress.js`의 피해 계산을 바꾸면 이 파일의 `expectedFight`도 같이 고친다.** 플레이어 실력은 `SKILLS`의 가정값이다 몹 수와 체력은 일정하고 맞았을 때 잃는 시간만 위험도 단계의 배수를 곱한다. 단계마다 늘어나는 공격 패턴(2연타, 장판, 투사체)은 계산하지 않는다(실력 가정의 맞을 확률이 그대로다)
 
 새 기능은 맞는 파일에 넣고, 맞는 파일이 없으면 Claude가 새 모듈을 만든다(제안하고 기다리지 않는다). 모듈을 만들거나 나누거나 없애면 같은 작업 안에서 위 목록을 고치고 `docs/DEVLOG.md`에 이유를 적는다. 이 목록은 다음 세션의 Claude가 보는 지도다.
 

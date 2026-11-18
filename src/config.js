@@ -113,7 +113,9 @@ export const CONFIG = {
 
   // 환금 아이템: 탑에서는 쓸 수 없고, 쇼핑 단계에서 돈이 됩니다 (전부 임시값)
   loot: {
-    baseValue: 20,             // 1층에서 얻는 환금 아이템 한 개의 값. 층마다 몬스터 성장률만큼 커짐
+    baseValue: 20,             // 1층에서 얻는 환금 아이템 한 개의 값. 층마다 growth배씩 커짐
+    growth: 1.1,               // 환금 값의 층별 증가율. 그전에는 몬스터 성장률(enemy.growth)을 같이 썼고,
+                               // 2026-11-18에 몹의 층별 성장을 없애면서 환금 값만 따로 남겼습니다(값은 그대로 1.1)
     variance: 0.2,             // 값이 ±20% 범위에서 무작위로 흔들림
   },
 
@@ -317,18 +319,40 @@ export const CONFIG = {
     roomH: 24,
   },
 
+  // 난이도 곡선(디렉터, 2026-11-18): 몹 수와 체력은 층과 관계없이 일정하고, 난이도는 바이옴(구간)마다 공격 패턴과 피격 대가로만 오릅니다.
+  // (그전에는 층마다 몹의 체력과 맞았을 때 잃는 시간이 1.1배씩 커지고, 몹 수도 2층마다 1마리씩 늘었습니다)
   enemy: {
-    baseHp: 30,
-    baseHitPenalty: 5,         // 1층의 적에게 한 대 맞으면 깎이는 시간(초). 임시값
-    growth: 1.1,               // 몬스터 성장률: 층마다 체력과 맞았을 때 깎이는 시간이 곱해지는 비율
+    baseHp: 30,                // 일반 몹의 체력. 층과 관계없이 일정합니다(종류마다 hpMult를 곱합니다)
+    baseHitPenalty: 5,         // 일반 몹에게 한 대 맞으면 깎이는 시간(초). 위험도 단계의 hitPenalty를 곱합니다
     radius: 0.55,              // 기본 몸 크기(충돌 반지름). 종류에 radius가 있으면 그 값을 씀
     hitStun: 0.15,             // 맞았을 때 멈칫하는 시간
     armorKnockback: 0.15,      // 예고·돌진 중에 맞으면 넉백을 이 비율만큼만 받음 (슈퍼아머)
-    baseCount: 3,              // 1층의 적 수. 2층마다 1마리씩 늘어남
-    maxCount: 9,               // 적 수의 상한
+    mobsPerRoom: [4, 5],       // 전투 방 하나의 일반 몹 수 [최소, 최대]. 층과 관계없이 이 범위에서 무작위입니다(엘리트 방은 여기에 엘리트 한 마리가 더해집니다).
+                               // (그전: 1층 3마리에서 2층마다 1마리씩 늘어 최대 9마리)
     spawnSafeDist: 8,          // 플레이어 시작 지점에서 이 거리 안에는 적을 놓지 않음
     spawnCandidates: 3,        // 적 하나를 놓을 때 뽑아 보는 후보 위치 수 (많을수록 고르게 퍼짐)
-    lungerRatio: 0.4,          // 방의 적 중 돌진 몹의 비율 (임시값). 3마리면 1마리, 9마리면 4마리
+    lungerRatio: 0.4,          // 방의 적 중 돌진 몹의 비율 (임시값). 4마리면 2마리, 5마리면 2마리
+
+    // 위험도 단계(dangerTier): 바이옴(구간)마다 하나씩 오릅니다. 첫 구간 0, 두 번째 1, 세 번째 2 …
+    // 아직 층에 따라 바이옴(색)이 바뀌지는 않으므로, 단계는 층 번호에서 floorsPerTier층마다 하나씩 오르게 계산합니다.
+    // 표보다 높은 단계는 표의 마지막 줄을 씁니다. 보스는 단계와 관계없이 언제나 0단계처럼 행동합니다(보스전은 따로 다룹니다).
+    // 게임 중 H 키로 단계를 바꿔 볼 수 있습니다(디버그)
+    danger: {
+      floorsPerTier: 5,        // 한 구간의 층 수. 1 ~ 5층이 0단계, 6 ~ 10층이 1단계, 11층부터 2단계
+      //   hitPenalty   맞았을 때 잃는 시간의 배수(단계마다 +25%)
+      //   windup       공격 예고 시간의 배수(단계마다 5%씩 짧게. 디렉터: 단계마다 최대 10%까지만)
+      //   maxWindups   동시에 공격 예고에 들어갈 수 있는 몹의 최대 수(단계마다 +1). 넘치면 나머지 몹은 그 자리에서 기다립니다
+      //   patterns     이 단계에서 쓰는 추가 행동. 이름마다의 수치는 아래 types의 각 종류에 있습니다
+      //                combo       휘두르기 뒤에 짧은 예고로 한 번 더 휘두름(2연타)
+      //                redirect    돌진이 끝나면 짧은 예고로 방향을 다시 잡아 한 번 더 돌진
+      //                area        플레이어가 선 자리에 보라색 예고 장판을 깔고 잠시 뒤 터뜨림
+      //                projectile  멀리서 보라색 예고 선을 그린 뒤 그 방향으로 투사체를 쏨
+      tiers: [
+        { hitPenalty: 1.0, windup: 1.0, maxWindups: 2, patterns: [] },                                          // 0단계: 지금 그대로
+        { hitPenalty: 1.25, windup: 0.95, maxWindups: 3, patterns: ["combo", "redirect"] },                     // 1단계
+        { hitPenalty: 1.5, windup: 0.9, maxWindups: 4, patterns: ["combo", "redirect", "area", "projectile"] }, // 2단계
+      ],
+    },
 
     // 적 종류별 설정. 위의 값은 모든 종류가 같이 쓰고, 종류마다 다른 값만 여기에 둡니다.
     // 공격 방식은 melee(앞쪽 부채꼴 휘두르기)와 lunge(직선 돌진) 두 가지이고,
@@ -339,6 +363,11 @@ export const CONFIG = {
     //         knockbackMult 넉백을 받는 비율(없으면 1)
     //         stunMult 맞았을 때 멈칫하는 시간의 비율(없으면 1). 0이면 맞아도 멈칫하지 않음
     //         drops 죽을 때 떨어뜨리는 환금 조각 수 [최소, 최대]. 없으면 떨어뜨리지 않음
+    //   위험도 단계의 추가 행동(그 단계의 patterns에 이름이 있고, 종류에 그 수치가 적혀 있을 때만 씁니다. 전부 임시값):
+    //   combo: windup 두 번째 휘두르기의 예고 시간(첫 번째는 melee.windup)
+    //   redirect: windup 두 번째 돌진의 예고 시간
+    //   area: start 이 거리 안이면 씀(휘두르기보다 멀 때) / windup 장판이 터질 때까지의 시간 / radius 장판의 반지름 / cooldown 다시 쓰기까지의 시간
+    //   projectile: start 이 거리 안이면 씀(돌진보다 멀 때) / windup 예고 시간 / speed 날아가는 속도 / radius 투사체의 반지름 / range 날아가는 거리 / cooldown 다시 쓰기까지의 시간
     types: {
       // 근접 몹(기본형): 바짝 붙어서 플레이어처럼 앞쪽 부채꼴을 휘두름
       melee: {
@@ -349,6 +378,8 @@ export const CONFIG = {
         hpMult: 1,
         drops: [1, 1],
         melee: { start: 1.45, windup: 0.3, reach: 1.9, arc: Math.PI * 0.6 },
+        combo: { windup: 0.25 },
+        area: { start: 6, windup: 0.8, radius: 1.6, cooldown: 4 },
       },
       // 돌진 몹: 멀리서 방향을 정한 뒤 직선으로 돌진
       lunger: {
@@ -362,6 +393,8 @@ export const CONFIG = {
         // 돌진 경로 안으로 들어가야 합니다. 돌진 거리(speed × time = 약 6.8칸)는 start보다 길어야 닿습니다
         // windup은 0.5 → 0.4 (디렉터 지정). 보고 구를 수 있는 시간이 그만큼 짧아집니다
         lunge: { start: 5.0, windup: 0.4, speed: 17, time: 0.4 },
+        redirect: { windup: 0.35 },
+        projectile: { start: 11, windup: 0.5, speed: 9, radius: 0.3, range: 13, cooldown: 3 },
       },
       // 엘리트(미니 보스): 엘리트 방에 한 마리 추가로 나오는 크고 튼튼한 적. 두 공격을 다 씀 (임시값)
       elite: {
@@ -375,6 +408,10 @@ export const CONFIG = {
         knockbackMult: 0.4,
         melee: { start: 2.0, windup: 0.4, reach: 2.8, arc: Math.PI * 0.7 },
         lunge: { start: 6.5, windup: 0.55, speed: 18, time: 0.45 },
+        combo: { windup: 0.3 },
+        redirect: { windup: 0.45 },
+        area: { start: 8, windup: 0.9, radius: 2.2, cooldown: 5 },
+        projectile: { start: 13, windup: 0.6, speed: 9, radius: 0.4, range: 15, cooldown: 4 },
       },
       // 보스: 체력은 CONFIG.boss.hp를 씁니다(층에 따라 변하지 않음). 두 공격을 다 씀 (임시값)
       boss: {

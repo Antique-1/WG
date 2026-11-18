@@ -1,6 +1,7 @@
 import { CONFIG } from "./config.js";
 import { game, room, enemies, resetGame, initialPerkState } from "./state.js";
 import { onTimeUp } from "./timer.js";
+import { resetRunLog, printRunLog } from "./runlog.js";
 import { getStat } from "./perk.js";
 import { getDamage, getRollCharges, getWeaponStage, getLevel } from "./progress.js";
 import { showResult, hideResult } from "./hud.js";
@@ -39,6 +40,7 @@ export function openSelect() {
 // 새 판을 시작합니다. 모든 것을 처음 상태로 되돌리고, 고른 캐릭터로 1층부터 파밍합니다
 export function startRun(characterId) {
   resetGame();
+  resetRunLog();
   game.character = characterId;
   applyCharacterLook();
   hideResult();
@@ -50,6 +52,7 @@ export function startRun(characterId) {
 
 // 파밍 종료: 환금 아이템을 전부 돈으로 바꾸고 기지(쇼핑) 화면을 엽니다
 function enterShop() {
+  printRunLog();       // 확인용: 층별 방 클리어 시간과 맞아서 잃은 시간을 콘솔에 찍습니다(runlog.js)
   game.phase = "shop";
   finishChest();       // 다 때린 상자가 열리기를 기다리는 중에 시간이 끝났다면, 그 보상도 번 것이므로 지금 엽니다
   collectAllDrops();   // 아직 날아오던 조각도 번 것이므로, 돈으로 바꾸기 전에 전부 줍습니다
