@@ -1,6 +1,6 @@
 import { game, room, enemies } from "./state.js";
 import { CONFIG } from "./config.js";
-import { roomInfo } from "./reward.js";
+import { roomInfo, noteCombatRoomCleared, noteChestRoomEntered } from "./reward.js";
 import { buildRoom, openDoors } from "./room.js";
 import { player } from "./player.js";
 import { spawnRoomEnemies, clearEnemies, getDangerTier } from "./enemy.js";
@@ -31,6 +31,7 @@ export function startFloor(kind) {
   game.roomKind = kind;
   game.cleared = false;
   game.eliteDown = false;
+  if (kind === "gold") noteChestRoomEntered();   // 상자 방 출현 확률표의 수를 0으로(콘솔에 간격 기록)
   // 바이옴과 위험도 단계: 층 번호로 정합니다. 마지막 바이옴을 지나면 마지막 바이옴이 이어집니다.
   // 방을 만들기 전에 정해야 방의 색이 맞게 나옵니다. 방 안에서는 바뀌지 않습니다(엘리트를 잡아 층이 올라도 다음 방부터)
   const index = biomeIndexAt(game.floor);
@@ -58,7 +59,8 @@ export function updateFloor() {
   if (game.roomKind === "elite" && !game.eliteDown && !enemies.some(function (e) { return e.kind === "elite"; })) {
     game.eliteDown = true;
     game.floor += CONFIG.rooms.eliteFloorBonus;
-    showToast("엘리트 처치! 층수 +" + CONFIG.rooms.eliteFloorBonus);
+    // 리롤권은 엘리트가 죽는 순간 금색 표로 떨어져 플레이어에게 날아옵니다(combat.js → drop.js). 개수는 기지에서만 보여 줍니다
+    showToast("엘리트 처치! 층수 +" + CONFIG.rooms.eliteFloorBonus + (CONFIG.rooms.eliteRerollTickets > 0 ? " · 리롤권 획득" : ""));
   }
 
   // 1) 몹을 다 잡은 순간(몹이 없는 방은 들어오자마자): 문을 엽니다.
@@ -66,6 +68,7 @@ export function updateFloor() {
   if (!game.cleared && enemies.length === 0) {
     game.cleared = true;
     markRoomCleared();
+    noteCombatRoomCleared();   // 일반 전투 방이면 상자 방 출현 확률표의 수 +1(콘솔에 굴림 결과)
     openDoors();
     // (효과음 자리) 문이 열렸을 때
   }

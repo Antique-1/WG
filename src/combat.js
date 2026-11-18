@@ -7,7 +7,7 @@ import { getStat, ownedAreas, hasFamilyBonus, onAttackStart, onAttackEnd } from 
 import { getDamage, getAttackInterval, getAttackRange, getAttackArc, getCritMult, getKnockback } from "./progress.js";
 import { player, showSwing } from "./player.js";
 import { removeEnemy } from "./enemy.js";
-import { spawnDrops } from "./drop.js";
+import { spawnDrops, spawnTickets } from "./drop.js";
 import { getChestTarget, hitChest } from "./chest.js";
 
 // ─────────────────────────────────────────────
@@ -75,6 +75,8 @@ function damageEnemy(e, damage) {
     // (보스처럼 drops가 없는 종류는 떨어뜨리지 않습니다)
     const drops = e.type.drops;
     if (drops) spawnDrops(e.group.position, randInt(drops[0], drops[1]));
+    // 엘리트는 리롤권을 확정으로 떨어뜨립니다(기지에서 선택지를 무료로 다시 뽑는 데 씀)
+    if (e.kind === "elite" && CONFIG.rooms.eliteRerollTickets > 0) spawnTickets(e.group.position, CONFIG.rooms.eliteRerollTickets);
     // (효과음 자리) 적이 죽었을 때
     removeEnemy(e);
   }

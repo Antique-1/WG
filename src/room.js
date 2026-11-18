@@ -4,7 +4,7 @@ import { rand, randInt, makeRng, hash01, disposeObject, hexToCss } from "./utils
 import { scene, frameRoom, isRoomFraming } from "./scene.js";
 import { markGlow } from "./postfx.js";
 import { game, room } from "./state.js";
-import { rollDoorKind, roomInfo } from "./reward.js";
+import { rollDoorKind, roomInfo, chestDoorIndex } from "./reward.js";
 import { buildRoomArt, refreshFloorLight } from "./roomart.js";
 
 // ─────────────────────────────────────────────
@@ -248,9 +248,11 @@ export function buildRoom(options = {}) {
 
   // 문과 팻말. 문마다 그 뒤에 있는 방의 종류를 무작위로 뽑아 걸고, 문 위 팻말에 보여 줍니다.
   // 처음에는 닫혀 있고(어두운 문짝), 방을 클리어하면 열립니다(openDoors)
+  // 문 하나는 상자 방 출현 확률표에 따라 황금 상자 방이 될 수 있습니다(reward.js의 chestDoorIndex. 일반 전투 방에서만)
   const doorCfg = CONFIG.env.door;
-  for (const x of doorXs) {
-    const doorKind = rollDoorKind();
+  const chestIndex = chestDoorIndex(kind, doorXs.length);
+  for (const [index, x] of doorXs.entries()) {
+    const doorKind = index === chestIndex ? "gold" : rollDoorKind();
     const info = roomInfo(doorKind);
 
     const look = makeDoorLook(x, -room.halfH, info.color);

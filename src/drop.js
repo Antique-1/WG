@@ -31,12 +31,19 @@ const bigMat = new THREE.MeshStandardMaterial({
   color: CONFIG.colors.rewardBig, emissive: CONFIG.colors.rewardBig, emissiveIntensity: 0.9, roughness: 0.4,
 });
 
-// 지금 떠 있는 조각 목록. { mesh, vx, vz, age, value, big }
+// 리롤권: 엘리트가 떨어뜨리는 금색 표. 보상의 신호색(금색)이고, 조각과 구분되게 납작한 네모(카드) 모양입니다.
+// 조각과 똑같이 튀어나왔다가 빨려 오고, 주우면 환금 아이템이 아니라 리롤권 수(game.rerollTickets)가 늘어납니다
+const ticketGeometry = new THREE.BoxGeometry(cfg.size * 2.2, cfg.size * 0.35, cfg.size * 1.5);
+const ticketMat = new THREE.MeshStandardMaterial({
+  color: CONFIG.colors.reward, emissive: CONFIG.colors.reward, emissiveIntensity: 0.9, roughness: 0.3,
+});
+
+// 지금 떠 있는 조각 목록. { mesh, vx, vz, age, value, big, ticket }
 const pieces = [];
 
-// 값이 value인 조각 하나를 position 자리에서 튀어나오게 합니다. big이면 큰 조각 모양입니다
-function addPiece(position, value, big) {
-  const mesh = new THREE.Mesh(geometry, big ? bigMat : normalMat);
+// 값이 value인 조각 하나를 position 자리에서 튀어나오게 합니다. big이면 큰 조각 모양, ticket이면 리롤권(값 없음)입니다
+function addPiece(position, value, big, ticket) {
+  const mesh = new THREE.Mesh(ticket ? ticketGeometry : geometry, ticket ? ticketMat : big ? bigMat : normalMat);
   if (big) mesh.scale.setScalar(cfg.bigScale);
   mesh.position.set(position.x, cfg.height, position.z);
   scene.add(mesh);
@@ -51,6 +58,7 @@ function addPiece(position, value, big) {
     age: 0,          // 만들어진 뒤 흐른 시간
     value: value,
     big: big,
+    ticket: !!ticket,
   });
 }
 
@@ -76,6 +84,11 @@ export function spawnDrops(position, count) {
   }
 }
 
+// 엘리트가 죽었을 때: position 자리에서 리롤권 count장을 튀어나오게 합니다(CONFIG.rooms.eliteRerollTickets)
+export function spawnTickets(position, count) {
+  for (let i = 0; i < count; i++) addPiece(position, 0, false, true);
+}
+
 // 황금 상자가 열렸을 때: 정해진 값(total)을 조각 count개로 똑같이 나눠서 쏟습니다.
 // 나누어떨어지지 않는 나머지는 첫 조각에 얹어서, 조각 값의 합이 정확히 total이 되게 합니다
 export function spawnLoot(position, total, count) {
@@ -86,9 +99,10 @@ export function spawnLoot(position, total, count) {
   }
 }
 
-// 조각 하나를 줍습니다: 값을 환금 아이템에 더하고 화면에서 지웁니다
+// 조각 하나를 줍습니다: 값을 환금 아이템에 더하고(리롤권이면 리롤권 수를 늘리고) 화면에서 지웁니다
 function collect(piece) {
-  addLoot(piece.value);
+  if (piece.ticket) game.rerollTickets += 1;
+  else addLoot(piece.value);
   if (piece.big) showToast("큰 조각! (값 " + piece.value + ")");
   // (효과음 자리) 조각을 주웠을 때. 큰 조각은 다른 소리
   scene.remove(piece.mesh);

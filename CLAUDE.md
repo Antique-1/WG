@@ -56,7 +56,7 @@ npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 
   - `runlog.js`: 확인용 판 기록. 파밍 동안 방마다 클리어까지 걸린 시간, 머문 시간, 맞은 횟수, 맞아서 잃은 시간을 모아 두었다가 파밍이 끝나면(`run.js`의 `enterShop`) 브라우저 콘솔에 표로 찍는다(`printRunLog`). 시간은 메인 루프가 게임이 진행 중일 때만 센다(`tickRunLog`). `floor.js`가 방의 시작과 클리어를, `player.js`의 `hitPlayer`가 잃은 시간을 알린다
   - `perk.js`: 기지 선택지. "조건 × 효과"를 계산한다. 다른 파일은 `getStat("haste")`처럼 수치를 묻고, 일어난 일(`onRoll`, `onHurt` 등)을 알리기만 한다. 선택지 목록은 `CONFIG.base.perks`에 한 줄씩
   - `progress.js`: 캐릭터의 지금 수치(`getWeaponStage`, `getLevel`, `getDamage`, `getAttackInterval`, `getAttackRange`, `getMoveSpeed`, `getRollCooldown` 등)와 환금 아이템(`addLoot`, `lootValueAt`). 기본값에 선택지 효과를 곱해 그때그때 계산한다
-  - `reward.js`: 문에 걸 방 종류 뽑기(`rollDoorKind`)
+  - `reward.js`: 문에 걸 방 종류 뽑기(`rollDoorKind`. 황금 상자는 가중치 0이라 여기서는 안 나옴)와 상자 방 출현 확률표(`chestDoorIndex`: 일반 전투 방의 문을 만들 때 시드 난수로 미리 굴림, `noteCombatRoomCleared`: 클리어할 때 수 +1과 콘솔 기록, `noteChestRoomEntered`: 상자 방에 들어가면 0으로). 수와 굴림 결과는 `game.combatRoomsSinceChest`, `game.chestRoll`
   - `hud.js`: HTML 요소의 글자와 표시 여부 변경, 결과 화면. `updateHud`는 메인 루프가 매 프레임 호출한다
   - `edgearrows.js`: 화면 밖 표시. 화면에 보이지 않는 몹(위험색)과 열린 문(방 종류 색)의 방향을 화면 가장자리의 화살표로 알린다. 화살표는 HTML 요소이고 `updateEdgeArrows`를 메인 루프가 카메라를 옮긴 뒤에 부른다. 크기와 여백은 `CONFIG.edgeArrows`
   - `patterns.js`: 코드로 그리는 무늬. 방 가장자리 장식 띠의 그림(변을 따라 되풀이되는 한 마디, 귀퉁이 사각 장식)을 캔버스에 그려 텍스처로 돌려준다(`edgeBandTextures(이름)`). 검은 바탕에 흰 무늬이고, 쓰는 쪽이 색을 더하는 재질에 입혀 흰 곳만 빛나게 한다. 지금 무늬는 뇌문(`meander`)과 마름모·점(`diamond`) 두 가지다. 새 무늬는 이 파일의 목록에 추가하고(변을 채우는 값 `start`, `extra`, `stretch`도 같이) 바이옴 정의의 `edgePattern`에 이름을 적는다
@@ -67,12 +67,12 @@ npm run sim      # 밸런스 시뮬레이터. 지금 config.js 숫자로 수천 
   - `player.js`: 플레이어 겉모습, 이동, 조준, 구르기, 맞았을 때의 처리(`hitPlayer`)
   - `playerglow.js`: 캐릭터 둘레의 은은한 빛. 캐릭터 주변의 바닥을 원래 색 그대로 밝힌다: 캐릭터를 따라다니는 둥근 판 한 장을 "화면에 이미 있는 색 × (1 + 판의 색)"으로 섞이게 그린다(사용자 지정 블렌딩. 바닥 재질은 고치지 않고 타일별 조명도 다시 계산하지 않는다). 바닥의 다른 장식(renderOrder -2 이하)보다 나중에, 그림자 받이(-1)보다 먼저 그려서 장식은 같이 밝아지고 그림자는 그대로 진다. **바닥 위에 새 반투명 장식을 넣을 때 같이 밝아지게 하려면 renderOrder를 -1.5보다 작게 준다.** 가까운 몹의 윗면에 살짝 닿는 약한 포인트 라이트도 여기에 있다(캐릭터 머리 위. 처음부터 장면에 넣어 두고 세기만 바꾼다). 색은 바이옴과 관계없이 고정. `updatePlayerGlow`를 메인 루프가 매 프레임 부른다. 값은 `CONFIG.playerGlow`
   - `enemy.js`: 적 생성·제거, 상태에 따른 행동. 공격 방식은 휘두르기(melee)와 돌진(lunge). 몹 수와 체력은 층과 관계없이 일정하고, 위험도 단계(`getDangerTier`: 지금 방의 바이옴 번호 `game.dangerTier`. 디버그 H 키는 `cycleDangerTier`)에 따라 맞았을 때 잃는 시간(`penaltyOf`), 예고 시간, 동시 예고 수(`windupCount`), 추가 행동(2연타 combo, 방향 전환 redirect, 장판 area, 투사체 projectile)이 달라진다. 단계는 몹을 만들 때가 아니라 공격할 때마다 읽는다. 투사체 목록도 여기에 있다(`updateEnemies`가 같이 움직이고 `clearEnemies`가 같이 치운다). 장판 표시는 몹의 자식이 아니라 방에 직접 놓이므로 `removeEnemy`가 따로 치운다. 보스는 단계와 관계없다
-  - `drop.js`: 환금 조각. 몹이 죽으면 튀어나와 흩어졌다가 플레이어에게 빨려 들어온다(`spawnDrops`, `updateDrops`)
+  - `drop.js`: 환금 조각과 리롤권(`spawnTickets`: 엘리트가 죽을 때 금색 표. 주우면 `game.rerollTickets` +1). 몹이 죽으면 튀어나와 흩어졌다가 플레이어에게 빨려 들어온다(`spawnDrops`, `updateDrops`)
   - `chest.js`: 방 가운데에 놓이는 물체. 황금 상자(공격해서 연다: `hitChest`)와 침식 제단(닿으면 창이 열린다: `touchedAltar`)
   - `combat.js`: 플레이어 공격 판정(`attack`)과 범위 피해. 적과 황금 상자가 맞는다. 적이 죽으면 조각을 떨어뜨린다
   - `altar.js`: 침식 제단 창(2026-11-18. 그전의 `timeshop.js` 침식 상점을 대신함). 침식 시간(`CONFIG.altar.cost`)을 한 번 바치면 보상표(`CONFIG.altar.outcomes`)에서 하나를 뽑아 그 층 환금 값의 배수만큼 받는다. 바치지 않고 나가도 된다. 열려 있는 동안 `game.paused`로 게임이 멈춘다
   - `floor.js`: 층 시작, 방 종류별 흐름(클리어 → 문 이동). 방에 들어갈 때 층 번호로 바이옴(`CONFIG.env.biome`. `floorsPerBiome`층마다 `biomeOrder` 차례)과 위험도 단계(`game.dangerTier` = 바이옴 번호)를 정한다(`biomeIndexAt`). 엘리트 방에서 엘리트가 없어지면 층수를 `CONFIG.rooms.eliteFloorBonus`만큼 올린다(`game.eliteDown`으로 한 번만)
-  - `shop.js`: 판이 끝난 뒤의 기지(쇼핑) 화면. 들어가면 선택지 3개가 바로 나오고, 하나를 고르면 돈을 쓰고 다음 3개가 이어서 나온다(뽑기 규칙은 `perk.js`)
+  - `shop.js`: 판이 끝난 뒤의 기지(쇼핑) 화면. 리롤권으로 선택지 3개를 무료로 다시 뽑는 "다시 뽑기" 버튼(`reroll`)도 여기에 있다. 들어가면 선택지 3개가 바로 나오고, 하나를 고르면 돈을 쓰고 다음 3개가 이어서 나온다(뽑기 규칙은 `perk.js`)
   - `record.js`: 캐릭터별 기록과 캐릭터 해금 저장(localStorage). 해금 조건 확인도 여기서 한다(`saveRun`)
   - `character.js`: 캐릭터 선택 화면
   - `run.js`: 한 판의 흐름. 단계 전환(캐릭터 선택 → 파밍 → 기지 → 보스 → 결과)은 전부 여기서 한다

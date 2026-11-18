@@ -45,8 +45,10 @@ function randInt(min, max) { return Math.floor(rand(min, max + 1)); }
 
 // ── 탑 파밍 ──
 
-// 문 두 개의 방 종류를 뽑고 하나를 고릅니다. 고르는 순서: 황금 상자 > 엘리트 > 침식 제단 > 일반
-function pickDoor() {
+// 문 두 개의 방 종류를 뽑고 하나를 고릅니다. 고르는 순서: 황금 상자 > 엘리트 > 침식 제단 > 일반.
+// withChest면 문 하나가 황금 상자 방입니다(상자 방 출현 확률표에 성공했을 때). 다른 문은 가중치로 뽑습니다(황금 상자의 가중치는 0)
+function pickDoor(withChest) {
+  if (withChest) return "gold";
   const kinds = CONFIG.rooms.kinds;
   const roll = function () {
     let total = 0;
@@ -69,6 +71,7 @@ export function simulateFarming(skill, charId) {
   let money = 0;
   let dropMult = 1;
   let kind = "normal";
+  let sinceChest = 0;   // 마지막 상자 방 뒤로 클리어한 일반 전투 방 수(src/reward.js의 chestDoorIndex와 같은 규칙)
 
   while (time > 0) {
     const value = CONFIG.loot.baseValue * Math.pow(CONFIG.loot.growth, floor - 1);
@@ -128,7 +131,14 @@ export function simulateFarming(skill, charId) {
     money += income;
     if (kind === "elite") floor += CONFIG.rooms.eliteFloorBonus;   // 엘리트를 잡으면 층수 보너스
     time -= cost + skill.doorTime;
-    kind = pickDoor();
+    let withChest = false;
+    if (kind === "normal") {
+      sinceChest += 1;
+      const table = CONFIG.rooms.chestChanceTable;
+      withChest = Math.random() < table[Math.min(sinceChest, table.length) - 1];
+    }
+    kind = pickDoor(withChest);
+    if (kind === "gold") sinceChest = 0;
     floor += 1;
   }
   return { money: Math.round(money), floor: floor };

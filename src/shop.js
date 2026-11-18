@@ -34,6 +34,17 @@ function nextOffer() {
   // (효과음 자리) 새 선택지가 나왔을 때. 높은 등급이 섞여 있으면 다른 소리
 }
 
+// 리롤: 리롤권 한 장을 써서 나와 있는 선택지 3개를 돈을 쓰지 않고 다시 뽑습니다(리롤권은 엘리트를 잡으면 얻습니다).
+// 돈으로 하는 리롤은 없습니다
+function reroll() {
+  if (!offer || game.rerollTickets <= 0) return;
+  if (performance.now() - offerShownAt < CLICK_GUARD_MS) return;
+  game.rerollTickets -= 1;
+  // (효과음 자리) 리롤했을 때
+  nextOffer();
+  render();
+}
+
 // 나와 있는 선택지 중 index번째를 고릅니다: 돈을 쓰고, 선택지를 갖고, 다음 3개를 바로 내놓습니다
 function choose(index) {
   if (!offer || game.money < cfg.drawPrice) return;
@@ -127,8 +138,10 @@ function render() {
     html += '<div class="items">';
     for (let i = 0; i < offer.length; i++) html += cardHtml(offer[i], i);
     html += "</div>";
+    // 리롤 버튼과 가진 리롤권 수(리롤권 수는 기지 화면에서만 보여 줍니다)
+    html += '<button id="shopReroll"' + (game.rerollTickets > 0 ? "" : " disabled") + ">다시 뽑기 (리롤권 " + game.rerollTickets + "장)</button>";
   } else {
-    html += "<p>돈이 부족해서 더 고를 수 없습니다 (한 번에 돈 " + cfg.drawPrice + ")</p>";
+    html += "<p>돈이 부족해서 더 고를 수 없습니다 (한 번에 돈 " + cfg.drawPrice + ") · 리롤권 " + game.rerollTickets + "장</p>";
   }
 
   html += '<div class="owned">' + ownedHtml() + "</div>";
@@ -144,6 +157,8 @@ function render() {
   for (const button of shopEl.querySelectorAll(".card")) {
     button.addEventListener("click", function () { choose(Number(button.dataset.index)); });
   }
+  const rerollButton = document.getElementById("shopReroll");
+  if (rerollButton) rerollButton.addEventListener("click", reroll);
   document.getElementById("shopStart").addEventListener("click", function () {
     shopEl.classList.remove("show");
     if (doneHandler) doneHandler();
