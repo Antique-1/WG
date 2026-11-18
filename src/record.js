@@ -30,8 +30,10 @@ export function loadRecords() {
   const records = { characters: {}, unlocked: {}, selected: null };
   for (const id in CONFIG.characters) {
     records.characters[id] = Object.assign(emptyCharacterRecord(), savedChars[id]);
-    // 해금 조건이 없는 캐릭터는 처음부터 쓸 수 있습니다
-    records.unlocked[id] = !CONFIG.characters[id].unlock || savedUnlocked[id] === true;
+    // 해금 조건이 없는 캐릭터는 처음부터 쓸 수 있습니다.
+    // 개발 서버에서는 CONFIG.devUnlocked의 캐릭터도 해금된 것으로 봅니다(시험용. import.meta.env.DEV는 npm run dev일 때만 true)
+    const devUnlock = import.meta.env.DEV && CONFIG.devUnlocked.indexOf(id) !== -1;
+    records.unlocked[id] = !CONFIG.characters[id].unlock || savedUnlocked[id] === true || devUnlock;
   }
   // 마지막으로 고른 캐릭터. 없거나 잠겨 있으면 쓸 수 있는 첫 캐릭터
   const selectedOk = saved && records.unlocked[saved.selected];

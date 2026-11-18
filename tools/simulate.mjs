@@ -132,8 +132,9 @@ export function simulateFarming(skill, charId) {
     if (kind === "elite") floor += CONFIG.rooms.eliteFloorBonus;   // 엘리트를 잡으면 층수 보너스
     time -= cost + skill.doorTime;
     let withChest = false;
-    if (kind === "normal") {
-      sinceChest += 1;
+    if (kind === "normal") sinceChest += 1;
+    if ((kind === "normal" || kind === "elite") && sinceChest > 0) {
+      // 엘리트 전투 방은 수를 늘리지 않고 지금 수로 굴립니다
       const table = CONFIG.rooms.chestChanceTable;
       withChest = Math.random() < table[Math.min(sinceChest, table.length) - 1];
     }
