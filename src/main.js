@@ -6,6 +6,7 @@ import { cycleBiome, repaintRoom } from "./room.js";
 import { showToast } from "./toast.js";
 import { toggleReadability, updateDebugView } from "./debugview.js";
 import { updateEdgeArrows } from "./edgearrows.js";
+import { updatePlayerGlow } from "./playerglow.js";
 import { mouse } from "./input.js";
 import { updateLights } from "./lighting.js";
 import { game } from "./state.js";
@@ -126,6 +127,7 @@ function frame() {
   updateChest(rawDt);
   updateAreaFx(rawDt);
   updateDebugView();   // 디버그용 물체는 방이 바뀌면 치웁니다
+  updatePlayerGlow();   // 캐릭터 둘레의 은은한 빛을 캐릭터 자리로 옮깁니다
   updateLights(rawDt, player.position);   // 화로의 불빛 흔들림. 진짜 광원 2개는 플레이어와 가까운 화로에 붙입니다
   game.shake = Math.max(0, game.shake - rawDt * 2.5);
   // 카메라: 캐릭터를 부드럽게 따라가고, 마우스가 가리키는 쪽으로 화면을 조금 밀어 줍니다
