@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
-import { camera } from "./scene.js";
 
 // ─────────────────────────────────────────────
 // 외곽선: 캐릭터와 몹의 둘레에 어두운 선을 두릅니다. 배경이 어떤 색이든(빛을 받아 밝아진 바닥 위에서도) 윤곽이 또렷하게 보이게 하려는 것입니다.
@@ -17,6 +16,7 @@ import { camera } from "./scene.js";
 // 껍데기를 뒤로 미는 거리(칸). 굵기보다 넉넉히 커야 원래 물체가 껍데기를 완전히 가립니다.
 // 너무 크면 발밑의 선이 바닥 뒤로 들어가 많이 가려집니다(지금 값으로는 바닥에서 0.15칸쯤까지 가려집니다)
 const PUSH_BACK = 0.18;
+const worldPosition = new THREE.Vector3();
 
 // mesh에 외곽선을 붙입니다(mesh의 자식으로 넣으므로 같이 움직이고 같이 커집니다).
 //   shape  "box" 상자처럼 모서리가 각진 도형: 꼭짓점을 가로·세로·높이 방향으로 굵기만큼씩 밀어냅니다(면이 벌어지지 않습니다)
@@ -25,12 +25,9 @@ const PUSH_BACK = 0.18;
 export function addOutline(mesh, shape) {
   const cfg = CONFIG.outline;
   if (cfg.width <= 0) return null;
-  // 깊이를 미는 양: 그래픽 카드의 깊이 값은 "가장 작은 눈금의 몇 배"로 밀 수 있습니다.
-  // 직교 카메라에서는 깊이가 거리에 비례하므로, 밀 거리 ÷ 카메라가 보는 깊이 범위 × 눈금 수(2의 24제곱)가 그 배수입니다
-  const depthUnits = (PUSH_BACK + cfg.width) / (camera.far - camera.near) * 16777216;
   const material = new THREE.MeshBasicMaterial({
     color: cfg.color, side: THREE.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: depthUnits,
+    polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 0,
   });
   material.onBeforeCompile = function (shader) {
     shader.uniforms.outlineWidth = { value: cfg.width };
@@ -45,6 +42,21 @@ export function addOutline(mesh, shape) {
   // 같은 방식으로 부풀린 재질끼리만 셰이더를 같이 쓰게 하는 이름표
   material.customProgramCacheKey = function () { return "outline-" + shape; };
   const outline = new THREE.Mesh(mesh.geometry, material);
+  // 깊이를 미는 양은 그릴 때마다 그때의 카메라에 맞춰 정합니다(카메라가 게임 중에 직교 ↔ 원근으로 바뀔 수 있습니다).
+  // 그래픽 카드의 깊이 값은 "가장 작은 눈금(2의 24제곱분의 1)의 몇 배"로 밀 수 있습니다.
+  //   직교 카메라: 깊이가 거리에 비례하므로, 밀 거리 ÷ 카메라가 보는 깊이 범위
+  //   원근 카메라: 깊이가 거리에 비례하지 않아서(가까울수록 촘촘함) 이 물체가 있는 거리에서의 값으로 바꿔 계산합니다
+  outline.onBeforeRender = function (renderer, scene, cam) {
+    const push = PUSH_BACK + cfg.width;
+    let share;
+    if (cam.isOrthographicCamera) {
+      share = push / (cam.far - cam.near);
+    } else {
+      const z = Math.max(cam.near, cam.position.distanceTo(outline.getWorldPosition(worldPosition)));
+      share = push * cam.near * cam.far / ((cam.far - cam.near) * z * z);
+    }
+    material.polygonOffsetUnits = share * 16777216;
+  };
   mesh.add(outline);
   return outline;
 }

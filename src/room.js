@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { rand, randInt, makeRng, hash01, disposeObject, hexToCss } from "./utils.js";
-import { scene } from "./scene.js";
+import { scene, frameRoom, isRoomFraming } from "./scene.js";
 import { markGlow } from "./postfx.js";
 import { game, room } from "./state.js";
 import { rollDoorKind, roomInfo } from "./reward.js";
@@ -237,6 +237,12 @@ export function buildRoom(options = {}) {
   const doorXs = isBoss ? [] : [-w / 4, w / 4];
 
   // 겉모습: 바닥, 벽(문 자리는 뚫고 문틀을 세움), 기둥
+  // 카메라에 방의 크기를 알립니다("방에 맞춤"일 때 이 크기에 맞춰 화면을 잡습니다).
+  // 화면 위쪽으로는 문틀 꼭대기까지 담습니다(문이 없는 보스 방은 화로가 다 보이는 높이까지)
+  frameRoom({
+    halfW: room.halfW, halfH: room.halfH,
+    topHeight: doorXs.length > 0 ? CONFIG.env.door.frameHeight : CONFIG.env.lightTypes.brazier.height + 1.6,
+  });
   lastArt = { w: w, h: h, kind: kind, seed: seed, pillars: room.pillars, doorXs: doorXs };
   buildRoomArt(lastArt);
 
@@ -250,10 +256,23 @@ export function buildRoom(options = {}) {
     const look = makeDoorLook(x, -room.halfH, info.color);
 
     const label = makeLabel(info.label, hexToCss(info.color));
-    label.position.set(x, doorCfg.frameHeight + 0.9, -room.halfH - 0.1);
+    placeLabel(label, x);
     roomGroup.add(label);
 
-    room.doors.push({ x: x, z: -room.halfH + 0.6, kind: doorKind, look: look });
+    room.doors.push({ x: x, z: -room.halfH + 0.6, kind: doorKind, look: look, label: label });
+  }
+}
+
+// 문의 방 종류 팻말을 놓습니다. 보통은 문 위에 놓고, 카메라가 "방에 맞춤"일 때는 문 위가 화면 밖으로 잘리므로
+// 문 안쪽(문이 뚫린 자리의 앞, 조금 작게)에 놓습니다. x는 문의 가로 위치
+function placeLabel(label, x) {
+  const cfg = CONFIG.env.door;
+  if (isRoomFraming()) {
+    label.position.set(x, cfg.labelInsideY, -room.halfH + 0.3);
+    label.scale.set(cfg.labelInsideWidth, cfg.labelInsideWidth / 4, 1);
+  } else {
+    label.position.set(x, cfg.frameHeight + 0.9, -room.halfH - 0.1);
+    label.scale.set(4, 1, 1);
   }
 }
 
@@ -271,6 +290,7 @@ export function repaintRoom() {
     door.look = makeDoorLook(door.x, -room.halfH, roomInfo(door.kind).color);
     door.look.closed.visible = !wasOpen;
     door.look.open.visible = wasOpen;
+    placeLabel(door.label, door.x);   // 카메라 설정이 바뀌었을 수 있으므로 팻말의 자리도 다시 잡습니다
   }
 }
 

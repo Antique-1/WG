@@ -39,7 +39,8 @@ const pixelRatio = renderer.getPixelRatio();
 // 1) 빛 번짐용
 const bloomComposer = new EffectComposer(renderer);
 bloomComposer.renderToScreen = false;
-bloomComposer.addPass(new RenderPass(scene, camera));
+const bloomRender = new RenderPass(scene, camera);
+bloomComposer.addPass(bloomRender);
 // 마지막 값(기준 밝기)이 0인 이유: 이 그림에는 빛나는 물체만 색이 있으므로 밝기로 다시 걸러 낼 필요가 없습니다
 const bloomPass = new UnrealBloomPass(size.clone(), CONFIG.env.bloom.strength, CONFIG.env.bloom.radius, 0);
 bloomComposer.addPass(bloomPass);
@@ -51,7 +52,8 @@ const mainTarget = new THREE.WebGLRenderTarget(size.x * pixelRatio, size.y * pix
   samples: 4,
 });
 const mainComposer = new EffectComposer(renderer, mainTarget);
-mainComposer.addPass(new RenderPass(scene, camera));
+const mainRender = new RenderPass(scene, camera);
+mainComposer.addPass(mainRender);
 
 // 합치기 + 비네트를 한 번에 하는 화면 전체 셰이더
 const finishPass = new ShaderPass(
@@ -140,6 +142,9 @@ function restoreOthers() {
 // 한 프레임을 화면에 그립니다. 메인 루프가 매 프레임 부릅니다
 export function renderFrame() {
   const cfg = CONFIG.env;
+  // 카메라는 게임 중에 바뀔 수 있습니다(직교 ↔ 원근). 언제나 지금 쓰는 카메라로 그립니다
+  bloomRender.camera = camera;
+  mainRender.camera = camera;
   const uniforms = finishPass.uniforms;
   uniforms.vignetteStrength.value = cfg.vignette.strength;
   uniforms.vignetteStart.value = cfg.vignette.start;
