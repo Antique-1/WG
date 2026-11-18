@@ -18,6 +18,9 @@ import * as THREE from "three";
 //             (roomart.js가 귀퉁이마다 그림을 뒤집어 입혀서 넷 다 이 방향이 됩니다).
 //             u = 1인 변과 v = 1인 변에 이웃한 변의 띠가 붙습니다. 사방을 두른 선이 이웃한 띠의 두 줄과 이어집니다
 //
+// 빛무리용 그림(halo): 같은 무늬를 흐리게 번진 모습으로 한 번 더 그린 것. 쓰는 쪽이 또렷한 무늬 밑에 겹쳐 그려서
+//   "선이 빛나며 둘레로 번지는" 모습을 만듭니다(블룸 대신 그려 넣는 빛). 또렷한 선은 들어 있지 않고 번진 빛만 들어 있습니다
+//
 // 변의 무늬가 귀퉁이에서 어색하게 잘리지 않게 하는 값 (무늬마다 다릅니다)
 //   start   변이 시작하는 자리(마디 안에서의 위치, 0 ~ 1). 무늬의 "끊어도 깔끔한 곳"을 고릅니다
 //   extra   마디 수를 "정수 + extra"로 맞춥니다. 시작과 끝이 같은 모양이 되게 하는 값(0 또는 0.5)
@@ -28,9 +31,13 @@ const SIZE = 256;          // 그림의 가로세로 픽셀 수
 const LINE_INSET = 0.1;    // 두 줄의 선이 띠의 가장자리에서 들어온 거리(띠의 폭에 대한 비율). straight와 corner가 같아야 선이 이어집니다
 const LINE_WIDTH = 0.045;  // 선의 굵기(띠의 폭에 대한 비율)
 
-const cache = {};          // 무늬 이름 → { straight, corner, start, extra, stretch }
+const cache = {};          // 무늬 이름과 빛무리 크기 → { straight, corner, halo, start, extra, stretch }
 
-function makeCanvas() {
+// 그림판을 만듭니다. blur가 0보다 크면 "번진 빛만" 그려지는 그림판입니다(blur는 번지는 정도, 픽셀).
+// 번진 빛만 그리는 방법: 캔버스의 그림자 기능을 씁니다. 도형은 그림판 밖 멀리(왼쪽으로 FAR만큼)에 그리고,
+// 그 도형의 흐린 흰 그림자만 제자리(오른쪽으로 FAR만큼)에 떨어지게 합니다. 어느 브라우저에서나 되는 방법입니다
+const FAR = SIZE * 4;
+function makeCanvas(blur) {
   const canvas = document.createElement("canvas");
   canvas.width = SIZE;
   canvas.height = SIZE;
@@ -42,12 +49,20 @@ function makeCanvas() {
   ctx.lineWidth = SIZE * LINE_WIDTH;
   ctx.lineJoin = "miter";
   ctx.lineCap = "butt";
+  if (blur > 0) {
+    ctx.shadowColor = "#ffffff";
+    ctx.shadowBlur = blur;
+    ctx.shadowOffsetX = FAR;
+    ctx.translate(-FAR, 0);
+  }
   return { canvas: canvas, ctx: ctx };
 }
 
-function toTexture(canvas, repeatX) {
+// linear: 그림의 밝기 값을 "빛의 양" 그대로 쓸지. 빛무리용 그림은 그렇게 씁니다.
+// (보통 그림처럼 다루면 옅은 값이 훨씬 더 옅어져서 번진 빛이 거의 안 보입니다. 블룸도 빛의 양으로 번지게 하므로 같은 방식입니다)
+function toTexture(canvas, repeatX, linear) {
   const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.colorSpace = linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   texture.anisotropy = 4;   // 비스듬히 볼 때 무늬가 뭉개지지 않게
   if (repeatX) texture.wrapS = THREE.RepeatWrapping;   // 가로로 되풀이
   return texture;
@@ -78,9 +93,10 @@ function diamond(ctx, u, v, r, filled) {
 }
 
 // 가로로 끝에서 끝까지 지나가는 선 두 줄(띠의 바깥쪽 선과 안쪽 선)
+// (그림의 양 끝을 넘겨 그립니다. 끝에서 딱 끊으면 빛무리용 그림에서 이음매의 빛이 옅어집니다. 그림판 밖은 어차피 잘립니다)
 function twoLines(ctx) {
-  polyline(ctx, [[0, LINE_INSET], [1, LINE_INSET]]);
-  polyline(ctx, [[0, 1 - LINE_INSET], [1, 1 - LINE_INSET]]);
+  polyline(ctx, [[-1, LINE_INSET], [2, LINE_INSET]]);
+  polyline(ctx, [[-1, 1 - LINE_INSET], [2, 1 - LINE_INSET]]);
 }
 
 // 사방을 두른 선(귀퉁이용)
@@ -119,8 +135,8 @@ const EDGE_PATTERNS = {
     corner: function (ctx) {
       frame(ctx);
       ctx.lineWidth = SIZE * 0.055;
-      polyline(ctx, [[1 - LINE_INSET, KEY_LOW], [1, KEY_LOW]]);
-      polyline(ctx, [[KEY_LOW, 1 - LINE_INSET], [KEY_LOW, 1]]);
+      polyline(ctx, [[1 - LINE_INSET, KEY_LOW], [2, KEY_LOW]]);   // 그림의 끝을 넘겨 그립니다(이음매의 빛무리가 옅어지지 않게)
+      polyline(ctx, [[KEY_LOW, 1 - LINE_INSET], [KEY_LOW, 2]]);
       polyline(ctx, [
         [0.27, 0.27], [0.73, 0.27], [0.73, 0.73], [0.27, 0.73], [0.27, 0.42],
         [0.58, 0.42], [0.58, 0.58], [0.42, 0.58],
@@ -151,18 +167,23 @@ const EDGE_PATTERNS = {
   },
 };
 
-// name 무늬의 띠 그림 두 장과 변을 채우는 값(start, extra, stretch)을 돌려줍니다.
+// name 무늬의 띠 그림(또렷한 무늬 두 장 + 빛무리용 두 장)과 변을 채우는 값(start, extra, stretch)을 돌려줍니다.
+//   haloSize  빛이 선에서 번지는 거리(띠의 폭에 대한 비율). 0이면 빛무리용 그림을 만들지 않습니다(halo는 null)
 // 모르는 이름이면 뇌문(meander)입니다. 한 번 만든 것은 계속 씁니다
-export function edgeBandTextures(name) {
-  const key = EDGE_PATTERNS[name] ? name : "meander";
+export function edgeBandTextures(name, haloSize) {
+  const patternName = EDGE_PATTERNS[name] ? name : "meander";
+  const blur = Math.max(0, Math.round(SIZE * (haloSize || 0) * 2));   // 그림자의 흐림 값은 번지는 거리의 약 두 배로 줍니다
+  const key = patternName + ":" + blur;
   if (!cache[key]) {
-    const pattern = EDGE_PATTERNS[key];
-    const straight = makeCanvas();
-    pattern.straight(straight.ctx);
-    const corner = makeCanvas();
-    pattern.corner(corner.ctx);
+    const pattern = EDGE_PATTERNS[patternName];
+    const draw = function (which, blurPx, repeatX) {
+      const board = makeCanvas(blurPx);
+      pattern[which](board.ctx);
+      return toTexture(board.canvas, repeatX, blurPx > 0);
+    };
     cache[key] = {
-      straight: toTexture(straight.canvas, true), corner: toTexture(corner.canvas, false),
+      straight: draw("straight", 0, true), corner: draw("corner", 0, false),
+      halo: blur > 0 ? { straight: draw("straight", blur, true), corner: draw("corner", blur, false) } : null,
       start: pattern.start, extra: pattern.extra, stretch: pattern.stretch,
     };
   }

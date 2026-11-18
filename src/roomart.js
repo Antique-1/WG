@@ -50,6 +50,7 @@ const Y_CONTACT = 0.004;     // 접지 그림자
 const Y_EDGE_BASE = 0.002;   // 외곽 장식 띠의 바탕(접지 그림자와 빛 번짐이 그 위에 얹힙니다)
 const Y_CENTER_LIGHT = 0.003; // 가운데 조명
 const Y_EDGE_SPILL = 0.0045; // 외곽 타일의 빛이 바닥에 번진 것
+const Y_EDGE_HALO = 0.0058;  // 외곽 장식 띠의 빛무리(무늬 바로 밑)
 const Y_EDGE_LINE = 0.006;   // 외곽 장식 띠의 빛나는 무늬와 선
 const Y_PILLAR_RING = 0.008;
 const Y_EMBLEM = 0.012;
@@ -407,7 +408,9 @@ function boxesToMesh(boxes) {
 // ── 외곽 타일의 빛 ──
 // 유지하는 요소입니다(docs/ART_DIRECTION.md). 세 부분으로 그립니다
 //   1) 장식 띠: 벽에서 조금 떨어져 가장자리 타일 줄을 따라 한 바퀴 도는 굵은 띠.
-//      바탕은 바닥보다 조금 어두운 단색이고, 그 위의 무늬(두 줄의 선, 되풀이 무늬, 귀퉁이 사각 장식)만 빛납니다. 무늬에 블룸이 걸립니다.
+//      바탕은 바닥보다 조금 어두운 단색이고, 그 위의 무늬(두 줄의 선, 되풀이 무늬, 귀퉁이 사각 장식)만 빛납니다.
+//      무늬 밑에는 빛무리(무늬를 흐리게 번지게 한 그림)를 겹쳐서 선이 둘레로 빛을 내는 것처럼 보이게 합니다.
+//      블룸은 걸지 않습니다(블룸은 신호색에만 씁니다. 2026-11-18)
 //      무늬는 patterns.js가 코드로 그린 그림이고, 어떤 무늬를 쓸지는 바이옴 정의의 edgePattern에 있습니다
 //   2) 바닥에 번진 빛: 띠 둘레의 바닥에 색을 더하는 그라데이션
 //   3) 벽 아랫부분에 번진 빛: 뒤쪽 벽과 좌우 벽의 아랫부분에 색을 더하는 그라데이션(문이 뚫린 자리는 뺍니다)
@@ -421,6 +424,8 @@ function makePatternMaterial() {
 }
 const edgeStraightMaterial = makePatternMaterial();
 const edgeCornerMaterial = makePatternMaterial();
+const edgeHaloStraightMaterial = makePatternMaterial();   // 빛무리(변)
+const edgeHaloCornerMaterial = makePatternMaterial();     // 빛무리(귀퉁이)
 
 // 그림을 입힐 네모 판들을 도형 하나로 만듭니다. quads: [{ corners: [[x, z] × 4], uvs: [[u, v] × 4] }] (높이는 y로 같습니다)
 function texturedQuads(quads, y) {
@@ -474,7 +479,8 @@ function addEdgeGlow(halfW, halfH, doorXs) {
 
     // 변: 귀퉁이 사이를 무늬로 채웁니다. 무늬가 귀퉁이에서 어색하게 잘리지 않게, 마디 수를 무늬가 정한 꼴(정수, 또는 정수 + 반)로 맞추고
     // 무늬가 정한 자리에서 시작합니다. 변의 길이에 딱 맞지 않는 만큼은 무늬가 조금 늘거나 줄어듭니다(patterns.js의 start, extra, stretch)
-    const textures = edgeBandTextures(palette().edgePattern);
+    const haloOn = cfg.halo.glow > 0 && cfg.halo.size > 0;
+    const textures = edgeBandTextures(palette().edgePattern, haloOn ? cfg.halo.size / cfg.width : 0);
     const period = cfg.period * textures.stretch;   // 한 마디의 길이(칸)
     const span = function (length) {
       const count = Math.max(textures.extra || 1, Math.round(length / period - textures.extra) + textures.extra);
@@ -508,8 +514,20 @@ function addEdgeGlow(halfW, halfH, doorXs) {
     for (const part of [[straights, edgeStraightMaterial], [corners, edgeCornerMaterial]]) {
       const mesh = new THREE.Mesh(texturedQuads(part[0], Y_EDGE_LINE), part[1]);
       mesh.renderOrder = -3;   // 공격 예고 같은 다른 바닥 표시보다 먼저 그려서 그 밑에 깔리게 합니다
-      markGlow(mesh);          // 무늬에 블룸이 걸립니다
       artGroup.add(mesh);
+    }
+    // 빛무리: 같은 자리에 "무늬를 흐리게 한 그림"을 한 겹 더 깝니다(무늬 바로 밑)
+    if (textures.halo) {
+      const haloColor = color.clone().multiplyScalar(cfg.halo.glow);
+      edgeHaloStraightMaterial.map = textures.halo.straight;
+      edgeHaloStraightMaterial.color.copy(haloColor);
+      edgeHaloCornerMaterial.map = textures.halo.corner;
+      edgeHaloCornerMaterial.color.copy(haloColor);
+      for (const part of [[straights, edgeHaloStraightMaterial], [corners, edgeHaloCornerMaterial]]) {
+        const mesh = new THREE.Mesh(texturedQuads(part[0], Y_EDGE_HALO), part[1]);
+        mesh.renderOrder = -3;
+        artGroup.add(mesh);
+      }
     }
   }
 

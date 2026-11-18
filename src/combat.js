@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { randInt, disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
+import { markGlow } from "./postfx.js";
 import { game, enemies } from "./state.js";
 import { getStat, ownedAreas, hasFamilyBonus, onAttackStart, onAttackEnd } from "./perk.js";
 import { getDamage, getAttackInterval, getAttackRange, getAttackArc, getCritMult, getKnockback } from "./progress.js";
@@ -95,6 +96,7 @@ function areaDamage(x, z, radius, damage) {
   );
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(x, 0.12, z);
+  markGlow(mesh);   // 흰색 = 플레이어의 공격. 신호색이라 블룸이 걸립니다
   scene.add(mesh);
   areaFx.push({ mesh: mesh, time: AREA_FX_TIME });
   // (효과음 자리) 범위 피해

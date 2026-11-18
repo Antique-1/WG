@@ -1,8 +1,7 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { hash01 } from "./utils.js";
-import { scene, setAmbientTint } from "./scene.js";
-import { markGlow } from "./postfx.js";
+import { scene, camera, setAmbientTint } from "./scene.js";
 
 // ─────────────────────────────────────────────
 // 바이옴 광원: 구간(바이옴)마다 정해진 조명색으로 화면의 색조를 하나로 묶습니다.
@@ -12,6 +11,8 @@ import { markGlow } from "./postfx.js";
 //   환경광 색조   장면 전체를 고르게 비추는 빛에 조명색을 약하게 섞습니다
 //   환경 광원의 색 조명색에서 채도와 명도를 낮춘 색(envLightColor). 화로와 외곽 장식 띠가 이 색으로 빛납니다
 //   화로          뒤쪽 벽에 문 양옆으로 겁니다. 불꽃은 환경 광원의 색으로 빛나고 밝기가 불규칙하게 조금 흔들립니다
+//   빛무리        불꽃 둘레에 겹쳐 그리는 둥근 그라데이션(스프라이트: 언제나 화면을 마주 보는 판). 불꽃이 빛을 내뿜는 것처럼 보이게 합니다.
+//                 블룸 대신 그려 넣는 빛입니다(블룸은 신호색에만 씁니다). 크기와 세기는 광원 종류마다 CONFIG에 따로 있습니다
 //   빛 번짐       화로마다 아래 바닥과 둘레 벽에 조명색의 둥근 그라데이션을 깝니다(색을 더하는 방식). 불꽃과 같이 흔들립니다
 //   포인트 라이트  실제로 주변 물체를 비추는 광원. 계산이 비싸서 최대 개수(CONFIG.env.lighting.maxPointLights)만 씁니다.
 //                 플레이어와 가까운 화로에 붙이고, 나머지 화로의 빛은 빛 번짐으로만 나타냅니다
@@ -75,7 +76,7 @@ for (let i = 0; i < CONFIG.env.lighting.maxPointLights; i++) {
   pointLights.push(light);
 }
 
-// 지금 방의 광원들: { x, y, z 광원의 위치, flame 불꽃 재질, glow 빛 번짐 재질, phase 흔들림의 엇갈림, power 지금 밝기 배수 }
+// 지금 방의 광원들: { x, y, z 광원의 위치, flame 불꽃 재질, halo 빛무리 재질, floor·wall 빛 번짐 재질, phase 흔들림의 엇갈림, power 지금 밝기 배수 }
 let sources = [];
 let disposables = [];   // 이 방에서만 쓰는 재질. 다음 방을 만들 때 해제합니다
 let clock = 0;
@@ -114,14 +115,32 @@ function addBrazier(x, wallZ, index) {
   bowl.position.set(x, y, wallZ + out);
   lightGroup.add(bowl);
 
-  // 불꽃: 조명색으로 빛납니다. 블룸이 걸리는 물체로 지정합니다
+  // 불꽃: 환경 광원의 색으로 빛납니다
   const flameMaterial = new THREE.MeshBasicMaterial();
   const flame = new THREE.Mesh(flameGeometry, flameMaterial);
   flame.scale.setScalar(k);
   flame.position.set(x, y + 0.46 * k, wallZ + out);
-  markGlow(flame);
   lightGroup.add(flame);
   disposables.push(flameMaterial);
+
+  // 빛무리: 불꽃을 가운데에 두고 화면을 마주 보는 둥근 그라데이션(색을 더하는 방식)
+  let haloMaterial = null;
+  if (cfg.halo.glow > 0 && cfg.halo.size > 0) {
+    haloMaterial = new THREE.SpriteMaterial({
+      map: glowTexture, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+    });
+    const halo = new THREE.Sprite(haloMaterial);
+    halo.scale.set(cfg.halo.size, cfg.halo.size, 1);
+    // 화면을 마주 보는 판이라 위쪽 절반이 뒤로 누워 벽 속에 묻힙니다(묻힌 곳은 안 그려집니다).
+    // 판 전체가 벽 앞에 오도록 카메라 쪽으로 당겨 놓습니다. 직교 카메라에서는 당겨도 화면에서의 자리가 그대로입니다
+    const toCamera = camera.getWorldDirection(new THREE.Vector3()).negate();
+    const screenUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    const pull = toCamera.z > 0.01 ? Math.max(0, ((cfg.halo.size / 2) * Math.abs(screenUp.z) - out) / toCamera.z) : 0;
+    halo.position.set(x, y + 0.46 * k, wallZ + out).addScaledVector(toCamera, pull);
+    halo.renderOrder = -2;   // 벽과 바닥의 빛 번짐보다 뒤에 그립니다
+    lightGroup.add(halo);
+    disposables.push(haloMaterial);
+  }
 
   // 빛 번짐: 색을 더하는 재질. 벽과 바닥에 겹쳐 그려도 깜빡이지 않게 화면 쪽으로 아주 조금 당깁니다(polygonOffset)
   const floorMaterial = new THREE.MeshBasicMaterial({
@@ -151,7 +170,7 @@ function addBrazier(x, wallZ, index) {
   sources.push({
     x: x, y: y + 0.5 * k, z: wallZ + out + 0.25,
     color: color,
-    flame: flameMaterial, floor: floorMaterial, wall: wallMaterial,
+    flame: flameMaterial, halo: haloMaterial, floor: floorMaterial, wall: wallMaterial,
     // 화로마다 흔들림이 엇갈리게 하는 값. 번호로 정해지므로 같은 방은 언제나 같게 흔들립니다
     phase: [hash01(7, index, 1) * 100, hash01(7, index, 2) * 100, hash01(7, index, 3) * 100],
     power: 1,
@@ -204,6 +223,7 @@ function applyPower() {
   const cfg = CONFIG.env.lightTypes.brazier;
   for (const s of sources) {
     s.flame.color.copy(s.color).multiplyScalar(cfg.flameGlow * s.power);
+    if (s.halo) s.halo.color.copy(s.color).multiplyScalar(cfg.halo.glow * s.power);
     s.floor.color.copy(s.color).multiplyScalar(cfg.floorGlow * s.power);
     s.wall.color.copy(s.color).multiplyScalar(cfg.wallGlow * s.power);
   }

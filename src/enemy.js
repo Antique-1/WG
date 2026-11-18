@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { rand, disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
+import { markGlow } from "./postfx.js";
 import { game, room, enemies } from "./state.js";
 import { collide } from "./room.js";
 import { getStat } from "./perk.js";
@@ -44,6 +45,7 @@ function layFlat(mesh) {
   mesh.rotation.x = -Math.PI / 2;  // 세워진 판을 바닥에 눕힘
   mesh.position.y = 0.06;          // 바닥과 겹쳐 깜빡이지 않게 살짝 띄움
   mesh.visible = false;
+  markGlow(mesh);                  // 보라 = 위험. 신호색이라 블룸이 걸립니다
   return mesh;
 }
 
