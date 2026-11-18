@@ -48,7 +48,7 @@ function makeGlowTexture() {
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
-const glowTexture = makeGlowTexture();
+export const glowTexture = makeGlowTexture();   // roomart.js도 씁니다(외곽 띠의 발광 지점에서 번지는 빛)
 
 // 같이 쓰는 도형들(화로마다 크기와 위치만 바꿔 씁니다)
 const bowlGeometry = new THREE.CylinderGeometry(0.34, 0.2, 0.28, 8);     // 화로의 그릇
