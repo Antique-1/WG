@@ -10,18 +10,25 @@ import * as THREE from "three";
 //   흰 곳의 색은 재질이 곱합니다(바이옴의 조명색). 그래서 그림 하나로 어느 바이옴의 색이든 낼 수 있습니다
 //
 // 띠의 무늬 한 벌은 그림 두 장입니다
-//   straight  변을 따라 되풀이되는 한 마디. 가로가 띠의 길이 방향(한 마디), 세로가 띠의 폭 방향
-//             위아래 가장자리 근처에 가는 선이 한 줄씩 지나가고, 그 사이에 무늬가 놓입니다.
-//             마디가 이어 붙을 때 무늬가 잘리지 않도록, 가로의 양 끝(이음매)에 걸치는 무늬는 반쪽씩 양쪽에 그립니다
-//   corner    네 귀퉁이에 놓는 정사각형. 사방을 두른 선이 이웃한 변의 두 줄과 그대로 이어집니다.
-//             어느 귀퉁이에 놓아도 되도록 상하좌우가 같은 모양으로 그립니다
+//   straight  변을 따라 되풀이되는 한 마디. 가로(u)가 띠의 길이 방향(한 마디), 세로(v)가 띠의 폭 방향
+//             v = 0이 띠의 바깥 가장자리(벽 쪽), v = 1이 안쪽 가장자리(방 쪽)입니다.
+//             양쪽 가장자리 근처에 가는 선이 한 줄씩 지나가고, 그 사이에 무늬가 놓입니다.
+//             마디가 이어 붙을 때 무늬가 끊기지 않도록, 이음매(u = 0과 1)를 넘어가는 선은 양쪽에 이어서 그립니다
+//   corner    네 귀퉁이에 놓는 정사각형. (u, v) = (0, 0)이 방의 바깥 귀퉁이, (1, 1)이 방 안쪽을 향한 귀퉁이입니다
+//             (roomart.js가 귀퉁이마다 그림을 뒤집어 입혀서 넷 다 이 방향이 됩니다).
+//             u = 1인 변과 v = 1인 변에 이웃한 변의 띠가 붙습니다. 사방을 두른 선이 이웃한 띠의 두 줄과 이어집니다
+//
+// 변의 무늬가 귀퉁이에서 어색하게 잘리지 않게 하는 값 (무늬마다 다릅니다)
+//   start   변이 시작하는 자리(마디 안에서의 위치, 0 ~ 1). 무늬의 "끊어도 깔끔한 곳"을 고릅니다
+//   extra   마디 수를 "정수 + extra"로 맞춥니다. 시작과 끝이 같은 모양이 되게 하는 값(0 또는 0.5)
+//   stretch 한 마디의 길이 배수. CONFIG.env.edgeGlow.period에 곱합니다(선이 많은 무늬는 길게 잡아야 뭉개지지 않습니다)
 // ─────────────────────────────────────────────
 
 const SIZE = 256;          // 그림의 가로세로 픽셀 수
 const LINE_INSET = 0.1;    // 두 줄의 선이 띠의 가장자리에서 들어온 거리(띠의 폭에 대한 비율). straight와 corner가 같아야 선이 이어집니다
 const LINE_WIDTH = 0.045;  // 선의 굵기(띠의 폭에 대한 비율)
 
-const cache = {};          // 무늬 이름 → { straight, corner }
+const cache = {};          // 무늬 이름 → { straight, corner, start, extra, stretch }
 
 function makeCanvas() {
   const canvas = document.createElement("canvas");
@@ -34,6 +41,7 @@ function makeCanvas() {
   ctx.fillStyle = "#ffffff";
   ctx.lineWidth = SIZE * LINE_WIDTH;
   ctx.lineJoin = "miter";
+  ctx.lineCap = "butt";
   return { canvas: canvas, ctx: ctx };
 }
 
@@ -45,13 +53,25 @@ function toTexture(canvas, repeatX) {
   return texture;
 }
 
-// 마름모. (cx, cy) 가운데, r 가운데에서 꼭짓점까지. 길이는 전부 그림 한 변에 대한 비율입니다
-function diamond(ctx, cx, cy, r, filled) {
+// 그림 좌표 (u, v)를 캔버스의 픽셀 자리로 바꿉니다. 캔버스는 위가 0이고 그림은 아래가 v = 0이라 세로를 뒤집습니다
+function px(u) { return SIZE * u; }
+function py(v) { return SIZE * (1 - v); }
+
+// 꺾은선. points: [[u, v], ...]
+function polyline(ctx, points) {
   ctx.beginPath();
-  ctx.moveTo(SIZE * cx, SIZE * (cy - r));
-  ctx.lineTo(SIZE * (cx + r), SIZE * cy);
-  ctx.lineTo(SIZE * cx, SIZE * (cy + r));
-  ctx.lineTo(SIZE * (cx - r), SIZE * cy);
+  ctx.moveTo(px(points[0][0]), py(points[0][1]));
+  for (let i = 1; i < points.length; i++) ctx.lineTo(px(points[i][0]), py(points[i][1]));
+  ctx.stroke();
+}
+
+// 마름모. (u, v) 가운데, r 가운데에서 꼭짓점까지
+function diamond(ctx, u, v, r, filled) {
+  ctx.beginPath();
+  ctx.moveTo(px(u), py(v - r));
+  ctx.lineTo(px(u + r), py(v));
+  ctx.lineTo(px(u), py(v + r));
+  ctx.lineTo(px(u - r), py(v));
   ctx.closePath();
   if (filled) ctx.fill();
   else ctx.stroke();
@@ -59,24 +79,60 @@ function diamond(ctx, cx, cy, r, filled) {
 
 // 가로로 끝에서 끝까지 지나가는 선 두 줄(띠의 바깥쪽 선과 안쪽 선)
 function twoLines(ctx) {
-  for (const y of [LINE_INSET, 1 - LINE_INSET]) {
-    ctx.beginPath();
-    ctx.moveTo(0, SIZE * y);
-    ctx.lineTo(SIZE, SIZE * y);
-    ctx.stroke();
-  }
+  polyline(ctx, [[0, LINE_INSET], [1, LINE_INSET]]);
+  polyline(ctx, [[0, 1 - LINE_INSET], [1, 1 - LINE_INSET]]);
 }
 
 // 사방을 두른 선(귀퉁이용)
 function frame(ctx) {
-  const a = SIZE * LINE_INSET;
-  ctx.strokeRect(a, a, SIZE - a * 2, SIZE - a * 2);
+  const a = LINE_INSET;
+  ctx.strokeRect(px(a), py(1 - a), px(1 - a) - px(a), py(a) - py(1 - a));
 }
+
+// 뇌문의 세 높이(띠의 폭 방향 위치). 바깥쪽부터 낮은 줄, 가운데 줄, 높은 줄
+const KEY_LOW = 0.27;
+const KEY_MID = 0.5;
+const KEY_HIGH = 0.73;
 
 // 무늬 목록. 새 무늬는 여기에 한 묶음 추가하고, 바이옴 정의(CONFIG.env.biomes)의 edgePattern에 그 이름을 적습니다
 const EDGE_PATTERNS = {
-  // 마름모와 작은 점이 번갈아 나오는 무늬. 바닥 타일의 네모 홈·징 무늬, 가운데 문양의 선과 같은 굵기와 느낌으로 맞췄습니다
+  // 뇌문(雷文): 한 줄의 선이 직각으로 꺾이며 갈고리 모양을 되풀이하는 무늬. 번개무늬라고도 하고, 서양의 미앤더(그릭 키)와 같은 계통입니다.
+  // 한 마디의 길: 낮은 줄을 따라 오른쪽으로 → 위로 → 높은 줄을 따라 오른쪽으로 → 가운데 줄까지 내려와 → 왼쪽으로 되돌아와 → 낮은 줄로 내려옴.
+  // 끝난 자리가 다음 마디의 시작이라 선이 끊기지 않고 이어집니다
+  meander: {
+    start: 0.5,     // 낮은 줄만 지나가는 자리에서 변을 시작하고 끝냅니다(선 하나만 귀퉁이로 이어집니다)
+    extra: 0,
+    stretch: 1.5,   // 선이 촘촘해서 한 마디를 길게 잡습니다
+    straight: function (ctx) {
+      twoLines(ctx);
+      ctx.lineWidth = SIZE * 0.055;
+      // 이음매를 넘어가는 선이 끊기지 않게 앞뒤 마디까지 같이 그립니다(캔버스 밖은 잘립니다)
+      for (const k of [-1, 0, 1]) {
+        polyline(ctx, [
+          [k, KEY_LOW], [k + 2 / 3, KEY_LOW], [k + 2 / 3, KEY_HIGH], [k + 4 / 3, KEY_HIGH],
+          [k + 4 / 3, KEY_MID], [k + 1, KEY_MID], [k + 1, KEY_LOW],
+        ]);
+      }
+    },
+    // 귀퉁이: 사방을 두른 선 안에 네모나게 말려 들어가는 선(回 모양의 뇌문).
+    // 이웃한 변에서 오는 낮은 줄을 두른 선까지 이어 주는 짧은 선을 두 군데(u = 1인 변, v = 1인 변)에 둡니다
+    corner: function (ctx) {
+      frame(ctx);
+      ctx.lineWidth = SIZE * 0.055;
+      polyline(ctx, [[1 - LINE_INSET, KEY_LOW], [1, KEY_LOW]]);
+      polyline(ctx, [[KEY_LOW, 1 - LINE_INSET], [KEY_LOW, 1]]);
+      polyline(ctx, [
+        [0.27, 0.27], [0.73, 0.27], [0.73, 0.73], [0.27, 0.73], [0.27, 0.42],
+        [0.58, 0.42], [0.58, 0.58], [0.42, 0.58],
+      ]);
+    },
+  },
+
+  // 마름모와 작은 점이 번갈아 나오는 무늬(처음에 쓰던 것)
   diamond: {
+    start: 0.25,    // 점과 마름모 사이의 빈 자리에서 시작합니다
+    extra: 0.5,     // 정수 + 반 마디: 마름모로 시작해 마름모로 끝납니다
+    stretch: 1,
     // 한 마디: 가운데에 마름모(테두리만), 양 끝 이음매에 작은 점(속이 찬 작은 마름모)이 반쪽씩
     straight: function (ctx) {
       twoLines(ctx);
@@ -88,23 +144,27 @@ const EDGE_PATTERNS = {
     // 귀퉁이: 사방을 두른 선 안에 겹친 네모와 마름모(사각 장식)
     corner: function (ctx) {
       frame(ctx);
-      const b = SIZE * 0.27;
-      ctx.strokeRect(b, b, SIZE - b * 2, SIZE - b * 2);
+      ctx.strokeRect(px(0.27), py(0.73), px(0.73) - px(0.27), py(0.27) - py(0.73));
       diamond(ctx, 0.5, 0.5, 0.15, false);
       diamond(ctx, 0.5, 0.5, 0.05, true);
     },
   },
 };
 
-// name 무늬의 띠 그림 두 장을 돌려줍니다. 모르는 이름이면 기본 무늬(diamond)입니다. 한 번 만든 것은 계속 씁니다
+// name 무늬의 띠 그림 두 장과 변을 채우는 값(start, extra, stretch)을 돌려줍니다.
+// 모르는 이름이면 뇌문(meander)입니다. 한 번 만든 것은 계속 씁니다
 export function edgeBandTextures(name) {
-  const key = EDGE_PATTERNS[name] ? name : "diamond";
+  const key = EDGE_PATTERNS[name] ? name : "meander";
   if (!cache[key]) {
+    const pattern = EDGE_PATTERNS[key];
     const straight = makeCanvas();
-    EDGE_PATTERNS[key].straight(straight.ctx);
+    pattern.straight(straight.ctx);
     const corner = makeCanvas();
-    EDGE_PATTERNS[key].corner(corner.ctx);
-    cache[key] = { straight: toTexture(straight.canvas, true), corner: toTexture(corner.canvas, false) };
+    pattern.corner(corner.ctx);
+    cache[key] = {
+      straight: toTexture(straight.canvas, true), corner: toTexture(corner.canvas, false),
+      start: pattern.start, extra: pattern.extra, stretch: pattern.stretch,
+    };
   }
   return cache[key];
 }

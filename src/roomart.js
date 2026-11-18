@@ -430,11 +430,13 @@ function addEdgeGlow(halfW, halfH, doorXs) {
       edgeBaseMaterial
     ));
 
-    // 변: 귀퉁이 사이를 무늬로 채웁니다. 무늬가 잘리지 않게 마디 수를 "정수 + 반"으로 맞춥니다
-    // (그림의 가운데에 마름모, 양 끝 이음매에 점이 있어서, 0.25에서 시작해 정수 + 반 마디를 가면 마름모로 시작해 마름모로 끝납니다)
+    // 변: 귀퉁이 사이를 무늬로 채웁니다. 무늬가 귀퉁이에서 어색하게 잘리지 않게, 마디 수를 무늬가 정한 꼴(정수, 또는 정수 + 반)로 맞추고
+    // 무늬가 정한 자리에서 시작합니다. 변의 길이에 딱 맞지 않는 만큼은 무늬가 조금 늘거나 줄어듭니다(patterns.js의 start, extra, stretch)
+    const textures = edgeBandTextures(palette().edgePattern);
+    const period = cfg.period * textures.stretch;   // 한 마디의 길이(칸)
     const span = function (length) {
-      const count = Math.max(0.5, Math.round(length / cfg.period - 0.5) + 0.5);
-      return [0.25, 0.25 + count];
+      const count = Math.max(textures.extra || 1, Math.round(length / period - textures.extra) + textures.extra);
+      return [textures.start, textures.start + count];
     };
     const ux = span(b * 2);   // 위아래 변(가로 방향)의 그림 범위
     const uz = span(d * 2);   // 좌우 변(세로 방향)의 그림 범위
@@ -445,7 +447,8 @@ function addEdgeGlow(halfW, halfH, doorXs) {
       { corners: [[-a, -d], [-a, d], [-b, d], [-b, -d]], uvs: [[uz[0], 0], [uz[1], 0], [uz[1], 1], [uz[0], 1]] },   // 왼쪽 변
       { corners: [[a, -d], [a, d], [b, d], [b, -d]], uvs: [[uz[0], 0], [uz[1], 0], [uz[1], 1], [uz[0], 1]] },       // 오른쪽 변
     ];
-    // 귀퉁이: 띠의 폭과 같은 크기의 정사각형 넷. 사방을 두른 선이 이웃한 변의 두 줄과 이어집니다
+    // 귀퉁이: 띠의 폭과 같은 크기의 정사각형 넷. 사방을 두른 선이 이웃한 변의 두 줄과 이어집니다.
+    // 그림의 (0, 0)이 방의 바깥 귀퉁이, (1, 1)이 방 안쪽을 향한 귀퉁이가 되도록 입힙니다(귀퉁이마다 그림이 뒤집혀 놓입니다)
     const corners = [];
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
@@ -455,7 +458,6 @@ function addEdgeGlow(halfW, halfH, doorXs) {
         });
       }
     }
-    const textures = edgeBandTextures(palette().edgePattern);
     const glowColor = color.clone().multiplyScalar(cfg.glow);
     edgeStraightMaterial.map = textures.straight;
     edgeStraightMaterial.color.copy(glowColor);
