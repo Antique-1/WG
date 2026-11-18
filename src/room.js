@@ -299,7 +299,8 @@ export function repaintRoom() {
 // 디버그: 바이옴을 CONFIG.env.biomes에 적힌 다음 것으로 바꾸고 지금 방을 그 색으로 다시 그립니다. 바뀐 바이옴의 이름을 돌려줍니다.
 // main.js가 B 키에 걸어 둡니다(바이옴끼리 견줘 보는 용도. 층에 따라 바이옴이 바뀌는 기능은 아직 없습니다)
 export function cycleBiome() {
-  const names = Object.keys(CONFIG.env.biomes);
+  // 탑에서 나오는 차례(CONFIG.env.biomeOrder)대로 넘기고, 그 목록에 없는 바이옴은 뒤에 붙입니다
+  const names = CONFIG.env.biomeOrder.concat(Object.keys(CONFIG.env.biomes).filter(function (n) { return CONFIG.env.biomeOrder.indexOf(n) === -1; }));
   CONFIG.env.biome = names[(names.indexOf(CONFIG.env.biome) + 1) % names.length];
   repaintRoom();
   return CONFIG.env.biome;
