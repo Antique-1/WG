@@ -30,13 +30,12 @@ function gray(v) {
 }
 
 // ── 타일 무늬 ──
-// 모든 타일이 같이 쓰는 바탕: 흰 면 + 가장자리의 어두운 이음매(타일과 타일 사이의 줄눈)
+// 모든 타일이 같이 쓰는 바탕: 흰 면.
+// (2026-11-20: 가장자리에 그려 넣던 어두운 테두리(명도 0.7배, 3픽셀)를 뺐습니다. 줄눈은 roomart.js의 타일 재질이 그리고,
+//  세기는 CONFIG.env.floor.groutStrength로 조절합니다. 그림에 박아 두면 세기를 바꿀 수 없고 덧그린 줄눈과 겹쳐 두 겹이 됩니다)
 function drawTileBase(ctx, s) {
   ctx.fillStyle = gray(1);
   ctx.fillRect(0, 0, s, s);
-  ctx.strokeStyle = gray(0.7);
-  ctx.lineWidth = 6;
-  ctx.strokeRect(0, 0, s, s);   // 선의 절반은 캔버스 밖이라 안쪽으로 3픽셀만 보입니다
 }
 
 const TILE_DRAWERS = {
