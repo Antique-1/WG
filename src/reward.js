@@ -8,15 +8,16 @@ import { game } from "./state.js";
 // ─────────────────────────────────────────────
 
 // 문 doorCount개에 걸 방 종류를 한꺼번에 뽑아 배열로 돌려줍니다. 예: ["normal", "elite"]
-// 한 방의 문에는 같은 종류가 두 번 나오지 않습니다(디렉터, 2026-11-20. 그전에는 문마다 따로 뽑아서 "일반 / 일반"처럼 고를 것이 없는 방이 나왔습니다).
-// 방법: 가중치로 하나를 뽑고, 뽑힌 종류를 후보에서 뺀 뒤 남은 것들의 가중치로 다음 문을 뽑습니다(비복원 추출).
+// 한 방의 문에는 같은 종류가 두 번 나오지 않습니다. 다만 CONFIG.rooms.kinds에서 allowPair가 켜진 종류(일반 전투)는 겹쳐도 됩니다
+// (디렉터, 2026-11-20: "엘리트 / 엘리트", "제단 / 제단"만 막는다. 일반까지 막으면 엘리트·제단 문이 너무 자주 보입니다).
+// 방법: 가중치로 하나를 뽑고, 뽑힌 종류가 allowPair가 아니면 후보에서 뺀 뒤 남은 것들의 가중치로 다음 문을 뽑습니다(비복원 추출).
 // chestIndex번 문은 황금 상자 방으로 고정합니다(아래 chestDoorIndex가 정한 번호. 없으면 -1).
 // 황금 상자 방은 가중치가 0이라 여기서 뽑히지 않으므로, 상자 방이 나오는 빈도는 chestDoorIndex의 확률표 그대로입니다
 export function rollDoorKinds(doorCount, chestIndex) {
   const kinds = CONFIG.rooms.kinds;
   // { normal: {weight..}, ... } 를 [{ kind: "normal", weight.. }, ...] 배열로 바꿉니다. 가중치가 0인 종류(황금 상자)는 후보에서 뺍니다
   const all = Object.keys(kinds)
-    .map(function (kind) { return { kind: kind, weight: kinds[kind].weight }; })
+    .map(function (kind) { return { kind: kind, weight: kinds[kind].weight, allowPair: kinds[kind].allowPair === true }; })
     .filter(function (item) { return item.weight > 0; });
   let pool = all.slice();
   const result = [];
@@ -26,7 +27,8 @@ export function rollDoorKinds(doorCount, chestIndex) {
     if (pool.length === 0) pool = all.slice();
     const picked = pickWeighted(pool);
     result.push(picked.kind);
-    pool = pool.filter(function (item) { return item !== picked; });
+    // 겹쳐도 되는 종류(일반 전투)는 후보에 그대로 두고, 나머지는 한 번 나오면 뺍니다
+    if (!picked.allowPair) pool = pool.filter(function (item) { return item !== picked; });
   }
   return result;
 }

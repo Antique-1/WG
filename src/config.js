@@ -174,8 +174,11 @@ export const CONFIG = {
     chestChanceTable: [0.10, 0.20, 0.30, 0.50, 0.70, 1.00],
     debugChestRoll: true,      // 켜져 있으면 일반 전투 방을 클리어할 때마다 콘솔에 상자 방 굴림 결과를 찍습니다. 예: [ChestRoll] since=3 chance=0.30 roll=0.63 → fail
 
+    // 한 방의 두 문에는 같은 종류가 겹쳐 나오지 않습니다. allowPair가 켜진 종류만 예외로 둘 다 나올 수 있습니다(디렉터, 2026-11-20:
+    //   일반 방은 둘이 같이 떠도 된다. 전부 겹치지 않게 했더니 엘리트·제단 문이 보이는 방이 32% → 54%로 늘어 너무 잦았습니다).
+    //   지금 값으로 엘리트 문이 보이는 방 약 32%, 제단 문이 보이는 방 약 32%, 일반 / 일반 약 43%(reward.js의 rollDoorKinds)
     kinds: {
-      normal:   { label: "일반 전투",   weight: 60 },  // 몹이 죽을 때 환금 조각을 떨어뜨림
+      normal:   { label: "일반 전투",   weight: 60, allowPair: true },  // 몹이 죽을 때 환금 조각을 떨어뜨림
       elite:    { label: "엘리트 전투", weight: 16 },  // 엘리트 추가. 시간이 더 들지만 엘리트가 조각을 많이 쏟음
       altar:    { label: "침식 제단",   weight: 16 },  // 몹 없음. 침식 시간을 한 번 바치고 무작위 보상을 받음(2026-11-18. 그전에는 침식 상점)
       gold:     { label: "황금 상자",   weight: 0 },   // 몹 없음. 공격해서 여는 상자. 가중치 뽑기에는 나오지 않고 위 chestChanceTable로만 나옵니다(그전 가중치 8)
