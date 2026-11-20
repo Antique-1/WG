@@ -15,6 +15,7 @@
 import { CONFIG } from "../src/config.js";
 import { game } from "../src/state.js";
 import { rollChoices, perkById } from "../src/perk.js";
+import { rollDoorKinds } from "../src/reward.js";
 
 const base = CONFIG.base;
 
@@ -54,18 +55,11 @@ function randInt(min, max) { return Math.floor(rand(min, max + 1)); }
 // ── 탑 파밍 ──
 
 // 문 두 개의 방 종류를 뽑고 하나를 고릅니다. 고르는 순서: 황금 상자 > 엘리트 > 침식 제단 > 일반.
-// withChest면 문 하나가 황금 상자 방입니다(상자 방 출현 확률표에 성공했을 때). 다른 문은 가중치로 뽑습니다(황금 상자의 가중치는 0)
+// withChest면 문 하나가 황금 상자 방입니다(상자 방 출현 확률표에 성공했을 때). 다른 문은 가중치로 뽑습니다(황금 상자의 가중치는 0).
+// 두 문의 종류는 겹치지 않습니다: 게임과 같은 함수(src/reward.js의 rollDoorKinds)로 뽑습니다
 function pickDoor(withChest) {
   if (withChest) return "gold";
-  const kinds = CONFIG.rooms.kinds;
-  const roll = function () {
-    let total = 0;
-    for (const k in kinds) total += kinds[k].weight;
-    let point = Math.random() * total;
-    for (const k in kinds) { point -= kinds[k].weight; if (point < 0) return k; }
-    return "normal";
-  };
-  const doors = [roll(), roll()];
+  const doors = rollDoorKinds(2, -1);
   for (const want of ["gold", "elite", "altar", "normal"]) if (doors.includes(want)) return want;
   return "normal";
 }

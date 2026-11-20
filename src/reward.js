@@ -7,15 +7,28 @@ import { game } from "./state.js";
 // (방마다의 보상은 다른 파일에 있습니다. 몹 드롭은 drop.js, 황금 상자는 chest.js, 침식 제단은 altar.js)
 // ─────────────────────────────────────────────
 
-// 문 하나에 걸 방 종류를 가중치에 따라 무작위로 뽑습니다. 예: "normal", "elite"
-// (황금 상자 방은 가중치가 0이라 여기서는 나오지 않고, 위 chestDoorIndex로만 나옵니다)
-export function rollDoorKind() {
+// 문 doorCount개에 걸 방 종류를 한꺼번에 뽑아 배열로 돌려줍니다. 예: ["normal", "elite"]
+// 한 방의 문에는 같은 종류가 두 번 나오지 않습니다(디렉터, 2026-11-20. 그전에는 문마다 따로 뽑아서 "일반 / 일반"처럼 고를 것이 없는 방이 나왔습니다).
+// 방법: 가중치로 하나를 뽑고, 뽑힌 종류를 후보에서 뺀 뒤 남은 것들의 가중치로 다음 문을 뽑습니다(비복원 추출).
+// chestIndex번 문은 황금 상자 방으로 고정합니다(아래 chestDoorIndex가 정한 번호. 없으면 -1).
+// 황금 상자 방은 가중치가 0이라 여기서 뽑히지 않으므로, 상자 방이 나오는 빈도는 chestDoorIndex의 확률표 그대로입니다
+export function rollDoorKinds(doorCount, chestIndex) {
   const kinds = CONFIG.rooms.kinds;
-  // { normal: {weight..}, ... } 를 [{ kind: "normal", weight.. }, ...] 배열로 바꿔서 뽑습니다
-  const list = Object.keys(kinds).map(function (kind) {
-    return { kind: kind, weight: kinds[kind].weight };
-  });
-  return pickWeighted(list).kind;
+  // { normal: {weight..}, ... } 를 [{ kind: "normal", weight.. }, ...] 배열로 바꿉니다. 가중치가 0인 종류(황금 상자)는 후보에서 뺍니다
+  const all = Object.keys(kinds)
+    .map(function (kind) { return { kind: kind, weight: kinds[kind].weight }; })
+    .filter(function (item) { return item.weight > 0; });
+  let pool = all.slice();
+  const result = [];
+  for (let index = 0; index < doorCount; index++) {
+    if (index === chestIndex) { result.push("gold"); continue; }
+    // 문이 종류 수보다 많아서 후보가 바닥나면 처음 목록으로 다시 채웁니다(지금은 문 2개, 종류 3개라 일어나지 않습니다)
+    if (pool.length === 0) pool = all.slice();
+    const picked = pickWeighted(pool);
+    result.push(picked.kind);
+    pool = pool.filter(function (item) { return item !== picked; });
+  }
+  return result;
 }
 
 // 황금 상자 방의 출현(CONFIG.rooms.chestChanceTable): roomKind 방의 문 doorCount개 가운데 상자 방으로 할 문의 번호를 돌려줍니다(없으면 -1).
