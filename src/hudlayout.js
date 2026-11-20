@@ -1,5 +1,8 @@
+import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { hexToCss } from "./utils.js";
+import { camera } from "./scene.js";
+import { game, enemies } from "./state.js";
 
 // ─────────────────────────────────────────────
 // HUD 배치(디렉터, 2026-11-20): HUD 요소들의 자리와 크기를 한 곳에서 맡습니다.
@@ -10,7 +13,10 @@ import { hexToCss } from "./utils.js";
 // 2) 영역: 다른 파일이 HUD의 자리를 알아야 할 때 쓰는 사각형(hudRects). 매 프레임 refreshHudLayout이 다시 잽니다
 //      hudRects.clock  시계 + 층수. 화면 밖 화살표의 금지 구역(edgearrows.js)
 //      hudRects.bag    가방. 날아가는 아이콘의 도착점과 가림 페이드의 감지 영역(lootbag.js)
-// 3) 디버그: CONFIG.debugHudBounds를 켜면 요소마다의 영역, 금지 구역, 가림 감지 영역을 선으로 그립니다
+//      hudRects.hints  왼쪽 아래의 조작 안내. 가림 페이드의 감지 영역(hints.js)
+// 3) 단계: 어느 게임 단계에 무엇이 보이는지를 표 하나(SHOWN_IN)에 모았습니다. HUD 파일들은 hudShown("이름")으로 묻습니다.
+//    단계는 run.js가 바꾸는 game.phase를 그대로 읽습니다. HUD가 단계를 따로 짐작하지 않습니다
+// 4) 디버그: CONFIG.debugHudBounds를 켜면 요소마다의 영역, 금지 구역, 가림 감지 영역을 선으로 그립니다
 // ─────────────────────────────────────────────
 
 const hudEl = document.getElementById("hud");
@@ -29,8 +35,11 @@ function applyVars() {
   set("--lossText", vh(cfg.clock.lossTextSize));
   set("--lossTime", cfg.clock.lossTextTime + "s");
   set("--pulse", cfg.clock.pulsePeriod + "s");
-  set("--perkW", vh(cfg.perkArea.width));
-  set("--perkH", vh(cfg.perkArea.height));
+  set("--hintText", vh(cfg.hints.textSize));
+  set("--hintCap", vh(cfg.hints.capSize));
+  set("--hintGap", vh(cfg.hints.rowGap));
+  set("--perkText", vh(cfg.perkList.textSize));
+  set("--perkIcon", vh(cfg.perkList.iconSize));
   set("--bagTotal", vh(cfg.bag.totalSize));
   set("--hudFill", hexToCss(CONFIG.colors[cfg.clock.fillColor]));
   set("--hudHit", hexToCss(CONFIG.colors[cfg.clock.hitColor]));
@@ -40,7 +49,52 @@ function applyVars() {
 applyVars();
 
 // 다른 파일이 읽는 HUD의 영역(화면의 픽셀 좌표 { left, top, right, bottom }). 화면에 없으면 null
-export const hudRects = { clock: null, bag: null, bagFade: null };
+export const hudRects = { clock: null, bag: null, bagFade: null, hints: null, hintsFade: null };
+
+// 어느 단계(game.phase)에 무엇이 보이는지. 단계가 바뀔 때의 나타남·사라짐은 각 파일이 CONFIG.hud.phaseFadeTime초에 걸쳐 처리합니다
+//   hints     조작 안내: 싸우는 동안(파밍, 보스전)
+//   perkList  선택지 목록: 기지(쇼핑)에서만. 파밍 중에는 보여 주지 않습니다
+//   bag       가방: 파밍 중에만(보스전에서는 이미 돈으로 바뀐 뒤)
+const SHOWN_IN = {
+  hints: ["farming", "boss"],
+  perkList: ["shop"],
+  bag: ["farming"],
+};
+export function hudShown(name) {
+  return SHOWN_IN[name].indexOf(game.phase) >= 0;
+}
+
+// value를 target 쪽으로 step만큼 옮깁니다(넘어가지 않게). 불투명도를 서서히 바꾸는 데 씁니다
+export function stepToward(value, target, step) {
+  if (value < target) return Math.min(target, value + step);
+  return Math.max(target, value - step);
+}
+
+// 캐릭터나 몹이 화면에서 zone(픽셀 사각형) 안에 있는지. 가림 페이드에 씁니다(그 요소가 캐릭터나 몹을 가리고 있다는 뜻)
+const point = new THREE.Vector3();
+function onScreenInside(zone, x, y, z) {
+  point.set(x, y, z).project(camera);
+  const sx = (point.x + 1) / 2 * window.innerWidth;
+  const sy = (1 - point.y) / 2 * window.innerHeight;
+  return sx >= zone.left && sx <= zone.right && sy >= zone.top && sy <= zone.bottom;
+}
+export function actorsOver(zone, playerPosition) {
+  if (!zone) return false;
+  if (onScreenInside(zone, playerPosition.x, 1, playerPosition.z)) return true;
+  for (const e of enemies) {
+    // 몹의 몸 한가운데 높이를 기준으로 봅니다
+    if (onScreenInside(zone, e.group.position.x, e.type.size[1] / 2, e.group.position.z)) return true;
+  }
+  return false;
+}
+
+// 사각형을 가로·세로로 자기 크기의 ratio배만큼씩 넓힙니다(가림 감지 영역)
+function grow(rect, ratio) {
+  if (!rect) return null;
+  const mx = (rect.right - rect.left) * ratio;
+  const my = (rect.bottom - rect.top) * ratio;
+  return { left: rect.left - mx, top: rect.top - my, right: rect.right + mx, bottom: rect.bottom + my };
+}
 
 function rectOf(element) {
   const r = element.getBoundingClientRect();
@@ -50,12 +104,13 @@ function rectOf(element) {
 
 const clockArea = document.getElementById("clockArea");
 const bagArea = document.getElementById("bagArea");
+const hintList = document.getElementById("hintList");
 
 // ── 디버그: 영역 그리기 ──
 // [요소의 id, 이름표]. 화면에 없는 요소(display: none)는 건너뜁니다
 const BOUND_TARGETS = [
-  ["status", "상태"], ["help", "조작 안내"], ["clockArea", "시계 + 층수"], ["message", "문 안내"], ["toast", "알림"],
-  ["bossBar", "보스 체력"], ["bagArea", "가방"], ["perkArea", "예약: 선택지·계열"], ["debugInfo", "디버그 표시"],
+  ["status", "상태"], ["clockArea", "시계 + 층수"], ["message", "문 안내"], ["toast", "알림"],
+  ["bossBar", "보스 체력"], ["bagArea", "가방"], ["hintList", "조작 안내"], ["perkList", "선택지 목록"], ["debugInfo", "디버그 표시"],
 ];
 const boundPool = [];
 
@@ -90,6 +145,7 @@ function drawBounds() {
     }
     if (hudRects.clock) drawBound(used++, hudRects.clock, "화살표 금지 구역", "zone");
     if (hudRects.bagFade) drawBound(used++, hudRects.bagFade, "가림 감지 영역", "fade");
+    if (hudRects.hintsFade && hudShown("hints")) drawBound(used++, hudRects.hintsFade, "가림 감지 영역", "fade");
   }
   for (let i = used; i < boundPool.length; i++) boundPool[i].style.display = "none";
 }
@@ -98,14 +154,9 @@ function drawBounds() {
 export function refreshHudLayout() {
   hudRects.clock = rectOf(clockArea);
   hudRects.bag = rectOf(bagArea);
-  // 가림 감지 영역: 가방보다 가로·세로로 fadeMargin 비율만큼씩 넓습니다
-  const bag = hudRects.bag;
-  if (bag) {
-    const mx = (bag.right - bag.left) * cfg.bag.fadeMargin;
-    const my = (bag.bottom - bag.top) * cfg.bag.fadeMargin;
-    hudRects.bagFade = { left: bag.left - mx, top: bag.top - my, right: bag.right + mx, bottom: bag.bottom + my };
-  } else {
-    hudRects.bagFade = null;
-  }
+  hudRects.hints = rectOf(hintList);
+  // 가림 감지 영역: 그 요소보다 가로·세로로 fadeMargin 비율만큼씩 넓습니다
+  hudRects.bagFade = grow(hudRects.bag, cfg.bag.fadeMargin);
+  hudRects.hintsFade = grow(hudRects.hints, cfg.hints.fadeMargin);
   drawBounds();
 }

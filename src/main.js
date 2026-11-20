@@ -13,6 +13,8 @@ import { updatePlayerGlow } from "./playerglow.js";
 import { tickRunLog } from "./runlog.js";
 import { updateDamageText } from "./damagetext.js";
 import { mouse } from "./input.js";
+import { updateHints } from "./hints.js";
+import { updatePerkList } from "./perklist.js";
 import { updateLights } from "./lighting.js";
 import { game } from "./state.js";
 import { updateHud } from "./hud.js";
@@ -48,6 +50,8 @@ import { openSelect, updateRun } from "./run.js";
 //   clock.js    위쪽 가운데의 원형 시계(침식 타이머, 층수, 맞았을 때의 연출)
 //   bag.js      가방 위젯(칸이 격자로 놓인 가방 그림. 여러 화면에서 다시 쓰는 부품)
 //   lootbag.js  파밍 HUD의 가방(종류별 개수, 주운 것이 가방으로 날아가는 연출, 가림 페이드)
+//   perklist.js 기지 화면 왼쪽 아래의 선택지 목록(계열별 세트 진행도, 아이콘 설명)
+//   hints.js    싸우는 동안 왼쪽 아래의 조작 안내 목록(키캡 + 동사, 누르면 눌림 연출). input.js 다음에 옵니다
 //   tempart.js  임시 그림 (타일 무늬, 가운데 문양. 모델·그림 파일이 없을 때 대신 씀)
 //   patterns.js 코드로 그리는 무늬 (방 가장자리 장식 띠의 마름모·점 무늬와 귀퉁이 사각 장식)
 //   roomart.js  방 환경 아트 (바닥 타일, 테두리, 번지는 빛, 문양, 기둥)
@@ -154,6 +158,8 @@ function frame() {
   updateHud(rawDt);
   updateClock(rawDt);        // 위쪽 가운데의 원형 시계(침식 타이머)
   updateLootBag(rawDt, player.position);   // 오른쪽 아래의 가방: 주운 것이 날아가는 연출, 캐릭터나 몹이 뒤에 오면 흐리게
+  updateHints(rawDt, player.position);     // 왼쪽 아래: 싸우는 동안에는 조작 안내
+  updatePerkList(rawDt);                   // 왼쪽 아래: 기지 화면에서는 선택지 목록
   renderFrame();   // 장면을 그리고 블룸·비네트를 입혀 화면에 내보냅니다(postfx.js)
 }
 

@@ -29,28 +29,28 @@
     /* ── HUD 배치(2026-11-20) ──
        모든 요소는 화면의 모서리나 가운데에 붙이고(앵커), 크기는 화면 높이에 대한 비율(vh)로 적습니다. 창 크기가 달라져도 비율이 같습니다.
        가장자리 여백은 --safe(화면 짧은 변의 3%)입니다. 아래 변수들의 값은 src/hudlayout.js가 CONFIG.hud에서 읽어 넣습니다(여기 적힌 것은 못 읽었을 때의 기본값)
-         왼쪽 위: 남은 적·캐릭터 정보·조작 안내 / 위쪽 가운데: 시계와 층수, 그 아래 안내 문구와 알림 / 오른쪽 위: 디버그 표시
-         왼쪽 아래: 예약 자리(선택지·계열 아이콘) / 아래쪽 가운데: 보스 체력 / 오른쪽 아래: 가방 */
+         왼쪽 위: 남은 적(보스전에서는 캐릭터 정보) / 위쪽 가운데: 시계와 층수, 그 아래 안내 문구와 알림 / 오른쪽 위: 디버그 표시
+         왼쪽 아래: 싸우는 동안 조작 안내, 기지에서는 선택지 목록 / 아래쪽 가운데: 보스 체력 / 오른쪽 아래: 가방 */
     #hud {
       --safe: 3vmin; --clock: 12vh; --clockNumber: 3vh; --clockFloor: 2vh; --lossText: 2.6vh; --lossTime: 0.9s; --pulse: 1s;
-      --perkW: 34vh; --perkH: 9vh; --bagTotal: 1.7vh;
+      --hintText: 2vh; --hintCap: 2.6vh; --hintGap: 0.7vh; --perkText: 1.5vh; --perkIcon: 3vh; --bagTotal: 1.7vh;
       --hudFill: #9b5cff; --hudHit: #9b5cff; --hudFlash: #d9c2ff;
       --outline: 0 0 2px #0a0c12, 0 0 2px #0a0c12, 1px 1px 0 #0a0c12, -1px -1px 0 #0a0c12, 1px -1px 0 #0a0c12, -1px 1px 0 #0a0c12;
       /* 시계와 층수 바로 아래의 높이. 안내 문구와 알림이 여기서부터 놓입니다 */
       --underClock: calc(var(--safe) + var(--clock) + var(--clockFloor) * 1.2 + 1.6vh);
     }
 
-    /* 왼쪽 위: 남은 적, 캐릭터의 강함, 조작 안내 */
+    /* 왼쪽 위: 남은 적. 캐릭터의 강함(레벨, 무기 단계)은 파밍 중에는 숨기고 보스전에서만 보입니다(hud.js) */
     #topLeft {
       position: absolute; left: var(--safe); top: var(--safe);
       display: flex; flex-direction: column; align-items: flex-start; gap: 0.8vh;
     }
     #status {
-      background: var(--panel); border-radius: 1vh; padding: 1.1vh 1.5vh; min-width: 24vh;
+      background: var(--panel); border-radius: 1vh; padding: 1.1vh 1.5vh;
       font-size: 1.3vh; line-height: 1.65;
     }
     #enemyLine { color: var(--dim); }
-    #help { font-size: 1.3vh; color: var(--dim); }
+    #status .hide { display: none; }
 
     /* 위쪽 가운데: 원형 시계(침식 타이머)와 층수. 그림은 clock.js가 #clockSvg 안에 그립니다.
        맞으면 시간이 깎이므로 시계가 체력 막대 구실을 합니다. 그래서 눈에 가장 잘 띄는 위쪽 가운데에 크게 둡니다 */
@@ -141,8 +141,67 @@
     #bossTrack { height: 1.4vh; border-radius: 0.7vh; background: rgba(255,255,255,0.12); overflow: hidden; }
     #bossFill { height: 100%; width: 100%; background: var(--boss); transition: width 0.12s linear; }
 
-    /* 왼쪽 아래: 예약 자리. 나중에 선택지·계열 아이콘이 들어갑니다. 지금은 비어 있습니다 */
-    #perkArea { position: absolute; left: var(--safe); bottom: var(--safe); width: var(--perkW); height: var(--perkH); }
+    /* 왼쪽 아래: 게임 단계에 따라 나눠 쓰는 자리. 싸우는 동안에는 조작 안내(#hintList), 기지 화면에서는 선택지 목록(#perkList).
+       둘 다 왼쪽 아래 모서리에 붙어서 위로 쌓입니다. 기지 화면(전체 화면 창) 위에 보여야 해서 마크업은 창들보다 뒤에 있습니다 */
+    #lowerLeft { position: absolute; left: var(--safe); bottom: var(--safe); width: 0; height: 0; }
+
+    /* 조작 안내(hints.js): 한 줄 = 키캡 + 동사. 키캡 열과 글자 열을 각각 왼쪽으로 맞춥니다. 늘 떠 있으므로 작고 차분하게 */
+    #hintList {
+      position: absolute; left: 0; bottom: 0; opacity: 0;
+      display: grid; grid-template-columns: auto auto; column-gap: 1.2vh; row-gap: var(--hintGap);
+      align-items: center; justify-items: start;
+      font-size: var(--hintText); font-weight: 600; line-height: 1; white-space: nowrap; text-shadow: var(--outline);
+    }
+    .hintCaps { display: flex; gap: 0.4vh; }
+    .keycap {
+      box-sizing: border-box; min-width: var(--hintCap); height: var(--hintCap); padding: 0 0.7vh;
+      display: flex; align-items: center; justify-content: center;
+      font-size: calc(var(--hintText) * 0.7); font-weight: 800; line-height: 1; text-shadow: none;
+      border: 1px solid rgba(233, 237, 242, 0.6); border-bottom-width: 0.3vh; border-radius: 0.6vh;
+      background: rgba(16, 20, 28, 0.6);
+    }
+    /* 눌린 모습: 살짝 내려가고 밝아집니다 */
+    .keycap.pressed { transform: translateY(0.2vh) scale(0.94); background: rgba(233, 237, 242, 0.4); }
+    .keycap.mouse, .keycap.image { border: none; background: none; padding: 0; height: calc(var(--hintCap) * 1.25); }
+    .keycap.mouse svg, .keycap.image img { display: block; height: 100%; width: auto; }
+    .keycap.mouse.pressed { background: none; }
+    .keycap.mouse.pressed .mouseButton { fill-opacity: 1; }
+
+    /* 선택지 목록(perklist.js): 계열별로 한 줄. 계열 이름 + 세트 진행도 + 가진 선택지의 아이콘 */
+    #perkList {
+      position: absolute; left: 0; bottom: 0; opacity: 0; display: none;
+      flex-direction: column; align-items: flex-start; gap: 0.5vh;
+      font-size: var(--perkText); white-space: nowrap; pointer-events: auto;
+    }
+    .perkRow {
+      position: relative; display: flex; align-items: center; gap: 0.9vh; min-height: calc(var(--perkIcon) + 1vh);
+      padding: 0.5vh 1vh; border: 1px solid transparent; border-radius: 0.9vh; background: rgba(16, 20, 28, 0.72);
+    }
+    .perkRow.done { border-color: var(--gold); }            /* 세트 완성: 금색 테두리 */
+    .perkRow.empty { opacity: 0.55; }                       /* 아직 하나도 없는 계열 */
+    .perkFamily { font-weight: 800; min-width: 2.4em; }
+    .perkFamily.upgrade { color: var(--gold); }
+    .perkProgress { display: inline-block; min-width: 2em; font-weight: 800; font-variant-numeric: tabular-nums; transform-origin: 0 50%; }
+    .perkIcons { display: flex; gap: 0.5vh; }
+    .perkIcons.text { color: var(--dim); }
+    .perkIcon { position: relative; width: var(--perkIcon); height: var(--perkIcon); }
+    .perkIcon svg, .perkIcon img { display: block; width: 100%; height: 100%; }
+    .perkLetter {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      font-size: calc(var(--perkIcon) * 0.48); font-weight: 900; line-height: 1; text-shadow: var(--outline);
+    }
+    .perkPicks { position: absolute; right: -0.4vh; bottom: -0.4vh; font-size: calc(var(--perkIcon) * 0.38); font-weight: 900; line-height: 1; text-shadow: var(--outline); }
+    .perkRowGlow {
+      position: absolute; inset: -1px; border-radius: inherit; opacity: 0; pointer-events: none;
+      background: color-mix(in srgb, var(--gold) 40%, transparent); box-shadow: 0 0 1.2vh var(--gold);
+    }
+    /* 아이콘에 마우스를 올렸을 때의 설명 */
+    #perkTip {
+      position: fixed; left: 0; top: 0; display: none; max-width: 38vh; pointer-events: none;
+      padding: 0.8vh 1.1vh; border-radius: 0.8vh; border: 1px solid rgba(233, 237, 242, 0.25); background: rgba(16, 20, 28, 0.96);
+      font-size: 1.4vh; line-height: 1.5;
+    }
+    #perkTip .tipDone { color: var(--gold); font-weight: 800; }
 
     /* 오른쪽 아래: 가방(파밍 중에만). 위에는 값의 합계, 아래에는 칸. 가방 자체는 bag.js가 만들어 넣습니다(lootbag.js) */
     #bagArea {
@@ -247,14 +306,13 @@
 </head>
 <body>
   <div id="hud">
-    <!-- 왼쪽 위: 남은 적, 캐릭터의 강함, 조작 안내 -->
+    <!-- 왼쪽 위: 남은 적. 캐릭터의 강함은 보스전에서만(파밍 중에는 숨김) -->
     <div id="topLeft">
       <div id="status">
         <div id="enemyLine">남은 적 0</div>
         <div id="statLevel">Lv.1</div>
         <div id="statWeapon">무기 1/20단계</div>
       </div>
-      <div id="help">이동 WASD · 조준 마우스 · 공격 왼쪽 클릭 · 구르기 스페이스</div>
     </div>
     <!-- 위쪽 가운데: 원형 시계(침식 타이머)와 층수. 시계 그림은 clock.js가 그립니다 -->
     <div id="clockArea">
@@ -266,8 +324,6 @@
       </div>
       <div id="clockFloor">1F</div>
     </div>
-    <!-- 왼쪽 아래: 예약 자리(선택지·계열 아이콘). 지금은 비어 있습니다 -->
-    <div id="perkArea"></div>
     <div id="damageText"></div>
     <div id="edgeArrows"></div>
     <div id="debugInfo"></div>
@@ -298,6 +354,14 @@
       <p id="resultRecords"></p>
       <p>R 키를 누르면 캐릭터 선택으로 돌아갑니다</p>
     </div>
+
+    <!-- 왼쪽 아래: 싸우는 동안에는 조작 안내(hints.js), 기지 화면에서는 선택지 목록(perklist.js).
+         기지 화면 위에 보여야 해서 전체 화면 창들보다 뒤에 둡니다(뒤에 있는 요소가 위에 그려집니다) -->
+    <div id="lowerLeft">
+      <div id="hintList"></div>
+      <div id="perkList"></div>
+    </div>
+    <div id="perkTip"></div>
   </div>
   <script type="module" src="/src/main.js"></script>
 </body>

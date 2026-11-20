@@ -35,8 +35,13 @@ export function updateHud(rawDt) {
 
   // 남은 적
   setText(el.enemyLine, inBoss ? "" : "남은 적 " + enemies.length);
+  el.enemyLine.classList.toggle("hide", inBoss);
 
-  // 캐릭터의 강함 (탑에서는 변하지 않고 기지에서만 오릅니다)
+  // 캐릭터의 강함: 파밍 중에는 보여 주지 않습니다(디렉터, 2026-11-20). 탑에서는 변하지 않는 값이라 "여기서도 오르나?" 하는 혼동을 줍니다.
+  // 기지에서 올린 뒤의 값은 보스전에서 보여 줍니다
+  const hideStats = game.phase === "farming";
+  el.statLevel.classList.toggle("hide", hideStats);
+  el.statWeapon.classList.toggle("hide", hideStats);
   setText(el.statLevel, getCharacter().name + " · Lv." + getLevel() + " · 공격력 " + getDamage());
   setText(el.statWeapon, "무기 " + getWeaponStage() + "/" + CONFIG.weapon.maxStage + "단계");
 

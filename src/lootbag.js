@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { camera } from "./scene.js";
-import { game, enemies } from "./state.js";
-import { hudRects } from "./hudlayout.js";
+import { game } from "./state.js";
+import { hudRects, hudShown, actorsOver, stepToward } from "./hudlayout.js";
 import { createBag, bagIconHtml } from "./bag.js";
 
 // ─────────────────────────────────────────────
@@ -74,7 +74,7 @@ function launch(pickup) {
 
 // 매 프레임 호출(rawDt: 실제로 흐른 시간. playerPosition: 캐릭터의 자리). 카메라가 자리를 잡고 hudlayout.js가 영역을 잰 뒤에 부릅니다
 export function updateLootBag(rawDt, playerPosition) {
-  const farming = game.phase === "farming";
+  const farming = hudShown("bag");   // 파밍 중에만 보입니다(어느 단계에 보이는지는 hudlayout.js의 표)
   areaEl.classList.toggle("show", farming);
 
   // 새로 주운 것들: 파밍 중이면 날아가는 연출을 만들고, 아니면(판이 끝나며 한꺼번에 주운 것) 연출 없이 비웁니다
@@ -142,25 +142,9 @@ export function updateLootBag(rawDt, playerPosition) {
   }
 
   // 가림 페이드: 캐릭터나 몹의 화면 자리가 감지 영역(가방보다 조금 넓음) 안이면 흐리게, 벗어나면 다시 또렷하게
-  let covered = false;
-  const zone = hudRects.bagFade;
-  if (zone) {
-    const inside = function (x, y, z) {
-      point.set(x, y, z).project(camera);
-      const sx = (point.x + 1) / 2 * window.innerWidth;
-      const sy = (1 - point.y) / 2 * window.innerHeight;
-      return sx >= zone.left && sx <= zone.right && sy >= zone.top && sy <= zone.bottom;
-    };
-    covered = inside(playerPosition.x, 1, playerPosition.z);
-    for (let i = 0; i < enemies.length && !covered; i++) {
-      const e = enemies[i];
-      covered = inside(e.group.position.x, e.type.size[1] / 2, e.group.position.z);
-    }
-  }
-  const target = covered ? bagCfg.fadeOpacity : 1;
+  const target = actorsOver(hudRects.bagFade, playerPosition) ? bagCfg.fadeOpacity : 1;
   if (opacity !== target) {
-    const step = (1 - bagCfg.fadeOpacity) / bagCfg.fadeTime * rawDt;
-    opacity = opacity < target ? Math.min(target, opacity + step) : Math.max(target, opacity - step);
+    opacity = stepToward(opacity, target, (1 - bagCfg.fadeOpacity) / bagCfg.fadeTime * rawDt);
     areaEl.style.opacity = String(opacity);
   }
 }

@@ -583,8 +583,47 @@ export const CONFIG = {
       max: 40,                 // 한꺼번에 날아갈 수 있는 수(넘으면 연출 없이 숫자만 오릅니다)
     },
 
-    // 왼쪽 아래의 예약 자리: 나중에 선택지·계열 아이콘을 둘 곳. 지금은 내용 없이 자리만 잡아 둡니다(debugHudBounds를 켜면 보입니다)
-    perkArea: { width: 0.34, height: 0.09 },
+    // 왼쪽 아래: 게임 단계에 따라 나눠 쓰는 자리(디렉터, 2026-11-20). 싸우는 동안에는 조작 안내(hints.js), 기지 화면에서는 선택지 목록(perklist.js).
+    // 파밍 중에는 캐릭터가 강해지지 않으므로 선택지 정보는 기지에서만 보여 줍니다. 어느 단계에 무엇이 보이는지는 hudlayout.js의 표에 있습니다
+    phaseFadeTime: 0.3,        // 단계가 바뀔 때 나타나고 사라지는 시간(초)
+
+    // 조작 안내 목록: 위에서부터의 줄 순서와 문구(이동 → 공격 → 회피 → 상호작용 → 기타. 지금 게임에는 상호작용 키가 없습니다).
+    //   보여 주기만 합니다. 여기를 고쳐도 실제 조작 키는 바뀌지 않습니다(조작은 input.js, player.js, main.js)
+    //   label: 짧은 동사 하나 / caps: 그 줄에 나란히 놓는 키캡들
+    //     text: 키캡에 적는 글자 / codes: 이 키캡이 눌린 것으로 볼 키(e.code). 방향키도 같은 이동이라 같이 적었습니다
+    //     mouse: 마우스 그림으로 그립니다("left" 왼쪽 버튼, "move" 마우스 움직임) / image: 키 그림 파일(없으면 임시 키캡)
+    controlHints: [
+      { label: "이동", caps: [
+        { text: "W", codes: ["KeyW", "ArrowUp"] }, { text: "A", codes: ["KeyA", "ArrowLeft"] },
+        { text: "S", codes: ["KeyS", "ArrowDown"] }, { text: "D", codes: ["KeyD", "ArrowRight"] },
+      ] },
+      { label: "공격", caps: [{ mouse: "left" }] },
+      { label: "회피", caps: [{ text: "Space", codes: ["Space"] }] },
+      { label: "조준", caps: [{ mouse: "move" }] },
+    ],
+    hintOpacity: 0.7,          // 조작 안내의 평소 불투명도(파밍 내내 떠 있으므로 차분하게)
+    hints: {
+      textSize: 0.02,          // 글자 크기
+      capSize: 0.026,          // 키캡의 높이(한 글자 키캡은 폭도 이 값)
+      rowGap: 0.007,           // 줄 사이의 틈
+      pressTime: 0.1,          // 키를 누른 순간 키캡이 눌린 모습으로 있는 시간(초)
+      fadeOpacity: 0.25,       // 캐릭터나 몹이 뒤에 왔을 때의 불투명도
+      fadeTime: 0.15,          // 흐려지고 돌아오는 시간(초)
+      fadeMargin: 0.1,         // 감지 영역을 목록 크기보다 이 비율만큼 넓게
+    },
+
+    // 선택지 목록(기지 화면): 계열별로 한 줄. 계열 이름 + 세트 진행도 + 가진 선택지의 아이콘
+    //   계열과 등급의 색은 base.families, base.rarities의 것(정보색)을 그대로 씁니다. 세트를 다 모은 줄의 테두리와 새로 얻었을 때의 빛은 금색(보상)
+    perkList: {
+      textSize: 0.015,         // 글자 크기
+      iconSize: 0.03,          // 아이콘의 크기
+      glowTime: 0.45,          // 새로 얻은 줄이 금색으로 빛나는 시간(초)
+      punchScale: 1.3,         // 그때 진행도 숫자가 커지는 배수
+      punchTime: 0.25,         // 숫자가 커졌다 돌아오는 시간(초)
+      // 선택지 아이콘 그림. 지금은 비어 있어서 계열별 임시 도형 + 이름의 첫 글자가 나옵니다.
+      // 그림을 넣으려면 선택지의 id에 경로를 적습니다. 예: perkImages: { quickHands: "/textures/perk_quickHands.png" }
+      perkImages: {},
+    },
   },
 
   // 외곽선: 캐릭터와 몹의 둘레에 두르는 어두운 선(outline.js). 빛을 받아 밝아진 바닥 위에서도 윤곽이 또렷하게 보이게 합니다.
