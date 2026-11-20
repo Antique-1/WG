@@ -4,10 +4,11 @@ import { disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
 import { game } from "./state.js";
 import { showToast } from "./toast.js";
+import { coinsText } from "./coins.js";
 import { lootValueAt, getChestHits } from "./progress.js";
 import { collide } from "./room.js";
 import { player } from "./player.js";
-import { spawnLoot } from "./drop.js";
+import { spawnCoins } from "./drop.js";
 import { getModel, releaseModel, modelMaterials } from "./models.js";
 
 // ─────────────────────────────────────────────
@@ -236,12 +237,12 @@ export function finishChest() {
   if (current && current.kind === "gold" && current.opening) openChest();
 }
 
-// 상자가 열림: 지금 등급의 보상을 환금 조각으로 쏟고 상자를 치웁니다
+// 상자가 열림: 지금 등급의 보상(그 층 기준 값 × 등급 배수)을 동/은/금으로 바꿔 쏟고 상자를 치웁니다
 function openChest() {
   const grade = CONFIG.goldChest.grades[current.grade];
   const value = Math.round(lootValueAt(game.floor) * grade.rewardMult);
-  spawnLoot(current.mesh.position, value, grade.pieces);
-  showToast(grade.name + " 상자! (값 " + value + ")");
+  const counts = spawnCoins(current.mesh.position, value);
+  showToast(grade.name + " 상자! " + coinsText(counts) + " (값 " + value + ")");
   // (효과음 자리) 상자가 열렸을 때. 등급이 높을수록 다른 소리
   clearCenterObject();
 }

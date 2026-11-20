@@ -1,5 +1,6 @@
 import { CONFIG } from "./config.js";
 import { hexToCss } from "./utils.js";
+import { coinById } from "./coins.js";
 
 // ─────────────────────────────────────────────
 // 가방 위젯(디렉터, 2026-11-20): 칸이 격자로 놓인 가방 그림. 환금 아이템을 종류마다 고정 칸 하나에 개수로 보여 줍니다.
@@ -23,8 +24,9 @@ const TEMP_BAG_IMAGE = "data:image/svg+xml," + encodeURIComponent(
 const TEMP_BAG_SLICE = 32;
 
 // 임시 아이콘(24 × 24). 이름은 CONFIG.hud.bagItems의 icon에 적습니다. c는 채우는 색
+// (지금 환금 재화 동 / 은 / 금은 셋 다 coin을 쓰고 색으로 구분합니다. 나머지 모양은 다른 종류가 생기면 쓰려고 남겨 둔 것입니다)
 const ICONS = {
-  // 환금 조각: 마름모(탑에서 떨어지는 조각이 팔면체라 위에서 본 모양)
+  // 마름모(탑에 떨어지는 재화가 팔면체라 위에서 본 모양)
   gem: function (c) {
     return "<polygon points='12,3 20,12 12,21 4,12' fill='" + c + "'/><polygon points='12,3 15.5,12 12,21 8.5,12' fill='#fff' fill-opacity='0.3'/>";
   },
@@ -33,7 +35,7 @@ const ICONS = {
     return "<polygon points='12,1 23,12 12,23 1,12' fill='" + c + "'/><polygon points='12,1 16.5,12 12,23 7.5,12' fill='#fff' fill-opacity='0.35'/>" +
       "<polygon points='1,12 23,12 12,23' fill='#000' fill-opacity='0.14'/>";
   },
-  // 상자의 보물: 동전
+  // 동전: 환금 재화(동 / 은 / 금)
   coin: function (c) {
     return "<circle cx='12' cy='12' r='9.5' fill='" + c + "'/><circle cx='12' cy='12' r='6' fill='none' stroke='#000' stroke-opacity='0.28' stroke-width='1.6'/>";
   },
@@ -44,11 +46,14 @@ const ICONS = {
   },
 };
 
-// 종류 하나의 아이콘(HTML 글). 가방의 칸과 날아가는 아이콘(lootbag.js)이 같은 것을 씁니다
+// 종류 하나의 아이콘(HTML 글). 가방의 칸과 날아가는 아이콘(lootbag.js)이 같은 것을 씁니다.
+// 색: 환금 재화면(id가 CONFIG.loot.coins에 있으면) 그 재화의 색, 아니면 item.color에 적힌 CONFIG.colors의 색 이름, 그것도 없으면 보상의 금색
 export function bagIconHtml(item) {
   if (item.image) return '<img src="' + item.image + '" alt="">';
   const draw = ICONS[item.icon] || ICONS.gem;
-  return '<svg viewBox="0 0 24 24">' + draw(hexToCss(CONFIG.colors[item.color] || CONFIG.colors.reward)) + "</svg>";
+  const coin = coinById(item.id);
+  const color = coin ? coin.color : CONFIG.colors[item.color] || CONFIG.colors.reward;
+  return '<svg viewBox="0 0 24 24">' + draw(hexToCss(color)) + "</svg>";
 }
 
 // 가방 하나를 만들어 parent 안에 넣습니다.

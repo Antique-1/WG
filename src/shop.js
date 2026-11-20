@@ -1,5 +1,6 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
+import { coinsText } from "./coins.js";
 import { rollChoices, takePerk, describePerk, perkById, getStat, familyCount, hasFamilyBonus } from "./perk.js";
 import { getDamage, getAttackInterval, getRollCooldown, getWeaponStage, getLevel } from "./progress.js";
 
@@ -129,7 +130,7 @@ function render() {
 
   let html = "";
   html += "<h1>기지</h1>";
-  html += "<p>" + game.floor + "층 도달 · 환금 아이템 " + game.lootCount + "개를 팔았습니다</p>";
+  html += "<p>" + game.floor + "층 도달 · " + (coinsText(game.lootKinds) || "환금 재화 없음") + " → 돈으로 바꿨습니다</p>";
   html += '<p class="money">가진 돈 ' + game.money + "</p>";
 
   if (offer) {

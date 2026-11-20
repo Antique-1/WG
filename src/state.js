@@ -47,14 +47,13 @@ function initialGame() {
     // 탑에서 번 것. 탑에서는 돈(환금 아이템)만 법니다
     lootCount: 0,       // 모은 환금 아이템 개수
     lootValue: 0,       // 모은 환금 아이템의 값 합계 (쇼핑에서 이만큼의 돈이 됨)
-    lootKinds: {},      // 종류별로 모은 개수. 예: { piece: 12, chest: 6 }. 가방(HUD)의 칸에 보여 주는 값이고 돈 계산에는 쓰지 않습니다(종류는 CONFIG.hud.bagItems)
+    lootKinds: {},      // 재화별로 모은 개수. 예: { copper: 120, silver: 14, gold: 2 }. 가방(HUD)의 칸에 보여 줍니다(재화는 CONFIG.loot.coins). 돈은 lootValue로 셉니다
     lootPickups: [],    // 방금 주운 것들의 알림 { kind, value, x, y, z }. progress.js의 addLoot가 적고, lootbag.js가 읽어서 날아가는 연출을 만든 뒤 비웁니다
     hitLossSeq: 0,      // 맞아서 시간을 잃은 횟수. 값이 바뀌면 시계(clock.js)가 피격 연출을 냅니다(player.js의 hitPlayer가 올림)
     hitLossAmount: 0,   // 그때 잃은 시간(초)
     combatRoomsSinceChest: 0,   // 마지막 상자 방 뒤로 클리어한 일반 전투 방 수(상자 방 출현 확률표에 씀. reward.js)
     chestRoll: null,    // 지금 방(일반 전투)의 문을 만들 때 굴린 상자 방 굴림 { since, chance, roll, success }. 클리어할 때 콘솔에 찍습니다
     rerollTickets: 0,   // 리롤권 수. 엘리트를 잡으면 얻고 판이 끝날 때까지 남습니다. 기지에서 선택지 3개를 무료로 다시 뽑는 데 씁니다(shop.js)
-    dropValueMult: 1,   // 몹이 떨어뜨리는 조각의 값에 곱하는 배수. 지금은 올리는 곳이 없어 언제나 1(그전에는 침식 상점에서 올림)
 
     // 캐릭터의 강함(무기 단계, 레벨)은 따로 적어 두지 않습니다.
     // 기지에서 고른 "무기 강화"·"레벨 업" 카드가 아래 perks에 들어 있고, progress.js가 거기서 계산합니다

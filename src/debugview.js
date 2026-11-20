@@ -54,9 +54,9 @@ export function toggleReadability() {
     const dummy = makeEnemyDummy(kind);
     put(dummy, spot.x, spot.z, function () { disposeObject(dummy); });
   }
-  // 환금 조각: 보통 조각 셋과 큰 조각 하나를 타일 한 칸에 흩어 놓습니다(조각의 도형과 재질은 게임의 조각과 같이 쓰므로 해제하지 않습니다)
+  // 환금 재화: 동 둘, 은 하나, 금 하나를 타일 한 칸에 흩어 놓습니다(도형과 재질은 게임의 재화와 같이 쓰므로 해제하지 않습니다)
   const dropSpot = take();
-  [[-0.5, -0.4, false], [0.45, -0.35, false], [-0.1, 0.45, false], [0.5, 0.4, true]].forEach(function (d) {
+  [[-0.5, -0.4, "copper"], [0.45, -0.35, "copper"], [-0.1, 0.45, "silver"], [0.5, 0.4, "gold"]].forEach(function (d) {
     put(makeDropDummy(d[2]), dropSpot.x + d[0], dropSpot.z + d[1], function () {});
   });
   const chestSpot = take();

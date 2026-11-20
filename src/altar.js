@@ -1,10 +1,13 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
-import { addLoot, lootValueAt } from "./progress.js";
+import { coinsText } from "./coins.js";
+import { lootValueAt } from "./progress.js";
+import { spawnCoins } from "./drop.js";
 
 // ─────────────────────────────────────────────
 // 침식 제단(디렉터, 2026-11-18. 그전의 침식 상점을 대신함): 탑 안에서 만나는 방.
-// 침식 시간을 한 번 바치면(CONFIG.altar.cost초) 그 층 환금 아이템 값의 몇 배를 무작위로 받습니다(CONFIG.altar.outcomes).
+// 침식 시간을 한 번 바치면(CONFIG.altar.cost초) 그 층 기준 값의 몇 배를 무작위로 받습니다(CONFIG.altar.outcomes).
+// 받는 값은 동/은/금으로 바뀌어 제단 자리에서 쏟아지고(drop.js의 spawnCoins), 창을 닫으면 플레이어에게 빨려 옵니다.
 // 바칠지 말지는 플레이어가 고릅니다. 한 방에서 한 번만 바칠 수 있습니다.
 // 창이 열려 있는 동안에는 game.paused가 true라서 게임과 타이머가 멈춥니다
 // (판이 끝난 뒤 돈으로 사는 쇼핑은 shop.js입니다)
@@ -38,8 +41,10 @@ function offer() {
   offered = true;
   const outcome = rollOutcome();
   const value = Math.round(lootValueAt(game.floor) * outcome.mult);
-  addLoot(value, "altar", { x: 0, y: 1, z: 0 });   // 제단은 방 가운데에 있습니다. 가방으로 날아가는 연출은 창을 닫은 뒤에 보입니다(lootbag.js)
-  lastResult = outcome.mult + "배! 환금 아이템 획득 (값 " + value + ")";
+  // 제단은 방 가운데에 있습니다. 창이 열려 있는 동안에는 게임이 멈춰 있어서, 쏟아진 재화는 창을 닫은 뒤에 흩어졌다가 빨려 옵니다.
+  // (줍기 전에 방을 떠나거나 시간이 끝나도 drop.js의 collectAllDrops가 전부 주워 줍니다)
+  const counts = spawnCoins({ x: 0, z: 0 }, value);
+  lastResult = outcome.mult + "배! " + coinsText(counts) + " (값 " + value + ")";
   // (효과음 자리) 제단에 바쳤을 때. 배수가 클수록 크게
   render();
 }
@@ -55,7 +60,7 @@ function render() {
   for (const o of cfg.outcomes) total += o.chance;
   let html = "";
   html += "<h1>침식 제단</h1>";
-  html += "<p>침식 시간 " + cfg.cost + "초를 바치면 이 층 환금 아이템 값의 몇 배를 무작위로 받습니다. 한 번만 바칠 수 있습니다</p>";
+  html += "<p>침식 시간 " + cfg.cost + "초를 바치면 이 층 기준 값(약 " + Math.round(CONFIG.loot.baseValue * Math.pow(CONFIG.loot.growth, game.floor - 1)) + ")의 몇 배를 동 / 은 / 금으로 받습니다. 한 번만 바칠 수 있습니다</p>";
   html += "<p>" + cfg.outcomes.map(function (o) { return o.mult + "배 " + Math.round(o.chance / total * 100) + "%"; }).join(" · ") + "</p>";
   html += '<p class="money time">남은 시간 ' + Math.floor(game.time) + "초</p>";
   html += '<div class="items">';

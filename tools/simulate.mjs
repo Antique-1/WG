@@ -16,6 +16,7 @@ import { CONFIG } from "../src/config.js";
 import { game } from "../src/state.js";
 import { rollChoices, perkById } from "../src/perk.js";
 import { rollDoorKinds } from "../src/reward.js";
+import { rollMobCoins, coinsValue } from "../src/coins.js";
 
 const base = CONFIG.base;
 
@@ -71,11 +72,11 @@ export function simulateFarming(skill, charId) {
   let time = CONFIG.timer.start;
   let floor = 1;
   let money = 0;
-  let dropMult = 1;
   let kind = "normal";
   let sinceChest = 0;   // 마지막 상자 방 뒤로 클리어한 일반 전투 방 수(src/reward.js의 chestDoorIndex와 같은 규칙)
 
   while (time > 0) {
+    // 그 층의 기준 값: 황금 상자와 침식 제단의 총액에 씁니다(동 / 은 / 금으로 바꿔 받아도 합계는 같으므로 값만 셉니다)
     const value = CONFIG.loot.baseValue * Math.pow(CONFIG.loot.growth, floor - 1);
     // 위험도 단계(enemy.js의 getDangerTier와 같은 계산). 몹 수와 체력은 층과 관계없이 일정하고, 맞았을 때 잃는 시간만 단계마다 커집니다.
     // (단계마다 늘어나는 공격 패턴은 여기서 따로 계산하지 않습니다. 실력 가정의 hitChance가 그대로입니다)
@@ -103,10 +104,8 @@ export function simulateFarming(skill, charId) {
       for (let i = 0; i < threats; i++) {
         if (Math.random() < skill.hitChance) cost += CONFIG.enemy.baseHitPenalty * tier.hitPenalty;
       }
-      for (let i = 0; i < pieces; i++) {
-        const big = Math.random() < CONFIG.drop.bigChance ? CONFIG.drop.bigMult : 1;
-        income += value * CONFIG.drop.valueRatio * big * dropMult;
-      }
+      // 몹의 드랍 한 묶음마다 동 / 은 / 금을 게임과 같은 함수로 굴립니다(src/coins.js)
+      for (let i = 0; i < pieces; i++) income += coinsValue(rollMobCoins(floor));
     } else if (kind === "gold") {
       const chest = CONFIG.goldChest;
       let grade = 0;

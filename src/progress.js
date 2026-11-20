@@ -83,15 +83,17 @@ export function getChestHits() {
 
 // ── 환금 아이템 ──
 
-// floor층에서 얻는 환금 아이템 한 개의 값. 층이 오를수록 CONFIG.loot.growth배씩 커지고 조금씩 무작위로 흔들립니다
+// floor층의 기준 값. 황금 상자와 침식 제단이 "기준 값의 몇 배"로 받을 총액을 정할 때 씁니다(재화 한 개의 값이 아닙니다. 재화의 값은 coins.js).
+// 층이 오를수록 CONFIG.loot.growth배씩 커지고 조금씩 무작위로 흔들립니다
 export function lootValueAt(floor) {
   const base = CONFIG.loot.baseValue * Math.pow(CONFIG.loot.growth, floor - 1);
   const wobble = 1 + (Math.random() * 2 - 1) * CONFIG.loot.variance;
   return Math.round(base * wobble);
 }
 
-// 환금 아이템 하나를 얻습니다. 개수와 값은 이 순간에 바로 더합니다.
-//   kind      어디서 얻은 것인지(CONFIG.hud.bagItems의 id: "piece", "bigPiece", "chest", "altar"). 가방의 어느 칸에 셀지를 정합니다
+// 환금 재화 하나를 얻습니다. 개수와 값은 이 순간에 바로 더합니다.
+//   value     그 재화 한 개의 값(CONFIG.loot.coins의 value)
+//   kind      재화의 id("copper", "silver", "gold"). 가방의 어느 칸에 셀지를 정합니다
 //   position  얻은 자리(세계 좌표 { x, y, z }). 가방으로 날아가는 연출의 출발점입니다
 // 연출은 여기서 만들지 않고 "주웠다"는 알림만 game.lootPickups에 적어 둡니다. 그리는 것은 lootbag.js가 합니다(로직과 연출을 나눔)
 export function addLoot(value, kind, position) {
