@@ -7,16 +7,13 @@ import { getDamage, getCharacter, getWeaponStage, getLevel } from "./progress.js
 // updateHud는 메인 루프가 매 프레임 호출합니다. 게임 상태를 읽어서 그대로 그리기만 하므로,
 // 다른 파일은 값을 바꾼 뒤 "화면을 갱신하라"고 따로 알릴 필요가 없습니다.
 // (쇼핑 화면은 버튼이 있어서 shop.js가 따로 맡습니다)
+// 층과 침식 타이머는 위쪽 가운데의 시계(clock.js), 환금 아이템은 오른쪽 아래의 가방(lootbag.js)이 맡습니다(2026-11-20).
+// 요소들의 자리와 크기는 hudlayout.js와 index.html의 스타일에 있습니다
 // ─────────────────────────────────────────────
 const el = {
-  floorNum: document.getElementById("floorNum"),
-  floorUnit: document.getElementById("floorUnit"),
   enemyLine: document.getElementById("enemyLine"),
-  timeFill: document.getElementById("timeFill"),
-  timeText: document.getElementById("timeText"),
   statLevel: document.getElementById("statLevel"),
   statWeapon: document.getElementById("statWeapon"),
-  statLoot: document.getElementById("statLoot"),
   message: document.getElementById("message"),
   toast: document.getElementById("toast"),
   bossBar: document.getElementById("bossBar"),
@@ -32,34 +29,16 @@ function setText(element, text) {
   if (element.textContent !== text) element.textContent = text;
 }
 
-// 초를 "분:초"로 바꿉니다. 올림을 써서 시간이 조금이라도 남아 있으면 0:00으로 보이지 않게 합니다
-function formatTime(seconds) {
-  const total = Math.ceil(seconds);
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return m + ":" + String(s).padStart(2, "0");
-}
-
 // rawDt: 실제로 흐른 시간. 알림 문구가 사라지는 시간을 재는 데 씁니다
 export function updateHud(rawDt) {
   const inBoss = game.phase === "boss";
 
-  // 층과 남은 적
-  setText(el.floorNum, inBoss ? "보스" : String(game.floor));
-  setText(el.floorUnit, inBoss ? "" : "층");
+  // 남은 적
   setText(el.enemyLine, inBoss ? "" : "남은 적 " + enemies.length);
-
-  // 침식 타이머. 막대는 기준 시간(시작 시간) 대비 남은 비율입니다
-  const ratio = Math.min(1, game.time / game.timeMax);
-  el.timeFill.style.width = ratio * 100 + "%";
-  setText(el.timeText, (inBoss ? "보스전 " : "침식까지 ") + formatTime(game.time));
-  // 맞은 직후(무적 시간 동안)에는 글자를 강조해서 시간이 깎였음을 알립니다
-  el.timeText.classList.toggle("hit", game.invuln > 0);
 
   // 캐릭터의 강함 (탑에서는 변하지 않고 기지에서만 오릅니다)
   setText(el.statLevel, getCharacter().name + " · Lv." + getLevel() + " · 공격력 " + getDamage());
   setText(el.statWeapon, "무기 " + getWeaponStage() + "/" + CONFIG.weapon.maxStage + "단계");
-  setText(el.statLoot, "환금 아이템 " + game.lootCount + "개 (값 " + game.lootValue + ")");
 
   // 문 안내 문구 (파밍 중, 문이 열렸을 때만)
   const showHint = game.phase === "farming" && game.doorHint !== "";

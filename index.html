@@ -26,28 +26,91 @@
     /* HUD는 3D 화면 위에 겹쳐 있고, 마우스 클릭은 통과시킵니다(쇼핑 화면만 클릭을 받음) */
     #hud { position: fixed; inset: 0; pointer-events: none; }
 
-    #status {
-      position: absolute; left: 20px; top: 18px;
-      background: var(--panel); border-radius: 10px; padding: 12px 16px; min-width: 270px;
+    /* ── HUD 배치(2026-11-20) ──
+       모든 요소는 화면의 모서리나 가운데에 붙이고(앵커), 크기는 화면 높이에 대한 비율(vh)로 적습니다. 창 크기가 달라져도 비율이 같습니다.
+       가장자리 여백은 --safe(화면 짧은 변의 3%)입니다. 아래 변수들의 값은 src/hudlayout.js가 CONFIG.hud에서 읽어 넣습니다(여기 적힌 것은 못 읽었을 때의 기본값)
+         왼쪽 위: 남은 적·캐릭터 정보·조작 안내 / 위쪽 가운데: 시계와 층수, 그 아래 안내 문구와 알림 / 오른쪽 위: 디버그 표시
+         왼쪽 아래: 예약 자리(선택지·계열 아이콘) / 아래쪽 가운데: 보스 체력 / 오른쪽 아래: 가방 */
+    #hud {
+      --safe: 3vmin; --clock: 12vh; --clockNumber: 3vh; --clockFloor: 2vh; --lossText: 2.6vh; --lossTime: 0.9s; --pulse: 1s;
+      --perkW: 34vh; --perkH: 9vh; --bagTotal: 1.7vh;
+      --hudFill: #9b5cff; --hudHit: #9b5cff; --hudFlash: #d9c2ff;
+      --outline: 0 0 2px #0a0c12, 0 0 2px #0a0c12, 1px 1px 0 #0a0c12, -1px -1px 0 #0a0c12, 1px -1px 0 #0a0c12, -1px 1px 0 #0a0c12;
+      /* 시계와 층수 바로 아래의 높이. 안내 문구와 알림이 여기서부터 놓입니다 */
+      --underClock: calc(var(--safe) + var(--clock) + var(--clockFloor) * 1.2 + 1.6vh);
     }
-    #floorLine { display: flex; align-items: baseline; gap: 8px; }
-    #floorNum { font-size: 34px; font-weight: 800; line-height: 1; }
-    #floorUnit { font-size: 15px; color: var(--dim); }
-    #enemyLine { margin-left: auto; font-size: 13px; color: var(--dim); }
-    #timeTrack { margin-top: 10px; height: 10px; border-radius: 5px; background: rgba(255,255,255,0.12); overflow: hidden; }
-    #timeFill { height: 100%; width: 100%; background: var(--time); transition: width 0.12s linear; }
-    #timeText { margin-top: 5px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
-    #timeText.hit { color: #ff6b6b; font-weight: 700; }
-    #stats { margin-top: 10px; padding-top: 9px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 13px; line-height: 1.65; }
-    #statLoot { color: var(--gold); }
 
+    /* 왼쪽 위: 남은 적, 캐릭터의 강함, 조작 안내 */
+    #topLeft {
+      position: absolute; left: var(--safe); top: var(--safe);
+      display: flex; flex-direction: column; align-items: flex-start; gap: 0.8vh;
+    }
+    #status {
+      background: var(--panel); border-radius: 1vh; padding: 1.1vh 1.5vh; min-width: 24vh;
+      font-size: 1.3vh; line-height: 1.65;
+    }
+    #enemyLine { color: var(--dim); }
+    #help { font-size: 1.3vh; color: var(--dim); }
+
+    /* 위쪽 가운데: 원형 시계(침식 타이머)와 층수. 그림은 clock.js가 #clockSvg 안에 그립니다.
+       맞으면 시간이 깎이므로 시계가 체력 막대 구실을 합니다. 그래서 눈에 가장 잘 띄는 위쪽 가운데에 크게 둡니다 */
+    #clockArea {
+      position: absolute; left: 50%; top: var(--safe); transform: translateX(-50%);
+      display: flex; flex-direction: column; align-items: center; gap: 0.4vh;
+    }
+    #clock { position: relative; width: var(--clock); height: var(--clock); }
+    #clockSvg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    .clockFace { fill: rgba(16, 20, 28, 0.78); }
+    .clockTrack { fill: none; stroke: rgba(233, 237, 242, 0.12); }
+    .clockFill { fill: none; stroke: var(--hudFill); }
+    .clockChip { display: none; }
+    .clockChip circle { fill: none; stroke: var(--hudHit); }
+    .clockBorder { fill: none; stroke: rgba(233, 237, 242, 0.28); stroke-width: 2; }
+    #clockNumber {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      font-size: var(--clockNumber); font-weight: 800; font-variant-numeric: tabular-nums; text-shadow: var(--outline);
+    }
+    /* 맞은 순간의 번쩍임: 시계 전체를 덮는 원판을 잠깐 보였다가 숨깁니다(clock.js) */
+    #clockFlash { position: absolute; inset: -2%; border-radius: 50%; background: var(--hudFlash); opacity: 0; }
+    /* 맞아서 잃은 시간("-4s"): 시계 오른쪽에서 떠올랐다가 사라집니다 */
+    #clockLoss { position: absolute; left: 100%; top: 50%; width: 0; height: 0; }
+    .clockLossText {
+      position: absolute; left: 1vh; top: 0; white-space: nowrap;
+      font-size: var(--lossText); font-weight: 900; color: var(--hudHit); text-shadow: var(--outline);
+      animation: clockLoss var(--lossTime) ease-out forwards;
+    }
+    @keyframes clockLoss {
+      0% { opacity: 0; transform: translateY(-20%) scale(1.35); }
+      12% { opacity: 1; transform: translateY(-50%) scale(1); }
+      70% { opacity: 1; }
+      100% { opacity: 0; transform: translateY(-190%) scale(1); }
+    }
+    /* 위기 상태(남은 시간이 CONFIG.hud.timerDangerSeconds 이하): 테두리가 위험색으로 바뀌고 --pulse초 주기로 맥동합니다 */
+    #clock.danger { animation: clockBeat var(--pulse) ease-in-out infinite; }
+    #clock.danger .clockBorder { stroke: var(--hudFill); animation: clockPulse var(--pulse) ease-in-out infinite; }
+    @keyframes clockBeat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+    @keyframes clockPulse {
+      0%, 100% { stroke-width: 2; filter: drop-shadow(0 0 0 var(--hudFill)); }
+      50% { stroke-width: 5; filter: drop-shadow(0 0 0.9vh var(--hudFill)); }
+    }
+    #clockFloor { font-size: var(--clockFloor); font-weight: 800; line-height: 1.2; text-shadow: var(--outline); }
+
+    /* 시계 아래: 문 안내 문구, 그 아래에 알림 */
     #message {
-      position: absolute; left: 50%; top: 22px; transform: translateX(-50%);
-      background: var(--panel); border-radius: 999px; padding: 8px 18px;
-      font-size: 15px; font-weight: 600; color: var(--open); white-space: nowrap;
+      position: absolute; left: 50%; top: var(--underClock); transform: translateX(-50%);
+      background: var(--panel); border-radius: 999px; padding: 0.8vh 1.8vh;
+      font-size: 1.5vh; font-weight: 600; color: var(--open); white-space: nowrap;
       opacity: 0; transition: opacity 0.2s;
     }
     #message.show { opacity: 1; }
+    #toast {
+      position: absolute; left: 50%; top: calc(var(--underClock) + 4.6vh); transform: translateX(-50%);
+      background: rgba(16, 20, 28, 0.88); border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 1vh; padding: 1vh 1.8vh; max-width: 80vw; text-align: center;
+      font-size: 1.6vh; font-weight: 700;
+      opacity: 0; transition: opacity 0.25s;
+    }
+    #toast.show { opacity: 1; }
 
     /* 화면 밖 표시: 화면에 보이지 않는 몹과 열린 문의 방향을 가리키는 화살표(edgearrows.js가 만들어 넣습니다) */
     #edgeArrows { position: absolute; inset: 0; overflow: hidden; }
@@ -56,39 +119,76 @@
       clip-path: polygon(100% 50%, 0% 0%, 22% 50%, 0% 100%);   /* 오른쪽을 가리키는 화살촉 */
       filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
     }
-    /* 디버그 표시: 지금의 확대(화면의 가로에 보이는 타일의 수). debugview.js가 글자를 넣습니다 */
+    /* 디버그 표시(오른쪽 위): 지금의 확대(화면의 가로에 보이는 타일의 수). debugview.js가 글자를 넣습니다 */
     #debugInfo {
-      position: absolute; right: 20px; bottom: 18px; display: none;
-      font-size: 13px; color: var(--dim, #8a93b0); opacity: 0.85; white-space: pre;
+      position: absolute; right: var(--safe); top: var(--safe); display: none;
+      font-size: 1.3vh; color: var(--dim, #8a93b0); opacity: 0.85; white-space: pre;
     }
     /* 데미지 숫자: 맞은 자리 위에 떠오르는 피해 숫자(damagetext.js가 만들어 넣습니다). 밝은 바닥에서도 읽히게 어두운 테두리 */
     #damageText { position: absolute; inset: 0; overflow: hidden; }
     .damageNumber {
       position: absolute; left: 0; top: 0; display: none; font-weight: 900; line-height: 1; white-space: nowrap;
-      text-shadow: 0 0 2px #0a0c12, 0 0 2px #0a0c12, 1px 1px 0 #0a0c12, -1px -1px 0 #0a0c12, 1px -1px 0 #0a0c12, -1px 1px 0 #0a0c12;
+      text-shadow: var(--outline);
     }
-    #toast {
-      position: absolute; left: 50%; top: 72px; transform: translateX(-50%);
-      background: rgba(16, 20, 28, 0.88); border: 1px solid rgba(255,255,255,0.18);
-      border-radius: 10px; padding: 10px 18px; max-width: 80vw; text-align: center;
-      font-size: 16px; font-weight: 700;
-      opacity: 0; transition: opacity 0.25s;
-    }
-    #toast.show { opacity: 1; }
 
+    /* 아래쪽 가운데: 보스 체력 막대(보스전에서만). 위쪽 가운데는 시계의 자리라 아래로 옮겼습니다 */
     #bossBar {
-      position: absolute; left: 50%; top: 22px; transform: translateX(-50%);
-      width: min(520px, 50vw); display: none;
+      position: absolute; left: 50%; bottom: var(--safe); transform: translateX(-50%);
+      width: min(60vh, 50vw); display: none;
     }
     #bossBar.show { display: block; }
-    #bossName { font-size: 14px; font-weight: 700; text-align: center; margin-bottom: 5px; }
-    #bossTrack { height: 14px; border-radius: 7px; background: rgba(255,255,255,0.12); overflow: hidden; }
+    #bossName { font-size: 1.4vh; font-weight: 700; text-align: center; margin-bottom: 0.5vh; text-shadow: var(--outline); }
+    #bossTrack { height: 1.4vh; border-radius: 0.7vh; background: rgba(255,255,255,0.12); overflow: hidden; }
     #bossFill { height: 100%; width: 100%; background: var(--boss); transition: width 0.12s linear; }
 
-    #help {
-      position: absolute; left: 20px; bottom: 16px;
-      font-size: 13px; color: var(--dim);
+    /* 왼쪽 아래: 예약 자리. 나중에 선택지·계열 아이콘이 들어갑니다. 지금은 비어 있습니다 */
+    #perkArea { position: absolute; left: var(--safe); bottom: var(--safe); width: var(--perkW); height: var(--perkH); }
+
+    /* 오른쪽 아래: 가방(파밍 중에만). 위에는 값의 합계, 아래에는 칸. 가방 자체는 bag.js가 만들어 넣습니다(lootbag.js) */
+    #bagArea {
+      position: absolute; right: var(--safe); bottom: var(--safe); display: none;
+      flex-direction: column; align-items: flex-end; gap: 0.5vh;
     }
+    #bagArea.show { display: flex; }
+    #bagTotal { font-size: var(--bagTotal); font-weight: 800; color: var(--gold); text-shadow: var(--outline); font-variant-numeric: tabular-nums; }
+
+    /* 가방 위젯(bag.js): 다른 화면에서도 같은 것을 크기만 바꿔 쓸 수 있게 클래스로만 꾸밉니다. 크기 변수는 bag.js가 위젯마다 넣습니다.
+       아래에서 위로: 가방 배경(9-슬라이스, .bag의 테두리 그림) → 칸 테두리(.bagSlotFrame) → 아이콘(.bagIcon) → 개수(.bagCount) → 획득 반짝임(.bagGlow)
+       버튼처럼 보이지 않게 호버 효과와 강한 테두리를 넣지 않습니다 */
+    .bag { display: inline-block; box-sizing: content-box; border: var(--bagBorder) solid transparent; padding: var(--bagPad); }
+    .bagGrid { display: grid; gap: var(--bagGap); }
+    .bagSlot { position: relative; width: var(--bagCell); height: var(--bagCell); }
+    .bagSlotFrame {
+      position: absolute; inset: 0; border: 1px solid rgba(233, 237, 242, 0.12); border-radius: 16%;
+      background: rgba(233, 237, 242, 0.04) center / 100% 100% no-repeat;
+    }
+    .bagIcon { position: absolute; inset: 15%; }
+    .bagIcon svg, .bagIcon img, .lootFly svg, .lootFly img { display: block; width: 100%; height: 100%; }
+    /* 아직 얻지 않은 종류: 어둡고 흐리게 */
+    .bagSlot.none .bagIcon { opacity: 0.32; filter: brightness(0.45) saturate(0.5) blur(0.1vh); }
+    .bagCount {
+      position: absolute; right: 7%; bottom: 3%; font-size: var(--bagCount); font-weight: 900; line-height: 1;
+      transform-origin: 100% 100%; text-shadow: var(--outline); font-variant-numeric: tabular-nums;
+    }
+    .bagGlow {
+      position: absolute; inset: 0; border-radius: 16%; opacity: 0;
+      background: radial-gradient(circle, color-mix(in srgb, var(--gold) 85%, transparent) 0%, color-mix(in srgb, var(--gold) 35%, transparent) 65%, transparent 100%);
+      box-shadow: 0 0 1.2vh var(--gold);
+    }
+
+    /* 획득 연출: 주운 자리에서 가방의 칸으로 날아가는 아이콘(lootbag.js가 만들어 넣습니다) */
+    #lootFly { position: absolute; inset: 0; overflow: hidden; }
+    .lootFly { position: absolute; left: 0; top: 0; display: none; will-change: transform; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8)); }
+
+    /* 디버그: HUD 요소의 영역을 선으로 그립니다(CONFIG.debugHudBounds. hudlayout.js) */
+    #hudBounds { position: absolute; inset: 0; overflow: hidden; }
+    .hudBound {
+      position: absolute; left: 0; top: 0; display: none; box-sizing: border-box;
+      border: 1px dashed rgba(233, 237, 242, 0.7); color: var(--ink);
+      font-size: 1.1vh; line-height: 1; padding: 0.2vh 0.3vh; white-space: nowrap; text-shadow: var(--outline);
+    }
+    .hudBound.zone { border: 1px solid var(--time); color: var(--time); }
+    .hudBound.fade { border: 1px solid var(--gold); color: var(--gold); }
 
     /* 쇼핑과 결과: 화면 전체를 덮는 창 */
     .overlay {
@@ -147,19 +247,27 @@
 </head>
 <body>
   <div id="hud">
-    <div id="status">
-      <div id="floorLine">
-        <span id="floorNum">1</span><span id="floorUnit">층</span>
-        <span id="enemyLine">남은 적 0</span>
-      </div>
-      <div id="timeTrack"><div id="timeFill"></div></div>
-      <div id="timeText">침식까지 3:00</div>
-      <div id="stats">
+    <!-- 왼쪽 위: 남은 적, 캐릭터의 강함, 조작 안내 -->
+    <div id="topLeft">
+      <div id="status">
+        <div id="enemyLine">남은 적 0</div>
         <div id="statLevel">Lv.1</div>
         <div id="statWeapon">무기 1/20단계</div>
-        <div id="statLoot">환금 아이템 0개 (값 0)</div>
       </div>
+      <div id="help">이동 WASD · 조준 마우스 · 공격 왼쪽 클릭 · 구르기 스페이스</div>
     </div>
+    <!-- 위쪽 가운데: 원형 시계(침식 타이머)와 층수. 시계 그림은 clock.js가 그립니다 -->
+    <div id="clockArea">
+      <div id="clock">
+        <svg id="clockSvg" viewBox="0 0 100 100"></svg>
+        <div id="clockNumber">3:00</div>
+        <div id="clockFlash"></div>
+        <div id="clockLoss"></div>
+      </div>
+      <div id="clockFloor">1F</div>
+    </div>
+    <!-- 왼쪽 아래: 예약 자리(선택지·계열 아이콘). 지금은 비어 있습니다 -->
+    <div id="perkArea"></div>
     <div id="damageText"></div>
     <div id="edgeArrows"></div>
     <div id="debugInfo"></div>
@@ -169,7 +277,10 @@
       <div id="bossName">보스</div>
       <div id="bossTrack"><div id="bossFill"></div></div>
     </div>
-    <div id="help">이동 WASD · 조준 마우스 · 공격 왼쪽 클릭 · 구르기 스페이스</div>
+    <!-- 오른쪽 아래: 가방. 칸은 lootbag.js가 bag.js로 만들어 넣습니다 -->
+    <div id="bagArea"><div id="bagTotal"></div></div>
+    <div id="lootFly"></div>
+    <div id="hudBounds"></div>
 
     <!-- 캐릭터 선택 화면: 내용은 character.js가 채웁니다 -->
     <div id="select" class="overlay shopbox"></div>

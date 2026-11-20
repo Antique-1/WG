@@ -70,7 +70,7 @@ export function toggleReadability() {
   return true;
 }
 
-// 화면 오른쪽 아래의 디버그 표시: 지금의 확대(화면의 가로에 보이는 타일의 수). 싸우는 중에만 보입니다
+// 화면 오른쪽 위의 디버그 표시(오른쪽 아래는 가방의 자리라 2026-11-20에 옮김): 지금의 확대(화면의 가로에 보이는 타일의 수). 싸우는 중에만 보입니다
 const info = document.getElementById("debugInfo");
 let infoText = "";
 

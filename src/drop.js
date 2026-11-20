@@ -38,13 +38,14 @@ const ticketMat = new THREE.MeshStandardMaterial({
   color: CONFIG.colors.reward, emissive: CONFIG.colors.reward, emissiveIntensity: 0.9, roughness: 0.3,
 });
 
-// 지금 떠 있는 조각 목록. { mesh, vx, vz, age, value, big, ticket, delay, toast }
+// 지금 떠 있는 조각 목록. { mesh, vx, vz, age, value, big, ticket, delay, toast, kind }
 const pieces = [];
 
 // 값이 value인 조각 하나를 position 자리에서 튀어나오게 합니다. big이면 큰 조각 모양, ticket이면 리롤권(값 없음)입니다.
 // delay: 흩어진 뒤 빨려 오기 시작할 때까지 더 기다리는 시간(나눠 떨어뜨린 조각을 차례로 들어오게)
 // toast: 주울 때 띄울 알림 문구(없으면 null)
-function addPiece(position, value, big, ticket, delay, toast) {
+// kind: 가방(HUD)의 어느 칸에 셀지(CONFIG.hud.bagItems의 id). 적지 않으면 큰 조각은 "bigPiece", 나머지는 "piece"
+function addPiece(position, value, big, ticket, delay, toast, kind) {
   const mesh = new THREE.Mesh(ticket ? ticketGeometry : geometry, ticket ? ticketMat : big ? bigMat : normalMat);
   if (big) mesh.scale.setScalar(cfg.bigScale);
   mesh.position.set(position.x, cfg.height, position.z);
@@ -63,6 +64,7 @@ function addPiece(position, value, big, ticket, delay, toast) {
     ticket: !!ticket,
     delay: delay || 0,
     toast: toast || null,
+    kind: kind || (big ? "bigPiece" : "piece"),
   });
 }
 
@@ -110,14 +112,14 @@ export function spawnLoot(position, total, count) {
   const each = Math.floor(total / count);
   const rest = total - each * count;
   for (let i = 0; i < count; i++) {
-    addPiece(position, each + (i === 0 ? rest : 0), false);
+    addPiece(position, each + (i === 0 ? rest : 0), false, false, 0, null, "chest");
   }
 }
 
 // 조각 하나를 줍습니다: 값을 환금 아이템에 더하고(리롤권이면 리롤권 수를 늘리고) 화면에서 지웁니다
 function collect(piece) {
   if (piece.ticket) game.rerollTickets += 1;
-  else if (piece.value > 0) addLoot(piece.value);
+  else if (piece.value > 0) addLoot(piece.value, piece.kind, piece.mesh.position);   // 주운 자리는 가방으로 날아가는 연출의 출발점입니다
   if (piece.toast) showToast(piece.toast);
   // (효과음 자리) 조각을 주웠을 때. 큰 조각은 다른 소리
   scene.remove(piece.mesh);

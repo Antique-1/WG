@@ -47,6 +47,10 @@ function initialGame() {
     // 탑에서 번 것. 탑에서는 돈(환금 아이템)만 법니다
     lootCount: 0,       // 모은 환금 아이템 개수
     lootValue: 0,       // 모은 환금 아이템의 값 합계 (쇼핑에서 이만큼의 돈이 됨)
+    lootKinds: {},      // 종류별로 모은 개수. 예: { piece: 12, chest: 6 }. 가방(HUD)의 칸에 보여 주는 값이고 돈 계산에는 쓰지 않습니다(종류는 CONFIG.hud.bagItems)
+    lootPickups: [],    // 방금 주운 것들의 알림 { kind, value, x, y, z }. progress.js의 addLoot가 적고, lootbag.js가 읽어서 날아가는 연출을 만든 뒤 비웁니다
+    hitLossSeq: 0,      // 맞아서 시간을 잃은 횟수. 값이 바뀌면 시계(clock.js)가 피격 연출을 냅니다(player.js의 hitPlayer가 올림)
+    hitLossAmount: 0,   // 그때 잃은 시간(초)
     combatRoomsSinceChest: 0,   // 마지막 상자 방 뒤로 클리어한 일반 전투 방 수(상자 방 출현 확률표에 씀. reward.js)
     chestRoll: null,    // 지금 방(일반 전투)의 문을 만들 때 굴린 상자 방 굴림 { since, chance, roll, success }. 클리어할 때 콘솔에 찍습니다
     rerollTickets: 0,   // 리롤권 수. 엘리트를 잡으면 얻고 판이 끝날 때까지 남습니다. 기지에서 선택지 3개를 무료로 다시 뽑는 데 씁니다(shop.js)

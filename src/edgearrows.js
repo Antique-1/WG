@@ -3,6 +3,7 @@ import { CONFIG } from "./config.js";
 import { hexToCss } from "./utils.js";
 import { camera } from "./scene.js";
 import { game, room, enemies } from "./state.js";
+import { hudRects } from "./hudlayout.js";
 import { roomInfo } from "./reward.js";
 
 // ─────────────────────────────────────────────
@@ -10,7 +11,8 @@ import { roomInfo } from "./reward.js";
 // 카메라가 방의 일부만 비추기 때문에(방 폭의 75%쯤) 화면 밖의 몹과 문을 놓치지 않게 하려는 것입니다.
 //   몹       화면 밖에 있는 몹마다 화살표 하나. 색은 위험색(보라)
 //   열린 문  방을 다 깨서 문이 열렸는데 그 문이 화면 밖이면 화살표 하나. 색은 그 문의 방 종류 색. 몹의 화살표보다 큽니다
-// 화살표는 3D 장면이 아니라 HTML 요소입니다(index.html의 #edgeArrows 안에 만들어 넣습니다). 크기와 여백은 CONFIG.edgeArrows
+// 화살표는 3D 장면이 아니라 HTML 요소입니다(index.html의 #edgeArrows 안에 만들어 넣습니다). 크기와 여백은 CONFIG.edgeArrows(화면 높이에 대한 비율)
+// 금지 구역(2026-11-20): 위쪽 가운데의 시계 + 층수 자리(hudlayout.js의 hudRects.clock)에 들어오는 화살표는 그 구역의 왼쪽이나 오른쪽 바깥으로 밀어서 놓습니다
 // ─────────────────────────────────────────────
 
 const container = document.getElementById("edgeArrows");
@@ -27,8 +29,9 @@ function arrowAt(index) {
   return pool[index];
 }
 
-// 세계의 점 (x, y, z)가 화면 밖이면 화살표 하나를 그 방향의 화면 가장자리에 놓고 true를 돌려줍니다. 화면 안이면 아무것도 하지 않습니다
-function show(index, x, y, z, color, size) {
+// 세계의 점 (x, y, z)가 화면 밖이면 화살표 하나를 그 방향의 화면 가장자리에 놓고 true를 돌려줍니다. 화면 안이면 아무것도 하지 않습니다.
+// sizeRatio: 화살표의 크기(화면 높이에 대한 비율)
+function show(index, x, y, z, color, sizeRatio) {
   const cfg = CONFIG.edgeArrows;
   point.set(x, y, z).project(camera);   // 화면 좌표: 가운데 (0, 0), 가장자리 ±1
   if (Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1) return false;
@@ -38,9 +41,22 @@ function show(index, x, y, z, color, size) {
   const h = window.innerHeight;
   const dx = point.x * w / 2;
   const dy = -point.y * h / 2;          // 화면의 픽셀 좌표는 아래로 갈수록 커집니다
-  const limitX = w / 2 - cfg.margin;
-  const limitY = h / 2 - (dy < 0 ? cfg.marginTop : cfg.margin);   // 위쪽은 안내 문구 아래까지만
+  const size = sizeRatio * h;
+  const margin = cfg.margin * h;
+  const limitX = w / 2 - margin;
+  const limitY = h / 2 - margin;
   const scale = Math.min(limitX / Math.max(1e-6, Math.abs(dx)), limitY / Math.max(1e-6, Math.abs(dy)));
+  // 화살표의 한가운데(화면의 픽셀 좌표)
+  let cx = w / 2 + dx * scale;
+  const cy = h / 2 + dy * scale;
+  // 금지 구역(시계 + 층수)에 걸리면 가까운 쪽 옆으로 밀어냅니다. 가리키는 방향(회전)은 그대로 둡니다
+  const zone = hudRects.clock;
+  if (zone) {
+    const half = size / 2;
+    if (cx > zone.left - half && cx < zone.right + half && cy > zone.top - half && cy < zone.bottom + half) {
+      cx = cx < (zone.left + zone.right) / 2 ? zone.left - half : zone.right + half;
+    }
+  }
   const element = arrowAt(index);
   element.style.display = "block";
   element.style.width = size + "px";
@@ -48,7 +64,7 @@ function show(index, x, y, z, color, size) {
   element.style.background = color;
   // 화살표 그림은 오른쪽을 가리키는 세모입니다. 가리킬 방향만큼 돌립니다
   element.style.transform =
-    "translate(" + (w / 2 + dx * scale - size / 2) + "px, " + (h / 2 + dy * scale - size / 2) + "px) rotate(" + Math.atan2(dy, dx) + "rad)";
+    "translate(" + (cx - size / 2) + "px, " + (cy - size / 2) + "px) rotate(" + Math.atan2(dy, dx) + "rad)";
   return true;
 }
 

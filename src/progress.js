@@ -90,7 +90,16 @@ export function lootValueAt(floor) {
   return Math.round(base * wobble);
 }
 
-export function addLoot(value) {
+// 환금 아이템 하나를 얻습니다. 개수와 값은 이 순간에 바로 더합니다.
+//   kind      어디서 얻은 것인지(CONFIG.hud.bagItems의 id: "piece", "bigPiece", "chest", "altar"). 가방의 어느 칸에 셀지를 정합니다
+//   position  얻은 자리(세계 좌표 { x, y, z }). 가방으로 날아가는 연출의 출발점입니다
+// 연출은 여기서 만들지 않고 "주웠다"는 알림만 game.lootPickups에 적어 둡니다. 그리는 것은 lootbag.js가 합니다(로직과 연출을 나눔)
+export function addLoot(value, kind, position) {
   game.lootCount += 1;
   game.lootValue += value;
+  game.lootKinds[kind] = (game.lootKinds[kind] || 0) + 1;
+  game.lootPickups.push({
+    kind: kind, value: value,
+    x: position ? position.x : 0, y: position ? position.y : 0, z: position ? position.z : 0,
+  });
 }

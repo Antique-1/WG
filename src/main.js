@@ -5,6 +5,9 @@ import { cycleTileStep } from "./roomart.js";
 import { cycleBiome, repaintRoom } from "./room.js";
 import { showToast } from "./toast.js";
 import { toggleReadability, updateDebugView } from "./debugview.js";
+import { refreshHudLayout } from "./hudlayout.js";
+import { updateClock } from "./clock.js";
+import { updateLootBag } from "./lootbag.js";
 import { updateEdgeArrows } from "./edgearrows.js";
 import { updatePlayerGlow } from "./playerglow.js";
 import { tickRunLog } from "./runlog.js";
@@ -41,6 +44,10 @@ import { openSelect, updateRun } from "./run.js";
 //   progress.js 캐릭터의 지금 수치(공격력, 공격 간격 등), 환금 아이템
 //   reward.js   방 종류 뽑기
 //   hud.js      화면 글자 표시, 결과 화면
+//   hudlayout.js HUD 요소의 자리와 크기, 영역(시계 자리 = 화살표 금지 구역, 가방 자리), 디버그 선
+//   clock.js    위쪽 가운데의 원형 시계(침식 타이머, 층수, 맞았을 때의 연출)
+//   bag.js      가방 위젯(칸이 격자로 놓인 가방 그림. 여러 화면에서 다시 쓰는 부품)
+//   lootbag.js  파밍 HUD의 가방(종류별 개수, 주운 것이 가방으로 날아가는 연출, 가림 페이드)
 //   tempart.js  임시 그림 (타일 무늬, 가운데 문양. 모델·그림 파일이 없을 때 대신 씀)
 //   patterns.js 코드로 그리는 무늬 (방 가장자리 장식 띠의 마름모·점 무늬와 귀퉁이 사각 장식)
 //   roomart.js  방 환경 아트 (바닥 타일, 테두리, 번지는 빛, 문양, 기둥)
@@ -80,7 +87,7 @@ window.addEventListener("keydown", function (e) {
     showToast("카메라: " + label);
   }
   // 디버그: [ 키와 ] 키로 확대(화면의 가로에 보이는 타일의 수)를 1칸씩 줄이고 늘립니다. 누르고 있으면 계속 바뀝니다.
-  // 지금 값은 화면 오른쪽 아래에 나옵니다(debugview.js)
+  // 지금 값은 화면 오른쪽 위에 나옵니다(debugview.js)
   const zoomKeys = { BracketLeft: -1, BracketRight: 1 };
   if (zoomKeys[e.code] && isPlaying()) {
     changeViewTiles(zoomKeys[e.code]);
@@ -140,10 +147,13 @@ function frame() {
   game.shake = Math.max(0, game.shake - rawDt * 2.5);
   // 카메라: 캐릭터를 부드럽게 따라가고, 마우스가 가리키는 쪽으로 화면을 조금 밀어 줍니다
   followTarget(player.position, game.shake, rawDt, mouse.ndc);
-  updateEdgeArrows();
-  updateDamageText(rawDt);   // 데미지 숫자(히트 스톱 중에도 떠오르게 실제 시간으로)   // 화면 밖의 몹과 열린 문의 방향 화살표(카메라가 자리를 잡은 뒤에 계산합니다)
+  refreshHudLayout();        // HUD의 영역을 다시 잽니다(시계 자리 = 화살표 금지 구역, 가방 자리). 아래 세 줄이 그 값을 씁니다
+  updateEdgeArrows();        // 화면 밖의 몹과 열린 문의 방향 화살표(카메라가 자리를 잡은 뒤에 계산합니다)
+  updateDamageText(rawDt);   // 데미지 숫자(히트 스톱 중에도 떠오르게 실제 시간으로)
 
   updateHud(rawDt);
+  updateClock(rawDt);        // 위쪽 가운데의 원형 시계(침식 타이머)
+  updateLootBag(rawDt, player.position);   // 오른쪽 아래의 가방: 주운 것이 날아가는 연출, 캐릭터나 몹이 뒤에 오면 흐리게
   renderFrame();   // 장면을 그리고 블룸·비네트를 입혀 화면에 내보냅니다(postfx.js)
 }
 

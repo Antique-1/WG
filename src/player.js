@@ -181,5 +181,9 @@ export function hitPlayer(timeLoss) {
   // 선택지 "굳은살"만큼 잃는 시간이 줄어듭니다
   const lost = timeLoss * (1 - getStat("guard") / 100);
   addHitLoss(lost);   // 확인용 판 기록(runlog.js)
+  // 시계(clock.js)에 "맞아서 이만큼 잃었다"를 알립니다. 시계는 횟수가 바뀐 것을 보고 번쩍임과 "-4s"를 냅니다.
+  // loseTime보다 먼저 적습니다(시간이 0이 되면 loseTime 안에서 단계가 바뀝니다)
+  game.hitLossAmount = lost;
+  game.hitLossSeq += 1;
   loseTime(lost);
 }

@@ -38,7 +38,7 @@ function offer() {
   offered = true;
   const outcome = rollOutcome();
   const value = Math.round(lootValueAt(game.floor) * outcome.mult);
-  addLoot(value);
+  addLoot(value, "altar", { x: 0, y: 1, z: 0 });   // 제단은 방 가운데에 있습니다. 가방으로 날아가는 연출은 창을 닫은 뒤에 보입니다(lootbag.js)
   lastResult = outcome.mult + "배! 환금 아이템 획득 (값 " + value + ")";
   // (효과음 자리) 제단에 바쳤을 때. 배수가 클수록 크게
   render();
