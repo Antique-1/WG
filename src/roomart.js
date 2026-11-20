@@ -100,31 +100,10 @@ function tileScale() {
 //   타일마다 받는 값(placeTiles가 도형에 붙입니다): tileCenter 타일의 가운데, tileC00 ~ tileC11 네 모서리의 색
 //   모서리의 이름: 첫 숫자는 가로(0 = 왼쪽, 1 = 오른쪽), 둘째 숫자는 세로(0 = 뒤쪽, 1 = 앞쪽)
 // 타일이 90도씩 돌려 놓여 있어도 되도록, 모서리는 타일의 그림이 아니라 방의 방향(가로 x, 세로 z)을 기준으로 잡습니다
-//
-// 그 위에 세 가지를 더 곱합니다(2026-11-20, 바닥 이음새 완화). 값은 floorLook이 방을 만들 때 CONFIG.env.floor에서 읽어 넣습니다
-//   줄눈      타일의 가장자리를 가는 선으로 조금 어둡게. 그 자리의 타일 색을 기준으로 명도를 몇 % 낮추는 것이라, 밝은 타일에서도 까만 줄이 되지 않습니다
-//   매크로 변주  방 전체에 걸친 크고 완만한 밝기 차이(월드 좌표의 노이즈). 타일 하나하나가 아니라 바닥 전체가 한 덩어리의 돌처럼 보이게 합니다
-//   표면 그림   월드 좌표로 입히는 그림(타일마다 다시 시작하지 않고 여러 타일에 걸쳐 이어짐). 그림 파일이 등록돼 있을 때만
-const floorUniforms = {
-  tileSize: { value: CONFIG.env.tileSize },
-  floorGroutHalf: { value: 0 },       // 타일 가장자리에서 줄눈이 차지하는 폭(칸). 이웃 타일의 것과 합쳐져 줄눈 한 줄이 됩니다
-  floorGroutDiff: { value: 0 },       // 줄눈에서 낮출 명도(화면에 보이는 0 ~ 1 기준)
-  floorGroutMul: { value: 1 },        // 줄눈에 곱하는 값(비교용 옛 모습에서만 1보다 작습니다)
-  floorMacroScale: { value: 1 },      // 매크로 변주의 무늬 크기(칸)
-  floorMacroStrength: { value: 0 },   // 매크로 변주의 세기(±비율)
-  floorMacroOffset: { value: new THREE.Vector2() },   // 방마다 다른 무늬가 나오게 하는 어긋남(방 시드에서)
-  floorSurfaceMap: { value: null },
-  floorSurfaceScale: { value: 1 },    // 표면 그림이 한 번 되풀이되는 길이(칸)
-  floorSurfaceStrength: { value: 0 },
-};
-
 function tileMaterial(map) {
   const material = new THREE.MeshBasicMaterial({ map: map });
-  const useSurface = !!CONFIG.env.floor.surfaceTexture;
-  if (useSurface) material.defines = { USE_FLOOR_SURFACE: "" };
   material.onBeforeCompile = function (shader) {
-    // 값을 담은 상자(uniform)를 모든 타일 재질이 같이 씁니다. floorLook이 값을 바꾸면 전부 같이 바뀝니다
-    for (const name in floorUniforms) shader.uniforms[name] = floorUniforms[name];
+    shader.uniforms.tileSize = { value: CONFIG.env.tileSize };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", [
         "#include <common>",
@@ -135,7 +114,6 @@ function tileMaterial(map) {
         "attribute vec3 tileC01;",
         "attribute vec3 tileC11;",
         "varying vec2 vTileAt;",
-        "varying vec2 vFloorXZ;",
         "varying vec3 vTileC00;",
         "varying vec3 vTileC10;",
         "varying vec3 vTileC01;",
@@ -150,8 +128,6 @@ function tileMaterial(map) {
         "#endif",
         // 타일 안에서의 자리(0 ~ 1): 가로는 x, 세로는 z
         "vTileAt = clamp((tilePlaced.xz - tileCenter) / tileSize + 0.5, 0.0, 1.0);",
-        // 방 안에서의 자리(월드 좌표. 바닥은 원점에 놓이므로 그대로 씁니다)
-        "vFloorXZ = tilePlaced.xz;",
         "vTileC00 = tileC00;",
         "vTileC10 = tileC10;",
         "vTileC01 = tileC01;",
@@ -160,57 +136,20 @@ function tileMaterial(map) {
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", [
         "#include <common>",
-        "uniform float tileSize;",
-        "uniform float floorGroutHalf;",
-        "uniform float floorGroutDiff;",
-        "uniform float floorGroutMul;",
-        "uniform float floorMacroScale;",
-        "uniform float floorMacroStrength;",
-        "uniform vec2 floorMacroOffset;",
-        "#ifdef USE_FLOOR_SURFACE",
-        "  uniform sampler2D floorSurfaceMap;",
-        "  uniform float floorSurfaceScale;",
-        "  uniform float floorSurfaceStrength;",
-        "#endif",
         "varying vec2 vTileAt;",
-        "varying vec2 vFloorXZ;",
         "varying vec3 vTileC00;",
         "varying vec3 vTileC10;",
         "varying vec3 vTileC01;",
         "varying vec3 vTileC11;",
-        // 부드러운 노이즈(값 노이즈): 격자점마다 정해진 무작위 값을 그 사이에서 부드럽게 잇습니다. 그림 파일 없이 계산으로 만듭니다
-        "float floorHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }",
-        "float floorNoise(vec2 p) {",
-        "  vec2 i = floor(p);",
-        "  vec2 f = fract(p);",
-        "  vec2 u = f * f * (3.0 - 2.0 * f);",
-        "  return mix(mix(floorHash(i), floorHash(i + vec2(1.0, 0.0)), u.x), mix(floorHash(i + vec2(0.0, 1.0)), floorHash(i + vec2(1.0, 1.0)), u.x), u.y);",
-        "}",
       ].join("\n"))
       .replace("#include <color_fragment>", [
         "#include <color_fragment>",
         // 네 모서리의 색을 타일 안에서의 자리에 따라 섞어 곱합니다
         "diffuseColor.rgb *= mix(mix(vTileC00, vTileC10, vTileAt.x), mix(vTileC01, vTileC11, vTileAt.x), vTileAt.y);",
-        // 표면 그림: 월드 좌표로 입혀서 타일의 경계와 관계없이 이어집니다(흰색 = 그대로, 어두울수록 어둡게)
-        "#ifdef USE_FLOOR_SURFACE",
-        "  diffuseColor.rgb *= mix(vec3(1.0), texture2D(floorSurfaceMap, vFloorXZ / floorSurfaceScale).rgb, floorSurfaceStrength);",
-        "#endif",
-        // 매크로 변주: 큰 무늬 하나에 그 절반 크기의 무늬를 조금 섞어, 방 전체에 걸쳐 밝기가 ±세기만큼 완만하게 달라지게 합니다
-        "vec2 floorMacroAt = vFloorXZ / floorMacroScale + floorMacroOffset;",
-        "float floorMacro = floorNoise(floorMacroAt) * 0.65 + floorNoise(floorMacroAt * 2.03 + 17.0) * 0.35;",
-        "diffuseColor.rgb *= 1.0 + (floorMacro * 2.0 - 1.0) * floorMacroStrength;",
-        // 줄눈: 타일 가장자리까지의 거리로 가는 선을 만들고(화면의 한 픽셀만큼 부드럽게), 그 자리의 색에서 명도를 조금 낮춥니다.
-        // 명도는 화면에 보이는 값(감마 2.2 어림)으로 계산합니다
-        "float floorEdge = min(min(vTileAt.x, 1.0 - vTileAt.x), min(vTileAt.y, 1.0 - vTileAt.y)) * tileSize;",
-        "float floorAa = max(fwidth(floorEdge), 0.00001);",
-        "float floorGrout = 1.0 - smoothstep(floorGroutHalf - floorAa, floorGroutHalf + floorAa, floorEdge);",
-        "float floorSeen = pow(max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 0.00001)), 1.0 / 2.2);",
-        "float floorGroutTo = pow(max(floorSeen - floorGroutDiff, 0.0) / floorSeen, 2.2) * floorGroutMul;",
-        "diffuseColor.rgb *= mix(1.0, floorGroutTo, floorGrout * step(0.00001, floorGroutHalf));",
       ].join("\n"));
   };
   // 같은 처리를 한 재질끼리만 셰이더를 같이 쓰게 하는 이름표
-  material.customProgramCacheKey = function () { return useSurface ? "tile-corners-surface" : "tile-corners"; };
+  material.customProgramCacheKey = function () { return "tile-corners"; };
   return material;
 }
 
@@ -290,113 +229,39 @@ const cellMatrix = new THREE.Matrix4();
 const partMatrix = new THREE.Matrix4();
 
 // 지금 방의 바닥 정보. 타일별 조명을 다시 계산할 때(refreshFloorLight) 씁니다
-let floorCells = [];        // 칸마다 { ix, iz, x, z, value, authored, ranges: [{ start, count }] 병합한 도형에서 이 타일이 차지하는 꼭짓점 구간 }
-let floorMesh = null;       // 이 방의 바닥 타일 전체를 합친 메쉬 하나
+let floorCells = [];        // 칸마다 { ix, iz, x, z, value, authored, meshes: [인스턴스 묶음], index: 묶음 안에서의 번호 }
 let floorInfo = null;       // { halfW, halfH, doorXs, pillars, kind, seed, nx, nz }
 let floorEdgeMesh = null;   // 빛을 받는 타일의 밝은 모서리 선(조명을 다시 계산하면 새로 만듭니다)
 
 // 타일마다 따로 주는 값들의 이름과 칸 수(tileMaterial의 셰이더가 받는 것과 같아야 합니다)
 const TILE_ATTRIBUTES = [["tileCenter", 2], ["tileC00", 3], ["tileC10", 3], ["tileC01", 3], ["tileC11", 3]];
 
-// 타일 한 장의 부품 하나를 방 안의 제자리로 옮긴 도형을 만듭니다(위치와 UV만 남기고, 타일마다 주는 값의 칸을 붙입니다).
-// 꼭짓점의 자리를 여기서(CPU에서) 한 번만 계산해 두므로, 이웃한 타일이 같이 쓰는 모서리의 좌표가 숫자까지 똑같습니다.
-// (그전의 인스턴싱은 타일마다 그래픽 카드가 자리를 계산해서, 90도 돌린 타일의 모서리가 아주 미세하게 어긋날 수 있었습니다)
-function bakedTilePart(part, spot) {
-  const src = part.geometry;
-  const count = src.attributes.position.count;
-  // 모델의 꼭짓점 자료는 형식이 제각각일 수 있어서(정수로 압축된 UV 등) 전부 실수 배열로 옮깁니다. 형식이 같아야 합칠 수 있습니다
-  const positions = new Float32Array(count * 3);
-  const uvs = new Float32Array(count * 2);
-  for (let i = 0; i < count; i++) {
-    positions[i * 3] = src.attributes.position.getX(i);
-    positions[i * 3 + 1] = src.attributes.position.getY(i);
-    positions[i * 3 + 2] = src.attributes.position.getZ(i);
-    if (src.attributes.uv) {
-      uvs[i * 2] = src.attributes.uv.getX(i);
-      uvs[i * 2 + 1] = src.attributes.uv.getY(i);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-  const index = [];
-  if (src.index) for (let i = 0; i < src.index.count; i++) index.push(src.index.getX(i));
-  else for (let i = 0; i < count; i++) index.push(i);
-  geometry.setIndex(index);
-  cellMatrix.makeRotationY(spot.turn * Math.PI / 2).setPosition(spot.x, 0, spot.z);
-  geometry.applyMatrix4(partMatrix.multiplyMatrices(cellMatrix, part.matrix));
-  for (const item of TILE_ATTRIBUTES) {
-    geometry.setAttribute(item[0], new THREE.BufferAttribute(new Float32Array(count * item[1]), item[1]));
-  }
-  for (let i = 0; i < count; i++) geometry.attributes.tileCenter.setXY(i, spot.x, spot.z);
-  return geometry;
-}
-
-// 방 하나의 바닥 타일 전체를 메쉬 하나로 합쳐서 놓습니다(2026-11-20. 그전에는 타일 종류마다 인스턴싱 묶음 하나씩).
-//   groups: [{ parts: 킷의 부품들, spots: 그 킷을 놓을 자리들 [{ x, z, turn, ranges }] }]
+// 킷 하나를 여러 자리에 놓습니다. spots: [{ x, z, turn, meshes }]
 //   turn  90도 단위로 돌린 횟수(위에서 봤을 때 반시계 방향). 타일의 색은 여기서 정하지 않고 lightFloor가 칠합니다
-// 재질(그림)이 다른 부품끼리는 한 도형 안의 "구간"으로 나뉩니다: 메쉬는 하나이고, 구간마다 제 재질로 그려집니다
-function placeTiles(groups) {
-  const merged = [];      // 재질마다 하나로 합친 도형
-  const materials = [];
-  let vertexStart = 0;    // 지금까지 쌓인 꼭짓점 수(타일마다의 구간을 적어 두는 데 씁니다)
-  for (const group of groups) {
-    if (group.spots.length === 0) continue;
-    for (const part of group.parts) {
-      part.material.color.copy(part.tint);
-      const baked = [];
-      const count = part.geometry.attributes.position.count;
-      for (const spot of group.spots) {
-        baked.push(bakedTilePart(part, spot));
-        spot.ranges.push({ start: vertexStart, count: count });
-        vertexStart += count;
-      }
-      merged.push(mergeGeometries(baked, false));
-      materials.push(part.material);
+function placeTiles(parts, spots) {
+  if (spots.length === 0) return;
+  for (const part of parts) {
+    part.material.color.copy(part.tint);
+    // 타일마다 따로 주는 값(네 모서리의 색 등)은 도형에 붙여야 해서, 이 방에서만 쓰는 도형을 하나 만듭니다.
+    // 꼭짓점 자료는 킷의 도형 것을 그대로 가리키게 해서 복사하지 않습니다
+    const geometry = new THREE.BufferGeometry();
+    geometry.index = part.geometry.index;
+    for (const name in part.geometry.attributes) geometry.setAttribute(name, part.geometry.attributes[name]);
+    for (const item of TILE_ATTRIBUTES) {
+      geometry.setAttribute(item[0], new THREE.InstancedBufferAttribute(new Float32Array(spots.length * item[1]), item[1]));
     }
-  }
-  if (merged.length === 0) return;
-  // 재질별 도형들을 다시 하나로. true = 원래의 도형마다 구간(group)을 남겨서 구간별로 다른 재질을 쓰게 합니다
-  const geometry = mergeGeometries(merged, true);
-  for (const g of merged) g.dispose();
-  roomGeometries.push(geometry);
-  floorMesh = new THREE.Mesh(geometry, materials);
-  artGroup.add(floorMesh);
-}
+    roomGeometries.push(geometry);
 
-// 바닥의 겉모습 값(줄눈, 매크로 변주, 표면 그림)을 CONFIG.env.floor에서 읽어 타일 재질에 넣습니다. 방을 만들 때마다 부릅니다.
-// debugSeams가 켜져 있으면 2026-11-20의 이음새 완화 이전 모습으로 되돌려 견줘 볼 수 있습니다(매크로 변주와 표면 그림을 끄고, 줄눈을 예전처럼 진하게)
-let surfaceTexture = null;
-function floorLook(seed) {
-  const cfg = CONFIG.env.floor;
-  const t = CONFIG.env.tileSize;
-  const u = floorUniforms;
-  if (cfg.debugSeams) {
-    // 예전 모습: 타일 그림에 들어 있던 테두리(256픽셀 가운데 3픽셀, 명도 0.7배). 진한 줄눈 띠는 addSeams가 덧그립니다
-    u.floorGroutHalf.value = 3 / 256 * t;
-    u.floorGroutDiff.value = 0;
-    u.floorGroutMul.value = toLinear(0.7);
-    u.floorMacroStrength.value = 0;
-    u.floorSurfaceStrength.value = 0;
-    return;
-  }
-  u.floorGroutHalf.value = CONFIG.env.floorLight.seam.width / 2;
-  u.floorGroutDiff.value = cfg.groutMaxValueDiff * cfg.groutStrength;
-  u.floorGroutMul.value = 1;
-  u.floorMacroScale.value = Math.max(0.001, cfg.macroNoiseScale * t);
-  u.floorMacroStrength.value = cfg.macroNoiseStrength;
-  // 방마다 다른 무늬: 방 시드로 노이즈를 읽는 자리를 옮깁니다(같은 시드의 방은 언제나 같은 무늬)
-  u.floorMacroOffset.value.set(hash01(seed, 0, 0, 91) * 64, hash01(seed, 0, 0, 92) * 64);
-  if (cfg.surfaceTexture) {
-    if (!surfaceTexture) {
-      surfaceTexture = new THREE.TextureLoader().load(cfg.surfaceTexture);
-      surfaceTexture.wrapS = THREE.RepeatWrapping;   // 가장자리에서 끊기지 않고 되풀이
-      surfaceTexture.wrapT = THREE.RepeatWrapping;
-      surfaceTexture.anisotropy = 4;
+    const mesh = new THREE.InstancedMesh(geometry, part.material, spots.length);
+    for (let i = 0; i < spots.length; i++) {
+      const s = spots[i];
+      cellMatrix.makeRotationY(s.turn * Math.PI / 2).setPosition(s.x, 0, s.z);
+      mesh.setMatrixAt(i, partMatrix.multiplyMatrices(cellMatrix, part.matrix));
+      geometry.attributes.tileCenter.setXY(i, s.x, s.z);
+      s.meshes.push(mesh);
+      s.index = i;
     }
-    u.floorSurfaceMap.value = surfaceTexture;
-    u.floorSurfaceScale.value = Math.max(0.001, cfg.textureWorldScale * t);
-    u.floorSurfaceStrength.value = cfg.surfaceStrength;
+    artGroup.add(mesh);
   }
 }
 
@@ -449,23 +314,20 @@ function placeFloor(nx, nz, seed) {
       // 명도: 타일마다 아주 조금씩 다르게(타일의 개성은 작은 차이로만 둡니다)
       value: floorValue + (hash01(seed, cell.ix, cell.iz, 4) * 2 - 1) * cfg.valueJitter,
       authored: false,
-      ranges: [],
+      meshes: [],
+      index: 0,
     };
     spotsByTile.get(tile).push(spot);
     floorCells.push(spot);
   }
 
-  const groups = [];
   for (const [tile, spots] of spotsByTile) {
     const parts = getKit(tile);
     for (const s of spots) s.authored = parts[0].authored;
-    groups.push({ parts: parts, spots: spots });
+    placeTiles(parts, spots);
   }
-  placeTiles(groups);
-  floorLook(seed);
 
-  // 줄눈은 타일 재질이 그립니다(floorLook). 덧그리는 진한 줄눈 띠는 비교용 예전 모습에서만 씁니다
-  if (cfg.debugSeams) addSeams(nx, nz);
+  addSeams(nx, nz);
   lightFloor();
 }
 
@@ -538,7 +400,7 @@ function lampSpots() {
 // 바닥의 색을 칠하고, 빛을 받는 타일의 밝은 모서리 선을 새로 만듭니다.
 // 방을 만들 때 한 번, 그리고 광원의 상태가 바뀔 때(refreshFloorLight)만 부릅니다
 function lightFloor() {
-  if (!floorInfo || !floorMesh) return;
+  if (!floorInfo) return;
   const cfg = CONFIG.env.floorLight;
   const t = CONFIG.env.tileSize;
   const nx = floorInfo.nx;
@@ -585,6 +447,7 @@ function lightFloor() {
     indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
   };
 
+  const touched = new Set();
   const mixed = new THREE.Color();
   const tint = new THREE.Color();
   for (const cell of floorCells) {
@@ -597,18 +460,17 @@ function lightFloor() {
       ["tileC00", cornerAt(cell.ix, cell.iz)], ["tileC10", cornerAt(cell.ix + 1, cell.iz)],
       ["tileC01", cornerAt(cell.ix, cell.iz + 1)], ["tileC11", cornerAt(cell.ix + 1, cell.iz + 1)],
     ];
-    for (const corner of corners) {
-      // 모서리의 색을 tileStep만큼 "이 타일의 색" 쪽으로 당깁니다(0이면 이웃과 이어지고, 1이면 타일 전체가 한 색)
-      mixed.copy(corner[1]).lerp(flat, step).multiplyScalar(scale);
-      // 모델의 그림을 만든 그대로 보여 주는 타일(authored)은 색을 통째로 칠하지 않고 "기본 바닥색에 대한 비율"만 곱합니다
-      if (cell.authored) {
-        mixed.setRGB(mixed.r / Math.max(1e-4, floorLinear.r), mixed.g / Math.max(1e-4, floorLinear.g), mixed.b / Math.max(1e-4, floorLinear.b));
+    for (const mesh of cell.meshes) {
+      for (const corner of corners) {
+        // 모서리의 색을 tileStep만큼 "이 타일의 색" 쪽으로 당깁니다(0이면 이웃과 이어지고, 1이면 타일 전체가 한 색)
+        mixed.copy(corner[1]).lerp(flat, step).multiplyScalar(scale);
+        // 모델의 그림을 만든 그대로 보여 주는 타일(authored)은 색을 통째로 칠하지 않고 "기본 바닥색에 대한 비율"만 곱합니다
+        if (cell.authored) {
+          mixed.setRGB(mixed.r / Math.max(1e-4, floorLinear.r), mixed.g / Math.max(1e-4, floorLinear.g), mixed.b / Math.max(1e-4, floorLinear.b));
+        }
+        mesh.geometry.attributes[corner[0]].setXYZ(cell.index, mixed.r, mixed.g, mixed.b);
       }
-      // 이 타일의 모든 꼭짓점에 같은 값을 적습니다(타일 안에서 잇는 것은 재질이 합니다)
-      const attribute = floorMesh.geometry.attributes[corner[0]];
-      for (const range of cell.ranges) {
-        for (let v = range.start; v < range.start + range.count; v++) attribute.setXYZ(v, mixed.r, mixed.g, mixed.b);
-      }
+      touched.add(mesh);
     }
 
     // 밝은 모서리 선: 가장 많이 비추는 광원을 향한 변의 안쪽(줄눈 바로 안)에 가는 선. 광원이 비스듬히 있으면 두 변에 넣습니다
@@ -630,8 +492,8 @@ function lightFloor() {
       }
     }
   }
-  if (floorMesh) {
-    for (const item of TILE_ATTRIBUTES) floorMesh.geometry.attributes[item[0]].needsUpdate = true;
+  for (const mesh of touched) {
+    for (const item of TILE_ATTRIBUTES) mesh.geometry.attributes[item[0]].needsUpdate = true;
   }
 
   // 모서리 선은 통째로 새로 만듭니다(그전 것은 치웁니다)
@@ -682,8 +544,7 @@ export function cycleTileStep() {
   return cfg.tileStep;
 }
 
-// 줄눈 띠(비교용 예전 모습에서만. CONFIG.env.floor.debugSeams): 타일 사이의 틈을 어두운 색으로 덧그립니다.
-// 타일이 빛을 받아 밝아져도 틈은 어두운 채로 남아서, 밝은 타일일수록 줄이 도드라졌습니다. 지금의 줄눈은 타일 재질이 그립니다(tileMaterial)
+// 줄눈: 타일 사이의 틈을 어두운 색으로 덧그립니다. 타일이 빛을 받아 밝아져도 틈은 어두운 채로 남습니다
 function addSeams(nx, nz) {
   const cfg = CONFIG.env.floorLight.seam;
   if (cfg.width <= 0) return;
@@ -1400,7 +1261,6 @@ function clearRoomArt() {
   roomGeometries = [];
   if (floorEdgeMesh) floorEdgeMesh.geometry.dispose();   // 타일의 모서리 선(조명을 다시 계산할 때마다 새로 만들어서 따로 챙깁니다)
   floorEdgeMesh = null;
-  floorMesh = null;       // 도형은 위의 roomGeometries에서 해제했습니다(재질은 킷의 것이라 그대로 둡니다)
   floorCells = [];
   artGroup.clear();
 }

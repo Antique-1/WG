@@ -37,7 +37,7 @@ export function spawnDamageText(x, y, z, amount, crit) {
   if (!cfg.enabled) return;
   const element = takeElement();
   element.textContent = String(amount);
-  element.style.fontSize = (crit ? cfg.critSize : cfg.size) + "px";
+  element.style.fontSize = (crit ? cfg.critSize : cfg.size) * 100 + "vh";   // 화면 높이에 대한 비율
   element.style.color = "#" + CONFIG.colors.impact.toString(16).padStart(6, "0");
   element.style.display = "block";
   // 한 자리에 여러 숫자가 겹치지 않게 옆으로 조금 흩뜨립니다
