@@ -8,6 +8,9 @@
 //   node tools/capture-compare.mjs <이름> <꼬리표>            → <이름>_<바이옴>_<꼬리표>.png (바이옴마다)
 //   node tools/capture-compare.mjs <이름> <꼬리표> edge       → 그 뒤에 외곽 띠 무늬의 채도(env.lighting.edgeSaturation)를
 //                                                               0.4 / 0.6 / 0.8로 바꿔 가며 초록과 하늘색을 더 찍습니다
+//   node tools/capture-compare.mjs <이름> <꼬리표> base       → 그 뒤에 외곽 띠 바탕의 반응(env.edgeGlow.baseResponse)을
+//                                                               0 / 0.5 / 0.8 / 1.0으로 바꿔 가며 하늘색을 더 찍습니다
+//   뒤에 seed=12 x=5 처럼 적으면 장면의 시드와 캐릭터를 세우는 가로 자리를 바꿉니다(적지 않으면 시드 2, 가로 -5)
 //   예: node tools/capture-compare.mjs audit before   (고치기 전)  →  고친 뒤  node tools/capture-compare.mjs audit after edge
 //
 // 방법과 고정하는 조건은 tools/capture-frames.mjs와 같습니다(1920 × 1080, 화면 배율 1, 기본 카메라, 시드 난수, 게임 멈춤, HUD 숨김).
@@ -26,11 +29,20 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "docs", "style", "compare");
 const NAME = process.argv[2] || "compare";
 const TAG = process.argv[3] || "after";
-const WITH_EDGE = process.argv[4] === "edge";
+const EXTRA = process.argv.slice(4);
+const WITH_EDGE = EXTRA.indexOf("edge") >= 0;
+const WITH_BASE = EXTRA.indexOf("base") >= 0;
+// "seed=12" 같은 꼴의 값을 읽습니다. 없으면 fallback
+function option(name, fallback) {
+  const found = EXTRA.find(function (arg) { return arg.indexOf(name + "=") === 0; });
+  return found ? Number(found.slice(name.length + 1)) : fallback;
+}
 const PORT = 5196;
 const EDGE_VALUES = [0.4, 0.6, 0.8];
 const EDGE_BIOMES = ["green", "blue"];
-const SEED = 2;                              // 장면의 시드(방 34 × 24칸, 기둥 2개)
+const SEED = option("seed", 2);              // 장면의 시드(2 = 방 34 × 24칸, 기둥 2개 / 12 = 방 32 × 22칸, 기둥 4개: 뒤쪽 띠와 앞쪽 띠 가까이에 기둥이 하나씩)
+const PLAYER_X = option("x", -5);            // 캐릭터를 세우는 가로 자리(카메라가 이 자리를 따라갑니다)
+const BASE_VALUES = [0, 0.5, 0.8, 1.0];      // 외곽 띠 바탕의 반응 비교용 값
 const DOOR_KINDS = ["normal", "elite"];      // 문의 종류(왼쪽, 오른쪽)
 
 // 페이지가 열리기 전에 넣는 코드: Math.random을 시드 난수(mulberry32)로 바꿉니다
@@ -93,22 +105,24 @@ async function main() {
       scene.add(mark);
       game.paused = true;
       // 뒤쪽 벽의 문부터 앞쪽까지 담기는 자리(기준 화면과 같은 방법: 뒤쪽 벽에서 7.5칸 앞)
-      player.position.set(-5, 0, -room.halfH + 7.5);
+      player.position.set(args.x, 0, -room.halfH + 7.5);
       player.rotation.y = 0;
       mouse.ndc.set(0, 0);
       document.getElementById("hud").style.visibility = "hidden";
       return { seed: seed, doors: kinds, roomW: room.halfW * 2, roomH: room.halfH * 2, pillars: room.pillars.length, biomes: CONFIG.env.biomeOrder.slice() };
-    }, { seed: SEED, kinds: DOOR_KINDS });
+    }, { seed: SEED, kinds: DOOR_KINDS, x: PLAYER_X });
     console.log("장면:", JSON.stringify(info));
 
-    const setBiome = async function (name, edge) {
+    // 바이옴을 바꾸고 방을 다시 그립니다. change에 { edge } 또는 { base }를 주면 그 설정값도 같이 바꿉니다
+    const setBiome = async function (name, change) {
       await page.evaluate(async function (args) {
         const { CONFIG } = await import("/src/config.js");
         const { repaintRoom } = await import("/src/room.js");
         CONFIG.env.biome = args.name;
-        if (args.edge !== null) CONFIG.env.lighting.edgeSaturation = args.edge;
+        if (args.change.edge !== undefined) CONFIG.env.lighting.edgeSaturation = args.change.edge;
+        if (args.change.base !== undefined) CONFIG.env.edgeGlow.baseResponse = args.change.base;
         repaintRoom();
-      }, { name: name, edge: edge === undefined ? null : edge });
+      }, { name: name, change: change || {} });
       await page.waitForTimeout(1500);
     };
     const shoot = async function (file) {
@@ -123,9 +137,15 @@ async function main() {
     if (WITH_EDGE) {
       for (const biome of EDGE_BIOMES) {
         for (const value of EDGE_VALUES) {
-          await setBiome(biome, value);
+          await setBiome(biome, { edge: value });
           await shoot(NAME + "_edge_" + biome + "_" + value.toFixed(1) + ".png");
         }
+      }
+    }
+    if (WITH_BASE) {
+      for (const value of BASE_VALUES) {
+        await setBiome("blue", { base: value });
+        await shoot(NAME + "_base_blue_" + value.toFixed(1) + ".png");
       }
     }
   } finally {
