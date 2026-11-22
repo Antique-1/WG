@@ -2,14 +2,30 @@
 // 설정값: 밸런스는 여기 숫자만 바꾸면 됩니다
 // "임시값"이라고 적힌 것은 전체 틀을 먼저 만들기 위해 임의로 정한 숫자입니다
 // ─────────────────────────────────────────────
+
+// 등급 4단계(디렉터, 2026-11-22): 선택지 등급과 황금 상자 등급이 같이 쓰는 이름과 색입니다. 여기 한 곳만 고치면 둘 다 바뀝니다.
+//   color: 3D에서 쓰는 색 값(상자 둘레의 고리)  /  css: 화면 글자와 테두리에 쓰는 같은 색
+//   보라와 초록은 등급 색에 쓰지 않습니다(보라 = 침식·위험의 신호색, 초록 = 바이옴 조명색과 겹침).
+//   빨강(#ff3b3b)은 신화 등급 전용입니다. 다른 UI, 숫자, 경고, 정보색에 쓰지 않습니다
+//   확률과 보상은 여기가 아니라 쓰는 쪽에 있습니다: 선택지의 확률은 base.rarities의 weight, 상자의 보상과 승급 확률은 goldChest.grades
+//   (그전 이름: 선택지 일반 / 희귀 / 영웅 / 전설, 상자 레어 / 에픽 / 유니크 / 레전드리. 순서 그대로 옮겼습니다)
+const GRADES = [
+  { name: "일반", color: 0xb4c2b9, css: "#b4c2b9" },
+  { name: "레어", color: 0x3d9bff, css: "#3d9bff" },
+  { name: "전설", color: 0xffd23f, css: "#ffd23f" },
+  { name: "신화", color: 0xff3b3b, css: "#ff3b3b" },
+];
+
 export const CONFIG = {
+  grades: GRADES,              // 등급 4단계의 이름과 색(위). 선택지와 황금 상자가 같이 씁니다
+
   // 강조색: 색마다 의미가 하나씩 고정돼 있습니다(docs/ART_DIRECTION.md의 컬러 코딩). 전부 임시값
   // 이 색들은 여기 적힌 의미로만 씁니다. 배경 장식에는 쓰지 않습니다(배경은 아래 env.biomes의 바탕색 계열만 씁니다).
   // 구간(바이옴)이 바뀌어도 이 색과 의미는 그대로입니다
   //
   // 정보색("어떤 종류·등급인가"를 알리는 색)은 강조색 규칙과 별개입니다(디렉터, 2026-11-18).
-  // 방 종류 색은 아래 roomType에 모았고, 나머지는 각 항목 옆에 있습니다: 황금 상자 등급 색은 goldChest.grades,
-  // 선택지의 등급 색은 base.rarities, 캐릭터별 카드 색은 characters. 이 색들은 강조색과 비슷해도 됩니다
+  // 방 종류 색은 아래 roomType에 모았고, 등급 색(선택지와 황금 상자 공통)은 파일 맨 위의 GRADES(CONFIG.grades),
+  // 캐릭터별 카드 색은 characters에 있습니다. 이 색들은 강조색과 비슷해도 됩니다
   // (선택지의 계열에는 색이 없습니다. 무채색 아이콘으로만 구분합니다. 2026-11-22)
   colors: {
     reward: 0xf2b632,          // 금색: 돈, 보상. 환금 재화 "금"의 색이고 HUD의 값 합계와 획득 반짝임의 색
@@ -18,6 +34,10 @@ export const CONFIG = {
     dangerHot: 0xd9c2ff,       // 적이 실제로 공격하는 순간(돌진 중)의 몸빛. 같은 보라 계열에서 더 밝게
     impact: 0xffffff,          // 흰색: 플레이어의 공격 궤적, 범위 피해, 타격 순간(맞은 적의 번쩍임)
     player: 0xffd84a,          // 캐릭터 옷: 배경에 없는 노랑. 지금은 임시 캡슐의 몸 색입니다(캐릭터마다 다른 색은 선택 화면의 카드에만 남습니다)
+                               // 임시값입니다. 최종 캐릭터에는 노랑·금 계열을 쓰지 않습니다(전설 등급, 보상의 금색과 겹침. 디렉터, 2026-11-22)
+    health: 0xe9edf2,          // 체력 막대(몹의 머리 위, 보스): 중립 회백. HUD 글자색(--ink)과 같은 값입니다(디렉터, 2026-11-22).
+                               // 그전에는 빨강(0xe5484d)이었는데 빨강은 신화 등급 전용이 됐습니다. 체력은 신호가 아니라 정보라서 중립색입니다.
+                               // 화면 아래 보스 체력 막대와 "보스에게 도전" 버튼의 테두리는 index.html의 --boss가 같은 색입니다(둘을 같이 고칩니다)
 
     // 장식의 빛: 배경 장식이 내는 빛의 색. 외곽 타일의 빛나는 선(env.edgeGlow)과 방 안 기둥 밑동의 고리에 씁니다.
     //   값을 따로 갖지 않고 지금 바이옴의 조명색(env.biomes의 lightColor)을 가리킵니다. 바이옴이 바뀌면 같이 바뀝니다.
@@ -28,10 +48,12 @@ export const CONFIG = {
 
     // 방 종류 색: 문 위 팻말, 열린 문의 테두리와 문 앞 바닥의 빛, 침식 상점 물체에 씁니다.
     //   황금 방과 침식 상점은 뜻이 같은 강조색을 그대로 씁니다(황금 = 보상의 금색, 침식 = 보라).
-    //   일반 전투와 엘리트는 강조색(금, 보라, 흰색, 캐릭터의 노랑)과 겹치지 않는 색입니다. 임시값(Claude 제안)
+    //   일반 전투와 엘리트는 강조색(금, 보라, 흰색, 캐릭터의 노랑)과 겹치지 않는 색입니다. 일반 전투는 임시값(Claude 제안)
     roomType: {
       normal: 0x4cc9c0,        // 일반 전투: 청록. 가장 자주 나오는 방이라 차분한 색
-      elite: 0xff5a4a,         // 엘리트 전투: 다홍. 더 위험한 방
+      elite: 0xf0935a,         // 엘리트 전투: 채도를 낮춘 밝은 주황. "더 높은 방" 정도의 느낌(디렉터, 2026-11-22. 후보 셋 가운데 B).
+                               // 그전에는 다홍(0xff5a4a)이었는데 빨강은 신화 등급 전용이 됐습니다. 동 재화, 보상의 금색, 전설 등급과
+                               // 헷갈리지 않는지 견준 것은 docs/style/elite_color_candidates.html
       gold: 0xf2b632,          // 황금 방: 위 reward와 같은 금색
       altar: 0x9b5cff,         // 침식 제단: 위 danger와 같은 보라(침식을 바치는 곳. 그전의 침식 상점과 같은 색)
     },
@@ -212,7 +234,7 @@ export const CONFIG = {
   //   때리는 동안에도 침식 타이머는 흐릅니다. 그 시간만큼 보상이 큽니다
   //   타격 수는 캐릭터마다 다릅니다(characters의 chestHits). 여는 데 걸리는 시간을 비슷하게 맞추기 위해서입니다
   goldChest: {
-    // 등급 4단계. 레어에서 시작합니다
+    // 등급 4단계. 일반에서 시작합니다
     //   rewardMult: 열렸을 때 받는 값 = 그 층 환금 아이템 값 × 이 배수 (평균 약 2.2배. docs/SHOP_DATA.md)
     //               낮은 등급은 적게, 높은 등급은 훨씬 많이 줍니다. 한 판에 번 돈이 판마다 크게 달라지게 하려는 것입니다
     //               (디렉터 방향: 편차가 커야 "운 좋은 한 판"이 생긴다. 편차의 대부분이 이 상자에서 나옵니다).
@@ -227,12 +249,14 @@ export const CONFIG = {
     //     먼저 이렇게 두고 시뮬레이터를 돌려 보며 더 조정하기로 했습니다(평균이 그전의 약 40%라 번 돈과 보스 처치율이 내려갑니다).
     //     그전 값: 배수 1 / 3 / 8 / 20, upChance 0.25 / 0.12 / 0.05(최종 등급 약 10% / 50% / 35% / 5%, 평균 약 5.4배. 2026-11-18)
     //     (더 전에는 1 / 2.5 / 8 / 30, 같은 날 잠깐 1 / 3 / 25 / 140)
-    //   등급의 이름과 색은 선택지 등급과 합쳐 일반 / 레어 / 전설 / 신화로 바꿀 예정입니다(대응표 승인 뒤)
+    //   등급의 이름과 색은 파일 맨 위의 GRADES에서 가져옵니다(일반 / 레어 / 전설 / 신화. 선택지 등급과 공통. 2026-11-22).
+    //   "...GRADES[0]"은 그 등급의 name, color, css를 이 자리에 그대로 펼쳐 넣는다는 뜻입니다
+    //   (그전 이름과 색: 레어 0x4fa3ff / 에픽 0xb06bff / 유니크 0xffd24a / 레전드리 0x5bd66f)
     grades: [
-      { name: "레어",     color: 0x4fa3ff, rewardMult: 1,   upChance: 0.074 },
-      { name: "에픽",     color: 0xb06bff, rewardMult: 2,   upChance: 0.14 },
-      { name: "유니크",   color: 0xffd24a, rewardMult: 4,   upChance: 0.148 },
-      { name: "레전드리", color: 0x5bd66f, rewardMult: 10,  upChance: 0 },
+      { ...GRADES[0], rewardMult: 1,  upChance: 0.074 },   // 일반
+      { ...GRADES[1], rewardMult: 2,  upChance: 0.14 },    // 레어
+      { ...GRADES[2], rewardMult: 4,  upChance: 0.148 },   // 전설
+      { ...GRADES[3], rewardMult: 10, upChance: 0 },       // 신화
     ],
     baseHits: 8,               // upChance의 기준이 되는 타격 수 (검)
     radius: 1.0,               // 상자의 크기(공격이 닿는 판정과 몸이 막히는 범위). 모델을 키우면 같이 키웁니다
@@ -282,27 +306,63 @@ export const CONFIG = {
     critMult: 2,               // 치명타가 나면 피해가 이 배수가 됨
 
     // 선택지 등급 4단계. weight: 뽑힐 가중치(합이 100이라 그대로 퍼센트)
-    //   선택지마다 values에 등급별 수치를 [일반, 희귀, 영웅, 전설] 순서로 적습니다
+    //   선택지마다 values에 등급별 수치를 [일반, 레어, 전설, 신화] 순서로 적습니다
     //   2026-11-22(디렉터): 60 / 29 / 9 / 2. 최고 등급 1%가 너무 낮아서 2%로 올리고 그만큼 두 번째 등급을 내렸습니다(그전 60 / 30 / 9 / 1)
+    //   이름과 색은 파일 맨 위의 GRADES에서 가져옵니다(황금 상자 등급과 공통. 2026-11-22). 화면에서는 css를 씁니다
+    //   (그전 이름과 색: 일반 #9aa3ad / 희귀 #4fa3ff / 영웅 #b06bff / 전설 #ff9a3d. 그때의 "전설"은 지금의 "신화" 자리입니다)
     rarities: [
-      { name: "일반", color: "#9aa3ad", weight: 60 },
-      { name: "희귀", color: "#4fa3ff", weight: 29 },
-      { name: "영웅", color: "#b06bff", weight: 9 },
-      { name: "전설", color: "#ff9a3d", weight: 2 },
+      { ...GRADES[0], weight: 60 },   // 일반
+      { ...GRADES[1], weight: 29 },   // 레어
+      { ...GRADES[2], weight: 9 },    // 전설
+      { ...GRADES[3], weight: 2 },    // 신화
     ],
 
-    // 계열 4개. 같은 계열의 선택지를 familyBonusCount개 모으면 그 계열의 보너스가 열립니다
+    // 계열 4개와 세트 보너스(디렉터, 2026-11-22: 3개·6개 두 단계)
+    //   같은 계열의 선택지를 tiers의 count개 모으면 그 단계가 열립니다. 2단계는 1단계에 더해집니다.
+    //   6개에서 멈춥니다: 더 모아도 세트 효과는 늘지 않습니다(선택지 자체의 효과는 그대로 쌓입니다)
     //   개수는 등급과 상관없이 고른 선택지 하나를 1개로 셉니다("항상" 선택지를 두 번 고르면 2개, 교체는 그대로 1개)
-    //   bonus: 화면에 보여 줄 설명. 그 뒤의 숫자가 실제 보너스 값입니다
+    //   bonus: 화면에 보여 줄 설명. 그 뒤의 항목이 실제 값입니다. 같은 이름의 값이 두 단계에 다 있으면 높은 단계의 값을 씁니다
+    //          (읽는 쪽은 perk.js의 setValue("계열", "값 이름", 없을 때의 값))
+    //     extraHitChance   공격이 한 번 더 들어갈 확률        extraHitOnThird  세 번째 공격마다 반드시 한 번 더
+    //     critMult         치명타 피해 배수                    critChance       치명타 확률에 더하는 값(%)
+    //     rollCharges      모아 둘 수 있는 구르기 횟수         dodgeRefund      무적 구르기로 피했을 때 바로 차는 구르기 횟수
+    //     freeHits         보스전에서 시간을 잃지 않고 넘기는 피격 횟수
+    //   1단계(3개)는 처음부터 있던 계열 보너스 그대로입니다. 2단계(6개)는 2026-11-22에 Claude가 낸 후보에서 고른 임시값입니다
+    //     (연타 평균 피해 약 +22%, 강타 +19 ~ 30%, 회피는 잘 피할수록 구르기가 이어짐, 집념은 12초 절약)
     //   계열에는 색이 없습니다(디렉터, 2026-11-22). 무채색 아이콘의 모양으로만 구분합니다: 연타 = 사선 세 줄, 강타 = 쐐기 + 충격선,
     //   회피 = 겹친 마름모, 집념 = 모래시계. 그림은 src/ui/icons/family_<키>.svg, 쓰는 함수는 src/ui/icons.js의 familyIconHtml.
     //   (그전에는 계열마다 색이 있었습니다: 연타 #5fd3b3, 강타 #ff7a6b, 회피 #7ab8ff, 집념 #d6a45b)
-    familyBonusCount: 3,
     families: {
-      combo: { name: "연타", bonus: "모든 공격이 20% 확률로 한 번 더 들어감", extraHitChance: 0.2 },
-      heavy: { name: "강타", bonus: "치명타 피해가 2배에서 3배로",           critMult: 3 },
-      evade: { name: "회피", bonus: "구르기를 두 번까지 모아 둘 수 있음",     rollCharges: 2 },
-      grit:  { name: "집념", bonus: "보스전에서 처음 맞는 한 대는 시간을 잃지 않음", freeHits: 1 },
+      combo: { name: "연타", tiers: [
+        { count: 3, bonus: "모든 공격이 20% 확률로 한 번 더 들어감", extraHitChance: 0.2 },
+        { count: 6, bonus: "세 번째 공격마다 반드시 한 번 더 들어감", extraHitOnThird: true },
+      ] },
+      heavy: { name: "강타", tiers: [
+        { count: 3, bonus: "치명타 피해가 2배에서 3배로", critMult: 3 },
+        { count: 6, bonus: "치명타 확률 +15%", critChance: 15 },
+      ] },
+      evade: { name: "회피", tiers: [
+        { count: 3, bonus: "구르기를 두 번까지 모아 둘 수 있음", rollCharges: 2 },
+        { count: 6, bonus: "무적 구르기로 피하면 구르기 한 번이 바로 참", dodgeRefund: 1 },
+      ] },
+      grit: { name: "집념", tiers: [
+        { count: 3, bonus: "보스전에서 처음 맞는 한 대는 시간을 잃지 않음", freeHits: 1 },
+        { count: 6, bonus: "보스전에서 처음 맞는 세 대까지 시간을 잃지 않음", freeHits: 3 },
+      ] },
+    },
+
+    // 역할(디렉터, 2026-11-22): 선택지가 무엇에 쓰이는지 알리는 꼬리표. 선택지마다 roles에 1 ~ 2개를 적습니다(첫 번째가 주 역할).
+    //   계열(무엇을 모으는가)과 따로입니다. 지금은 데이터만 있고 화면에는 퍼크 카드를 만들 때 넣습니다(상점 데이터 시트에는 나옵니다)
+    //   attack    공격: 피해, 공격 속도, 타격 수(범위, 거리 포함)
+    //   defense   방어: 맞았을 때 잃는 시간 감소, 무적 시간
+    //   mobility  기동: 이동 속도, 구르기의 거리와 쿨타임. 구르기가 조건인 선택지에도 둘째 역할로 붙입니다
+    //   utility   보조: 싸움의 조건을 바꾸는 것(보스전 시간, 보스 둔화). 디렉터가 "여유, 압박 같은 것은 따로"라고 해서 넷째로 추가.
+    //             이름(보조)과 아이콘은 Claude의 임시안입니다
+    roles: {
+      attack:   { name: "공격" },
+      defense:  { name: "방어" },
+      mobility: { name: "기동" },
+      utility:  { name: "보조" },
     },
 
     // 여러 선택지를 합친 값의 상한. 여기 없는 수치는 상한이 없습니다
@@ -338,40 +398,41 @@ export const CONFIG = {
     //   also    효과에 덧붙는 대가. { stat, value }: 고를 때마다 그 수치가 value만큼 더해집니다(등급과 무관)
     //   weight  뽑기에 나올 가중치. 적지 않으면 1 (3이면 다른 선택지보다 세 배 자주 나옴)
     //   "항상" 선택지는 합친 값이 statCaps의 상한에 닿으면 더 나오지 않습니다(골라도 소용없으므로)
-    //   values  등급별 수치 [일반, 희귀, 영웅, 전설]. area 선택지는 "공격력의 몇 %"
+    //   values  등급별 수치 [일반, 레어, 전설, 신화]. area 선택지는 "공격력의 몇 %"
     //   text    설명. {v} 자리에 등급별 수치가 들어갑니다. 조건 문구는 자동으로 앞에 붙습니다
+    //   roles   역할 1 ~ 2개(위 roles). 효과가 주는 것이 첫 번째, 조건이 구르기면 "mobility"가 두 번째
     perks: [
       // ── 연타 ──
-      { id: "quickHands",  family: "combo", name: "빠른 손",      when: "always",    stat: "haste",     values: [6, 10, 15, 30],     text: "공격 간격 -{v}%" },
-      { id: "chainCut",    family: "combo", name: "연속 베기",    when: "onHit",     stat: "damage",    values: [2, 3, 5, 10],       text: "피해 +{v}% 누적 (최대 10번, 맞거나 2초간 못 때리면 초기화)", stacks: 10 },
-      { id: "shockwave",   family: "combo", name: "충격파",       when: "third",     area: 3,           values: [40, 65, 100, 200],  text: "주변 3칸에 공격력의 {v}% 범위 피해" },
-      { id: "wideCut",     family: "combo", name: "넓은 베기",    when: "always",    stat: "arc",       values: [15, 25, 40, 80],    text: "부채꼴 +{v}도" },
-      { id: "flurry",      family: "combo", name: "몰아치기",     when: "bossGap",   stat: "haste",     values: [12, 20, 30, 50],    text: "공격 간격 -{v}%" },
-      { id: "quicken",     family: "combo", name: "가속",         when: "lowTime",   stat: "haste",     values: [10, 16, 25, 45],    text: "공격 간격 -{v}%" },
+      { id: "quickHands",  family: "combo", name: "빠른 손",      when: "always",    stat: "haste",     values: [6, 10, 15, 30],     text: "공격 간격 -{v}%", roles: ["attack"] },
+      { id: "chainCut",    family: "combo", name: "연속 베기",    when: "onHit",     stat: "damage",    values: [2, 3, 5, 10],       text: "피해 +{v}% 누적 (최대 10번, 맞거나 2초간 못 때리면 초기화)", stacks: 10, roles: ["attack"] },
+      { id: "shockwave",   family: "combo", name: "충격파",       when: "third",     area: 3,           values: [40, 65, 100, 200],  text: "주변 3칸에 공격력의 {v}% 범위 피해", roles: ["attack"] },
+      { id: "wideCut",     family: "combo", name: "넓은 베기",    when: "always",    stat: "arc",       values: [15, 25, 40, 80],    text: "부채꼴 +{v}도", roles: ["attack"] },
+      { id: "flurry",      family: "combo", name: "몰아치기",     when: "bossGap",   stat: "haste",     values: [12, 20, 30, 50],    text: "공격 간격 -{v}%", roles: ["attack"] },
+      { id: "quicken",     family: "combo", name: "가속",         when: "lowTime",   stat: "haste",     values: [10, 16, 25, 45],    text: "공격 간격 -{v}%", roles: ["attack"] },
       // ── 강타 ──
-      { id: "sharpen",     family: "heavy", name: "날 세우기",    when: "always",    stat: "power",     values: [8, 13, 20, 40],     text: "공격력 +{v}%" },
-      { id: "vitalSpot",   family: "heavy", name: "급소",         when: "always",    stat: "crit",      values: [6, 10, 15, 30],     text: "치명타 확률 +{v}%" },
-      { id: "thirdStrike", family: "heavy", name: "세 번째 일격", when: "third",     stat: "damage",    values: [60, 100, 150, 300], text: "그 공격의 피해 +{v}%" },
-      { id: "longBlade",   family: "heavy", name: "긴 날",        when: "always",    stat: "range",     values: [0.3, 0.5, 0.8, 1.5], text: "공격 거리 +{v}칸" },
-      { id: "heavyBlow",   family: "heavy", name: "무거운 일격",  when: "always",    stat: "damage",    values: [40, 55, 75, 130],   text: "피해 +{v}%, 대신 공격 간격 +25%", also: { stat: "slow", value: 25 } },
-      { id: "exploit",     family: "heavy", name: "빈틈 노리기",  when: "bossGap",   stat: "damage",    values: [20, 32, 50, 100],   text: "피해 +{v}%" },
+      { id: "sharpen",     family: "heavy", name: "날 세우기",    when: "always",    stat: "power",     values: [8, 13, 20, 40],     text: "공격력 +{v}%", roles: ["attack"] },
+      { id: "vitalSpot",   family: "heavy", name: "급소",         when: "always",    stat: "crit",      values: [6, 10, 15, 30],     text: "치명타 확률 +{v}%", roles: ["attack"] },
+      { id: "thirdStrike", family: "heavy", name: "세 번째 일격", when: "third",     stat: "damage",    values: [60, 100, 150, 300], text: "그 공격의 피해 +{v}%", roles: ["attack"] },
+      { id: "longBlade",   family: "heavy", name: "긴 날",        when: "always",    stat: "range",     values: [0.3, 0.5, 0.8, 1.5], text: "공격 거리 +{v}칸", roles: ["attack"] },
+      { id: "heavyBlow",   family: "heavy", name: "무거운 일격",  when: "always",    stat: "damage",    values: [40, 55, 75, 130],   text: "피해 +{v}%, 대신 공격 간격 +25%", also: { stat: "slow", value: 25 }, roles: ["attack"] },
+      { id: "exploit",     family: "heavy", name: "빈틈 노리기",  when: "bossGap",   stat: "damage",    values: [20, 32, 50, 100],   text: "피해 +{v}%", roles: ["attack"] },
       // ── 회피 ──
-      { id: "nimble",      family: "evade", name: "날랜 몸",      when: "always",    stat: "rollHaste", values: [10, 16, 25, 50],    text: "구르기 쿨타임 -{v}%" },
-      { id: "rollCounter", family: "evade", name: "구르기 반격",  when: "afterRoll", stat: "damage",    values: [80, 130, 200, 400], text: "피해 +{v}%" },
-      { id: "closeCall",   family: "evade", name: "아슬아슬",     when: "onDodge",   stat: "power",     values: [20, 32, 50, 100],   text: "공격력 +{v}%", duration: 3 },
-      { id: "lightFoot",   family: "evade", name: "가벼운 발",    when: "always",    stat: "moveSpeed", values: [6, 10, 15, 30],     text: "이동 속도 +{v}%" },
-      { id: "momentum",    family: "evade", name: "기세",         when: "afterRoll", stat: "haste",     values: [15, 24, 35, 60],    text: "공격 간격 -{v}%", duration: 2 },
-      { id: "afterimage",  family: "evade", name: "잔영",         when: "onDodge",   area: 3,           values: [100, 160, 250, 500], text: "주변 3칸에 공격력의 {v}% 범위 피해" },
+      { id: "nimble",      family: "evade", name: "날랜 몸",      when: "always",    stat: "rollHaste", values: [10, 16, 25, 50],    text: "구르기 쿨타임 -{v}%", roles: ["mobility"] },
+      { id: "rollCounter", family: "evade", name: "구르기 반격",  when: "afterRoll", stat: "damage",    values: [80, 130, 200, 400], text: "피해 +{v}%", roles: ["attack", "mobility"] },
+      { id: "closeCall",   family: "evade", name: "아슬아슬",     when: "onDodge",   stat: "power",     values: [20, 32, 50, 100],   text: "공격력 +{v}%", duration: 3, roles: ["attack", "mobility"] },
+      { id: "lightFoot",   family: "evade", name: "가벼운 발",    when: "always",    stat: "moveSpeed", values: [6, 10, 15, 30],     text: "이동 속도 +{v}%", roles: ["mobility"] },
+      { id: "momentum",    family: "evade", name: "기세",         when: "afterRoll", stat: "haste",     values: [15, 24, 35, 60],    text: "공격 간격 -{v}%", duration: 2, roles: ["attack", "mobility"] },
+      { id: "afterimage",  family: "evade", name: "잔영",         when: "onDodge",   area: 3,           values: [100, 160, 250, 500], text: "주변 3칸에 공격력의 {v}% 범위 피해", roles: ["attack", "mobility"] },
       // ── 집념 ──
-      { id: "leeway",      family: "grit",  name: "여유",         when: "always",    stat: "bossTime",  values: [5, 8, 12, 25],      text: "보스전 시간 +{v}초" },
-      { id: "lastStand",   family: "grit",  name: "배수진",       when: "lowTime",   stat: "power",     values: [25, 40, 60, 120],   text: "공격력 +{v}%" },
-      { id: "rage",        family: "grit",  name: "분노",         when: "onHurt",    stat: "power",     values: [20, 32, 50, 100],   text: "공격력 +{v}%", duration: 5 },
-      { id: "callus",      family: "grit",  name: "굳은살",       when: "always",    stat: "guard",     values: [10, 16, 25, 50],    text: "맞을 때 잃는 시간 -{v}%" },
-      { id: "pressure",    family: "grit",  name: "압박",         when: "lowTime",   stat: "bossSlow",  values: [15, 25, 35, 60],    text: "보스가 {v}% 느려짐" },
-      { id: "endure",      family: "grit",  name: "버티기",       when: "onHurt",    stat: "bossSlow",  values: [20, 30, 45, 70],    text: "보스가 {v}% 느려짐", duration: 3 },
+      { id: "leeway",      family: "grit",  name: "여유",         when: "always",    stat: "bossTime",  values: [5, 8, 12, 25],      text: "보스전 시간 +{v}초", roles: ["utility"] },
+      { id: "lastStand",   family: "grit",  name: "배수진",       when: "lowTime",   stat: "power",     values: [25, 40, 60, 120],   text: "공격력 +{v}%", roles: ["attack"] },
+      { id: "rage",        family: "grit",  name: "분노",         when: "onHurt",    stat: "power",     values: [20, 32, 50, 100],   text: "공격력 +{v}%", duration: 5, roles: ["attack"] },
+      { id: "callus",      family: "grit",  name: "굳은살",       when: "always",    stat: "guard",     values: [10, 16, 25, 50],    text: "맞을 때 잃는 시간 -{v}%", roles: ["defense"] },
+      { id: "pressure",    family: "grit",  name: "압박",         when: "lowTime",   stat: "bossSlow",  values: [15, 25, 35, 60],    text: "보스가 {v}% 느려짐", roles: ["utility"] },
+      { id: "endure",      family: "grit",  name: "버티기",       when: "onHurt",    stat: "bossSlow",  values: [20, 30, 45, 70],    text: "보스가 {v}% 느려짐", duration: 3, roles: ["utility", "defense"] },
       // ── 강화 (계열 없음. 계열 개수에 들어가지 않습니다) ──
-      { id: "weaponUp",    family: null,    name: "무기 강화",    when: "always",    stat: "weapon",    values: [1, 2, 3, 5],        text: "무기 +{v}단계", weight: 3 },
-      { id: "levelUp",     family: null,    name: "레벨 업",      when: "always",    stat: "level",     values: [1, 2, 3, 5],        text: "레벨 +{v}", weight: 3 },
+      { id: "weaponUp",    family: null,    name: "무기 강화",    when: "always",    stat: "weapon",    values: [1, 2, 3, 5],        text: "무기 +{v}단계", weight: 3, roles: ["attack"] },
+      { id: "levelUp",     family: null,    name: "레벨 업",      when: "always",    stat: "level",     values: [1, 2, 3, 5],        text: "레벨 +{v}", weight: 3, roles: ["attack"] },
     ],
   },
 

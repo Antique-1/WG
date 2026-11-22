@@ -6,7 +6,7 @@ import { game } from "./state.js";
 import { collide } from "./room.js";
 import { mouse, readMoveInput } from "./input.js";
 import { loseTime } from "./timer.js";
-import { getStat, onRoll, onDodge, onHurt, useFreeHit } from "./perk.js";
+import { getStat, setValue, onRoll, onDodge, onHurt, useFreeHit } from "./perk.js";
 import { getRollCooldown, getRollCharges, getMoveSpeed } from "./progress.js";
 import { addHitLoss } from "./runlog.js";
 
@@ -166,6 +166,10 @@ export function hitPlayer(timeLoss) {
   if (game.rollInvuln > 0) {
     game.dodges += 1;
     onDodge(player.position.x, player.position.z);
+    // 회피 세트 2단계(6개): 무적으로 피하면 구르기 횟수가 바로 찹니다(모아 둘 수 있는 횟수를 넘지는 않습니다).
+    // 구르는 도중에는 다시 구를 수 없으므로, 이 구르기가 끝난 뒤에 바로 한 번 더 쓸 수 있게 되는 것입니다
+    const refund = setValue("evade", "dodgeRefund", 0);
+    if (refund > 0) game.rollCharges = Math.min(getRollCharges(), game.rollCharges + refund);
     // (효과음 자리) 무적 구르기로 피했을 때
     return;
   }

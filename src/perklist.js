@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
-import { perkById, conditionText, describePerk, familyCount } from "./perk.js";
+import { perkById, conditionText, describePerk, familyProgress } from "./perk.js";
 import { getWeaponStage, getLevel } from "./progress.js";
 import { hudShown, stepToward } from "./hudlayout.js";
 import { familyIconHtml } from "./ui/icons.js";
@@ -10,7 +10,8 @@ import { familyIconHtml } from "./ui/icons.js";
 // 파밍 중에는 캐릭터가 강해지지 않으므로 이 정보는 기지에서만 필요합니다. 그래서 같은 자리를 싸우는 동안에는 조작 안내(hints.js)가 씁니다.
 //
 //   강화 줄      무기 단계와 레벨(계열이 없는 "무기 강화", "레벨 업" 카드)
-//   계열 줄 넷   계열 아이콘 + 계열 이름 + 세트 진행도("연타 2/3") + 가진 선택지의 아이콘. 세트를 다 모은 줄은 금색 테두리
+//   계열 줄 넷   계열 아이콘 + 계열 이름 + 세트 진행도("연타 2/3", 3개를 넘으면 "4/6", 6에서 멈춤) + 가진 선택지의 아이콘.
+//                세트 단계를 하나라도 연 줄은 금색 테두리, 끝까지(6개) 연 줄은 숫자도 금색
 //   아이콘       마우스를 올리면 그 선택지의 조건과 효과가 뜹니다
 //   새로 얻으면  그 줄이 금색으로 짧게 빛나고 진행도 숫자가 커졌다 돌아옵니다
 //
@@ -36,7 +37,7 @@ function iconHtml(perk, owned) {
   if (image) {
     html = '<img src="' + image + '" alt="">';
   } else {
-    const stroke = base.rarities[owned.rarity].color;
+    const stroke = base.rarities[owned.rarity].css;
     html = '<svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" fill="' + TILE_FILL + '" fill-opacity="0.8" stroke="' + stroke + '" stroke-width="2"/></svg>' +
       '<span class="perkLetter">' + perk.name.charAt(0) + "</span>";
   }
@@ -52,7 +53,7 @@ function tipHtml(perk, owned) {
   const text = perk.when === "always"
     ? conditionText(perk) + ": " + perk.text.replace("{v}", owned.total) + (owned.picks > 1 ? " (" + owned.picks + "번 고른 합)" : "")
     : describePerk(perk, owned.rarity);
-  return '<b>' + perk.name + '</b> <span style="color:' + rarity.color + '">[' + rarity.name + "]</span><br>" + text;
+  return '<b>' + perk.name + '</b> <span style="color:' + rarity.css + '">[' + rarity.name + "]</span><br>" + text;
 }
 
 function showTip(target, html) {
@@ -105,12 +106,17 @@ function rebuild() {
 
   for (const key in base.families) {
     const family = base.families[key];
-    const count = familyCount(key);
-    const need = base.familyBonusCount;
-    const done = count >= need;
-    const made = addRow(key, family.name, Math.min(count, need) + "/" + need, done, count === 0);
-    // 계열 이름에 마우스를 올리면 그 계열의 세트 보너스를 알려 줍니다
-    const bonusTip = "<b>" + family.name + " 세트 보너스</b> (" + need + "개)" + (done ? ' <span class="tipDone">완성</span>' : "") + "<br>" + family.bonus;
+    // 세트 진행도: 분모는 다음 단계의 개수(3 또는 6)이고 6에서 멈춥니다. 예: 2/3, 4/6, 6/6
+    const progress = familyProgress(key);
+    const made = addRow(key, family.name, progress.count + "/" + progress.need, progress.tier > 0, progress.count === 0);
+    if (progress.full) made.row.classList.add("full");
+    // 계열 이름에 마우스를 올리면 그 계열의 세트 보너스를 단계마다 한 줄씩 알려 줍니다(연 단계는 밝게 + "달성")
+    let bonusTip = "<b>" + family.name + " 세트 보너스</b>";
+    family.tiers.forEach(function (tier, index) {
+      const got = index < progress.tier;
+      bonusTip += '<span class="tipTier' + (got ? " got" : "") + '">' + tier.count + "개: " + tier.bonus +
+        (got ? ' <span class="tipDone">달성</span>' : "") + "</span>";
+    });
     made.name.addEventListener("mouseenter", function () { showTip(made.name, bonusTip); });
     made.name.addEventListener("mouseleave", hideTip);
     for (const id in game.perks) {

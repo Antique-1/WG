@@ -20,6 +20,9 @@ const outPath = path.join(root, "docs", "SHOP_DATA.md");
 const MEMO_MARK = "## 메모";
 
 const base = CONFIG.base;
+const GRADE_NAMES = CONFIG.grades.map(function (g) { return g.name; });   // 등급 이름(선택지와 황금 상자 공통): 일반, 레어, 전설, 신화
+// 세트 보너스가 열리는 개수를 글로. 계열마다 같은 값이라 첫 계열의 것을 읽습니다. 예: "3개, 6개"
+const SET_COUNTS = base.families[Object.keys(base.families)[0]].tiers.map(function (t) { return t.count + "개"; }).join(", ");
 const lines = [];
 const add = function (text) { lines.push(text === undefined ? "" : text); };
 
@@ -66,6 +69,7 @@ function perkRow(perk) {
   return [
     perk.name, conditionText(perk), effect,
     perk.values[0], perk.values[1], perk.values[2], perk.values[3],
+    (perk.roles || []).map(function (role) { return base.roles[role].name; }).join(" · "),
     slotChance(perk), perkNote(perk), "`" + perk.id + "`",
   ];
 }
@@ -108,7 +112,7 @@ add();
 table(["항목", "값", "config.js의 이름"], [
   ["선택지 하나를 고를 때 쓰는 돈", base.drawPrice, "`base.drawPrice`"],
   ["한 번에 나오는 선택지 수", base.choices, "`base.choices`"],
-  ["계열 보너스에 필요한 개수", base.familyBonusCount, "`base.familyBonusCount`"],
+  ["세트 보너스가 열리는 개수", SET_COUNTS, "`base.families`의 `tiers`의 `count`"],
   ["치명타 피해 배수", base.critMult, "`base.critMult`"],
   ["\"남은 시간 N초 이하\" 조건의 기준", base.lowTime + "초", "`base.lowTime`"],
   ["누적 효과가 초기화되는 시간", base.stackResetTime + "초 동안 못 때리면", "`base.stackResetTime`"],
@@ -116,7 +120,7 @@ table(["항목", "값", "config.js의 이름"], [
 
 add("### 등급과 확률");
 add();
-add("고칠 곳: `base.rarities`의 `weight`. 선택지의 등급별 수치는 아래 2번 표의 일반 / 희귀 / 영웅 / 전설 칸이다");
+add("고칠 곳: `base.rarities`의 `weight`. 선택지의 등급별 수치는 아래 2번 표의 " + GRADE_NAMES.join(" / ") + " 칸이다. 등급의 이름과 색은 `config.js` 맨 위의 `GRADES`(황금 상자와 공통)");
 add();
 const rarityTotal = base.rarities.reduce(function (sum, r) { return sum + r.weight; }, 0);
 table(["등급", "가중치", "확률"], base.rarities.map(function (r) {
@@ -135,11 +139,12 @@ add("## 2. 선택지");
 add();
 add("고칠 곳: `base.perks`. 한 줄이 선택지 하나다. 맨 오른쪽 칸의 이름(`id`)으로 그 줄을 찾으면 된다");
 add();
-add("- 수치 칸은 `values`의 [일반, 희귀, 영웅, 전설] 순서다");
+add("- 수치 칸은 `values`의 [" + GRADE_NAMES.join(", ") + "] 순서다");
+add("- 역할 칸은 `roles`(" + Object.keys(base.roles).map(function (key) { return base.roles[key].name + " `" + key + "`"; }).join(", ") + "). 첫 번째가 주 역할이다");
 add("- \"한 칸에 나올 확률\"은 아무것도 가지지 않았을 때, 선택지 3칸 가운데 한 칸에 그 선택지가 나올 확률이다(`weight`로 정해진다. 적지 않으면 1)");
 add("- 선택지는 기지에서만 얻으므로 효과가 나는 곳은 보스전이다");
 add();
-const perkHeader = ["이름", "조건", "효과", "일반", "희귀", "영웅", "전설", "한 칸에 나올 확률", "비고", "id"];
+const perkHeader = ["이름", "조건", "효과"].concat(GRADE_NAMES, ["역할", "한 칸에 나올 확률", "비고", "id"]);
 for (const key in base.families) {
   const family = base.families[key];
   add("### " + family.name);
@@ -152,17 +157,22 @@ add("무기와 레벨은 이 카드로만 오른다. 계열 개수에는 들어�
 add();
 table(perkHeader, base.perks.filter(function (p) { return !p.family; }).map(perkRow));
 
-add("## 3. 계열 보너스");
+add("## 3. 세트 보너스 (계열 보너스)");
 add();
-add("고칠 곳: `base.families`. 같은 계열의 선택지를 " + base.familyBonusCount + "개 모으면 열린다(등급과 상관없이 고른 횟수로 센다)");
+add("고칠 곳: `base.families`의 `tiers`. 같은 계열의 선택지를 " + SET_COUNTS + " 모으면 단계가 하나씩 열린다(등급과 상관없이 고른 횟수로 센다). 높은 단계는 낮은 단계에 더해지고, 마지막 단계에서 멈춘다(더 모아도 늘지 않는다)");
 add();
-table(["계열", "보너스", "값", "선택지 수"], Object.keys(base.families).map(function (key) {
+const setRows = [];
+for (const key in base.families) {
   const f = base.families[key];
-  // 보너스 값은 계열마다 이름이 다른 항목 하나에 들어 있습니다(name, color, bonus가 아닌 것)
-  const valueKey = Object.keys(f).find(function (k) { return k !== "name" && k !== "color" && k !== "bonus"; });
   const count = base.perks.filter(function (p) { return p.family === key; }).length;
-  return [f.name, f.bonus, "`" + valueKey + ": " + f[valueKey] + "`", count];
-}));
+  f.tiers.forEach(function (tier, index) {
+    // 단계의 값은 계열마다 이름이 다른 항목에 들어 있습니다(count, bonus가 아닌 것)
+    const values = Object.keys(tier).filter(function (k) { return k !== "count" && k !== "bonus"; })
+      .map(function (k) { return "`" + k + ": " + tier[k] + "`"; }).join(", ");
+    setRows.push([index === 0 ? f.name : "", tier.count + "개", tier.bonus, values, index === 0 ? count : ""]);
+  });
+}
+table(["계열", "단계", "보너스", "값", "선택지 수"], setRows);
 
 add("## 4. 무기 단계와 레벨");
 add();

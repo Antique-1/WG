@@ -103,16 +103,54 @@ export function familyCount(family) {
   return count;
 }
 
-// 그 계열의 보너스가 열렸는지 (같은 계열을 familyBonusCount개 이상 모았는지)
-export function hasFamilyBonus(family) {
-  return familyCount(family) >= cfg.familyBonusCount;
+// ── 세트 보너스 (3개·6개 두 단계. 디렉터, 2026-11-22) ──
+// 계열마다 CONFIG.base.families의 tiers에 단계가 적혀 있습니다: [{ count: 3, … }, { count: 6, … }].
+// 같은 계열을 count개 모으면 그 단계가 열리고, 마지막 단계(6개)에서 멈춥니다(더 모아도 세트 효과는 늘지 않습니다).
+// 아래 "…At" 함수 둘은 개수를 받아 계산만 합니다(게임 상태를 읽지 않음). 시뮬레이터(tools/simulate.mjs)도 이 둘을 씁니다
+
+// 개수가 count일 때 그 계열의 세트 단계가 몇 개 열렸는지 (0, 1, 2)
+export function tiersReachedAt(family, count) {
+  let reached = 0;
+  for (const tier of cfg.families[family].tiers) if (count >= tier.count) reached += 1;
+  return reached;
 }
 
-// 집념 계열 보너스: 보스전에서 처음 맞는 한 대는 시간을 잃지 않습니다.
+// 개수가 count일 때 세트 보너스의 값 하나. 열린 단계 가운데 그 값(key)을 가진 가장 높은 단계의 것을 돌려주고, 없으면 fallback.
+// 예: setValueAt("grit", 6, "freeHits", 0) → 3 (1단계의 1이 아니라 2단계의 3)
+export function setValueAt(family, count, key, fallback) {
+  const tiers = cfg.families[family].tiers;
+  for (let i = tiersReachedAt(family, count) - 1; i >= 0; i--) {
+    if (tiers[i][key] !== undefined) return tiers[i][key];
+  }
+  return fallback;
+}
+
+// 지금 가진 선택지로 그 계열의 세트 단계가 몇 개 열렸는지
+export function familyTier(family) {
+  return tiersReachedAt(family, familyCount(family));
+}
+
+// 지금 가진 선택지로 세트 보너스의 값 하나. 전투 코드는 이렇게 묻습니다: setValue("heavy", "critMult", 기본 배수)
+export function setValue(family, key, fallback) {
+  return setValueAt(family, familyCount(family), key, fallback);
+}
+
+// 화면에 보여 줄 세트 진행도. { count 가진 개수(마지막 단계의 개수까지만), need 다음 단계의 개수(다 열었으면 마지막 단계), tier 열린 단계 수, full 다 열었는지 }
+// 예: 2개 → 2/3, 4개 → 4/6, 7개 → 6/6
+export function familyProgress(family) {
+  const tiers = cfg.families[family].tiers;
+  const count = familyCount(family);
+  const tier = tiersReachedAt(family, count);
+  const full = tier >= tiers.length;
+  const last = tiers[tiers.length - 1].count;
+  return { count: Math.min(count, last), need: full ? last : tiers[tier].count, tier: tier, full: full };
+}
+
+// 집념 세트: 보스전에서 처음 맞는 몇 대는 시간을 잃지 않습니다(1단계 한 대, 2단계 세 대).
 // 맞았을 때 호출합니다. 이번 피격을 시간 손실 없이 넘길 수 있으면 true를 돌려주고 한 번 쓴 것으로 셉니다
 export function useFreeHit() {
-  if (game.phase !== "boss" || !hasFamilyBonus("grit")) return false;
-  if (game.perkState.freeHitsUsed >= cfg.families.grit.freeHits) return false;
+  if (game.phase !== "boss") return false;
+  if (game.perkState.freeHitsUsed >= setValue("grit", "freeHits", 0)) return false;
   game.perkState.freeHitsUsed += 1;
   return true;
 }

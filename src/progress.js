@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
-import { getStat, hasFamilyBonus } from "./perk.js";
+import { getStat, setValue } from "./perk.js";
 
 // ─────────────────────────────────────────────
 // 성장: 캐릭터의 지금 수치(공격력, 공격 간격·거리·각도, 이동 속도, 구르기)와 환금 아이템
@@ -56,9 +56,14 @@ export function getKnockback() {
   return getCharacter().knockback;
 }
 
-// 치명타가 났을 때 피해가 몇 배가 되는지. 강타 계열 보너스가 열리면 더 커집니다
+// 치명타가 났을 때 피해가 몇 배가 되는지. 강타 세트 1단계가 열리면 더 커집니다
 export function getCritMult() {
-  return hasFamilyBonus("heavy") ? CONFIG.base.families.heavy.critMult : CONFIG.base.critMult;
+  return setValue("heavy", "critMult", CONFIG.base.critMult);
+}
+
+// 지금의 치명타 확률(%). 선택지의 치명타 확률에 강타 세트 2단계의 값을 더합니다
+export function getCritChance() {
+  return getStat("crit") + setValue("heavy", "critChance", 0);
 }
 
 // 지금의 이동 속도
@@ -71,9 +76,9 @@ export function getRollCooldown() {
   return getCharacter().rollCooldown * (1 - getStat("rollHaste") / 100);
 }
 
-// 구르기를 몇 번까지 모아 둘 수 있는지. 회피 계열 보너스가 열리면 늘어납니다
+// 구르기를 몇 번까지 모아 둘 수 있는지. 회피 세트 1단계가 열리면 늘어납니다
 export function getRollCharges() {
-  return hasFamilyBonus("evade") ? CONFIG.base.families.evade.rollCharges : 1;
+  return setValue("evade", "rollCharges", 1);
 }
 
 // 황금 상자를 여는 데 필요한 타격 수 (캐릭터마다 다름)

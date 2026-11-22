@@ -3,8 +3,8 @@ import { CONFIG } from "./config.js";
 import { randInt, disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
 import { game, enemies } from "./state.js";
-import { getStat, ownedAreas, hasFamilyBonus, onAttackStart, onAttackEnd } from "./perk.js";
-import { getDamage, getAttackInterval, getAttackRange, getAttackArc, getCritMult, getKnockback } from "./progress.js";
+import { getStat, ownedAreas, setValue, onAttackStart, onAttackEnd } from "./perk.js";
+import { getDamage, getAttackInterval, getAttackRange, getAttackArc, getCritMult, getCritChance, getKnockback } from "./progress.js";
 import { player, showSwing } from "./player.js";
 import { removeEnemy } from "./enemy.js";
 import { spawnDrops, spawnTickets } from "./drop.js";
@@ -155,12 +155,13 @@ export function attack() {
   // 이번 공격의 피해를 정합니다. 조건이 맞는 선택지의 효과는 getStat이 알아서 합쳐 줍니다
   const power = getDamage();                                   // 공격력 (무기·레벨·공격력 증가)
   let damage = power * (1 + getStat("damage") / 100);          // 이 공격의 피해 증가
-  const crit = Math.random() * 100 < getStat("crit");          // 치명타가 났는지
+  const crit = Math.random() * 100 < getCritChance();          // 치명타가 났는지(선택지의 확률 + 강타 세트 2단계)
   if (crit) damage *= getCritMult();
   damage = Math.round(damage);
 
-  // 연타 계열 보너스: 일정 확률로 이번 공격이 한 번 더 들어갑니다(맞은 적마다 같은 피해를 한 번 더)
-  const twice = hasFamilyBonus("combo") && Math.random() < CONFIG.base.families.combo.extraHitChance;
+  // 연타 세트: 이번 공격이 한 번 더 들어갑니다(맞은 적마다 같은 피해를 한 번 더).
+  //   1단계(3개) 일정 확률로 / 2단계(6개) 세 번째 공격은 반드시(나머지 공격은 1단계의 확률 그대로)
+  const twice = (third && setValue("combo", "extraHitOnThird", false)) || Math.random() < setValue("combo", "extraHitChance", 0);
 
   let hitAny = false;
 

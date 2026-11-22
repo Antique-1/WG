@@ -1,7 +1,7 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
 import { coinsText } from "./coins.js";
-import { rollChoices, takePerk, describePerk, perkById, getStat, familyCount, hasFamilyBonus } from "./perk.js";
+import { rollChoices, takePerk, describePerk, perkById, getStat, familyCount, familyProgress } from "./perk.js";
 import { getDamage, getAttackInterval, getRollCooldown, getWeaponStage, getLevel } from "./progress.js";
 import { familyIconHtml } from "./ui/icons.js";
 
@@ -79,17 +79,19 @@ function cardHtml(choice, index) {
     ownText = "가진 것을 바꿉니다 (" + cfg.rarities[owned.rarity].name + " → " + rarity.name + ")";
   }
 
-  let html = '<button class="card" data-index="' + index + '" style="border-color:' + rarity.color + '">';
-  html += '<span class="rarity" style="color:' + rarity.color + '">[' + rarity.name + "]</span>";
+  let html = '<button class="card" data-index="' + index + '" style="border-color:' + rarity.css + '">';
+  html += '<span class="rarity" style="color:' + rarity.css + '">[' + rarity.name + "]</span>";
   html += "<strong>" + perk.name + "</strong>";
   // 계열과, 지금 그 계열을 몇 개 모았는지. 고르면 보너스가 열리는 카드는 알려 줍니다
   if (family) {
-    const count = familyCount(perk.family);
+    const progress = familyProgress(perk.family);    // 세트 진행도(분모는 다음 단계: 3 또는 6, 6에서 멈춤)
     const adds = !owned || perk.when === "always";   // 교체는 개수가 늘지 않습니다
-    const opens = adds && count + 1 === cfg.familyBonusCount;
+    // 이 카드를 고르면 열리는 세트 단계의 번호(0부터). 없으면 -1
+    const next = familyCount(perk.family) + 1;
+    const opens = adds ? family.tiers.findIndex(function (tier) { return tier.count === next; }) : -1;
     // 계열은 색이 아니라 무채색 아이콘으로 알립니다(디렉터, 2026-11-22)
-    html += '<span class="family">' + familyIconHtml(perk.family) + family.name + " (지금 " + count + "/" + cfg.familyBonusCount + ")" +
-            (opens ? " · 고르면 계열 보너스!" : "") + "</span>";
+    html += '<span class="family">' + familyIconHtml(perk.family) + family.name + " (지금 " + progress.count + "/" + progress.need + ")" +
+            (opens >= 0 ? " · 고르면 세트 " + (opens + 1) + "단계!" : "") + "</span>";
   }
   // 계열이 없는 카드는 강화 카드(무기 강화, 레벨 업)입니다
   if (!family) html += '<span class="family upgrade">강화</span>';
@@ -116,12 +118,13 @@ function ownedHtml() {
       names.push(perk.name + " " + detail);
     }
     if (names.length === 0) continue;
-    // 계열 이름 옆에 "모은 개수/보너스에 필요한 개수"를 보여 주고(다 모았으면 개수만), 보너스가 열렸으면 그 내용을 덧붙입니다
-    const count = familyCount(key);
-    const countText = count < cfg.familyBonusCount ? count + "/" + cfg.familyBonusCount : count + "개";
-    html += '<div><b class="familyName">' + familyIconHtml(key) + family.name + " " + countText + "</b>";
+    // 계열 이름 옆에 세트 진행도("모은 개수/다음 단계의 개수". 6에서 멈춤)를 보여 주고, 연 세트 단계의 내용을 덧붙입니다
+    const progress = familyProgress(key);
+    html += '<div><b class="familyName">' + familyIconHtml(key) + family.name + " " + progress.count + "/" + progress.need + "</b>";
     html += names.join(" · ");
-    if (hasFamilyBonus(key)) html += ' <span class="bonus">★ 계열 보너스: ' + family.bonus + "</span>";
+    for (let i = 0; i < progress.tier; i++) {
+      html += ' <span class="bonus">★ 세트 ' + family.tiers[i].count + "개: " + family.tiers[i].bonus + "</span>";
+    }
     html += "</div>";
   }
   return html;

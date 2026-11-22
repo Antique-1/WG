@@ -11,7 +11,7 @@
       --panel: rgba(16, 20, 28, 0.72);
       --time: #9b5cff;
       --open: #5fd3b3;
-      --boss: #e5484d;
+      --boss: #e9edf2;   /* 보스 체력 막대와 "보스에게 도전" 버튼의 테두리: 중립 회백(= --ink, config.js의 colors.health). 빨강은 신화 등급 전용이라 쓰지 않습니다(2026-11-22. 그전 #e5484d) */
       --gold: #f2b632;
     }
     * { box-sizing: border-box; }
@@ -177,7 +177,10 @@
       position: relative; display: flex; align-items: center; gap: 0.9vh; min-height: calc(var(--perkIcon) + 1vh);
       padding: 0.5vh 1vh; border: 1px solid transparent; border-radius: 0.9vh; background: rgba(16, 20, 28, 0.72);
     }
-    .perkRow.done { border-color: var(--gold); }            /* 세트 완성: 금색 테두리 */
+    .perkRow.done { border-color: var(--gold); }            /* 세트 단계를 하나라도 열었음: 금색 테두리 */
+    .perkRow.full .perkProgress { color: var(--gold); }     /* 세트를 끝까지(6개) 열었음: 진행도 숫자도 금색 */
+    #perkTip .tipTier { display: block; color: var(--dim); }             /* 설명 상자의 세트 단계 한 줄. 아직 못 연 단계는 흐리게 */
+    #perkTip .tipTier.got { color: var(--ink); }
     .perkRow.empty { opacity: 0.55; }                       /* 아직 하나도 없는 계열 */
     .perkFamily { font-weight: 800; min-width: 3.6em; }     /* 계열 아이콘 + 두 글자 이름의 폭. 아이콘이 없는 강화 줄도 같은 폭이라 진행도가 한 줄로 맞습니다 */
     /* 계열 아이콘(src/ui/icons.js): 글자 사이에 끼우는 무채색 선 그림. 크기와 색은 놓인 자리의 글자를 따라갑니다 */

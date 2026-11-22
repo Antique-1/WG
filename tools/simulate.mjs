@@ -14,7 +14,7 @@
 // ─────────────────────────────────────────────
 import { CONFIG } from "../src/config.js";
 import { game } from "../src/state.js";
-import { rollChoices, perkById } from "../src/perk.js";
+import { rollChoices, perkById, setValueAt } from "../src/perk.js";
 import { rollDoorKinds } from "../src/reward.js";
 import { rollMobCoins, coinsValue } from "../src/coins.js";
 
@@ -162,7 +162,8 @@ export function expectedFight(perks, charId, skill) {
     const f = perkById(id).family;
     if (f) family[f] = (family[f] || 0) + perks[id].picks;
   }
-  const bonus = function (f) { return (family[f] || 0) >= base.familyBonusCount; };
+  // 세트 보너스의 값(3개·6개 두 단계). src/perk.js의 setValue와 같은 규칙이고, 여기서는 위에서 센 개수를 넣습니다
+  const setOf = function (f, key, fallback) { return setValueAt(f, family[f] || 0, key, fallback); };
 
   // 조건이 맞는 시간의 비율을 넣어 수치의 평균을 구합니다. 보스 둔화가 다시 비율에 영향을 주므로 두 번 돕니다
   let avg = {};
@@ -205,11 +206,13 @@ export function expectedFight(perks, charId, skill) {
     interval = char.attackCooldown * (1 - (avg.haste || 0) / 100) * (1 + (avg.slow || 0) / 100);
     cycle = BOSS_CYCLE / (1 - (avg.bossSlow || 0) / 100);
     // 구르기가 자주 돌거나 발이 빠르면 조금 더 잘 피한다고 봅니다 (어림)
-    dodge = Math.min(0.97, skill.dodge + 0.0015 * (avg.rollHaste || 0) + 0.002 * (avg.moveSpeed || 0) + (bonus("evade") ? 0.04 : 0));
+    dodge = Math.min(0.97, skill.dodge + 0.0015 * (avg.rollHaste || 0) + 0.002 * (avg.moveSpeed || 0) +
+                     (setOf("evade", "rollCharges", 1) > 1 ? 0.04 : 0) +      // 회피 세트 1단계: 구르기를 모아 둠
+                     (setOf("evade", "dodgeRefund", 0) > 0 ? 0.03 : 0));      // 회피 세트 2단계: 피하면 구르기가 바로 참 (어림)
 
     // 실제로 싸우는 시간: 맞을 때마다 시간이 깎이므로 제한 시간보다 짧습니다
     const penalty = CONFIG.boss.hitPenalty * (1 - (avg.guard || 0) / 100);
-    const free = bonus("grit") ? base.families.grit.freeHits * penalty : 0;
+    const free = setOf("grit", "freeHits", 0) * penalty;   // 집념 세트: 시간을 잃지 않고 넘기는 피격(1단계 한 대, 2단계 세 대)
     seconds = (CONFIG.boss.time + (avg.bossTime || 0) + free) / (1 + (1 - dodge) / cycle * penalty);
   }
 
@@ -218,9 +221,11 @@ export function expectedFight(perks, charId, skill) {
   const level = 1 + (avg.level || 0);
   const power = CONFIG.weapon.baseDamage * Math.pow(1 + CONFIG.weapon.damagePerStage, stage - 1) * char.damageMult *
                 (1 + CONFIG.level.damagePerLevel * (level - 1)) * (1 + (avg.power || 0) / 100);
-  const critMult = bonus("heavy") ? base.families.heavy.critMult : base.critMult;
-  const crit = Math.min(100, avg.crit || 0) / 100;
-  const twice = bonus("combo") ? 1 + base.families.combo.extraHitChance : 1;
+  const critMult = setOf("heavy", "critMult", base.critMult);                              // 강타 세트 1단계
+  const crit = Math.min(100, (avg.crit || 0) + setOf("heavy", "critChance", 0)) / 100;     // 강타 세트 2단계: 치명타 확률 +
+  // 연타 세트: 1단계는 확률로 한 번 더, 2단계는 세 번째 공격마다 반드시 한 번 더(나머지 두 번은 1단계의 확률)
+  const extraChance = setOf("combo", "extraHitChance", 0);
+  const twice = 1 + (setOf("combo", "extraHitOnThird", false) ? (2 * extraChance + 1) / 3 : extraChance);
   const hit = power * (1 + (avg.damage || 0) / 100) * (1 + crit * (critMult - 1)) * twice + power * areaThird / 100 / 3;
 
   // 공격을 넣는 시간의 비율: 멀리, 넓게 닿거나 발이 빠르면 조금 더 오래 때린다고 봅니다 (어림)
