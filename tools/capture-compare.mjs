@@ -93,7 +93,7 @@ async function main() {
       const seed = args.seed;
       const kinds = room.doors.map(function (door) { return door.kind; });
       clearEnemies();
-      openDoors();
+      openDoors(true);   // 점등 연출 없이 바로 다 켜진 상태로
       toggleReadability();
       // 가독성 확인용 모형의 공격 예고는 화면 밖에 놓일 수 있어서, 문과 같이 보이는 자리에 보라색 공격 예고를 하나 더 놓습니다
       const { makeDangerMarkDummy } = await import("/src/enemy.js");

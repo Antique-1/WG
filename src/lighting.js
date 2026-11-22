@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
+import { igniteValue, igniteClock } from "./ui/ignite.js";
 import { hash01 } from "./utils.js";
 import { scene, camera, setAmbientTint } from "./scene.js";
 import { markGlow } from "./postfx.js";
@@ -198,12 +199,26 @@ function biome() {
 // 방을 만드는 쪽(room.js, lobby.js)이 setBraziers로 정하고, 화로를 만들 때(buildLights) 이 값을 읽습니다.
 // 켜짐이 바뀌면 room.js가 방의 겉모습을 다시 그립니다(화로는 바닥 타일을 비추는 광원이기도 해서 바닥의 빛도 같이 달라집니다)
 const brazierPlan = { lit: true, colors: null };
+let lastBuild = null;   // 마지막으로 광원을 놓을 때 받은 값(화로만 다시 놓을 때 씁니다. igniteBraziers)
 export function setBraziers(lit, colors) {
   brazierPlan.lit = lit;
   if (colors !== undefined) brazierPlan.colors = colors;
 }
 export function braziersLit() {
   return brazierPlan.lit;
+}
+
+// 화로를 점등합니다(디렉터, 2026-11-23. 점등 문법: ui/ignite.js): 꺼져 있던 화로들을 colors의 색으로 켜되, 깜빡이며 켜지게 합니다.
+// delays: 화로마다 시작을 늦추는 시간(초. 순서는 brazierSpots). 문이 둘이면 문마다 엇갈립니다.
+// 화로의 물체(불꽃, 빛 번짐)만 새 색으로 다시 놓고 밝기에 곡선을 곱합니다. 바닥 타일의 빛은 건드리지 않습니다(무거운 계산이라 부르는 쪽이 다 켜진 뒤에 한 번 다시 그립니다)
+export function igniteBraziers(colors, delays) {
+  setBraziers(true, colors);
+  if (lastBuild) buildLights(lastBuild);
+  sources.forEach(function (s, index) {
+    s.igniteStart = igniteClock() + ((delays && delays[index]) || 0);
+    s.power = 0;
+  });
+  applyPower();
 }
 
 // 화로 하나를 뒤쪽 벽에 겁니다. x 가로 위치, wallZ 벽의 앞면
@@ -325,6 +340,7 @@ export function clearLights() {
   lightGroup.clear();
   for (const light of pointLights) light.intensity = 0;
   buildPillarFlames([]);
+  lastBuild = null;
   setAmbientTint(0xffffff, 0);
   setBraziers(true, null);   // 화로의 켜짐과 색도 처음 상태로(다음 방을 만드는 쪽이 다시 정합니다)
 }
@@ -332,6 +348,7 @@ export function clearLights() {
 // 방의 광원을 새로 놓습니다. roomart.js가 방을 만들 때 부릅니다
 //   halfW, halfH  걸을 수 있는 범위의 절반 크기 / doorXs 뒤쪽 벽에 난 문의 가로 위치들 / pillars 방 안의 기둥들 [{ x, z, r }]
 export function buildLights(options) {
+  lastBuild = options;
   for (const material of disposables) material.dispose();
   disposables = [];
   sources = [];
@@ -378,7 +395,15 @@ export function updateLights(dt, focus) {
   clock += dt;
   flickerPillarFlames(clock);
   if (sources.length === 0) return;
-  for (const s of sources) s.power = flickerAt(s, clock);
+  for (const s of sources) {
+    s.power = flickerAt(s, clock);
+    // 점등 중인 화로: 밝기에 점등 곡선을 곱합니다(불꽃, 빛 번짐, 진짜 광원이 같이 깜빡입니다)
+    if (s.igniteStart !== undefined) {
+      const age = igniteClock() - s.igniteStart;
+      if (age >= CONFIG.ui.ignite.duration) s.igniteStart = undefined;
+      else s.power *= igniteValue(age);
+    }
+  }
   applyPower();
 
   // 가까운 순서로 줄 세워 앞에서부터 진짜 광원을 붙입니다. 광원이 닿는 거리가 화로 사이의 간격보다 짧아서,

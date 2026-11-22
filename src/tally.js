@@ -75,11 +75,13 @@ function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2)
 
 // 연출을 준비합니다(lobby.js의 autoExchange가 돈을 준 직후에 부릅니다). sold: { counts 판 재화의 개수 { copper, silver, gold }, value 받은 돈 }
 // 여기서는 조작을 잠그고 가진 돈 표시를 예전 값으로 묶어 두기만 합니다. 실제 시작은 화면이 다 밝아진 뒤(updateTally)
-export function startTally(sold) {
+// onDone: 조작을 잠근 연출이 끝났을 때(가방이 제자리로 돌아와 잠금이 풀릴 때, 또는 건너뛰어 바로 끝났을 때) 한 번 부를 함수.
+// 돌려주는 값: 조작을 잠그는 연출을 시작했으면 true(그때만 onDone이 불립니다)
+export function startTally(sold, onDone) {
   cancelTally();
   const kinds = COINS.filter(function (coin) { return (sold.counts[coin.id] || 0) > 0; });
   const stones = game.stones;
-  if (kinds.length === 0 && stones <= 0) return;   // 보여 줄 것이 없으면 연출 없이 바로 움직일 수 있습니다
+  if (kinds.length === 0 && stones <= 0) return false;   // 보여 줄 것이 없으면 연출 없이 바로 움직일 수 있습니다
 
   const stages = [];
   const lock = kinds.length > 0;
@@ -110,7 +112,17 @@ export function startTally(sold) {
     counts: Object.assign({}, sold.counts), value: sold.value, stones: stones, lock: lock,
     stages: stages, index: 0, time: 0, speed: 1, skips: 0, started: false,
     coins: [], gains: [], home: null, move: { x: 0, y: 0 },
+    onDone: lock ? onDone || null : null,
   };
+  return lock;
+}
+
+// 연출이 끝났음을 한 번만 알립니다(로비가 이때 보스 문의 봉인을 풉니다)
+function notifyDone() {
+  if (!run || !run.onDone) return;
+  const done = run.onDone;
+  run.onDone = null;
+  done();
 }
 
 // 연출을 바로 끝난 상태로 만듭니다(두 번째 건너뛰기, 로비를 떠날 때). 최종 금액은 이미 game.money에 있습니다
@@ -125,6 +137,7 @@ export function cancelTally() {
   bagWrap.style.transform = "none";
   game.moneyHidden = 0;
   if (run.lock) game.paused = false;
+  notifyDone();
   run = null;
 }
 
@@ -271,6 +284,7 @@ function leave(stage) {
       game.paused = false;
       run.lock = false;
     }
+    notifyDone();
   }
 }
 

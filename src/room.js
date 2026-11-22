@@ -1,12 +1,13 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
+import { startIgnite, clearIgnites, scaleColor } from "./ui/ignite.js";
 import { rand, randInt, makeRng, hash01, disposeObject, hexToCss } from "./utils.js";
 import { scene, camera, frameRoom, isRoomFraming } from "./scene.js";
 import { markGlow } from "./postfx.js";
 import { game, room } from "./state.js";
 import { rollDoorKinds, roomInfo, chestDoorIndex } from "./reward.js";
 import { buildRoomArt, refreshFloorLight, clearRoomArt } from "./roomart.js";
-import { clearLights, setBraziers, braziersLit } from "./lighting.js";
+import { igniteBraziers, clearLights, setBraziers, braziersLit } from "./lighting.js";
 import { uiTokens } from "./ui/tokens.js";
 import { roomIconPaths } from "./ui/icons.js";
 
@@ -144,7 +145,8 @@ export function makeDoorLook(x, wallZ, colorHex, size) {
 
   roomGroup.add(closed);
   roomGroup.add(open);
-  return { closed: closed, open: open };
+  // glows: 문이 열릴 때 점등하는 것들(발광 테두리, 문 앞 바닥의 빛). 꼭짓점 색을 쓰는 재질이라 재질의 색이 밝기의 배수입니다
+  return { closed: closed, open: open, glows: open.children.slice(1) };
 }
 
 // 방 벽과 기둥 밖으로 밀어내는 충돌 처리 (원 기준)
@@ -253,6 +255,7 @@ function makeIconLabel(cssColor, icon) {
 // 탑의 방을 통째로 치웁니다: 문과 팻말, 바닥·벽·기둥의 겉모습, 광원. 방의 충돌 정보도 비웁니다.
 // 탑의 방이 아닌 공간(로비)을 만들기 전에 부릅니다(lobby.js). 다음에 buildRoom을 부르면 방이 다시 만들어집니다
 export function clearRoom() {
+  clearIgnites();   // 켜지는 중이던 문과 화로의 점등을 그만둡니다(물체가 치워집니다)
   disposeObject(roomGroup);
   roomGroup.clear();
   room.pillars = [];
@@ -433,16 +436,34 @@ export function cycleBiome() {
   return CONFIG.env.biome;
 }
 
-// 문을 엽니다. 문짝이 사라지고 어두운 통로가 보이며, 문틀 안쪽 테두리와 문 앞 바닥이 방 종류의 색으로 빛납니다
-export function openDoors() {
+// 문을 엽니다. 문짝이 사라지고 어두운 통로가 보이며, 문틀 안쪽 테두리와 문 앞 바닥, 양옆의 화로가 방 종류의 색으로 켜집니다.
+// 켜질 때는 점등 문법대로 깜빡이며 켜집니다(디렉터, 2026-11-23. ui/ignite.js. "열렸다"의 신호). 문이 둘이면 stagger만큼 엇갈립니다.
+// 화로는 바닥 타일과 벽 밑동, 외곽 띠를 비추는 광원이기도 해서 방의 겉모습을 통째로 다시 그려야 하는데, 그 무거운 계산은
+// 깜빡임이 끝났을 때 한 번만 합니다. 깜빡이는 동안에는 문 테두리, 문 앞 빛, 화로의 불꽃과 빛 번짐처럼 가벼운 것만 바꿉니다.
+// instant: 연출 없이 바로 다 켜진 상태로(화면을 찍는 도구용)
+export function openDoors(instant) {
   for (const door of room.doors) {
     door.look.closed.visible = false;
     door.look.open.visible = true;
     door.label.visible = true;   // 문 뒤의 방 종류를 알리는 아이콘은 문이 열릴 때 나타납니다
   }
-  // 문 옆의 화로를 그 문 뒤 방의 종류 색으로 켭니다. 화로는 바닥 타일과 벽 밑동, 외곽 띠를 비추는 광원이기도 해서
-  // 방의 겉모습을 통째로 다시 그립니다(방을 끝낸 순간 한 번뿐입니다). 문과 팻말은 겉모습과 따로라서 그대로입니다
-  setBraziers(true, brazierColors());
-  if (lastArt) buildRoomArt(lastArt);
-  else refreshFloorLight();
+  const relight = function () {
+    if (lastArt) buildRoomArt(lastArt);
+    else refreshFloorLight();
+  };
+  if (instant || room.doors.length === 0) {
+    setBraziers(true, brazierColors());
+    relight();
+    return;
+  }
+  const stagger = CONFIG.ui.ignite.stagger;
+  const delays = [];
+  room.doors.forEach(function (door, index) {
+    const delay = index * stagger;
+    delays.push(delay, delay);   // 문마다 양옆의 화로 둘
+    // 마지막 문이 다 켜지면 방의 겉모습을 다시 그립니다(화로의 빛이 바닥 타일에 닿습니다)
+    startIgnite(door.look.glows.map(function (mesh) { return scaleColor(mesh.material); }), { delay: delay, onDone: index === room.doors.length - 1 ? relight : null });
+  });
+  igniteBraziers(brazierColors(), delays);
+  // (효과음 자리) 점등 시작: 문이 열렸을 때
 }

@@ -5,6 +5,10 @@ import { getWeaponStage, getLevel } from "./progress.js";
 import { hudShown, stepToward } from "./hudlayout.js";
 import { familyIconHtml } from "./ui/icons.js";
 import { pipsHtml } from "./ui/perkcard.js";
+import { igniteKeyframes } from "./ui/ignite.js";
+
+// 세트 단계를 달성한 줄의 테두리가 금색으로 깜빡이며 켜지는 곡선(점등 문법. 퍼크 카드의 네온과 같은 박자. 스타일은 index.html의 .perkRow.ignite)
+igniteKeyframes("perkRowIgnite", function (value) { return "border-color: color-mix(in srgb, var(--gold) " + Math.round(value * 100) + "%, transparent)"; });
 
 // ─────────────────────────────────────────────
 // 선택지 목록(디렉터, 2026-11-20): 기지(쇼핑) 화면의 왼쪽 아래. 지금까지 고른 선택지를 계열별로 한 줄씩 보여 줍니다.
@@ -150,11 +154,25 @@ function signatures() {
   return result;
 }
 
-// 새로 얻은 줄의 연출: 줄이 금색으로 짧게 빛나고 진행도 숫자가 커졌다 돌아옵니다
-function celebrate(key) {
+// 계열마다 지금 열린 세트 단계의 수(0, 1, 2). 앞 프레임보다 늘었으면 세트 단계를 방금 달성한 것입니다
+function tiersNow() {
+  const result = {};
+  for (const key in base.families) result[key] = familyProgress(key).tier;
+  return result;
+}
+
+// 새로 얻은 줄의 연출: 진행도 숫자가 커졌다 돌아오고,
+//   세트 단계(3 / 6)를 방금 달성했으면(tierUp) 줄의 테두리가 금색으로 깜빡이며 켜집니다(점등 문법: "얻었다"의 신호. 디렉터, 2026-11-23)
+//   아니면 줄이 금색으로 짧게 빛납니다
+function celebrate(key, tierUp) {
   const row = listEl.querySelector('.perkRow[data-key="' + key + '"]');
   if (!row) return;
-  row.querySelector(".perkRowGlow").animate([{ opacity: 0.85 }, { opacity: 0 }], { duration: cfg.glowTime * 1000, easing: "ease-out" });
+  if (tierUp) {
+    row.classList.add("ignite");
+    // (효과음 자리) 점등 시작: 세트 단계를 달성했을 때
+  } else {
+    row.querySelector(".perkRowGlow").animate([{ opacity: 0.85 }, { opacity: 0 }], { duration: cfg.glowTime * 1000, easing: "ease-out" });
+  }
   row.querySelector(".perkProgress").animate(
     [{ transform: "scale(1)" }, { transform: "scale(" + cfg.punchScale + ")" }, { transform: "scale(1)" }],
     { duration: cfg.punchTime * 1000, easing: "ease-out" }
@@ -164,6 +182,7 @@ function celebrate(key) {
 let alpha = 0;          // 단계에 따른 나타남(0 숨김 ~ 1 보임)
 let wasShown = false;
 let last = null;        // 앞 프레임의 signatures()
+let lastTiers = {};     // 앞 프레임의 tiersNow()
 
 // 매 프레임 호출(rawDt: 실제로 흐른 시간)
 export function updatePerkList(rawDt) {
@@ -184,11 +203,13 @@ export function updatePerkList(rawDt) {
       const changed = [];
       for (const key in now) if (now[key] !== last[key]) changed.push(key);
       if (changed.length > 0) {
+        const tiers = tiersNow();
         rebuild();
-        for (const key of changed) celebrate(key);
+        for (const key of changed) celebrate(key, tiers[key] > (lastTiers[key] || 0));
       }
     }
     last = now;
+    lastTiers = tiersNow();
   } else if (wasShown) {
     hideTip();
   }

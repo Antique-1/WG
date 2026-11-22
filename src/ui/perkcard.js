@@ -3,6 +3,7 @@ import { game } from "../state.js";
 import { perkEffect, effectHtml, familyCount } from "../perk.js";
 import { getWeaponStage, getLevel } from "../progress.js";
 import { familyIconHtml, roleIconSvg } from "./icons.js";
+import { igniteKeyframes, igniteStableAt } from "./ignite.js";
 import "./perkcard.css";
 
 // ─────────────────────────────────────────────
@@ -116,8 +117,11 @@ function setBoxHtml(familyKey, own, reached) {
   return html + "</span>";
 }
 
-// 네온의 점등(perkcard.css의 pcIgnite)에서 마지막 깜빡임이 끝나 빛이 안정되는 때(점등 시간에 대한 비율). 키프레임의 26%와 같은 값입니다(같이 고칩니다)
-const IGNITE_STABLE = 0.26;
+// 점등의 곡선은 공용 값(CONFIG.ui.ignite. ui/ignite.js)에서 만듭니다. 문, 황금 상자, 세트 달성과 박자가 같습니다.
+//   pcIgnite  네온의 불투명도 = 밝기
+//   pcShade   안쪽 면을 덮은 검은 막의 진하기 = --pcShade × (1 - 밝기). 네온과 같은 박자로 걷힙니다
+igniteKeyframes("pcIgnite", function (value) { return "opacity: " + value; });
+igniteKeyframes("pcShade", function (value) { return "opacity: calc(var(--pcShade) * " + (1 - value).toFixed(3) + ")"; });
 
 // 등장 연출의 시간표(초). index: 카드의 차례, rarity: 등급, mode: "full" 전체 / "quick" 짧게 / "none" 없음, blocks: 순차 등장하는 블록의 수
 //   igniteAt 네온이 켜지기 시작하는 때 / textAt 첫 블록이 나타나기 시작하는 때 / done 안쪽 면의 내용이 다 보이는 때
@@ -125,10 +129,10 @@ const IGNITE_STABLE = 0.26;
 export function revealTimes(index, rarity, mode, blocks) {
   const card = CONFIG.ui.perkCard;
   const text = card.textReveal;
-  const igniteAt = rarity === 3 ? CONFIG.ui.mythicReveal.igniteAt : index * card.igniteStagger;   // 신화는 균열 → 흔들림 → 섬광 뒤에 켜집니다
+  const igniteAt = rarity === 3 ? CONFIG.ui.mythicReveal.igniteAt : index * CONFIG.ui.ignite.stagger;   // 신화는 균열 → 흔들림 → 섬광 뒤에 켜집니다
   if (mode === "none") return { igniteAt: 0, textAt: 0, done: 0 };
   if (mode === "quick") return { igniteAt: igniteAt, textAt: igniteAt, done: igniteAt + text.quick };
-  const textAt = igniteAt + card.igniteTime * IGNITE_STABLE;
+  const textAt = igniteAt + igniteStableAt();   // 네온이 안정된 직후
   return { igniteAt: igniteAt, textAt: textAt, done: textAt + (Math.max(1, blocks || 5) - 1) * text.stagger + text.block };
 }
 
@@ -150,7 +154,7 @@ export function perkCardHtml(choice, index, mode) {
   const times = revealTimes(index, choice.rarity, mode, blocks);
   // 네온(pcIgnite)과 안쪽 면의 빛 반응(pcLit)이 같은 값(--igniteAt, --igniteTime)을 써서 박자가 어긋나지 않습니다
   let style = "--c:" + grade.css + ";--core:" + core + ";--spill:" + rgba(grade.css, 0.14) +
-    ";--igniteAt:" + times.igniteAt.toFixed(3) + "s;--igniteTime:" + card.igniteTime + "s;--pcShade:" + (1 - text.dark).toFixed(3) +
+    ";--igniteAt:" + times.igniteAt.toFixed(3) + "s;--pcShade:" + (1 - text.dark).toFixed(3) +
     ";--trAt:" + times.textAt.toFixed(3) + "s;--trStagger:" + text.stagger + "s;--trBlock:" + text.block + "s;--trRise:" + text.rise + ";--trQuick:" + text.quick +
     "s;--pipAt:" + times.done.toFixed(3) + "s";
   if (mythic) {

@@ -6,7 +6,8 @@ import { game, room } from "./state.js";
 import { showToast } from "./toast.js";
 import { markGlow } from "./postfx.js";
 import { addOutline } from "./outline.js";
-import { flameColor, setBraziers } from "./lighting.js";
+import { flameColor, setBraziers, igniteBraziers } from "./lighting.js";
+import { startIgnite, clearIgnites, scaleColor } from "./ui/ignite.js";
 import { buildRoomArt } from "./roomart.js";
 import { clearRoom, makeLabel, makeDoorLook } from "./room.js";
 import { loadRecords } from "./record.js";
@@ -63,6 +64,11 @@ let towerBiome = null;    // 로비에 들어오기 전의 바이옴 이름(로�
 let rackGroup = null;     // 캐릭터 거치대(캐릭터를 바꾸면 이것만 다시 그립니다)
 let walls = [];           // 몸이 막히는 벽 덩어리(통로 양옆)의 바닥 범위 [{ x0, x1, z0, z1 }]
 let gapMark = null;       // 허수아비가 빈틈일 때 켜지는 바닥의 네모 테두리
+// 보스 문의 봉인 해제(디렉터, 2026-11-23. 점등 문법): 파밍 후 로비에 막 들어섰을 때는 문이 아직 봉인된 모습이고, 조금 뒤에 깜빡이며 열립니다
+let gatePending = false;  // 봉인이 풀리기를 기다리는 중인지(파밍 후 로비에 방금 들어온 때)
+let gateTimer = -1;       // 봉인이 풀릴 때까지 남은 시간(초). 음수면 세지 않습니다(결산 연출이 끝나기를 기다리는 중이거나 기다릴 것이 없음)
+let gateLook = null;      // 그동안 들고 있는 문의 두 모습 { closed, open, glows }
+let gateSeals = [];       // 봉인된 문짝의 틈에서 새는 빛(봉인이 풀리면 숨깁니다)
 
 // 허수아비와 초당 피해 측정
 let dummy = null;         // 허수아비(적 목록에 들어 있는 항목. enemy.js)
@@ -199,23 +205,65 @@ function lampList(L) {
 //   파밍 후: 열린 문(어두운 통로 + 문틀 안쪽의 빛나는 테두리 + 문 앞 바닥의 빛)
 //   판 시작 전: 봉인. 닫힌 문짝이고, 문짝 사이의 틈과 문 밑으로 보스 방의 빛만 샙니다
 function buildBossGate(L) {
-  const open = game.lobbyStage === "after";
+  const open = gateOpen();
   const color = gateColor("boss");
   const look = makeDoorLook(0, -L.halfH, color, bossDoor());
-  const keep = open ? look.open : look.closed;
-  const drop = open ? look.closed : look.open;
-  drop.removeFromParent();
-  disposeObject(drop);
-  keep.visible = true;
-  lobbyGroup.add(keep);   // 로비의 그룹으로 옮겨 로비를 닫을 때 같이 치웁니다
+  gateLook = null;
+  gateSeals = [];
+  if (gatePending) {
+    // 봉인이 곧 풀립니다: 닫힌 모습을 보여 주되 열린 모습도 들고 있다가 unsealBossGate에서 바꿉니다
+    look.closed.visible = true;
+    look.open.visible = false;
+    lobbyGroup.add(look.closed);
+    lobbyGroup.add(look.open);
+    gateLook = look;
+  } else {
+    const keep = open ? look.open : look.closed;
+    const drop = open ? look.closed : look.open;
+    drop.removeFromParent();
+    disposeObject(drop);
+    keep.visible = true;
+    lobbyGroup.add(keep);   // 로비의 그룹으로 옮겨 로비를 닫을 때 같이 치웁니다
+  }
   if (!open) {
     const door = bossDoor();
     const top = door.frameHeight - door.frameWidth;
     const light = new THREE.Color(color).multiplyScalar(door.glow);
     const z = -L.halfH - 0.09;   // 문짝(벽 면에서 0.1 들어간 자리)의 바로 앞
-    addFlat(lobbyGroup, 0, top / 2, z, 0.07, top, 0.01, light, true);            // 문짝 사이의 틈
-    addFlat(lobbyGroup, 0, 0.03, z, door.width, 0.05, 0.01, light.clone(), true);   // 문 밑의 틈
+    gateSeals.push(addFlat(lobbyGroup, 0, top / 2, z, 0.07, top, 0.01, light, true));            // 문짝 사이의 틈
+    gateSeals.push(addFlat(lobbyGroup, 0, 0.03, z, door.width, 0.05, 0.01, light.clone(), true));   // 문 밑의 틈
   }
+}
+
+// 보스 문이 지금 열린 모습인지: 파밍 후이고 봉인 해제를 기다리는 중이 아닐 때
+function gateOpen() {
+  return game.lobbyStage === "after" && !gatePending;
+}
+
+// 보스 문의 봉인을 풉니다(파밍 후 로비. 디렉터, 2026-11-23): 문짝이 사라지고 대문의 테두리, 문 앞의 빛, 양옆의 화로가
+// 보스 방의 색(자홍)으로 깜빡이며 켜집니다(점등 문법. 탑의 문이 열릴 때와 같은 박자). 다 켜지면 방의 겉모습을 한 번 다시 그립니다(화로의 빛이 바닥에 닿음).
+// 부르는 때: 결산 연출이 끝났을 때(tally.js가 알림), 결산할 것이 없으면 화면이 다 밝아진 뒤 gates.boss.unsealDelay초(updateLobby).
+// instant: 연출 없이 바로 열린 상태로(화면을 찍는 도구용)
+export function unsealBossGate(instant) {
+  if (!built || !gatePending) return;
+  gatePending = false;
+  gateTimer = -1;
+  const look = gateLook;
+  look.closed.visible = false;
+  look.open.visible = true;
+  for (const seal of gateSeals) seal.visible = false;
+  const colors = [gateColor("boss"), gateColor("boss")];
+  const relight = function () {
+    if (built) buildRoomArt(spaceArt(layout()));
+  };
+  if (instant) {
+    setBraziers(true, colors);
+    relight();
+    return;
+  }
+  startIgnite(look.glows.map(function (mesh) { return scaleColor(mesh.material); }), { onDone: relight });
+  igniteBraziers(colors, [0, 0]);
+  // (효과음 자리) 점등 시작: 보스 문의 봉인이 풀렸을 때
 }
 
 // 탑 입구: 홀 아래쪽(앞쪽 낮은 턱)의 가운데를 튼 내려가는 계단. 위에서 봐도 "아래로 내려간다"가 읽히게 단이 내려갈수록 어둡습니다.
@@ -286,19 +334,24 @@ function buildTowerGate(L) {
 }
 
 // 바닥, 벽, 외곽 띠, 문틀(탑의 방과 같은 코드)과 문 둘
-function buildSpace() {
-  const L = layout();
+function spaceArt(L) {
   const gate = cfg.gates.tower;
-  // 보스 문 양옆의 화로: 탑의 문과 같은 규칙입니다. 봉인돼 있는 동안(판 시작 전)에는 꺼져 있고, 문이 열리면(파밍 후) 보스 방의 색으로 켜집니다
-  setBraziers(game.lobbyStage === "after", [gateColor("boss"), gateColor("boss")]);
-  buildRoomArt({
+  return {
     w: L.halfW * 2, h: L.halfH * 2, kind: "lobby", seed: cfg.tileSeed, pillars: [], doorXs: [0],
     lights: facilityLights(), lamps: lampList(L), baseLight: cfg.art.baseLight, emblem: false,
     neck: { halfW: L.neckHalf, depth: cfg.corridor.d },            // 홀 위쪽 가운데의 통로(양옆은 벽 덩어리)
     door: bossDoor(),                                              // 보스 문은 대문 크기
     frontGap: { x0: -gate.w / 2, x1: gate.w / 2 },                 // 앞쪽 턱의 트인 곳(탑 입구)
     bandLines: [{ z: L.hallZ + cfg.divider.z }],                   // 홀을 가로지르는 구획 띠
-  });
+  };
+}
+
+function buildSpace() {
+  const L = layout();
+  // 보스 문 양옆의 화로: 탑의 문과 같은 규칙입니다. 봉인돼 있는 동안에는 꺼져 있고, 문이 열리면 보스 방의 색으로 켜집니다
+  // (파밍 후 로비에 막 들어선 때는 아직 봉인된 모습입니다. unsealBossGate가 깜빡이며 엽니다)
+  setBraziers(gateOpen(), [gateColor("boss"), gateColor("boss")]);
+  buildRoomArt(spaceArt(L));
   buildBossGate(L);
   buildTowerGate(L);
   // 통로 양옆의 벽 덩어리는 몸이 막힙니다(겉모습은 roomart.js가 만들었습니다)
@@ -551,7 +604,10 @@ function autoExchange() {
   const sold = { counts: Object.assign({}, game.lootKinds), value: game.lootValue };
   if (game.lootValue > 0) game.money += game.lootValue;
   game.exchanged = true;
-  startTally(sold);   // 화면이 다 밝아지면 연출이 시작됩니다(팔 것도 강화석도 없으면 아무 일도 없습니다)
+  // 화면이 다 밝아지면 결산 연출이 시작됩니다(팔 것도 강화석도 없으면 아무 일도 없습니다).
+  // 보스 문의 봉인은 결산 연출이 끝난 뒤에 풀립니다. 조작을 잠그는 연출이 없으면 화면이 밝아진 뒤 unsealDelay초에 풀립니다(updateLobby)
+  const tallying = startTally(sold, function () { gateTimer = 0; });
+  if (gatePending && !tallying) gateTimer = cfg.gates.boss.unsealDelay;
 }
 
 function useMerchant() {
@@ -763,6 +819,10 @@ export function openLobby(handlers) {
   // 카메라는 파밍과 같습니다(같은 각도와 확대, 캐릭터를 따라가고 가장자리에서 멈춤). 화면 위쪽으로는 보스 문의 문틀까지 담습니다
   frameRoom({ halfW: L.halfW, halfH: L.halfH, topHeight: bossDoor().frameHeight, backEdge: cfg.gates.boss.viewBack });
 
+  // 파밍 후 로비에 방금 들어온 때(아직 환전 전)라면 보스 문은 봉인된 모습으로 시작하고 조금 뒤에 깜빡이며 열립니다.
+  // 이미 환전을 마친 로비를 다시 여는 때(도구)는 처음부터 열려 있습니다
+  gatePending = game.lobbyStage === "after" && !game.exchanged;
+  gateTimer = -1;
   buildSpace();        // 바닥, 벽, 외곽 띠, 통로, 문 둘
   buildFacilities();
 
@@ -798,6 +858,9 @@ export function openLobby(handlers) {
 
 // 로비를 장면에서 치웁니다(탑이나 보스 방으로 갈 때). 열려 있던 로비의 창도 닫습니다
 export function closeLobby() {
+  gatePending = false;   // 봉인 해제를 기다리던 것도 그만둡니다(아래의 cancelTally가 끝남을 알려도 문을 건드리지 않게)
+  gateTimer = -1;
+  if (built) clearIgnites();
   cancelTally();   // 결산 연출이 돌고 있었다면 끝난 상태로(돈은 이미 받았습니다)
   closeConfirm();
   closeShop();
@@ -824,6 +887,11 @@ export function closeLobby() {
 // 시설을 뚫지 못하게 막고, 쓸 수 있는 거리에 있는 시설을 찾아 꼬리표에 "[E]"를 붙이고, 허수아비의 초당 피해를 잽니다
 export function updateLobby(dt) {
   if (!built) return;
+  // 보스 문의 봉인 해제를 기다리는 중이면 시간을 셉니다(화면이 다 밝아진 뒤부터)
+  if (gateTimer >= 0 && !game.inTransition) {
+    gateTimer -= dt;
+    if (gateTimer <= 0 && dt > 0) unsealBossGate(false);
+  }
   updateDummy(dt);
   blockByFacilities(player.position, CONFIG.player.radius);
   let best = null;

@@ -10,6 +10,7 @@ import { collide } from "./room.js";
 import { player } from "./player.js";
 import { spawnCoins } from "./drop.js";
 import { getModel, releaseModel, modelMaterials } from "./models.js";
+import { igniteValue, igniteClock } from "./ui/ignite.js";
 
 // ─────────────────────────────────────────────
 // 방 가운데에 놓이는 물체: 황금 상자 또는 침식 상점. 한 방에 하나만 있습니다
@@ -109,8 +110,11 @@ export function placeCenterObject(kind) {
       // 맞을 때의 흔들림: 몸통과 그 원래 자리·기울기·크기, 남은 시간, 밀리는 방향
       body: body, bodyPosition: body.position.clone(), bodyRotation: body.rotation.clone(), bodyScale: body.scale.clone(),
       shake: 0, shakeX: 0, shakeZ: 1,
+      // 등급색의 점등(ui/ignite.js): 등급이 정해지거나 바뀐 때의 시각(점등의 시계). 신화가 될 때는 떨림 뒤로 늦춥니다
+      igniteStart: igniteClock(), trembleFrom: 0, trembleTo: 0,
     };
-    paintGrade();   // 첫 등급(레어)의 색으로 시작합니다
+    paintGrade();   // 첫 등급의 색으로 시작합니다. 놓이는 순간 등급색이 깜빡이며 켜집니다
+    // (효과음 자리) 점등 시작: 상자의 등급이 정해졌을 때
   }
   mesh.castShadow = true;   // (침식 상점용. 황금 상자는 그룹이라 안의 몸통에 따로 켜 둡니다)
   scene.add(mesh);
@@ -230,6 +234,17 @@ export function hitChest(from) {
     current.flash = cfg.flashTime;
     const next = cfg.grades[current.grade];
     paintGrade();
+    // 바뀐 등급의 색이 깜빡이며 켜집니다(점등 문법). 신화(맨 위 등급)가 되면 그 전에 짧게 떨립니다:
+    // 맞을 때의 흔들림(hitShake)이 끝난 뒤에 떨기 시작하고, 떨림이 끝난 때 점등합니다(둘이 겹치지 않게)
+    const now = igniteClock();
+    if (current.grade === cfg.grades.length - 1) {
+      current.trembleFrom = now + cfg.hitShake.time;
+      current.trembleTo = current.trembleFrom + cfg.mythicTremble.time;
+      current.igniteStart = current.trembleTo;
+    } else {
+      current.igniteStart = now;
+    }
+    // (효과음 자리) 점등 시작: 상자의 등급이 바뀌었을 때
     showToast(next.name + " 등급으로 상승!");
     // (효과음 자리) 상자 등급이 올랐을 때
   }
@@ -290,7 +305,17 @@ export function updateChest(rawDt) {
   // 밀리는 방향으로 넘어가듯 기웁니다(가로축과 세로축으로 나눠 돌립니다)
   body.rotation.set(current.bodyRotation.x + current.shakeZ * lean, current.bodyRotation.y, current.bodyRotation.z - current.shakeX * lean);
   body.scale.set(current.bodyScale.x * (1 + shakeCfg.squash * 0.5 * p * p), current.bodyScale.y * (1 - shakeCfg.squash * p * p), current.bodyScale.z * (1 + shakeCfg.squash * 0.5 * p * p));
-  for (const material of current.materials) material.emissiveIntensity = current.glow + CONFIG.goldChest.flashGlow * t;
+  // 신화가 되기 직전의 떨림: 맞을 때의 흔들림이 없을 때만(또 맞으면 그 흔들림이 먼저입니다)
+  const clockNow = igniteClock();
+  if (clockNow >= current.trembleFrom && clockNow < current.trembleTo && current.shake <= 0) {
+    const tremble = CONFIG.goldChest.mythicTremble;
+    body.position.x += Math.sin(clockNow * tremble.speed) * tremble.amp;
+    body.position.z += Math.cos(clockNow * tremble.speed * 1.3) * tremble.amp;
+  }
+  // 등급색의 점등: 바닥 고리의 진하기와 몸통이 내는 빛에 곡선을 곱합니다(점등이 끝나면 1배)
+  const lit = igniteValue(clockNow - current.igniteStart);
+  current.ring.material.opacity = CONFIG.goldChest.ringOpacity * lit;
+  for (const material of current.materials) material.emissiveIntensity = (current.glow + CONFIG.goldChest.flashGlow * t) * lit;
   if (current.opening && current.openTimer <= 0) openChest();   // 이 줄 뒤로는 current가 없습니다(상자가 치워짐)
 }
 

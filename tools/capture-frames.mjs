@@ -147,7 +147,7 @@ async function main() {
     if (!SKIP_TOWER) await page.evaluate(async function () {
       const { openDoors } = await import("/src/room.js");
       const { toggleReadability } = await import("/src/debugview.js");
-      openDoors();
+      openDoors(true);   // 점등 연출 없이 바로 다 켜진 상태로
       toggleReadability();
     });
     for (const biome of SKIP_TOWER ? [] : info.biomes) {
@@ -238,7 +238,7 @@ async function main() {
         const { CONFIG } = await import("/src/config.js");
         const { game } = await import("/src/state.js");
         const { clearEnemies } = await import("/src/enemy.js");
-        const { openLobby } = await import("/src/lobby.js");
+        const { openLobby, unsealBossGate } = await import("/src/lobby.js");
         const { player } = await import("/src/player.js");
         const { mouse } = await import("/src/input.js");
         clearEnemies();
@@ -248,6 +248,7 @@ async function main() {
         game.exchanged = false;
         game.paused = true;
         openLobby({ onExit: function () {} });
+        unsealBossGate(true);   // 파밍 후의 로비: 보스 문의 봉인 해제를 연출 없이 바로(판 시작 전이면 아무 일도 없습니다)
         player.position.set(args.at.x, 0, args.at.z);
         player.rotation.y = 0;
         mouse.ndc.set(0, 0);

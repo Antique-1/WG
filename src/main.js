@@ -30,6 +30,7 @@ import { updateLobby, interactLobby } from "./lobby.js";
 import { newRun, updateRun, updateTransition } from "./run.js";
 import { initDevMode } from "./devmode.js";
 import { updateTally } from "./tally.js";
+import { updateIgnite } from "./ui/ignite.js";
 
 // ─────────────────────────────────────────────
 // 시작점: 각 기능 파일을 불러와서 매 프레임 순서대로 실행합니다.
@@ -167,6 +168,7 @@ function frame() {
   updateTransition(rawDt);   // 장소를 옮길 때의 연출(어두워짐 → 장소 바꿈 → 밝아짐. 파밍 → 로비는 그 앞에 느려짐)
 
   // 연출은 히트 스톱 중에도 계속 흘러가야 하므로 실제 시간(rawDt)으로 갱신
+  updateIgnite(rawDt);   // 점등의 시계(문, 화로, 황금 상자가 이 시계로 깜빡입니다. 그것들을 갱신하기 전에 올립니다)
   updateSwingEffect(rawDt);
   updateChest(rawDt);
   updateAreaFx(rawDt);
