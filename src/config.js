@@ -177,14 +177,16 @@ export const CONFIG = {
     ],
     sellPrice: 50,             // 상인에게 팔 때 받는 돈(디렉터, 2026-11-22: 처음 지시의 시작값 25에서 50으로. 선택지 한 번 가격 base.drawPrice와 같습니다)
     // 얻는 곳(한 판 평균 3 ~ 4개가 목표. 시뮬레이터로 맞춘 값)
-    mobChance: 0.085,          // 일반 몹(mobKinds)이 죽을 때 1개를 떨어뜨릴 확률
+    mobChance: 0.085,          // 일반 몹(mobKinds)이 죽을 때 1개를 떨어뜨릴 확률. 디렉터, 2026-11-22: 한 판 평균 3 ~ 4개가 맞으므로 이 값과 제단 20%로 확정
+                               // (시뮬레이터: 보통 실력 평균 약 3.1개, 잘하는 실력 약 3.8개)
     mobKinds: ["melee", "lunger"],   // 강화석을 떨어뜨리는 몹의 종류(근접, 돌진). 엘리트, 보스, 허수아비는 떨어뜨리지 않습니다
     // 침식 제단에서는 결과의 하나로 2개가 나옵니다(아래 altar.outcomes의 kind "stone")
     resultTime: 0.5,           // 상인 창에서 썼을 때 "+2"가 커졌다 돌아오는 연출의 시간(초). 클릭하면 건너뜁니다
-    // 조각과 가방 아이콘의 겉모습. look에 아래 looks의 이름을 적습니다(후보 셋. 디렉터가 보고 정함).
+    // 조각과 가방 아이콘의 겉모습. look에 아래 looks의 이름을 적습니다.
+    //   디렉터, 2026-11-22: 후보 셋 가운데 B(올리브 모루)로 확정. 나머지 둘은 견줘 볼 수 있게 남겨 둡니다
     //   색은 강조색(금, 보라, 흰색), 등급색, 자홍(보스 전용), 동 / 은 / 금, 바이옴의 조명색(135 ~ 210도)과 겹치지 않아야 합니다.
     //   shape: 조각의 모양(drop.js) / icon: 가방 아이콘의 모양(bag.js) / color: 색 / glow: 스스로 빛나는 세기 / scale: 크기 배수(drop.size에 곱함)
-    look: "whetstone",
+    look: "anvil",
     looks: {
       whetstone: { label: "A. 연두 숫돌", shape: "block", icon: "stoneBlock", color: 0xb4e04a, glow: 0.7, scale: 1.25 },    // 밝은 연두의 납작한 직육면체(숫돌)
       anvil: { label: "B. 올리브 모루", shape: "anvil", icon: "stoneAnvil", color: 0x9fb23c, glow: 0.55, scale: 1.25 },      // 탁한 연두의 모루(위가 넓고 아래가 좁은 두 단)
