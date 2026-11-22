@@ -168,9 +168,11 @@ export function collide(pos, radius) {
 // 3D 화면에는 글자를 바로 쓸 수 없어서, 보이지 않는 캔버스(그림판)에 글자를 그린 뒤
 // 그 그림을 항상 카메라를 바라보는 판(Sprite)에 붙입니다
 // wide: 팻말의 가로 배수(적지 않으면 1 = 가로 4칸). 글이 긴 팻말은 1.5처럼 넓힙니다(로비의 시설 꼬리표가 씁니다. lobby.js)
-// icon: 방 종류의 이름("normal", "elite", "gold", "altar"). 주면 글 왼쪽에 그 방 종류의 아이콘을 같은 색으로 그립니다(탑의 문 팻말)
+// icon: 방 종류의 이름("normal", "elite", "gold", "altar"). 주면 글 왼쪽에 그 방 종류의 아이콘을 같은 색으로 그립니다.
+//       글이 비어 있으면("") 아이콘만 있는 정사각형 팻말이 됩니다(탑의 문 팻말. 디렉터, 2026-11-22: 방 종류는 아이콘으로만 알립니다)
 // 겉모습은 UI 키트의 꼬리표(문 팻말형)입니다: 어두운 판(UI 토큰의 panel. 지금 바이옴의 색) + 색 테두리 + 같은 색 글자, 직각
 export function makeLabel(text, cssColor, wide = 1, icon = null) {
+  if (icon && text === "") return makeIconLabel(cssColor, icon);
   const width = Math.round(256 * wide);
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -212,6 +214,33 @@ export function makeLabel(text, cssColor, wide = 1, icon = null) {
   texture.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false }));
   sprite.scale.set(4 * wide, 1, 1);
+  return sprite;
+}
+
+// 아이콘만 있는 정사각형 팻말: 어두운 판 + 색 테두리 + 같은 색의 방 종류 아이콘. 크기는 placeLabel이 정합니다(env.door.labelIconSize)
+function makeIconLabel(cssColor, icon) {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = uiTokens("farm").panel;
+  ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = cssColor;
+  ctx.lineWidth = 9;
+  ctx.strokeRect(4.5, 4.5, size - 9, size - 9);
+  // 아이콘: 24 × 24 칸의 선 그림을 판의 가운데에 크게
+  const draw = 84;
+  ctx.translate((size - draw) / 2, (size - draw) / 2);
+  ctx.scale(draw / 24, draw / 24);
+  ctx.lineWidth = 2.4;
+  ctx.lineJoin = "miter";
+  for (const d of roomIconPaths(icon)) ctx.stroke(new Path2D(d));
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false }));
+  sprite.userData.iconOnly = true;
+  sprite.scale.set(CONFIG.env.door.labelIconSize, CONFIG.env.door.labelIconSize, 1);
   return sprite;
 }
 
@@ -304,7 +333,7 @@ export function buildRoom(options = {}) {
 
     const look = makeDoorLook(x, -room.halfH, info.color);
 
-    const label = makeLabel(info.label, hexToCss(info.color), 1, doorKind);   // 방 종류의 아이콘과 같이
+    const label = makeLabel("", hexToCss(info.color), 1, doorKind);   // 글 없이 방 종류의 아이콘만(색은 방 종류 색)
     placeLabel(label, x);
     roomGroup.add(label);
 
@@ -318,7 +347,11 @@ function placeLabel(label, x) {
   const cfg = CONFIG.env.door;
   // labelInside가 켜져 있으면 언제나 문 안쪽에 놓습니다(2026-11-22: 문에서 떨어져 있어도 팻말이 화면 위로 잘리지 않게.
   // 화면 가운데의 문 안내 문구를 없앤 뒤로는 팻말이 문 뒤의 방 종류를 알리는 유일한 글입니다)
-  if (cfg.labelInside || isRoomFraming()) {
+  if (label.userData.iconOnly) {
+    // 아이콘만 있는 정사각형 팻말: 문 안쪽(문이 뚫린 자리의 앞)에 놓습니다
+    label.position.set(x, cfg.labelInsideY, -room.halfH + 0.3);
+    label.scale.set(cfg.labelIconSize, cfg.labelIconSize, 1);
+  } else if (cfg.labelInside || isRoomFraming()) {
     label.position.set(x, cfg.labelInsideY, -room.halfH + 0.3);
     label.scale.set(cfg.labelInsideWidth, cfg.labelInsideWidth / 4, 1);
   } else {
@@ -336,7 +369,7 @@ export function setDoorKinds(kinds) {
     const info = roomInfo(door.kind);
     roomGroup.remove(door.label);
     disposeObject(door.label);
-    door.label = makeLabel(info.label, hexToCss(info.color), 1, door.kind);
+    door.label = makeLabel("", hexToCss(info.color), 1, door.kind);
     roomGroup.add(door.label);
   });
   repaintRoom();   // 문의 겉모습을 새 종류의 색으로 다시 그리고 팻말의 자리를 잡습니다
