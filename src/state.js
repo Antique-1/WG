@@ -26,8 +26,8 @@ function initialGame() {
     // 지금 어느 단계인지(run.js가 바꿉니다):
     //   "lobby"(로비) → "farming"(탑 파밍) → "ending"(파밍이 끝나 로비로 넘어가는 짧은 연출) → "lobby" → "boss"(보스전) → "result"(결과)
     phase: "lobby",
-    lobbyStage: "start", // 로비가 판의 어느 쪽인지: "start"(판 시작 전. 캐릭터 교체 가능) / "after"(파밍 후. 환전소와 상인을 쓰고 출구는 보스로)
-    exchanged: false,   // 파밍 후 로비의 환전소에서 재화를 돈으로 바꿨는지. 바꾸기 전까지 가방이 화면에 남습니다
+    lobbyStage: "start", // 로비가 판의 어느 쪽인지: "start"(판 시작 전. 캐릭터 교체 가능) / "after"(파밍 후. 상인을 쓰고 보스 문으로 나감)
+    exchanged: false,   // 이번 판의 재화를 돈으로 바꿨는지. 파밍 후 로비에 들어설 때 자동으로 바뀝니다(lobby.js). 그 뒤로는 가방이 보이지 않습니다
     timeScale: 1,       // "ending" 동안의 게임 속도(1 → 0). 다른 단계에서는 쓰지 않습니다
     character: "sword", // 이번 판의 캐릭터 (CONFIG.characters의 이름). 판을 시작할 때 run.js가 고른 것으로 바꿉니다
     floor: 1,
@@ -50,7 +50,7 @@ function initialGame() {
 
     // 탑에서 번 것. 탑에서는 돈(환금 아이템)만 법니다
     lootCount: 0,       // 모은 환금 아이템 개수
-    lootValue: 0,       // 모은 환금 아이템의 값 합계 (로비의 환전소에서 이만큼의 돈이 됨)
+    lootValue: 0,       // 모은 환금 아이템의 값 합계 (로비에 들어설 때 이만큼의 돈이 됨)
     lootKinds: {},      // 재화별로 모은 개수. 예: { copper: 120, silver: 14, gold: 2 }. 가방(HUD)의 칸에 보여 줍니다(재화는 CONFIG.loot.coins). 돈은 lootValue로 셉니다
     lootPickups: [],    // 방금 주운 것들의 알림 { kind, value, x, y, z }. progress.js의 addLoot가 적고, lootbag.js가 읽어서 날아가는 연출을 만든 뒤 비웁니다
     hitLossSeq: 0,      // 맞아서 시간을 잃은 횟수. 값이 바뀌면 시계(clock.js)가 피격 연출을 냅니다(player.js의 hitPlayer가 올림)

@@ -68,7 +68,7 @@ import { newRun, updateRun, updateTransition } from "./run.js";
 //   shop.js     로비의 상인 창 (선택지 3개 중 하나를 돈을 내고 고르기)
 //   record.js   기록과 캐릭터 해금 저장 (localStorage)
 //   character.js 캐릭터 교체 창
-//   lobby.js    로비 (걸어 다니는 공간과 시설 넷: 환전소, 상인, 캐릭터 교체, 출구)
+//   lobby.js    로비 (걸어 다니는 공간. 시설: 캐릭터 교체, 안내판, 상인, 허수아비. 문 둘: 탑 입구, 보스 문)
 //   run.js      한 판의 흐름 (로비 → 파밍 → 로비 → 보스 → 결과)
 // ─────────────────────────────────────────────
 

@@ -24,7 +24,7 @@ import { openLobby, closeLobby } from "./lobby.js";
 //   newRun()            새 판: 로비(phase = "lobby", lobbyStage = "start"). 게임을 켰을 때와 결과 화면에서 R을 눌렀을 때
 //   로비의 출구         → (화면이 어두워짐) → startFarming()  탑 1층부터 파밍(phase = "farming") → 밝아지며 "탑 1층"
 //   타이머 0            → beginEnding()   짧은 연출(phase = "ending": 게임 속도 1 → 0 → 화면이 어두워짐)
-//                       → enterLobby("after")  로비(phase = "lobby", lobbyStage = "after"). 환전소 → 상인 → 출구
+//                       → enterLobby("after")  로비(phase = "lobby", lobbyStage = "after"). 자동 환전 → 상인 → 보스 문
 //   로비의 출구         → (화면이 어두워짐) → startBoss()     보스전(phase = "boss") → 밝아지며 "보스"
 //   보스 처치 또는 타이머 0 → finishRun()  결과(phase = "result")
 //   R 키                → newRun()
@@ -151,7 +151,7 @@ export function startRun(characterId) {
 }
 
 // 파밍 종료(타이머 0): 번 것을 확정하고 로비로 넘어가는 연출을 시작합니다.
-// 재화는 여기서 돈으로 바꾸지 않습니다. 로비의 환전소에서 바꿉니다
+// 재화는 여기서 돈으로 바꾸지 않습니다. 로비에 들어설 때 자동으로 바뀝니다(lobby.js의 autoExchange)
 function beginEnding() {
   printRunLog();       // 확인용: 층별 방 클리어 시간과 맞아서 잃은 시간을 콘솔에 찍습니다(runlog.js)
   game.phase = "ending";

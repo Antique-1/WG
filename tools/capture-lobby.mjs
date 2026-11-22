@@ -97,17 +97,13 @@ async function main() {
     console.log("1) 판 시작 전의 로비");
     let s = await state();
     check("게임을 켜면 로비(판 시작 전)", s.phase === "lobby" && s.stage === "start", { phase: s.phase, stage: s.stage });
-    check("로비의 크기: 가로 40, 세로는 홀 24 + 통로 8", s.roomW === 40 && s.roomH === 32, [s.roomW, s.roomH]);
+    check("로비의 크기: 가로 30, 세로는 홀 24 + 통로 8", s.roomW === 30 && s.roomH === 32, [s.roomW, s.roomH]);
     const spawnStart = await position();
     check("판 시작 전: 캐릭터는 홀 아래쪽 가운데에 나타남", Math.abs(spawnStart.x) < 0.5 && spawnStart.z > 10 && spawnStart.z < 14.5, spawnStart);
     check("시계는 숨고 다음 목적지가 보임", !s.clock && s.goal === "1층부터", { clock: s.clock, goal: s.goal });
     check("가방은 숨고 선택지 목록이 보임", !s.bag && s.perkList && !s.hints, { bag: s.bag, perkList: s.perkList, hints: s.hints });
     await shoot("start");
 
-    await standAt(spots.exchange.x, spots.exchange.z);
-    await pressE();
-    s = await state();
-    check("판 시작 전: 환전소는 비활성(안내만 뜸)", s.money === 0 && !s.exchanged && s.toast.indexOf("환전할 재화가 없습니다") === 0, s.toast);
     await standAt(spots.merchant.x, spots.merchant.z);
     await pressE();
     s = await state();
@@ -181,9 +177,9 @@ async function main() {
     await shoot("dummy_gap");
 
     // 통로 양옆의 벽 덩어리: 안에 세워도 밖으로 밀려납니다
-    await standAt(-12, -12);
+    await standAt(-10, -12);
     const pushed = await position();
-    check("통로 양옆의 벽은 몸이 막힘", pushed.z > -8.2 || pushed.x > -6.2, pushed);
+    check("통로 양옆의 벽은 몸이 막힘", pushed.z > -8.2 || pushed.x > -5.2, pushed);
 
     await standAt(spots.guide.x, spots.guide.z);
     await pressE();
@@ -247,11 +243,11 @@ async function main() {
     await page.waitForTimeout(1500);
     s = await state();
     check("연출이 끝나면 로비(파밍 후)이고 화면이 다시 밝음", s.phase === "lobby" && s.stage === "after" && s.fade === 0, { phase: s.phase, stage: s.stage, fade: s.fade });
-    check("돈은 아직 0이고 재화가 가방에 남아 있음", s.money === 0 && s.loot === 530 && s.bag, { money: s.money, loot: s.loot, bag: s.bag });
+    check("로비에 들어서면 재화가 자동으로 돈이 되고 가방이 사라짐", s.money === 530 && s.exchanged && !s.bag && s.toast.indexOf("환전:") === 0, { money: s.money, bag: s.bag, toast: s.toast });
     check("시계는 숨고 다음 목적지는 보스", !s.clock && s.goal === "다음: 보스", { clock: s.clock, goal: s.goal });
     const spawnAfter = await position();
     check("파밍 후: 캐릭터는 탑 입구(계단 위)에 나타남", Math.abs(spawnAfter.x) < 0.5 && spawnAfter.z > 14.5, spawnAfter);
-    await page.waitForTimeout(3500);   // 가방으로 날아가는 아이콘이 다 들어갈 때까지
+    await page.waitForTimeout(600);
     await shoot("after");
 
     await standAt(spots.character.x, spots.character.z);
@@ -263,25 +259,6 @@ async function main() {
     await pressE();
     s = await state();
     check("파밍 후: 탑 입구는 잠김(안내만 뜸)", s.phase === "lobby" && s.toast.indexOf("탑에는 한 판에 한 번만") === 0, s.toast);
-
-    await standAt(spots.bossGate.x, spots.bossGate.z);
-    await pressE();
-    s = await state();
-    check("환전하지 않고 보스 문 → 확인 창", s.confirm && s.paused && s.phase === "lobby", { confirm: s.confirm, paused: s.paused });
-    await shoot("exit_confirm");
-    await page.locator("#lobbyStay").click();
-    await page.waitForTimeout(200);
-    s = await state();
-    check("돌아가기 → 로비에 그대로", !s.confirm && !s.paused && s.phase === "lobby");
-
-    await standAt(spots.exchange.x, spots.exchange.z);
-    await pressE();
-    await page.waitForTimeout(500);
-    s = await state();
-    check("환전소 → 재화가 돈이 되고 가방이 사라짐", s.money === 530 && s.exchanged && !s.bag, { money: s.money, bag: s.bag, toast: s.toast });
-    await pressE();
-    s = await state();
-    check("다시 환전할 수 없음", s.money === 530 && s.toast === "이미 환전했습니다", s.toast);
 
     await standAt(spots.merchant.x, spots.merchant.z);
     await pressE();
@@ -313,7 +290,7 @@ async function main() {
     await shoot("enter_boss");
     await page.waitForTimeout(600);
     s = await state();
-    check("보스 문(파밍 후) → 보스전(확인 창 없이)", s.phase === "boss" && s.enemies === 1 && s.time >= 59, { phase: s.phase, enemies: s.enemies, time: s.time });
+    check("보스 문(파밍 후) → 보스전", s.phase === "boss" && s.enemies === 1 && s.time >= 59, { phase: s.phase, enemies: s.enemies, time: s.time });
     check("보스전 HUD: 시계와 조작 안내가 보이고 목적지와 가방은 숨음", s.clock && s.hints && s.goal === null && !s.bag, { clock: s.clock, hints: s.hints, goal: s.goal, bag: s.bag });
 
     // ── 3) 결과와 새 판 ──

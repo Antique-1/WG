@@ -21,24 +21,24 @@ import { openCharacterSelect, closeCharacterSelect } from "./character.js";
 // 로비(디렉터, 2026-11-22): 판을 시작할 때와 파밍이 끝난 뒤에 들르는 걸어 다니는 공간. 그전의 기지 화면(방 위에 뜨는 창)을 대신합니다.
 // 탑 안이 아닌 고정 공간입니다. 겉모습(2026-11-22 로비 아트): "따뜻한 쉼터". 형태, 재질, 빛의 규칙은 탑과 같고 색만 다릅니다.
 //   바닥, 벽, 외곽 띠, 문틀, 타일별 조명은 탑의 방과 같은 코드(roomart.js)가 로비 팔레트(CONFIG.env.biomes.lobby)로 그립니다.
-//   이 파일은 시설의 형태와 시설의 빛만 그립니다. 빛은 시설에 모읍니다(환전소의 그릇과 상인의 등이 가장 밝은 두 곳)
+//   이 파일은 시설의 형태와 시설의 빛만 그립니다. 빛은 시설에 모읍니다(상인의 등이 가장 밝은 곳. 환전소의 그릇은 환전소와 같이 없앴습니다)
 //   로비에 있는 동안에는 CONFIG.env.biome이 "lobby"이고, 로비를 닫을 때 탑의 바이옴으로 되돌립니다(보스 방이 로비 색으로 나오지 않게)
 //
 // 판의 흐름: 로비(판 시작 전) → 탑 파밍 → 로비(파밍 후) → 보스 → 결과. 로비가 어느 쪽인지는 game.lobbyStage에 있습니다
-//   "start"  판 시작 전: 캐릭터 교체를 쓸 수 있고, 환전소와 상인은 비활성(돈과 재화가 없음). 탑 입구가 열려 있고 보스 문은 봉인
-//   "after"  파밍 후:    환전소 → 상인 → 보스 문 순서로 씁니다. 캐릭터 교체는 잠기고 탑 입구는 닫힙니다
+//   "start"  판 시작 전: 캐릭터 교체를 쓸 수 있고, 상인은 비활성(돈이 없음). 탑 입구가 열려 있고 보스 문은 봉인
+//   "after"  파밍 후:    들어서는 순간 가방의 재화가 자동으로 돈이 됩니다(환전소는 없앴습니다. 디렉터, 2026-11-22).
+//                        상인 → 보스 문 순서로 씁니다. 캐릭터 교체는 잠기고 탑 입구는 닫힙니다
 //
 // 배치(디렉터, 2026-11-22 세로 축): 아래 = 탑 입구(내려가는 계단), 위 = 보스 문(홀 위쪽 가운데의 좁은 통로 끝).
-//   시설은 두 줄: 아래 줄 = 캐릭터 교체(왼쪽), 안내판(오른쪽) / 위 줄 = 상인(왼쪽), 허수아비(가운데), 환전소(오른쪽).
+//   시설은 2 × 2: 아래 줄 = 캐릭터 교체(왼쪽), 안내판(오른쪽) / 위 줄 = 상인(왼쪽), 허수아비(오른쪽).
 //   좌표: 방 전체(홀 + 통로)의 한가운데가 (0, 0), -z가 위(보스 문), +z가 아래(탑 입구). CONFIG의 자리는 홀의 좌표라 layout().hallZ를 더합니다
 //
 // 시설(자리와 크기는 CONFIG.lobby.facilities)과 문 둘(gates). interactRadius 안에 서면 꼬리표가 "[E] 이름"으로 바뀌고 E로 엽니다
-//   환전소(exchange)        가방의 재화를 돈으로 바꿉니다(지금은 즉시). 탑 안의 침식 제단(altar.js)과 다른 시설입니다
 //   상인(merchant)          선택지 3개 중 하나를 돈으로 고르는 창을 엽니다(shop.js의 화면과 규칙을 그대로 씁니다)
 //   캐릭터 교체(character)  해금된 캐릭터 가운데 고르는 창을 엽니다(character.js)
 //   안내판(guide)           게임 설명 창을 엽니다(글은 CONFIG.lobby.guideText. 언제나 쓸 수 있습니다)
 //   탑 입구(towerGate)      판 시작 전에 열려 있습니다(탑 1층으로). 파밍 후에는 닫힙니다
-//   보스 문(bossGate)       파밍 후에 열립니다(보스 방으로. 환전하지 않은 재화가 있으면 확인 창). 판 시작 전에는 봉인
+//   보스 문(bossGate)       파밍 후에 열립니다(보스 방으로). 판 시작 전에는 봉인
 //   나가는 일은 run.js가 합니다(openLobby에 넘겨받은 함수 하나. 어디로 가는지는 run.js가 game.lobbyStage로 정합니다)
 //
 // 허수아비(dummy): 때려 보며 초당 피해를 확인하는 표적. 로비에서는 공격과 구르기를 탑과 똑같이 할 수 있습니다(메인 루프).
@@ -157,13 +157,10 @@ function footprint(f) {
   return { x0: f.x - f.w / 2, x1: f.x + f.w / 2, z0: z - f.d / 2, z1: z + f.d / 2 };
 }
 
-// 시설이 바닥에 비추는 빛의 자리(타일별 조명의 광원). 환전소의 그릇, 상인의 등 둘, (판 시작 전에만) 캐릭터 거치대
+// 시설이 바닥에 비추는 빛의 자리(타일별 조명의 광원). 상인의 등 둘, (판 시작 전에만) 캐릭터 거치대
 function facilityLights() {
   const power = cfg.art.lights;
   const lights = [];
-  const ex = cfg.facilities.exchange;
-  const exRect = footprint(ex);
-  lights.push({ x: ex.x, z: (exRect.z0 + exRect.z1) / 2, power: power.exchange.power, range: power.exchange.range });
   const me = cfg.facilities.merchant;
   const meRect = footprint(me);
   for (const x of lanternXs(me)) lights.push({ x: x, z: meRect.z1 - 0.45, power: power.merchant.power, range: power.merchant.range });
@@ -310,39 +307,11 @@ function buildSpace() {
 }
 
 // ── 시설 ──
-// 시설마다 윤곽이 다릅니다(멀리서도 어느 시설인지 구분되게): 환전소 = 낮은 계산대와 빛나는 그릇, 상인 = 사람과 등 둘, 캐릭터 교체 = 무기가 선 판
+// 시설마다 윤곽이 다릅니다(멀리서도 어느 시설인지 구분되게): 안내판 = 선 돌판, 상인 = 사람과 등 둘, 캐릭터 교체 = 무기가 선 판
 
 // gate: 문이면 true(꼬리표가 탑의 문 팻말과 같은 크기이고, 몸을 막는 일은 방의 벽이 합니다)
 function addFacility(id, rect, labelAt, gate = false) {
   facilities.push({ id: id, rect: rect, labelAt: labelAt, gate: gate, label: null, labelKey: "" });
-}
-
-// 환전소: 낮은 사각 계산대 + 가운데의 원형 그릇(재화가 모이고 빛이 나는 곳. 원은 빛에만 씁니다)
-function buildExchange() {
-  const ex = cfg.facilities.exchange;
-  const rect = footprint(ex);
-  const z = (rect.z0 + rect.z1) / 2;
-  const t = tokens();
-  addContact(lobbyGroup, rect);
-  addBlock(lobbyGroup, ex.x, z, ex.w, ex.h, ex.d);
-  // 계산대 앞면의 장식 선
-  addFlat(lobbyGroup, ex.x, ex.h - 0.17, rect.z1 + 0.011, ex.w - 0.3, 0.06, 0.02, shade(t.trim, cfg.art.lineBright));
-  // 그릇: 위가 넓은 낮은 원통. 원통의 면: 옆, 윗면, 아랫면
-  const side = new THREE.MeshBasicMaterial({ color: shade(t.wall, cfg.art.blockSide) });
-  const rim = new THREE.MeshBasicMaterial({ color: shade(t.wall, cfg.art.blockTop) });
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.42, 0.26, 28), [side, rim, side]);
-  bowl.position.set(ex.x, ex.h + 0.13, z);
-  lobbyGroup.add(bowl);
-  // 그릇 안의 빛: 조명색의 원판 + 한가운데의 가장 밝은 점(탑의 불꽃처럼 몸체와 심지)
-  const light = new THREE.Mesh(new THREE.CircleGeometry(0.43, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: glowColor() }));
-  light.position.set(ex.x, ex.h + 0.262, z);
-  markGlow(light);
-  lobbyGroup.add(light);
-  const core = new THREE.Mesh(new THREE.CircleGeometry(0.2, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: t.flameCore }));
-  core.position.set(ex.x, ex.h + 0.264, z);
-  markGlow(core);
-  lobbyGroup.add(core);
-  addFacility("exchange", rect, { x: ex.x, y: cfg.labelHeight, z: z });
 }
 
 // 상인: 상인의 자리(캐릭터는 임시 도형) + 낮고 굵은 진열대 + 진열대 양 끝의 등 둘
@@ -469,7 +438,6 @@ function buildGuide() {
 
 function buildFacilities() {
   const L = layout();
-  buildExchange();
   buildMerchant();
   buildGuide();
   const rack = buildRack();
@@ -499,12 +467,6 @@ function facilityState(id) {
     return { ok: true, text: gate.name + " · " + gate.labels.after };
   }
   const name = cfg.facilities[id].name;
-  if (id === "exchange") {
-    if (!after) return { ok: false, text: name + " (비활성)", why: "환전할 재화가 없습니다. 탑에 다녀오면 열립니다" };
-    if (game.exchanged) return { ok: false, text: name + " (환전 완료)", why: "이미 환전했습니다" };
-    if (game.lootValue <= 0) return { ok: false, text: name + " (재화 없음)", why: "환전할 재화가 없습니다" };
-    return { ok: true, text: name };
-  }
   if (id === "merchant") {
     if (!after) return { ok: false, text: name + " (비활성)", why: "아직 돈이 없습니다. 탑에 다녀오면 열립니다" };
     return { ok: true, text: name };
@@ -578,14 +540,16 @@ function resume() {
   refreshLabels();
 }
 
-function useExchange() {
-  // 지금은 즉시 바꿉니다(연출은 뒤 단계). 돈은 여기서 처음 생깁니다
-  const text = coinsText(game.lootKinds);
-  game.money += game.lootValue;
+// 자동 환전(디렉터, 2026-11-22: 환전소를 없앰): 파밍이 끝나 로비에 들어서는 순간 가방의 재화가 전부 돈이 됩니다. 돈은 여기서 처음 생깁니다.
+// openLobby가 파밍 후의 로비를 열 때 한 번 부릅니다(그전에는 환전소 앞에서 E를 눌러야 했습니다)
+function autoExchange() {
+  if (game.lobbyStage !== "after" || game.exchanged) return;
+  if (game.lootValue > 0) {
+    game.money += game.lootValue;
+    showToast("환전: " + coinsText(game.lootKinds) + " → 돈 " + game.lootValue);
+    // (효과음 자리) 재화가 돈이 됐을 때
+  }
   game.exchanged = true;
-  showToast("환전: " + text + " → 돈 " + game.lootValue);
-  // (효과음 자리) 환전했을 때
-  refreshLabels();
 }
 
 function useMerchant() {
@@ -629,32 +593,6 @@ function leave() {
   if (exitHandler) exitHandler();
 }
 
-function useBossGate() {
-  // 환전하지 않은 재화가 있으면 한 번 묻습니다(나가면 그 재화는 돈이 되지 못합니다)
-  const unsold = game.lobbyStage === "after" && !game.exchanged && game.lootValue > 0;
-  if (!unsold) {
-    leave();
-    return;
-  }
-  game.paused = true;
-  let html = "";
-  html += "<h1>" + cfg.gates.boss.name + "</h1>";
-  html += "<p>환전하지 않은 재화가 있습니다. 그래도 나갈까요?</p>";
-  html += '<p class="money">' + coinsText(game.lootKinds) + " (값 " + game.lootValue + ")</p>";
-  html += '<div class="items">';
-  html += '<button class="primary" id="lobbyStay">돌아가기</button>';
-  html += '<button class="primary" id="lobbyLeave">그래도 나가기</button>';
-  html += "</div>";
-  html += '<p class="note">나가면 보스 방으로 갑니다. 환전하지 않은 재화는 돈이 되지 않습니다</p>';
-  confirmEl.innerHTML = html;
-  document.getElementById("lobbyStay").addEventListener("click", function () {
-    closeConfirm();
-    resume();
-  });
-  document.getElementById("lobbyLeave").addEventListener("click", leave);
-  confirmEl.classList.add("show");
-}
-
 // E 키를 눌렀을 때(메인 루프가 로비에서만 부릅니다): 가까이 있는 시설을 엽니다. 쓸 수 없는 시설이면 이유를 알려 줍니다
 export function interactLobby() {
   if (!built || game.paused || !nearId) return;
@@ -664,12 +602,11 @@ export function interactLobby() {
     return;
   }
   // (효과음 자리) 시설을 열었을 때
-  if (nearId === "exchange") useExchange();
-  else if (nearId === "merchant") useMerchant();
+  if (nearId === "merchant") useMerchant();
   else if (nearId === "character") useCharacter();
   else if (nearId === "guide") useGuide();
   else if (nearId === "towerGate") leave();      // 판 시작 전에만 열려 있습니다(탑 1층으로)
-  else if (nearId === "bossGate") useBossGate();
+  else if (nearId === "bossGate") leave();       // 파밍 후에만 열려 있습니다(보스 방으로)
 }
 
 // ── 허수아비 ──
@@ -855,6 +792,7 @@ export function openLobby(handlers) {
   player.visible = true;
   nearId = null;
   built = true;
+  autoExchange();      // 파밍 후라면 가방의 재화를 돈으로 바꿉니다
   refreshLabels();
 }
 
