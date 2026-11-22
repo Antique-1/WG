@@ -15,6 +15,7 @@ import "./perkcard.css";
 //   석판 틀  구워 둔 그림(public/ui/stone_frame.png. tools/bake-stone.mjs)을 9-슬라이스로. 질감 필터를 실시간으로 돌리지 않습니다
 //   네온     SVG 3겹: 번짐(흐림, 석판 영역으로 잘림) → 관(등급 색) → 심지(등급 색에 흰색을 섞은 색). 홈을 따라 한 바퀴 돌고 위쪽 가운데에서 뇌문 4칸
 //   안쪽 면  계열 배지와 세트 진행도, 역할 마크, 이름, 효과문, 세트 보너스 상자, 등급 (신화는 배경과 글자 사이에 불씨의 층)
+// 안쪽 면은 네온 빛을 받아 밝아지고, 글자는 그 뒤에 위에서 아래로 나타납니다(CONFIG.ui.perkCard.textReveal. 석판 틀은 처음부터 보입니다)
 // 등급이 드물수록 연출이 큽니다: 전부 점등 + 맥동 / 전설은 뇌문 반짝임 + 금빛 스윕 / 신화는 전용 등장 연출(CONFIG.ui.mythicReveal)
 // 치수는 시안과 같은 260 × 372칸이고, 스타일(perkcard.css)이 카드의 폭(--pcW)에 맞춰 통째로 키웁니다.
 // 이 파일은 카드의 HTML만 만듭니다. 고르기, 리롤, 건너뛰기는 shop.js가 맡습니다
@@ -103,7 +104,7 @@ export function pipsHtml(count, newAt, numberLit) {
 // 세트 보너스 상자: 모든 계열 카드에 언제나 나옵니다. 달성한 단계는 밝게, 이 카드로 달성되는 단계는 금색, 먼 단계는 흐리게
 function setBoxHtml(familyKey, own, reached) {
   const family = CONFIG.base.families[familyKey];
-  let html = '<span class="pcSet' + (reached ? " gold" : "") + '"><span class="pcSetHead">' + familyIconHtml(familyKey) + "<b>세트 보너스</b></span>";
+  let html = '<span class="pcSet pcBlk' + (reached ? " gold" : "") + '" style="--i:3"><span class="pcSetHead">' + familyIconHtml(familyKey) + "<b>세트 보너스</b></span>";
   for (const tier of family.tiers) {
     const state = own >= tier.count ? " got" : reached === tier.count ? " hit" : "";
     html += '<span class="pcTier' + state + '"><span class="tn">' + tier.count + "</span><span>" + effectHtml(tier.bonus) + "</span></span>";
@@ -111,8 +112,25 @@ function setBoxHtml(familyKey, own, reached) {
   return html + "</span>";
 }
 
-// 카드 한 장의 HTML. choice: { perk, rarity }, index: 놓이는 차례(점등의 엇갈림), intro: 등장 연출을 보여 줄지(false면 켜진 상태로 바로)
-export function perkCardHtml(choice, index, intro) {
+// 네온의 점등(perkcard.css의 pcIgnite)에서 마지막 깜빡임이 끝나 빛이 안정되는 때(점등 시간에 대한 비율). 키프레임의 44%와 같은 값입니다(같이 고칩니다)
+const IGNITE_STABLE = 0.44;
+
+// 등장 연출의 시간표(초). index: 카드의 차례, rarity: 등급, mode: "full" 전체 / "quick" 짧게 / "none" 없음, blocks: 순차 등장하는 블록의 수
+//   igniteAt 네온이 켜지기 시작하는 때 / textAt 첫 블록이 나타나기 시작하는 때 / done 안쪽 면의 내용이 다 보이는 때
+// shop.js도 이 값으로 "언제부터 클릭이 고르기인가"를 정합니다
+export function revealTimes(index, rarity, mode, blocks) {
+  const card = CONFIG.ui.perkCard;
+  const text = card.textReveal;
+  const igniteAt = rarity === 3 ? CONFIG.ui.mythicReveal.igniteAt : index * card.igniteStagger;   // 신화는 균열 → 흔들림 → 섬광 뒤에 켜집니다
+  if (mode === "none") return { igniteAt: 0, textAt: 0, done: 0 };
+  if (mode === "quick") return { igniteAt: igniteAt, textAt: igniteAt, done: igniteAt + text.quick };
+  const textAt = igniteAt + card.igniteTime * IGNITE_STABLE;
+  return { igniteAt: igniteAt, textAt: textAt, done: textAt + (Math.max(1, blocks || 5) - 1) * text.stagger + text.block };
+}
+
+// 카드 한 장의 HTML. choice: { perk, rarity }, index: 놓이는 차례(점등의 엇갈림),
+// mode: 등장 연출. "full" 전체(안쪽 면이 네온과 같이 깜빡이며 밝아진 뒤 내용이 위에서 아래로) / "quick" 짧게(밝아지기만) / "none" 없음(켜진 상태로 바로)
+export function perkCardHtml(choice, index, mode) {
   const perk = choice.perk;
   const grade = CONFIG.grades[choice.rarity];
   const core = CONFIG.ui.perkCard.cores[choice.rarity];
@@ -121,11 +139,19 @@ export function perkCardHtml(choice, index, intro) {
   const reveal = CONFIG.ui.mythicReveal;
   const card = CONFIG.ui.perkCard;
 
-  let style = "--c:" + grade.css + ";--core:" + core + ";--spill:" + rgba(grade.css, 0.14) + ";--delay:" + (index * card.igniteStagger) + "s";
+  const text = card.textReveal;
+  // 순차 등장하는 블록의 수: 계열 배지와 역할, 이름, 효과문, (세트 보너스 상자), 등급
+  const blocks = perk.family ? 5 : 4;
+  const times = revealTimes(index, choice.rarity, mode, blocks);
+  // 네온(pcIgnite)과 안쪽 면의 빛 반응(pcLit)이 같은 값(--igniteAt, --igniteTime)을 써서 박자가 어긋나지 않습니다
+  let style = "--c:" + grade.css + ";--core:" + core + ";--spill:" + rgba(grade.css, 0.14) +
+    ";--igniteAt:" + times.igniteAt.toFixed(3) + "s;--igniteTime:" + card.igniteTime + "s;--pcDark:" + text.dark +
+    ";--trAt:" + times.textAt.toFixed(3) + "s;--trStagger:" + text.stagger + "s;--trBlock:" + text.block + "s;--trRise:" + text.rise + ";--trQuick:" + text.quick +
+    "s;--pipAt:" + times.done.toFixed(3) + "s";
   if (mythic) {
     style += ";--mCrack:" + reveal.crack + "s;--mShakeAt:" + reveal.shakeAt + "s;--mShake:" + reveal.shake + "s;--mFlashAt:" + reveal.flashAt + "s;--mFlash:" + reveal.flash + "s;--mIgniteAt:" + reveal.igniteAt + "s;--mChase:" + reveal.chase + "s";
   }
-  let html = '<div class="pc g' + choice.rarity + (mythic ? " myth" : "") + (intro ? "" : " pcSkip") + '" data-index="' + index + '" style="' + style + '"><div class="pcInner">';
+  let html = '<div class="pc g' + choice.rarity + (mythic ? " myth" : "") + (mode === "full" ? " pcFull" : mode === "quick" ? " pcQuick" : " pcSkip") + '" data-index="' + index + '" style="' + style + '"><div class="pcInner">';
   if (mythic) html += '<span class="pcAura"></span>';
   html += '<span class="pcFrame"></span>' + neonSvg(grade.css, core, choice.rarity);
 
@@ -140,22 +166,22 @@ export function perkCardHtml(choice, index, intro) {
     const own = familyCount(perk.family);
     const progress = setProgress(own, !owned || perk.when === "always");
     reached = progress.reached;
-    body += '<span class="pcTop"><span class="pcFam"><span class="pcChip">' + familyIconHtml(perk.family) + CONFIG.base.families[perk.family].name + "</span>" +
+    body += '<span class="pcTop pcBlk" style="--i:0"><span class="pcFam"><span class="pcChip">' + familyIconHtml(perk.family) + CONFIG.base.families[perk.family].name + "</span>" +
       pipsHtml(own, progress.lit ? own : -1, progress.lit) + '</span><span class="pcRoles">' + roles + "</span></span>";
   } else {
-    body += '<span class="pcTop"><span class="pcFam"><span class="pcChip up">강화</span></span><span class="pcRoles">' + roles + "</span></span>";
+    body += '<span class="pcTop pcBlk" style="--i:0"><span class="pcFam"><span class="pcChip up">강화</span></span><span class="pcRoles">' + roles + "</span></span>";
   }
-  body += '<span class="pcName">' + perk.name + "</span>";
-  body += '<span class="pcDesc">' + effectHtml(perkEffect(perk, perk.values[choice.rarity])) + "</span>";
+  body += '<span class="pcName pcBlk" style="--i:1">' + perk.name + "</span>";
+  body += '<span class="pcDesc pcBlk" style="--i:2">' + effectHtml(perkEffect(perk, perk.values[choice.rarity])) + "</span>";
   // 고르면 어떻게 되는지(강화 카드의 전후 단계, 이미 가진 선택지의 합산과 교체)
   let note = "";
   if (perk.stat === "weapon") note = "무기 " + getWeaponStage() + "단계 → " + Math.min(CONFIG.weapon.maxStage, getWeaponStage() + perk.values[choice.rarity]) + "단계";
   else if (perk.stat === "level") note = "Lv." + getLevel() + " → Lv." + (getLevel() + perk.values[choice.rarity]);
   else if (owned && perk.when === "always") note = "가진 것에 더해집니다 (지금 " + owned.picks + "개)";
   else if (owned) note = "가진 것을 바꿉니다 (" + CONFIG.grades[owned.rarity].name + " → " + grade.name + ")";
-  if (note) body += '<span class="pcNote">' + note + "</span>";
+  if (note) body += '<span class="pcNote pcBlk" style="--i:2">' + note + "</span>";   // 효과문과 같은 블록
   if (perk.family) body += setBoxHtml(perk.family, familyCount(perk.family), reached);
-  body += '<span class="pcGrade">' + grade.name + "</span>";
+  body += '<span class="pcGrade pcBlk" style="--i:' + (blocks - 1) + '">' + grade.name + "</span>";
   // 신화의 불씨: 안쪽 면의 맨 앞 층(.pcEmbers)에 넣습니다. 층의 순서는 안쪽 면의 배경 → 불씨 → 글자와 세트 보너스 상자.
   // (처음에는 안쪽 면 밖에 두었는데, 불투명한 안쪽 면이 그 위를 덮어서 하나도 보이지 않았습니다. 2026-11-23)
   // 안쪽 면의 깎은 모서리로 잘리므로 패널 안에서만 보이고, 배경이 칠해진 칸(세트 보너스 상자)의 뒤에서는 가려집니다.

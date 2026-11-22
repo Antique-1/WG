@@ -2,7 +2,7 @@ import { CONFIG } from "./config.js";
 import { game } from "./state.js";
 import { rollChoices, takePerk, perkById, getStat } from "./perk.js";
 import { getDamage, getAttackInterval, getRollCooldown, getWeaponStage } from "./progress.js";
-import { perkCardHtml, tierReachedBy, bindKeywordTips, hideKeywordTip } from "./ui/perkcard.js";
+import { perkCardHtml, revealTimes, tierReachedBy, bindKeywordTips, hideKeywordTip } from "./ui/perkcard.js";
 
 // ─────────────────────────────────────────────
 // 상인(로비의 시설. 디렉터, 2026-11-22. 그전에는 방 위에 뜨는 "기지" 화면이었습니다): 번 돈으로 캐릭터를 키우는 창
@@ -15,7 +15,8 @@ import { perkCardHtml, tierReachedBy, bindKeywordTips, hideKeywordTip } from "./
 // 창을 여는 것은 lobby.js(상인 시설)이고, 보스 도전은 이 창이 아니라 로비의 보스 문에서 합니다.
 //
 // 카드의 연출과 클릭(2026-11-22)
-//   새 선택지가 나오면 카드가 점등합니다(신화 등급은 전용 등장 연출). 연출이 끝나기 전의 클릭은 고르기가 아니라 "건너뛰기"입니다
+//   새 선택지가 나오면 카드가 점등합니다(신화 등급은 전용 등장 연출). 안쪽 면은 네온 빛을 받아 밝아지고 내용이 위에서 아래로 나타납니다.
+//   그 전체 연출은 창을 열고 처음 나오는 3장만이고, 고른 뒤와 리롤 뒤의 3장은 짧게 밝아지기만 합니다(2026-11-23. 되풀이해서 보는 연출이라). 연출이 끝나기 전의 클릭은 고르기가 아니라 "건너뛰기"입니다
 //   (보지도 않은 카드를 사지 않게 하는 구실도 합니다). 연출이 끝난 뒤의 클릭이 고르기입니다
 //   고르면 그 카드의 번짐이 가장 밝아지고 나머지가 잠깐 어두워진 뒤 다음 3개가 나옵니다
 //   무언가(강화석 등) 때문에 창을 다시 그릴 때는 이미 본 카드의 등장 연출을 되풀이하지 않습니다
@@ -31,6 +32,7 @@ let doneHandler = null;
 // 지금 화면에 나와 있는 선택지들 [{ perk, rarity }, ...]. 돈이 부족해서 더 고를 수 없으면 null
 let offer = null;
 let offerShownAt = 0;     // 지금의 선택지가 나온 시각
+let offerMode = "full";   // 지금 선택지의 등장 연출: "full" 전체(창을 열고 처음 나오는 3장) / "quick" 짧게(고른 뒤와 리롤 뒤의 3장. 되풀이해서 보는 것이라 줄입니다)
 let introFor = -1;        // 등장 연출을 이미 보여 준 선택지의 시각(같은 선택지를 다시 그릴 때 연출을 되풀이하지 않습니다)
 let revealEnd = 0;        // 등장 연출이 끝나는 시각. 그전의 클릭은 건너뛰기입니다
 let choosing = false;     // 고른 카드의 연출이 도는 중(그동안에는 다른 클릭을 받지 않습니다)
@@ -39,21 +41,23 @@ let choosing = false;     // 고른 카드의 연출이 도는 중(그동안에�
 // 창에 "+2 · 무기 7단계 → 9단계"로 보여 줍니다. 창을 열 때 비웁니다
 let stoneResult = null;
 
-// 선택지가 새로 나온 것으로 표시합니다(등장 연출이 끝나는 시각도 계산합니다)
-function markNewOffer() {
+// 선택지가 새로 나온 것으로 표시합니다(등장 연출의 종류와 그 연출이 끝나는 시각도 정합니다). mode: "full" 또는 "quick"
+function markNewOffer(mode) {
   offerShownAt = performance.now();
-  const card = CONFIG.ui.perkCard;
-  const mythic = offer && offer.some(function (choice) { return choice.rarity === 3; });
-  // 신화가 있으면 그 카드의 연출(균열 → 흔들림 → 섬광 → 점등)이 끝날 때까지, 없으면 세 장의 점등이 끝날 때까지
-  const seconds = mythic ? CONFIG.ui.mythicReveal.igniteAt + card.igniteTime : card.igniteTime + card.igniteStagger * 2;
+  offerMode = mode;
+  // 연출이 끝나는 때 = 세 장 가운데 안쪽 면의 내용이 가장 늦게 다 보이는 때(perkcard.js의 revealTimes. 신화가 있으면 그 카드의 균열 → 섬광 → 점등 뒤)
+  let seconds = 0;
+  if (offer) {
+    for (let i = 0; i < offer.length; i++) seconds = Math.max(seconds, revealTimes(i, offer[i].rarity, mode, offer[i].perk.family ? 5 : 4).done);
+  }
   revealEnd = offerShownAt + seconds * 1000;
   // (효과음 자리) 새 선택지가 나왔을 때. 신화 등급이면 균열이 시작될 때와 섬광이 터질 때(CONFIG.ui.mythicReveal의 crack, flashAt)에 따로
 }
 
-// 다음 선택지 3개를 내놓습니다. 한 번 고를 돈이 없으면 내놓지 않습니다
-function nextOffer() {
+// 다음 선택지 3개를 내놓습니다. 한 번 고를 돈이 없으면 내놓지 않습니다. mode: 등장 연출("full" 또는 "quick")
+function nextOffer(mode) {
   offer = game.money >= cfg.drawPrice ? rollChoices() : null;
-  markNewOffer();
+  markNewOffer(mode);
 }
 
 // 리롤: 리롤권 한 장을 써서 나와 있는 선택지 3개를 돈을 쓰지 않고 다시 뽑습니다(리롤권은 엘리트를 잡으면 얻습니다).
@@ -62,7 +66,7 @@ function reroll() {
   if (!offer || game.rerollTickets <= 0 || choosing) return;
   game.rerollTickets -= 1;
   // (효과음 자리) 리롤했을 때
-  nextOffer();
+  nextOffer("quick");
   render();
 }
 
@@ -72,7 +76,7 @@ function choose(index) {
   game.money -= cfg.drawPrice;
   takePerk(offer[index].perk, offer[index].rarity);
   // (효과음 자리) 선택지를 골랐을 때
-  nextOffer();
+  nextOffer("quick");
   render();
 }
 
@@ -102,10 +106,10 @@ function clickCard(index) {
   }, CONFIG.ui.perkCard.pickTime * 1000);
 }
 
-// 도구용(화면을 찍는 스크립트): 나와 있는 선택지를 정해 준 것으로 바꿉니다. list: [{ id 선택지, rarity 등급 번호 }, …]. 게임에서는 부르지 않습니다
-export function debugOffer(list) {
+// 도구용(화면을 찍는 스크립트): 나와 있는 선택지를 정해 준 것으로 바꿉니다. list: [{ id 선택지, rarity 등급 번호 }, …], mode: 등장 연출("full" 기본 / "quick"). 게임에서는 부르지 않습니다
+export function debugOffer(list, mode) {
   offer = list.map(function (item) { return { perk: perkById(item.id), rarity: item.rarity }; });
-  markNewOffer();
+  markNewOffer(mode || "full");
   render();
 }
 
@@ -136,7 +140,7 @@ function sellStone() {
   game.money += CONFIG.stone.sellPrice;
   stoneResult = null;
   // (효과음 자리) 강화석을 팔았을 때
-  if (!offer) nextOffer();
+  if (!offer) nextOffer("full");   // 이 창에서 처음 나오는 3장이라 전체 연출
   render();
 }
 
@@ -161,7 +165,7 @@ function stoneHtml() {
 
 function render() {
   const bossTime = CONFIG.boss.time + getStat("bossTime");
-  const intro = introFor !== offerShownAt;   // 이 선택지를 처음 그리는 것이면 등장 연출을 보여 줍니다
+  const mode = introFor !== offerShownAt ? offerMode : "none";   // 이 선택지를 처음 그리는 것이면 등장 연출을 보여 줍니다(전체 또는 짧게)
   introFor = offerShownAt;
   hideKeywordTip();
 
@@ -173,7 +177,7 @@ function render() {
     // 선택지 3개(퍼크 카드). 하나를 누르면 돈을 쓰고 바로 다음 3개가 나옵니다
     html += "<p>하나를 고르면 돈 " + cfg.drawPrice + "을 씁니다 (앞으로 " + Math.floor(game.money / cfg.drawPrice) + "번 고를 수 있음)</p>";
     html += '<div class="pcRow">';
-    for (let i = 0; i < offer.length; i++) html += perkCardHtml(offer[i], i, intro);
+    for (let i = 0; i < offer.length; i++) html += perkCardHtml(offer[i], i, mode);
     html += "</div>";
   } else {
     html += "<p>돈이 부족해서 더 고를 수 없습니다 (한 번에 돈 " + cfg.drawPrice + ")</p>";
@@ -212,7 +216,7 @@ export function openShop(onDone) {
   doneHandler = onDone;
   stoneResult = null;   // 앞에서 쓴 강화석의 결과는 다시 열 때 지웁니다
   choosing = false;
-  if (!offer) nextOffer();
+  if (!offer) nextOffer("full");   // 이 창에서 처음 나오는 3장이라 전체 연출
   render();
   shopEl.classList.add("show");
 }
@@ -220,7 +224,7 @@ export function openShop(onDone) {
 // 창이 열려 있으면 지금 값으로 다시 그립니다(개발자 모드가 돈이나 강화석을 바꿨을 때). 돈이 생겨 고를 수 있게 됐으면 선택지도 내놓습니다
 export function refreshShop() {
   if (!shopEl.classList.contains("show") || choosing) return;
-  if (!offer) nextOffer();
+  if (!offer) nextOffer("full");   // 이 창에서 처음 나오는 3장이라 전체 연출
   render();
 }
 

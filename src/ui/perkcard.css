@@ -51,11 +51,13 @@
 .pcPips { display: flex; align-items: center; gap: calc(var(--u) * 4); }
 .pcPips i { width: calc(var(--u) * 8); height: calc(var(--u) * 8); outline: 1px solid var(--ui-dim); outline-offset: -1px; }
 .pcPips i.on { background: var(--ui-ink); outline-color: var(--ui-ink); }
-.pcPips i.new { background: var(--c); outline-color: var(--c); box-shadow: 0 0 calc(var(--u) * 6) var(--c); animation: pcPip 1.2s ease-in-out infinite; }
+/* 칸의 깜빡임과 숫자의 점등은 안쪽 면의 내용이 다 나타난 뒤(--pipAt)에 시작합니다 */
+.pcPips i.new { background: var(--c); outline-color: var(--c); box-shadow: 0 0 calc(var(--u) * 6) var(--c); animation: pcPip 1.2s ease-in-out var(--pipAt, 0s) infinite; }
 .pcPips i.gap { margin-left: calc(var(--u) * 5); }
 .pcPips b { font-weight: 600; font-size: calc(var(--u) * 12); color: var(--ui-dim); margin-left: calc(var(--u) * 5); font-variant-numeric: tabular-nums; }
-.pcPips .nn { color: var(--c); font-weight: 800; text-shadow: 0 0 calc(var(--u) * 6) var(--c); animation: pcPip 1.2s ease-in-out infinite; }
+.pcPips .nn { color: var(--c); font-weight: 800; animation: pcNum 1.2s ease-in-out var(--pipAt, 0s) infinite; }
 @keyframes pcPip { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+@keyframes pcNum { 0%, 100% { opacity: 0.45; text-shadow: 0 0 calc(var(--u) * 6) var(--c); } 50% { opacity: 1; text-shadow: 0 0 calc(var(--u) * 6) var(--c); } }
 /* 역할 마크: 무채색 아이콘 + 아래의 작은 글자 */
 .pcRoles { display: flex; gap: calc(var(--u) * 6); }
 .pcRole { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 2); }
@@ -97,8 +99,28 @@
 
 /* ── 연출 ── */
 /* 점등: 약 1.1초 깜빡이며 켜집니다. 세 장은 --delay만큼 엇갈립니다. 켜진 뒤에는 번짐이 맥동합니다(0.35 ↔ 0.7, 2.4초) */
-.pcIgnite { animation: pcIgnite 1.1s steps(1, end) var(--delay, 0s) both; }
+.pcIgnite { animation: pcIgnite var(--igniteTime, 1.1s) steps(1, end) var(--igniteAt, 0s) both; }
 @keyframes pcIgnite { 0% { opacity: 0; } 12% { opacity: 1; } 18% { opacity: 0.15; } 26% { opacity: 1; } 34% { opacity: 0.35; } 44% { opacity: 1; } 100% { opacity: 1; } }
+
+/* 빛 반응(2026-11-23): 안쪽 면은 네온이 켜지기 전에 어둡고(--pcDark), 네온과 같은 박자로 깜빡이며 밝아집니다.
+   pcIgnite와 같은 길이(--igniteTime), 같은 지연(--igniteAt), 같은 칸 나눔(12 / 18 / 26 / 34 / 44%)을 씁니다. 네온의 키프레임을 고치면 이것도 같이 고칩니다.
+   네온의 밝기 0 ~ 1을 안쪽 면의 밝기 --pcDark ~ 1로 옮긴 값입니다. 석판 틀(.pcFrame)은 안쪽 면 밖이라 처음부터 보입니다(돌은 원래 있고 빛만 켜지는 것) */
+.pcFull .pcBody { animation: pcLit var(--igniteTime, 1.1s) steps(1, end) var(--igniteAt, 0s) both; }
+@keyframes pcLit {
+  0% { filter: brightness(var(--pcDark)); }
+  12% { filter: brightness(1); }
+  18% { filter: brightness(calc(var(--pcDark) + (1 - var(--pcDark)) * 0.15)); }
+  26% { filter: brightness(1); }
+  34% { filter: brightness(calc(var(--pcDark) + (1 - var(--pcDark)) * 0.35)); }
+  44% { filter: brightness(1); }
+  100% { filter: brightness(1); }
+}
+/* 짧은 연출(고른 뒤와 리롤 뒤의 3장): 네온이 켜지기 시작할 때부터 --trQuick초 동안 부드럽게 밝아지기만 합니다. 글자는 처음부터 희미하게 보입니다 */
+.pcQuick .pcBody { animation: pcLitQuick var(--trQuick, 0.4s) ease-out var(--igniteAt, 0s) both; }
+@keyframes pcLitQuick { from { filter: brightness(var(--pcDark)); } to { filter: brightness(1); } }
+/* 순차 등장(전체 연출만): 네온이 안정된 직후(--trAt)부터 블록이 위에서 아래로 하나씩(--i), 투명 → 불투명 + 아래에서 --trRise칸 올라옴 */
+.pcFull .pcBlk { animation: pcBlk var(--trBlock, 0.18s) ease-out calc(var(--trAt, 0s) + var(--i, 0) * var(--trStagger, 0.06s)) both; }
+@keyframes pcBlk { from { opacity: 0; transform: translateY(calc(var(--u) * var(--trRise, 4))); } to { opacity: 1; transform: none; } }
 .pcHalo { animation: pcPulse 2.4s ease-in-out infinite; }
 @keyframes pcPulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.7; } }
 /* 전설: 뇌문 반짝임(4초마다) + 금빛 스윕(4초마다, 가장 밝을 때 0.3) */
@@ -117,7 +139,7 @@
   animation: pcFlash var(--mFlash) ease-out var(--mFlashAt) 1 both;
 }
 @keyframes pcFlash { 0% { opacity: 0; transform: scale(0.6); } 25% { opacity: 1; } 100% { opacity: 0; transform: scale(1.4); } }
-.pc.myth .pcIgnite { animation-delay: var(--mIgniteAt); }
+/* 신화의 네온이 켜지는 때는 --igniteAt에 들어 있습니다(perkcard.js가 mythicReveal.igniteAt을 넣습니다. 안쪽 면의 빛 반응도 같은 값) */
 /* 도는 빛은 네온이 켜진 뒤에 나타납니다(그전에는 보이지 않게 기본값이 투명) */
 .pcChase { stroke-dasharray: 70 930; opacity: 0; animation: pcChase var(--mChase) linear calc(var(--mIgniteAt) + 0.2s) infinite; }
 @keyframes pcChase { from { stroke-dashoffset: 1000; opacity: 1; } to { stroke-dashoffset: 0; opacity: 1; } }
@@ -140,6 +162,8 @@
 
 /* 건너뛰기(클릭했거나, 이미 본 카드를 다시 그릴 때): 한 번뿐인 등장 연출을 끝난 상태로. 맥동, 도는 빛, 불씨 같은 지속 효과는 그대로 둡니다 */
 .pc.pcSkip .pcIgnite, .pc.pcSkip .pcCrack { animation: none; opacity: 1; }
+.pc.pcSkip .pcBody, .pc.pcSkip .pcBlk { animation: none; }   /* 안쪽 면은 바로 밝고 내용도 바로 다 보입니다 */
+.pc.pcSkip .pcPips i.new, .pc.pcSkip .pcPips .nn { animation-delay: 0s; }
 .pc.pcSkip .pcInner { animation: none; }
 .pc.pcSkip .pcInner::after { animation: none; opacity: 0; }
 .pc.pcSkip .pcChase, .pc.pcSkip .pcAura { animation-delay: 0s; }

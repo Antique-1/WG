@@ -9,6 +9,10 @@
 //   card_mythic_flash.png   신화의 등장 연출: 섬광
 //   card_mythic.png         신화(세트 6단계를 달성하는 카드) + 강화 카드 + 이미 가진 선택지를 바꾸는 카드
 //   card_lobby_hud.png      로비의 HUD(왼쪽 아래 선택지 목록의 세트 진행도, 오른쪽 아래 지갑, 위쪽의 다음 목적지)
+//   card_reveal_common.png  등장 장면의 연속 사진(0.1초 간격): 일반 카드, 전체 연출(안쪽 면이 네온과 같이 깜빡이며 밝아진 뒤 내용이 위에서 아래로)
+//   card_reveal_mythic.png  등장 장면의 연속 사진: 신화 카드, 전체 연출(균열 → 흔들림 → 섬광 → 점등 → 내용)
+//   card_reveal_quick.png   등장 장면의 연속 사진: 일반 카드, 짧은 연출(고른 뒤와 리롤 뒤의 3장. 밝아지기만)
+//   연속 사진은 기다렸다 찍지 않고 애니메이션을 멈춘 뒤 정확한 시각으로 옮겨 놓고 찍습니다(찍는 데 걸리는 시간 때문에 박자가 밀리지 않게)
 // 카드나 상인 창, 로비 HUD의 겉모습을 고친 뒤에 돌립니다
 // ─────────────────────────────────────────────
 import { createServer } from "vite";
@@ -51,11 +55,44 @@ try {
     game.paused = true;
     openShop(function () {});
   });
-  const offer = async function (list) {
-    await page.evaluate(async function (items) {
+  const offer = async function (list, mode) {
+    await page.evaluate(async function (args) {
       const { debugOffer } = await import("/src/shop.js");
-      debugOffer(items);
-    }, list);
+      debugOffer(args.items, args.mode);
+    }, { items: list, mode: mode || "full" });
+  };
+  // 등장 장면의 연속 사진: 선택지를 띄우고, 상인 창의 애니메이션을 전부 멈춘 뒤 시각마다 그 순간으로 옮겨 놓고 cardIndex번째 카드를 찍어 한 장에 모읍니다
+  const sequence = async function (name, title, list, mode, cardIndex, times) {
+    await offer(list, mode);
+    const frames = [];
+    for (const t of times) {
+      await page.evaluate(function (ms) {
+        for (const animation of document.getAnimations()) {
+          const target = animation.effect && animation.effect.target;
+          if (!target || !target.closest || !target.closest("#shop")) continue;
+          animation.pause();
+          animation.currentTime = ms;
+        }
+      }, t * 1000);
+      const box = await page.locator("#shop .pc").nth(cardIndex).boundingBox();
+      const shot = await page.screenshot({ type: "png", clip: { x: box.x - 18, y: box.y - 12, width: box.width + 36, height: box.height + 44 } });
+      frames.push({ t: t, data: shot.toString("base64") });
+    }
+    const sheet = await page.context().newPage();
+    await sheet.setViewportSize({ width: 1640, height: 100 });   // 높이는 내용만큼만(fullPage로 찍습니다)
+    let html = "<body style='margin:0;padding:16px;background:#0d0f12;color:#e9edf2;font:15px sans-serif'><div style='margin:0 0 12px;font-size:17px;font-weight:700'>" + title + "</div><div style='display:flex;flex-wrap:wrap;gap:8px'>";
+    for (const frame of frames) html += "<div style='text-align:center'><img style='width:220px;display:block' src='data:image/png;base64," + frame.data + "'><div style='padding:4px 0 8px'>" + frame.t.toFixed(1) + "초</div></div>";
+    await sheet.setContent(html + "</div></body>");
+    await sheet.waitForTimeout(200);
+    const file = path.join(OUT_DIR, name + ".png");
+    await sheet.screenshot({ path: file, type: "png", fullPage: true });
+    await sheet.close();
+    console.log("저장:", path.relative(ROOT, file));
+  };
+  const steps = function (from, to) {
+    const list = [];
+    for (let i = Math.round(from * 10); i <= Math.round(to * 10); i++) list.push(i / 10);
+    return list;
   };
   await offer([{ id: "sharpen", rarity: 0 }, { id: "momentum", rarity: 1 }, { id: "lastStand", rarity: 2 }]);
   await page.waitForTimeout(2350);   // 점등이 끝나고 전설의 금빛 스윕이 지나가는 때
@@ -67,6 +104,11 @@ try {
   await shoot("card_mythic_flash");
   await page.waitForTimeout(2300);
   await shoot("card_mythic");
+  // 등장 장면의 연속 사진
+  const commons = [{ id: "sharpen", rarity: 0 }, { id: "momentum", rarity: 1 }, { id: "lastStand", rarity: 2 }];
+  await sequence("card_reveal_common", "일반 카드 · 전체 연출(창을 열고 처음 나오는 3장)", commons, "full", 0, steps(0, 1.2));
+  await sequence("card_reveal_mythic", "신화 카드 · 전체 연출(균열 → 흔들림 → 섬광 → 1.0초에 점등 → 내용)", [{ id: "quicken", rarity: 3 }, { id: "weaponUp", rarity: 2 }, { id: "rollCounter", rarity: 1 }], "full", 0, [0, 0.5].concat(steps(0.9, 2.0)));
+  await sequence("card_reveal_quick", "일반 카드 · 짧은 연출(고른 뒤와 리롤 뒤의 3장)", commons, "quick", 0, steps(0, 0.6));
   // 로비의 HUD: 상인 창을 닫고 찍습니다
   await page.evaluate(async function () {
     const { closeShop } = await import("/src/shop.js");
