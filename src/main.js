@@ -112,8 +112,8 @@ window.addEventListener("keydown", function (e) {
   }
   if (e.code === "Space") {
     e.preventDefault();          // 스페이스로 페이지가 스크롤되는 것을 막음
-    // 누르고 있어도 한 번만 구르도록, 자동 반복 입력은 무시
-    if (!e.repeat && isPlaying()) tryRoll();
+    // 누르고 있어도 한 번만 구르도록, 자동 반복 입력은 무시. 로비에서도 구를 수 있습니다(창이 열려 있을 때는 빼고)
+    if (!e.repeat && (isPlaying() || (game.phase === "lobby" && !game.paused))) tryRoll();
   }
 });
 
@@ -153,11 +153,16 @@ function frame() {
       updateDrops(slow);
     }
   } else if (game.phase === "lobby") {
-    // 로비: 걸어 다니기만 합니다(타이머, 몹, 피격, 공격, 구르기 없음). 창이 열려 있는 동안에는 캐릭터가 멈춥니다
-    if (!game.paused && dt > 0) updatePlayer(dt);
-    updateLobby();
+    // 로비: 타이머, 몹, 피격은 없고 걷기·공격·구르기는 탑과 같습니다(허수아비를 때려 볼 수 있습니다).
+    // 창이 열려 있거나 장소를 옮기는 중(game.paused)에는 캐릭터가 멈춥니다
+    if (!game.paused && dt > 0) {
+      updatePerks(dt);
+      updatePlayer(dt);
+      if (wantsAttack()) attack();
+    }
+    updateLobby(game.paused ? 0 : dt);
   }
-  updateTransition(rawDt);   // 파밍 → 로비로 넘어가는 연출(느려짐 → 어두워짐 → 로비에서 밝아짐)
+  updateTransition(rawDt);   // 장소를 옮길 때의 연출(어두워짐 → 장소 바꿈 → 밝아짐. 파밍 → 로비는 그 앞에 느려짐)
 
   // 연출은 히트 스톱 중에도 계속 흘러가야 하므로 실제 시간(rawDt)으로 갱신
   updateSwingEffect(rawDt);

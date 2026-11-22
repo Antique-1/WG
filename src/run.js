@@ -22,10 +22,10 @@ import { openLobby, closeLobby } from "./lobby.js";
 // 파밍은 판마다 한 번(침식 타이머 180초, 층 사이에 이어짐), 보스도 한 번입니다. 되풀이하는 구조가 아닙니다
 //
 //   newRun()            새 판: 로비(phase = "lobby", lobbyStage = "start"). 게임을 켰을 때와 결과 화면에서 R을 눌렀을 때
-//   로비의 출구         → startFarming()  탑 1층부터 파밍(phase = "farming")
+//   로비의 출구         → (화면이 어두워짐) → startFarming()  탑 1층부터 파밍(phase = "farming") → 밝아지며 "탑 1층"
 //   타이머 0            → beginEnding()   짧은 연출(phase = "ending": 게임 속도 1 → 0 → 화면이 어두워짐)
 //                       → enterLobby("after")  로비(phase = "lobby", lobbyStage = "after"). 환전소 → 상인 → 출구
-//   로비의 출구         → startBoss()     보스전(phase = "boss")
+//   로비의 출구         → (화면이 어두워짐) → startBoss()     보스전(phase = "boss") → 밝아지며 "보스"
 //   보스 처치 또는 타이머 0 → finishRun()  결과(phase = "result")
 //   R 키                → newRun()
 //
@@ -34,16 +34,46 @@ import { openLobby, closeLobby } from "./lobby.js";
 // ─────────────────────────────────────────────
 
 const fadeEl = document.getElementById("fade");
+const titleEl = document.getElementById("stageTitle");
 
-// 화면을 덮는 검은 막의 진하기(0 투명 ~ 1 완전히 검정). 로비로 넘어갈 때 씁니다
+// 화면을 덮는 검은 막의 진하기(0 투명 ~ 1 완전히 검정). 장소를 옮길 때 씁니다
 let fade = 0;
 function setFade(value) {
   fade = Math.max(0, Math.min(1, value));
   fadeEl.style.opacity = String(fade);
 }
 
-// 파밍이 끝나 로비로 넘어가는 연출의 진행 상태. step: "slow"(느려짐) → "out"(어두워짐) → "in"(로비에서 밝아짐) → null(끝)
-const ending = { step: null, time: 0 };
+// 장소를 옮기는 연출의 진행 상태.
+//   step     "slow"(게임이 느려짐. 파밍이 끝날 때만) → "out"(어두워짐) → "in"(새 장소에서 밝아짐) → null(끝)
+//   atBlack  화면이 다 어두워진 순간에 부를 함수(장소를 바꿉니다)
+//   title    밝아지기 시작할 때 화면 가운데에 띄울 장소의 이름({ title, sub }). 없으면 띄우지 않습니다
+//   hold     밝아지는 동안 게임을 멈춰 둘지(탑·보스 방에 들어갈 때: 화면이 다 보이기 전에 타이머와 적이 움직이지 않게)
+const transition = { step: null, time: 0, atBlack: null, title: null, hold: false };
+
+function startTransition(step, atBlack, title, hold) {
+  transition.step = step;
+  transition.time = 0;
+  transition.atBlack = atBlack;
+  transition.title = title || null;
+  transition.hold = !!hold;
+}
+
+function cancelTransition() {
+  transition.step = null;
+  setFade(0);
+  titleEl.classList.remove("show");
+}
+
+// 장소의 이름을 화면 가운데에 띄웁니다(나타났다 사라지는 것은 index.html의 애니메이션)
+function showTitle(texts, seconds) {
+  const sub = texts.sub.replace("{t}", Math.round(seconds));
+  titleEl.innerHTML = "<b>" + texts.title + "</b><span>" + sub + "</span>";
+  titleEl.style.setProperty("--titleTime", CONFIG.lobby.transition.titleTime + "s");
+  titleEl.classList.remove("show");
+  void titleEl.offsetWidth;   // 애니메이션을 처음부터 다시 틀게 합니다(같은 클래스를 뗐다 붙이기만 하면 다시 틀지 않습니다)
+  titleEl.classList.add("show");
+  // (효과음 자리) 탑이나 보스 방에 들어갈 때
+}
 
 // 탑이나 보스 방에 남아 있던 것들을 치우고, 전투 연출용 값들을 처음 상태로 되돌립니다
 function clearFight() {
@@ -71,10 +101,18 @@ function enterLobby(stage) {
   openLobby({ onExit: leaveLobby });
 }
 
-// 로비의 출구로 나갑니다: 판 시작 전이면 탑 1층으로, 파밍 후면 보스 방으로
+// 로비의 출구로 나갑니다: 판 시작 전이면 탑 1층으로, 파밍 후면 보스 방으로.
+// 화면이 어두워진 사이에 장소를 바꾸고, 밝아지면서 장소의 이름을 띄웁니다. 그동안 캐릭터와 게임은 멈춰 있습니다
 function leaveLobby() {
-  if (game.lobbyStage === "start") startFarming();
-  else startBoss();
+  if (transition.step) return;   // 이미 옮기는 중
+  const toTower = game.lobbyStage === "start";
+  const titles = CONFIG.lobby.transition.titles;
+  game.paused = true;
+  startTransition("out", function () {
+    if (toTower) startFarming();
+    else startBoss();
+    showTitle(toTower ? titles.farming : titles.boss, game.time);
+  }, null, true);
 }
 
 // 새 판을 시작합니다. 모든 것을 처음 상태로 되돌리고 로비에서 시작합니다.
@@ -83,8 +121,7 @@ export function newRun() {
   resetGame();
   resetRunLog();
   resetShop();
-  ending.step = null;
-  setFade(0);
+  cancelTransition();
   game.character = loadRecords().selected;
   applyCharacterLook();
   hideResult();
@@ -104,8 +141,7 @@ export function startRun(characterId) {
   resetGame();
   resetRunLog();
   resetShop();
-  ending.step = null;
-  setFade(0);
+  cancelTransition();
   game.character = characterId;
   applyCharacterLook();
   hideResult();
@@ -121,8 +157,10 @@ function beginEnding() {
   game.timeScale = 1;
   finishChest();       // 다 때린 상자가 열리기를 기다리는 중에 시간이 끝났다면, 그 보상도 번 것이므로 지금 엽니다
   collectAllDrops();   // 아직 날아오던 재화도 번 것이므로 전부 줍습니다
-  ending.step = "slow";
-  ending.time = 0;
+  startTransition("slow", function () {
+    collectAllDrops();   // 느려지는 동안 새로 떨어진 것이 있으면 그것도 줍습니다
+    enterLobby("after");
+  }, null, false);
 }
 
 // 보스전 시작: 보스 방을 만들고 타이머를 보스전 제한 시간으로 맞춥니다
@@ -173,33 +211,35 @@ export function updateRun() {
   if (!boss) finishRun(true);
 }
 
-// 매 프레임 호출(rawDt: 실제로 흐른 시간): 파밍이 끝나 로비로 넘어가는 연출을 진행합니다.
-//   1) slowTime초 동안 게임 속도(game.timeScale)가 1에서 0으로 느려집니다(메인 루프가 이 값을 곱해 세계를 움직입니다)
-//   2) fadeTime초 동안 화면이 어두워지고, 다 어두워진 순간 로비를 만들어 캐릭터를 입구에 세웁니다
-//   3) fadeTime초 동안 다시 밝아집니다
+// 매 프레임 호출(rawDt: 실제로 흐른 시간): 장소를 옮기는 연출을 진행합니다.
+//   1) (파밍이 끝날 때만) slowTime초 동안 게임 속도(game.timeScale)가 1에서 0으로 느려집니다(메인 루프가 이 값을 곱해 세계를 움직입니다)
+//   2) fadeTime초 동안 화면이 어두워지고, 다 어두워진 순간 장소를 바꿉니다(transition.atBlack)
+//   3) fadeTime초 동안 다시 밝아집니다. 탑·보스 방에 들어갈 때는 다 밝아질 때까지 게임을 멈춰 둡니다
 export function updateTransition(rawDt) {
-  if (!ending.step) return;
+  if (!transition.step) return;
   const cfg = CONFIG.lobby.transition;
-  ending.time += rawDt;
-  if (ending.step === "slow") {
-    game.timeScale = Math.max(0, 1 - ending.time / cfg.slowTime);
-    if (ending.time >= cfg.slowTime) {
-      ending.step = "out";
-      ending.time = 0;
+  transition.time += rawDt;
+  if (transition.step === "slow") {
+    game.timeScale = Math.max(0, 1 - transition.time / cfg.slowTime);
+    if (transition.time >= cfg.slowTime) {
+      transition.step = "out";
+      transition.time = 0;
     }
-  } else if (ending.step === "out") {
-    setFade(ending.time / cfg.fadeTime);
-    if (ending.time >= cfg.fadeTime) {
-      collectAllDrops();   // 느려지는 동안 새로 떨어진 것이 있으면 그것도 줍습니다
-      enterLobby("after");
-      ending.step = "in";
-      ending.time = 0;
+  } else if (transition.step === "out") {
+    setFade(transition.time / cfg.fadeTime);
+    if (transition.time >= cfg.fadeTime) {
+      setFade(1);
+      transition.atBlack();
+      if (transition.hold) game.paused = true;   // 장소를 바꾸는 함수들이 멈춤을 풀어 놓으므로 다시 겁니다
+      transition.step = "in";
+      transition.time = 0;
     }
-  } else if (ending.step === "in") {
-    setFade(1 - ending.time / cfg.fadeTime);
-    if (ending.time >= cfg.fadeTime) {
+  } else if (transition.step === "in") {
+    setFade(1 - transition.time / cfg.fadeTime);
+    if (transition.time >= cfg.fadeTime) {
       setFade(0);
-      ending.step = null;
+      if (transition.hold) game.paused = false;
+      transition.step = null;
     }
   }
 }

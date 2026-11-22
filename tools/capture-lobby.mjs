@@ -120,9 +120,53 @@ async function main() {
     s = await state();
     check("닫기를 누르면 창이 닫히고 다시 움직임", !s.select && !s.paused);
 
+    // 허수아비: 앞에 서서 마우스를 허수아비에 대고 2초 동안 누르고 있습니다(실제 공격)
+    const dummySpot = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { camera } = await import("/src/scene.js");
+      const { player } = await import("/src/player.js");
+      const d = CONFIG.lobby.dummy;
+      const p = player.position.clone().set(d.x, 1, d.z).project(camera);   // 허수아비가 화면의 어디에 있는지
+      return { x: d.x, z: d.z, sx: (p.x + 1) / 2 * window.innerWidth, sy: (1 - p.y) / 2 * window.innerHeight };
+    });
+    await standAt(dummySpot.x - 1.6, dummySpot.z + 0.4);
+    await page.mouse.move(dummySpot.sx, dummySpot.sy);
+    await page.waitForTimeout(150);
+    await page.mouse.down();
+    await page.waitForTimeout(2000);
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    const meterNow = await page.evaluate(async function () {
+      const { dummyMeter } = await import("/src/lobby.js");
+      const { getDamage, getAttackInterval } = await import("/src/progress.js");
+      const { enemies } = await import("/src/state.js");
+      return Object.assign(dummyMeter(), { expected: getDamage() / getAttackInterval(), enemies: enemies.length });
+    });
+    check("로비에서 공격: 허수아비가 맞고 초당 피해가 나옴(기대값의 ±15%)", meterNow.total > 0 && Math.abs(meterNow.dps / meterNow.expected - 1) < 0.15 && meterNow.enemies === 1,
+      { text: meterNow.text, dps: Math.round(meterNow.dps), expected: Math.round(meterNow.expected) });
+    await shoot("dummy");
+    const position = function () {
+      return page.evaluate(async function () { const { player } = await import("/src/player.js"); return { x: player.position.x, z: player.position.z }; });
+    };
+    const beforeRoll = await position();
+    await page.keyboard.down("KeyA");
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(450);
+    await page.keyboard.up("KeyA");
+    const afterRoll = await position();
+    check("로비에서 구르기: 걷는 것보다 멀리 움직임", beforeRoll.x - afterRoll.x > 3.2, { moved: Math.round((beforeRoll.x - afterRoll.x) * 10) / 10 });
+
     await standAt(spots.exit.x, spots.exit.z);
     await pressE();
-    await page.waitForTimeout(500);
+    s = await state();
+    check("출구를 쓰면 화면이 어두워지는 동안 로비에 멈춰 있음", s.phase === "lobby" && s.paused && s.fade > 0, { phase: s.phase, paused: s.paused, fade: Math.round(s.fade * 100) / 100 });
+    await page.waitForTimeout(280);
+    s = await state();
+    const towerTitle = (await page.locator("#stageTitle").innerText()).split("\n").join(" / ");
+    check("어두워진 사이에 탑으로 바뀌고 장소의 이름이 뜸(밝아질 때까지 타이머는 멈춤)", s.phase === "farming" && s.paused && s.time === 180 && towerTitle.indexOf("탑 1층") === 0,
+      { phase: s.phase, paused: s.paused, time: s.time, title: towerTitle });
+    await shoot("enter_tower");
+    await page.waitForTimeout(700);
     s = await state();
     check("출구(판 시작 전) → 탑 1층 파밍", s.phase === "farming" && s.floor === 1 && s.time >= 178, { phase: s.phase, floor: s.floor, time: s.time });
     check("파밍 HUD: 시계와 조작 안내, 가방이 보이고 목적지는 숨음", s.clock && s.hints && s.bag && s.goal === null && !s.perkList, { clock: s.clock, hints: s.hints, bag: s.bag, goal: s.goal });
@@ -201,6 +245,11 @@ async function main() {
 
     await standAt(spots.exit.x, spots.exit.z);
     await pressE();
+    await page.waitForTimeout(420);
+    const bossTitle = (await page.locator("#stageTitle").innerText()).split("\n").join(" / ");
+    s = await state();
+    check("보스 방에 들어갈 때도 장소의 이름이 뜸", s.phase === "boss" && bossTitle.indexOf("보스") === 0, { title: bossTitle });
+    await shoot("enter_boss");
     await page.waitForTimeout(600);
     s = await state();
     check("출구(파밍 후) → 보스전(확인 창 없이)", s.phase === "boss" && s.enemies === 1 && s.time >= 59, { phase: s.phase, enemies: s.enemies, time: s.time });

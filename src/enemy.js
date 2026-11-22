@@ -243,9 +243,11 @@ function pickSpawnPosition(target, radius) {
 // kind 종류의 적 한 마리를 만들어 방에 놓습니다.
 // options로 위치(position), 체력(hp), 맞았을 때 깎이는 시간(hitPenalty)을 직접 정할 수 있습니다(보스용).
 // 정하지 않으면 기본값을 씁니다. 체력과 맞았을 때 잃는 시간은 층과 관계없이 일정합니다(위험도 단계의 배수는 맞을 때 곱합니다)
+//   options.type  종류 설정을 직접 넘깁니다(CONFIG.enemy.types에 없는 것. 로비의 허수아비가 씁니다)
+// 만든 적(enemies에 넣은 항목)을 돌려줍니다
 function spawnEnemy(kind, options = {}) {
   const cfg = CONFIG.enemy;
-  const type = cfg.types[kind];
+  const type = options.type || cfg.types[kind];
   const radius = type.radius || cfg.radius;
 
   const group = new THREE.Group();
@@ -278,7 +280,7 @@ function spawnEnemy(kind, options = {}) {
 
   scene.add(group);
   const hp = options.hp || Math.round(cfg.baseHp * type.hpMult);
-  enemies.push({
+  const enemy = {
     kind: kind,      // "melee", "lunger", "elite", "boss"
     type: type,      // 이 종류의 설정값 (CONFIG.enemy.types 안의 항목)
     radius: radius,  // 몸 크기(충돌 반지름)
@@ -300,7 +302,28 @@ function spawnEnemy(kind, options = {}) {
     areaPos: new THREE.Vector3(),   // 장판을 깐 자리
     areaBlast: 0,                   // 장판이 터지는 번쩍임이 남은 시간
     flash: 0,
-  });
+  };
+  enemies.push(enemy);
+  return enemy;
+}
+
+// 로비의 허수아비(lobby.js가 부릅니다): 맞기만 하는 표적 하나를 (x, z)에 놓고 돌려줍니다.
+// 적 목록(enemies)에 들어가므로 플레이어의 공격이 탑의 몹과 똑같은 계산으로 들어갑니다(피해, 치명타, 추가타, 데미지 숫자).
+// 체력이 아주 커서 죽지 않고, 로비에서는 updateEnemies를 부르지 않으므로 움직이거나 공격하지 않습니다.
+// 맞았을 때의 번쩍임은 flashEnemy로 lobby.js가 처리합니다. 치울 때는 다른 적처럼 removeEnemy나 clearEnemies
+export function spawnDummy(x, z, type) {
+  return spawnEnemy("dummy", { type: type, position: new THREE.Vector3(x, 0, z), hp: 1e9 });
+}
+
+// 맞은 순간의 흰 번쩍임만 처리합니다(updateEnemies가 돌지 않는 로비의 허수아비용. 탑의 몹은 updateEnemies가 같은 일을 합니다)
+export function flashEnemy(e, dt) {
+  e.flash = Math.max(0, e.flash - dt);
+  if (e.flash > 0) {
+    e.mat.emissive.set(CONFIG.colors.impact);
+    e.mat.emissiveIntensity = 1;
+  } else {
+    e.mat.emissiveIntensity = 0;
+  }
 }
 
 // 탑의 방 하나에 적을 채웁니다. roomKind는 이 방의 종류입니다.

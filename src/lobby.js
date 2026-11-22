@@ -6,7 +6,9 @@ import { game, room } from "./state.js";
 import { showToast } from "./toast.js";
 import { coinsText } from "./coins.js";
 import { clearRoom, makeLabel } from "./room.js";
+import { getAttackInterval } from "./progress.js";
 import { player, applyCharacterLook } from "./player.js";
+import { spawnDummy, flashEnemy, removeEnemy } from "./enemy.js";
 import { openShop, closeShop } from "./shop.js";
 import { openCharacterSelect, closeCharacterSelect } from "./character.js";
 
@@ -24,6 +26,10 @@ import { openCharacterSelect, closeCharacterSelect } from "./character.js";
 //   캐릭터 교체(character)  해금된 캐릭터 가운데 고르는 창을 엽니다(character.js)
 //   출구(exit)              문 위 꼬리표에 목적지(1층 / 보스)가 적혀 있습니다. 나가는 일은 run.js가 합니다(openLobby에 넘겨받은 함수)
 //
+// 허수아비(dummy): 때려 보며 초당 피해를 확인하는 표적. 로비에서는 공격과 구르기를 탑과 똑같이 할 수 있습니다(메인 루프).
+//   적 목록에 들어 있는 "죽지 않는 적"이라 공격의 계산이 탑과 같고(enemy.js의 spawnDummy), 깎인 체력을 이 파일이 매 프레임 읽어
+//   초당 피해를 꼬리표에 적은 뒤 체력을 도로 채웁니다
+//
 // 창이 열려 있는 동안에는 game.paused가 true라서 캐릭터가 멈춥니다(메인 루프가 봅니다).
 // 로비에는 타이머, 몹, 피격이 없습니다. 이 파일은 공간과 시설만 맡고, 단계를 바꾸는 일은 run.js가 합니다
 // ─────────────────────────────────────────────
@@ -36,6 +42,13 @@ let built = false;        // 로비가 지금 장면에 놓여 있는지
 let exitHandler = null;   // 출구로 나갈 때 부를 함수(run.js가 넘겨줍니다)
 let facilities = [];      // 지금 놓인 시설들: { id, name, rect { x0, x1, z0, z1 }, labelAt { x, y, z }, label, labelKey }
 let nearId = null;        // 지금 캐릭터가 쓸 수 있는 거리에 있는 시설(없으면 null)
+
+// 허수아비와 초당 피해 측정
+let dummy = null;         // 허수아비(적 목록에 들어 있는 항목. enemy.js)
+let dummyLabel = null;    // 허수아비 위의 꼬리표
+let dummyText = "";       // 꼬리표에 지금 적혀 있는 글
+// clock 로비에서 흐른 게임 시간 / active 지금 재는 중인지 / total 이번 측정의 피해 합 / first, last 첫 타격과 마지막 타격의 시각 / wait 꼬리표를 다시 쓸 때까지 남은 시간
+const meter = { clock: 0, active: false, total: 0, first: 0, last: 0, wait: 0 };
 
 // ── 도형 ──
 
@@ -324,6 +337,61 @@ export function interactLobby() {
   else if (nearId === "exit") useExit();
 }
 
+// ── 허수아비 ──
+
+function setDummyLabel(text) {
+  if (text === dummyText) return;
+  if (dummyLabel) {
+    lobbyGroup.remove(dummyLabel);
+    disposeObject(dummyLabel);
+  }
+  dummyLabel = makeLabel(text, cfg.colors.label, text.length > 7 ? 1.5 : 1);
+  dummyLabel.scale.multiplyScalar(cfg.labelScale);
+  dummyLabel.position.set(cfg.dummy.x, cfg.dummy.size[1] + 2.1, cfg.dummy.z);   // 데미지 숫자가 뜨는 자리보다 위
+  lobbyGroup.add(dummyLabel);
+  dummyText = text;
+}
+
+// 이번 측정의 초당 피해. 피해의 합 ÷ (첫 타격부터 마지막 타격까지의 시간 + 공격 간격 한 번).
+// 공격 간격을 한 번 더하는 이유: N번 때린 시간은 간격 N번인데 첫 타격과 마지막 타격 사이는 N-1번이라, 그대로 나누면 값이 부풀려집니다
+function dummyDps() {
+  if (meter.total <= 0) return 0;
+  return meter.total / (meter.last - meter.first + getAttackInterval());
+}
+
+// 도구(tools/capture-lobby.mjs)가 읽는 허수아비의 측정값
+export function dummyMeter() {
+  return { total: meter.total, dps: dummyDps(), active: meter.active, text: dummyText };
+}
+
+// 매 프레임: 이번 프레임에 깎인 체력을 읽어 측정에 더하고 체력을 도로 채웁니다. dt는 게임 시간(히트 스톱 중에는 0)
+function updateDummy(dt) {
+  if (!dummy) return;
+  flashEnemy(dummy, dt);         // 맞은 순간의 흰 번쩍임
+  dummy.bar.visible = false;     // 체력 막대는 보여 주지 않습니다(죽지 않는 표적)
+  meter.clock += dt;
+  const dealt = dummy.maxHp - dummy.hp;
+  if (dealt > 0) {
+    dummy.hp = dummy.maxHp;
+    if (!meter.active) {
+      // 새 측정을 시작합니다
+      meter.active = true;
+      meter.total = 0;
+      meter.first = meter.clock;
+    }
+    meter.total += dealt;
+    meter.last = meter.clock;
+  }
+  // 한동안 때리지 않으면 측정을 끝냅니다(꼬리표에는 마지막 결과가 남고, 다음 타격부터 새로 잽니다)
+  if (meter.active && meter.clock - meter.last > cfg.dummy.resetTime) meter.active = false;
+
+  meter.wait -= dt;
+  if (meter.wait <= 0 && meter.total > 0) {
+    meter.wait = cfg.dummy.labelRefresh;
+    setDummyLabel("초당 피해 " + Math.round(dummyDps()) + " · 합계 " + Math.round(meter.total));
+  }
+}
+
 // ── 만들기와 치우기 ──
 
 // 로비를 장면에 놓고 캐릭터를 입구에 세웁니다. game.lobbyStage는 부르는 쪽(run.js)이 먼저 정해 둡니다.
@@ -349,6 +417,16 @@ export function openLobby(handlers) {
   addMat(cfg.entrance.x, halfH - 0.9, 2.6, 1.6, cfg.colors.mat);   // 입구의 바닥 표시
   buildFacilities(halfW, halfH);
 
+  // 허수아비: 적 목록에 넣고(공격이 닿게), 몸으로 뚫지 못하게 방의 기둥 목록에도 넣습니다(room.js의 collide가 봅니다)
+  dummy = spawnDummy(cfg.dummy.x, cfg.dummy.z, cfg.dummy);
+  room.pillars.push({ x: cfg.dummy.x, z: cfg.dummy.z, r: cfg.dummy.radius });
+  meter.clock = 0;
+  meter.active = false;
+  meter.total = 0;
+  meter.wait = 0;
+  dummyText = "";
+  setDummyLabel("허수아비");
+
   player.position.set(cfg.entrance.x, 0, cfg.entrance.z);
   player.visible = true;
   nearId = null;
@@ -362,6 +440,9 @@ export function closeLobby() {
   closeShop();
   closeCharacterSelect();
   if (!built) return;
+  if (dummy) removeEnemy(dummy);   // 이미 치워졌어도(새 판을 시작하며 적을 전부 치운 뒤) 문제없습니다
+  dummy = null;
+  dummyLabel = null;
   disposeObject(lobbyGroup);
   lobbyGroup.clear();
   facilities = [];
@@ -369,9 +450,11 @@ export function closeLobby() {
   built = false;
 }
 
-// 매 프레임 호출(로비에서만): 시설을 뚫지 못하게 막고, 쓸 수 있는 거리에 있는 시설을 찾아 꼬리표에 "[E]"를 붙입니다
-export function updateLobby() {
+// 매 프레임 호출(로비에서만. dt: 게임 시간. 창이 열려 있거나 히트 스톱 중이면 0):
+// 시설을 뚫지 못하게 막고, 쓸 수 있는 거리에 있는 시설을 찾아 꼬리표에 "[E]"를 붙이고, 허수아비의 초당 피해를 잽니다
+export function updateLobby(dt) {
   if (!built) return;
+  updateDummy(dt);
   blockByFacilities(player.position, CONFIG.player.radius);
   let best = null;
   let bestDist = cfg.interactRadius;

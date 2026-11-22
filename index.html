@@ -266,6 +266,21 @@
     /* 화면을 덮는 검은 막: 파밍이 끝나 로비로 넘어갈 때 어두워졌다 밝아집니다(진하기는 run.js가 정합니다). 클릭은 받지 않습니다 */
     #fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
 
+    /* 장소의 이름(탑이나 보스 방에 들어갈 때): 화면 가운데에 크게 떴다 사라집니다. 검은 막 위에 그려집니다(run.js) */
+    #stageTitle {
+      position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); text-align: center;
+      opacity: 0; pointer-events: none; white-space: nowrap; text-shadow: var(--outline);
+    }
+    #stageTitle b { display: block; font-size: 7vh; font-weight: 900; letter-spacing: 0.08em; }
+    #stageTitle span { display: block; margin-top: 0.8vh; font-size: 2.2vh; font-weight: 700; color: var(--dim); }
+    #stageTitle.show { animation: stageTitle var(--titleTime, 1.8s) ease-out both; }
+    @keyframes stageTitle {
+      0% { opacity: 0; transform: translate(-50%, -42%); }
+      18% { opacity: 1; transform: translate(-50%, -50%); }
+      70% { opacity: 1; transform: translate(-50%, -50%); }
+      100% { opacity: 0; transform: translate(-50%, -54%); }
+    }
+
     /* 쇼핑과 결과: 화면 전체를 덮는 창 */
     .overlay {
       position: absolute; inset: 0; display: none;
@@ -387,6 +402,8 @@
     <div id="perkTip"></div>
     <!-- 화면을 덮는 검은 막(파밍 → 로비로 넘어갈 때). 모든 것 위에 그려지게 맨 뒤에 둡니다 -->
     <div id="fade"></div>
+    <!-- 장소의 이름(탑·보스 방에 들어갈 때). 검은 막 위에 보이게 그 뒤에 둡니다 -->
+    <div id="stageTitle"></div>
   </div>
   <script type="module" src="/src/main.js"></script>
 </body>

@@ -49,7 +49,7 @@ export function spawnDamageText(x, y, z, amount, crit) {
 // 매 프레임 호출(rawDt: 히트 스톱 중에도 흐르는 실제 시간): 숫자를 띄우고 흐리게 하고, 다 된 것은 숨깁니다
 export function updateDamageText(rawDt) {
   const cfg = CONFIG.damageText;
-  const playing = game.phase === "farming" || game.phase === "boss";
+  const playing = game.phase === "farming" || game.phase === "boss" || game.phase === "lobby";   // 로비에서는 허수아비를 때린 숫자
   const w = window.innerWidth;
   const h = window.innerHeight;
   for (let i = live.length - 1; i >= 0; i--) {
