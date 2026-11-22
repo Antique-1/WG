@@ -227,13 +227,16 @@ async function main() {
       const { game, room } = await import("/src/state.js");
       const { clearEnemies } = await import("/src/enemy.js");
       const { player } = await import("/src/player.js");
+      const hiddenAtStart = room.doors.every(function (door) { return door.label.visible === false; });   // 문이 닫혀 있는 동안 팻말은 숨어 있습니다
       clearEnemies();
       await new Promise(function (resolve) { setTimeout(resolve, 400); });   // 방이 클리어되어 문이 열릴 때까지
-      const before = { floor: game.floor, cleared: game.cleared, doors: room.doors.length };
+      const before = { floor: game.floor, cleared: game.cleared, doors: room.doors.length, signsHiddenAtStart: hiddenAtStart,
+        signsShownWhenOpen: room.doors.every(function (door) { return door.label.visible === true; }) };
       player.position.set(room.doors[0].x, 0, room.doors[0].z + 0.3);
       await new Promise(function (resolve) { setTimeout(resolve, 400); });
       return { before: before, floor: game.floor, phase: game.phase, time: Math.round(game.time) };
     });
+    check("탑: 방 종류 아이콘은 문이 열릴 때 나타남(그전에는 숨김)", doorWalk.before.signsHiddenAtStart && doorWalk.before.signsShownWhenOpen, doorWalk.before);
     check("탑: 방을 클리어하고 열린 문에 들어가면 다음 층", doorWalk.before.cleared && doorWalk.floor === doorWalk.before.floor + 1 && doorWalk.phase === "farming", doorWalk);
 
     // ── 2) 파밍이 끝나고 로비로 ──

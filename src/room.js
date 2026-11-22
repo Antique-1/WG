@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { rand, randInt, makeRng, hash01, disposeObject, hexToCss } from "./utils.js";
-import { scene, frameRoom, isRoomFraming } from "./scene.js";
+import { scene, camera, frameRoom, isRoomFraming } from "./scene.js";
 import { markGlow } from "./postfx.js";
 import { game, room } from "./state.js";
 import { rollDoorKinds, roomInfo, chestDoorIndex } from "./reward.js";
@@ -217,7 +217,9 @@ export function makeLabel(text, cssColor, wide = 1, icon = null) {
   return sprite;
 }
 
-// 아이콘만 있는 정사각형 팻말: 어두운 판 + 색 테두리 + 같은 색의 방 종류 아이콘. 크기는 placeLabel이 정합니다(env.door.labelIconSize)
+// 아이콘만 있는 정사각형 팻말: 어두운 판 + 색 테두리 + 같은 색의 방 종류 아이콘. 크기와 자리는 placeLabel이 정합니다(env.door.labelIconSize).
+// 글 팻말처럼 언제나 카메라를 보는 판(Sprite)이 아니라 문의 면에 붙은 판입니다(디렉터, 2026-11-22: 문의 기울기에 맞춰서).
+// 그래서 화면에서 문과 같이 기울어 보입니다(원근 때문에 화면 가장자리의 문은 비스듬합니다)
 function makeIconLabel(cssColor, icon) {
   const size = 128;
   const canvas = document.createElement("canvas");
@@ -238,10 +240,14 @@ function makeIconLabel(cssColor, icon) {
   for (const d of roomIconPaths(icon)) ctx.stroke(new Path2D(d));
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false }));
-  sprite.userData.iconOnly = true;
-  sprite.scale.set(CONFIG.env.door.labelIconSize, CONFIG.env.door.labelIconSize, 1);
-  return sprite;
+  // 문의 면(뒤쪽 벽과 나란한 세운 면)에 놓이는 판. 문의 빛에 가리지 않게 깊이와 관계없이 맨 위에 그립니다
+  const plate = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false })
+  );
+  plate.renderOrder = 10;
+  plate.userData.iconOnly = true;
+  return plate;
 }
 
 // 탑의 방을 통째로 치웁니다: 문과 팻말, 바닥·벽·기둥의 겉모습, 광원. 방의 충돌 정보도 비웁니다.
@@ -334,6 +340,7 @@ export function buildRoom(options = {}) {
     const look = makeDoorLook(x, -room.halfH, info.color);
 
     const label = makeLabel("", hexToCss(info.color), 1, doorKind);   // 글 없이 방 종류의 아이콘만(색은 방 종류 색)
+    label.visible = false;   // 문이 닫혀 있는 동안에는 숨깁니다. 방을 끝내 문이 열릴 때 같이 나타납니다(디렉터, 2026-11-22. openDoors)
     placeLabel(label, x);
     roomGroup.add(label);
 
@@ -348,9 +355,13 @@ function placeLabel(label, x) {
   // labelInside가 켜져 있으면 언제나 문 안쪽에 놓습니다(2026-11-22: 문에서 떨어져 있어도 팻말이 화면 위로 잘리지 않게.
   // 화면 가운데의 문 안내 문구를 없앤 뒤로는 팻말이 문 뒤의 방 종류를 알리는 유일한 글입니다)
   if (label.userData.iconOnly) {
-    // 아이콘만 있는 정사각형 팻말: 문 안쪽(문이 뚫린 자리의 앞)에 놓습니다
-    label.position.set(x, cfg.labelInsideY, -room.halfH + 0.3);
-    label.scale.set(cfg.labelIconSize, cfg.labelIconSize, 1);
+    // 아이콘만 있는 팻말: 문이 뚫린 자리의 앞면(벽의 앞면)에 세워 놓습니다. 문의 면에 붙어 있어서 화면에서 문과 같이 기울어 보입니다.
+    // 카메라가 위에서 비스듬히 내려다보므로 세운 면은 세로가 눌려 보입니다(지금 각도에서 약 0.47배). 그만큼 세로로 늘려 놓아
+    // 화면에서는 정사각형으로 보이게 합니다. 눌리는 비율은 지금 카메라가 보는 방향에서 계산합니다(카메라 각도를 바꿔도 맞습니다)
+    const forward = camera.getWorldDirection(new THREE.Vector3());
+    const squash = Math.max(0.2, Math.sqrt(1 - forward.y * forward.y));
+    label.position.set(x, cfg.labelInsideY, -room.halfH + 0.03);
+    label.scale.set(cfg.labelIconSize, cfg.labelIconSize / squash, 1);
   } else if (cfg.labelInside || isRoomFraming()) {
     label.position.set(x, cfg.labelInsideY, -room.halfH + 0.3);
     label.scale.set(cfg.labelInsideWidth, cfg.labelInsideWidth / 4, 1);
@@ -370,6 +381,7 @@ export function setDoorKinds(kinds) {
     roomGroup.remove(door.label);
     disposeObject(door.label);
     door.label = makeLabel("", hexToCss(info.color), 1, door.kind);
+    door.label.visible = door.look.open.visible;   // 팻말은 문이 열려 있을 때만 보입니다
     roomGroup.add(door.label);
   });
   repaintRoom();   // 문의 겉모습을 새 종류의 색으로 다시 그리고 팻말의 자리를 잡습니다
@@ -410,6 +422,7 @@ export function openDoors() {
   for (const door of room.doors) {
     door.look.closed.visible = false;
     door.look.open.visible = true;
+    door.label.visible = true;   // 문 뒤의 방 종류를 알리는 아이콘은 문이 열릴 때 나타납니다
   }
   // 광원의 상태가 바뀌는 때이므로 바닥 타일의 조명을 다시 계산합니다
   // (지금의 세 광원(화로, 외곽 띠, 기둥)은 문과 관계없이 켜져 있어서 결과는 같습니다. 문에 따라 켜지고 꺼지는 광원이 생기면 여기서 반영됩니다)
