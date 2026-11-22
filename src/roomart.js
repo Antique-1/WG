@@ -1253,7 +1253,8 @@ function addPillars(pillars) {
   }
 }
 
-function clearRoomArt() {
+// 방의 겉모습을 전부 치웁니다. 새 방을 만들기 전에, 그리고 탑의 방이 아닌 곳(로비)으로 갈 때(room.js의 clearRoom) 부릅니다
+export function clearRoomArt() {
   for (const child of artGroup.children) {
     if (child.isInstancedMesh) child.dispose();   // 인스턴스 자리 정보만 해제합니다(도형과 재질은 킷의 것이라 그대로 둡니다)
   }

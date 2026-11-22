@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "sheet": "node tools/make-sheet.mjs",
     "sim": "node tools/simulate.mjs",
-    "frames": "node tools/capture-frames.mjs"
+    "frames": "node tools/capture-frames.mjs",
+    "lobbyshots": "node tools/capture-lobby.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"

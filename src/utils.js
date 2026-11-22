@@ -58,8 +58,12 @@ export function disposeObject(obj) {
   obj.traverse(function (child) {
     if (child.geometry) child.geometry.dispose();
     if (child.material) {
-      if (child.material.map) child.material.map.dispose();
-      child.material.dispose();
+      // 면마다 재질이 다른 물체는 재질이 목록으로 들어 있습니다(예: 로비의 두 톤 상자)
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      for (const material of materials) {
+        if (material.map) material.map.dispose();
+        material.dispose();
+      }
     }
   });
 }

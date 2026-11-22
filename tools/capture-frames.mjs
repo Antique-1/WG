@@ -88,6 +88,7 @@ async function main() {
       clearEnemies();
       game.paused = true;            // 게임을 멈춥니다(연출과 카메라는 계속 돕니다). 문이 닫힌 채로 남습니다
       player.position.set(scene.player.x, 0, scene.player.z);
+      player.rotation.y = 0;         // 캐릭터가 보는 방향도 고정합니다(게임이 로비에서 시작하면서, 찍기 전에 마우스 쪽으로 돌아가 있을 수 있습니다)
       mouse.ndc.set(0, 0);
       document.getElementById("hud").style.visibility = "hidden";
       return {

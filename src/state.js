@@ -23,8 +23,12 @@ export function initialPerkState() {
 // 한 판을 시작할 때의 상태. 함수로 만들어 두면 다시 시작할 때 같은 값을 새로 얻을 수 있습니다
 function initialGame() {
   return {
-    // 지금 어느 단계인지: "select"(캐릭터 선택) → "farming"(탑 파밍) → "shop"(기지) → "boss"(보스전) → "result"(결과)
-    phase: "farming",
+    // 지금 어느 단계인지(run.js가 바꿉니다):
+    //   "lobby"(로비) → "farming"(탑 파밍) → "ending"(파밍이 끝나 로비로 넘어가는 짧은 연출) → "lobby" → "boss"(보스전) → "result"(결과)
+    phase: "lobby",
+    lobbyStage: "start", // 로비가 판의 어느 쪽인지: "start"(판 시작 전. 캐릭터 교체 가능) / "after"(파밍 후. 환전소와 상인을 쓰고 출구는 보스로)
+    exchanged: false,   // 파밍 후 로비의 환전소에서 재화를 돈으로 바꿨는지. 바꾸기 전까지 가방이 화면에 남습니다
+    timeScale: 1,       // "ending" 동안의 게임 속도(1 → 0). 다른 단계에서는 쓰지 않습니다
     character: "sword", // 이번 판의 캐릭터 (CONFIG.characters의 이름). 판을 시작할 때 run.js가 고른 것으로 바꿉니다
     floor: 1,
     seed: Math.floor(Math.random() * 4294967296),   // 이번 판의 시드(정수). 층 번호와 섞어 방마다의 시드를 만듭니다(room.js)
@@ -35,7 +39,7 @@ function initialGame() {
     timeMax: CONFIG.timer.start,  // 막대 길이의 기준이 되는 시간
 
     // 현재 방
-    paused: false,      // 침식 상점 창이 열려 있는 동안 true (게임과 타이머가 멈춤)
+    paused: false,      // 창이 열려 있는 동안 true(탑의 침식 제단 창, 로비의 상인·캐릭터 교체·출구 확인 창). 게임과 타이머, 캐릭터가 멈춥니다
     cleared: false,     // 현재 방의 적을 다 잡았는지
     roomKind: "normal", // 현재 방의 종류: "normal", "elite", "altar", "gold"
     dangerTier: 0,      // 현재 방의 위험도 단계(바이옴 번호). 방에 들어갈 때 정해집니다(floor.js)
@@ -46,7 +50,7 @@ function initialGame() {
 
     // 탑에서 번 것. 탑에서는 돈(환금 아이템)만 법니다
     lootCount: 0,       // 모은 환금 아이템 개수
-    lootValue: 0,       // 모은 환금 아이템의 값 합계 (쇼핑에서 이만큼의 돈이 됨)
+    lootValue: 0,       // 모은 환금 아이템의 값 합계 (로비의 환전소에서 이만큼의 돈이 됨)
     lootKinds: {},      // 재화별로 모은 개수. 예: { copper: 120, silver: 14, gold: 2 }. 가방(HUD)의 칸에 보여 줍니다(재화는 CONFIG.loot.coins). 돈은 lootValue로 셉니다
     lootPickups: [],    // 방금 주운 것들의 알림 { kind, value, x, y, z }. progress.js의 addLoot가 적고, lootbag.js가 읽어서 날아가는 연출을 만든 뒤 비웁니다
     hitLossSeq: 0,      // 맞아서 시간을 잃은 횟수. 값이 바뀌면 시계(clock.js)가 피격 연출을 냅니다(player.js의 hitPlayer가 올림)

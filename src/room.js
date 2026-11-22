@@ -5,7 +5,8 @@ import { scene, frameRoom, isRoomFraming } from "./scene.js";
 import { markGlow } from "./postfx.js";
 import { game, room } from "./state.js";
 import { rollDoorKinds, roomInfo, chestDoorIndex } from "./reward.js";
-import { buildRoomArt, refreshFloorLight } from "./roomart.js";
+import { buildRoomArt, refreshFloorLight, clearRoomArt } from "./roomart.js";
+import { clearLights } from "./lighting.js";
 
 // ─────────────────────────────────────────────
 // 방: 생성, 문, 벽·기둥 충돌
@@ -162,27 +163,41 @@ export function collide(pos, radius) {
 // 문 위에 띄우는 글자 팻말을 만듭니다.
 // 3D 화면에는 글자를 바로 쓸 수 없어서, 보이지 않는 캔버스(그림판)에 글자를 그린 뒤
 // 그 그림을 항상 카메라를 바라보는 판(Sprite)에 붙입니다
-function makeLabel(text, cssColor) {
+// wide: 팻말의 가로 배수(적지 않으면 1 = 가로 4칸). 글이 긴 팻말은 1.5처럼 넓힙니다(로비의 시설 꼬리표가 씁니다. lobby.js)
+export function makeLabel(text, cssColor, wide = 1) {
+  const width = Math.round(256 * wide);
   const canvas = document.createElement("canvas");
-  canvas.width = 256;
+  canvas.width = width;
   canvas.height = 64;
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "rgba(16, 20, 28, 0.88)";
-  ctx.fillRect(0, 0, 256, 64);
+  ctx.fillRect(0, 0, width, 64);
   ctx.strokeStyle = cssColor;
   ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, 250, 58);
+  ctx.strokeRect(3, 3, width - 6, 58);
   ctx.fillStyle = cssColor;
   ctx.font = 'bold 30px "Malgun Gothic", "Noto Sans KR", sans-serif';
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, 128, 34);
+  ctx.fillText(text, width / 2, 34);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false }));
-  sprite.scale.set(4, 1, 1);
+  sprite.scale.set(4 * wide, 1, 1);
   return sprite;
+}
+
+// 탑의 방을 통째로 치웁니다: 문과 팻말, 바닥·벽·기둥의 겉모습, 광원. 방의 충돌 정보도 비웁니다.
+// 탑의 방이 아닌 공간(로비)을 만들기 전에 부릅니다(lobby.js). 다음에 buildRoom을 부르면 방이 다시 만들어집니다
+export function clearRoom() {
+  disposeObject(roomGroup);
+  roomGroup.clear();
+  room.pillars = [];
+  room.doors = [];
+  lastArt = null;
+  clearRoomArt();
+  clearLights();
 }
 
 // 길이를 타일 한 칸의 배수로 맞춥니다(바닥 타일이 방 가장자리에서 잘리지 않게)

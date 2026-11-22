@@ -6,19 +6,21 @@ import { getDamage, getAttackInterval, getRollCooldown, getWeaponStage, getLevel
 import { familyIconHtml } from "./ui/icons.js";
 
 // ─────────────────────────────────────────────
-// 기지(쇼핑): 파밍이 끝난 뒤, 환금 아이템을 판 돈으로 캐릭터를 키우는 화면
+// 상인(로비의 시설. 디렉터, 2026-11-22. 그전에는 방 위에 뜨는 "기지" 화면이었습니다): 환전한 돈으로 캐릭터를 키우는 창
 //
-// 들어오면 바로 무작위 선택지 3개가 나옵니다. 하나를 고르면 돈을 쓰고, 다음 3개가 바로 이어서 나옵니다.
+// 창을 열면 무작위 선택지 3개가 나와 있습니다. 하나를 고르면 돈을 쓰고, 다음 3개가 바로 이어서 나옵니다.
 // 돈이 한 번 고를 값보다 적어질 때까지 반복합니다. 따로 "뽑기" 버튼을 누르지 않습니다.
-// (돈은 고를 때 씁니다. 나온 3개가 마음에 안 들면 고르지 않고 보스에게 가도 돈은 그대로입니다)
+// (돈은 고를 때 씁니다. 나온 3개가 마음에 안 들면 고르지 않고 창을 닫아도 돈은 그대로입니다)
+// 나와 있는 3개는 창을 닫았다 열어도 그대로입니다(닫았다 여는 것으로 공짜로 다시 뽑을 수 없게). 새 판을 시작할 때만 비웁니다(resetShop).
 // 무엇이 나오고 고르면 어떻게 되는지(뽑기 규칙)는 perk.js에 있고, 이 파일은 화면과 버튼만 맡습니다.
+// 창을 여는 것은 lobby.js(상인 시설)이고, 보스 도전은 이 창이 아니라 로비의 출구에서 합니다.
 // 버튼이 있는 화면이라 HTML을 직접 만들어 넣고, 무언가 바뀔 때마다 통째로 다시 그립니다
 // ─────────────────────────────────────────────
 const shopEl = document.getElementById("shop");
 const cfg = CONFIG.base;
 
-// 기지를 떠날 때 부를 함수. openShop을 부르는 쪽(run.js)이 넘겨줍니다.
-// shop.js는 "끝났다"만 알리고 그다음(보스전 시작)은 모릅니다
+// 창을 닫을 때 부를 함수. openShop을 부르는 쪽(lobby.js)이 넘겨줍니다.
+// shop.js는 "닫혔다"만 알리고 그다음(캐릭터를 다시 움직이게 하기)은 모릅니다
 let doneHandler = null;
 
 // 지금 화면에 나와 있는 선택지들 [{ perk, rarity }, ...]. 돈이 부족해서 더 고를 수 없으면 null
@@ -134,8 +136,10 @@ function render() {
   const bossTime = CONFIG.boss.time + getStat("bossTime");
 
   let html = "";
-  html += "<h1>기지</h1>";
-  html += "<p>" + game.floor + "층 도달 · " + (coinsText(game.lootKinds) || "환금 재화 없음") + " → 돈으로 바꿨습니다</p>";
+  html += "<h1>상인</h1>";
+  // 아직 환전하지 않은 재화가 있으면 알려 줍니다(돈은 환전소에서 생깁니다)
+  const unsold = !game.exchanged && game.lootValue > 0;
+  html += "<p>" + game.floor + "층 도달" + (unsold ? " · 환전하지 않은 재화: " + coinsText(game.lootKinds) + " (환전소에서 돈으로 바꾸세요)" : "") + "</p>";
   html += '<p class="money">가진 돈 ' + game.money + "</p>";
 
   if (offer) {
@@ -154,9 +158,9 @@ function render() {
   html += '<p class="summary">보스전: 제한 시간 ' + bossTime + "초 · 공격력 " + getDamage() +
           " · 공격 간격 " + getAttackInterval().toFixed(2) + "초 · 구르기 쿨타임 " + getRollCooldown().toFixed(2) + "초" +
           " · 맞으면 -" + CONFIG.boss.hitPenalty + "초 · 보스 체력 " + CONFIG.boss.hp + "</p>";
-  // 돈은 고를 때 쓰므로, 선택지가 나와 있어도 고르지 않고 떠날 수 있습니다
-  html += '<button class="primary" id="shopStart">보스에게 도전</button>';
-  html += '<p class="note">남은 돈은 다음 판으로 이어지지 않습니다</p>';
+  // 돈은 고를 때 쓰므로, 선택지가 나와 있어도 고르지 않고 닫을 수 있습니다
+  html += '<button class="primary" id="shopStart">닫기</button>';
+  html += '<p class="note">보스 도전은 로비의 출구에서 합니다 · 남은 돈은 다음 판으로 이어지지 않습니다</p>';
   shopEl.innerHTML = html;
 
   // 방금 만든 버튼들에 클릭 동작을 붙입니다
@@ -171,15 +175,21 @@ function render() {
   });
 }
 
-// 기지 화면을 엽니다. 들어오자마자 첫 선택지 3개가 나옵니다.
-// onDone은 "보스에게 도전"을 눌렀을 때 부를 함수입니다
+// 상인 창을 엽니다. onDone은 "닫기"를 눌렀을 때 부를 함수입니다.
+// 나와 있던 선택지가 있으면 그대로 보여 주고, 없으면(처음 열었거나 돈이 모자라서 못 내놨으면) 새로 내놓습니다
 export function openShop(onDone) {
   doneHandler = onDone;
-  nextOffer();
+  if (!offer) nextOffer();
   render();
   shopEl.classList.add("show");
 }
 
 export function closeShop() {
+  shopEl.classList.remove("show");
+}
+
+// 새 판을 시작할 때: 나와 있던 선택지를 비웁니다
+export function resetShop() {
+  offer = null;
   shopEl.classList.remove("show");
 }

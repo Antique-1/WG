@@ -53,15 +53,23 @@ export const hudRects = { clock: null, bag: null, bagFade: null, hints: null, hi
 
 // 어느 단계(game.phase)에 무엇이 보이는지. 단계가 바뀔 때의 나타남·사라짐은 각 파일이 CONFIG.hud.phaseFadeTime초에 걸쳐 처리합니다
 //   hints     조작 안내: 싸우는 동안(파밍, 보스전)
-//   perkList  선택지 목록: 기지(쇼핑)에서만. 파밍 중에는 보여 주지 않습니다
-//   bag       가방: 파밍 중에만(보스전에서는 이미 돈으로 바뀐 뒤)
+//   perkList  선택지 목록: 로비에서만(판 시작 전과 파밍 후 모두). 파밍 중에는 보여 주지 않습니다
+//   bag       가방: 파밍 중, 그리고 파밍 후 로비에서 환전소에 들르기 전까지(환전하면 사라집니다. 보스전에서는 이미 돈으로 바뀐 뒤)
+//   clock     시계(침식 타이머): 싸우는 동안. 로비에는 타이머가 없어서 숨깁니다
+//   goal      다음 목적지("1층부터" / "다음: 보스"): 로비에서만. 시계가 있던 위쪽 가운데에 나옵니다
+// "ending"은 파밍이 끝나 로비로 넘어가는 짧은 연출 동안의 단계입니다(run.js)
 const SHOWN_IN = {
-  hints: ["farming", "boss"],
-  perkList: ["shop"],
-  bag: ["farming"],
+  hints: function () { return game.phase === "farming" || game.phase === "boss"; },
+  perkList: function () { return game.phase === "lobby"; },
+  bag: function () {
+    return game.phase === "farming" || game.phase === "ending" ||
+      (game.phase === "lobby" && game.lobbyStage === "after" && !game.exchanged);
+  },
+  clock: function () { return game.phase === "farming" || game.phase === "ending" || game.phase === "boss"; },
+  goal: function () { return game.phase === "lobby"; },
 };
 export function hudShown(name) {
-  return SHOWN_IN[name].indexOf(game.phase) >= 0;
+  return SHOWN_IN[name]();
 }
 
 // value를 target 쪽으로 step만큼 옮깁니다(넘어가지 않게). 불투명도를 서서히 바꾸는 데 씁니다

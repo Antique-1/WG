@@ -58,6 +58,14 @@
       position: absolute; left: 50%; top: var(--safe); transform: translateX(-50%);
       display: flex; flex-direction: column; align-items: center; gap: 0.4vh;
     }
+    #clockArea.hide { display: none; }   /* 로비에는 타이머가 없어서 시계를 숨깁니다(clock.js) */
+    /* 로비: 시계가 있던 위쪽 가운데에 다음 목적지("1층부터" / "다음: 보스")를 적습니다(hud.js) */
+    #lobbyGoal {
+      position: absolute; left: 50%; top: var(--safe); transform: translateX(-50%); display: none;
+      background: var(--panel); border: 1px solid rgba(233, 237, 242, 0.25); padding: 1vh 2.4vh;
+      font-size: 2.4vh; font-weight: 800; white-space: nowrap; text-shadow: var(--outline);
+    }
+    #lobbyGoal.show { display: block; }
     #clock { position: relative; width: var(--clock); height: var(--clock); }
     #clockSvg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
     .clockFace { fill: rgba(16, 20, 28, 0.78); }
@@ -255,6 +263,9 @@
     .hudBound.zone { border: 1px solid var(--time); color: var(--time); }
     .hudBound.fade { border: 1px solid var(--gold); color: var(--gold); }
 
+    /* 화면을 덮는 검은 막: 파밍이 끝나 로비로 넘어갈 때 어두워졌다 밝아집니다(진하기는 run.js가 정합니다). 클릭은 받지 않습니다 */
+    #fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+
     /* 쇼핑과 결과: 화면 전체를 덮는 창 */
     .overlay {
       position: absolute; inset: 0; display: none;
@@ -331,6 +342,8 @@
       </div>
       <div id="clockFloor">1F</div>
     </div>
+    <!-- 로비: 다음 목적지(시계가 숨는 자리. hud.js) -->
+    <div id="lobbyGoal"></div>
     <div id="damageText"></div>
     <div id="edgeArrows"></div>
     <div id="debugInfo"></div>
@@ -345,11 +358,14 @@
     <div id="lootFly"></div>
     <div id="hudBounds"></div>
 
-    <!-- 캐릭터 선택 화면: 내용은 character.js가 채웁니다 -->
+    <!-- 캐릭터 교체 창(로비의 시설): 내용은 character.js가 채웁니다 -->
     <div id="select" class="overlay shopbox"></div>
 
-    <!-- 기지(쇼핑) 화면: 내용은 shop.js가 채웁니다 -->
+    <!-- 상인 창(로비의 시설. 그전의 기지 화면): 내용은 shop.js가 채웁니다 -->
     <div id="shop" class="overlay shopbox"></div>
+
+    <!-- 로비의 출구 확인 창("환전하지 않은 재화가 있습니다"): 내용은 lobby.js가 채웁니다 -->
+    <div id="lobbyConfirm" class="overlay shopbox"></div>
 
     <!-- 침식 제단 창: 내용은 altar.js가 채웁니다 -->
     <div id="altar" class="overlay shopbox"></div>
@@ -359,7 +375,7 @@
       <h1 id="resultTitle">결과</h1>
       <div id="resultBody"></div>
       <p id="resultRecords"></p>
-      <p>R 키를 누르면 캐릭터 선택으로 돌아갑니다</p>
+      <p>R 키를 누르면 로비에서 새 판을 시작합니다</p>
     </div>
 
     <!-- 왼쪽 아래: 싸우는 동안에는 조작 안내(hints.js), 기지 화면에서는 선택지 목록(perklist.js).
@@ -369,6 +385,8 @@
       <div id="perkList"></div>
     </div>
     <div id="perkTip"></div>
+    <!-- 화면을 덮는 검은 막(파밍 → 로비로 넘어갈 때). 모든 것 위에 그려지게 맨 뒤에 둡니다 -->
+    <div id="fade"></div>
   </div>
   <script type="module" src="/src/main.js"></script>
 </body>

@@ -255,6 +255,18 @@ export function brazierSpots(halfW, doorXs) {
   return xs.map(function (x) { return Math.max(-limit, Math.min(limit, x)); });
 }
 
+// 방의 광원을 전부 치웁니다(로비처럼 바이옴의 광원이 없는 공간으로 갈 때. room.js의 clearRoom이 부릅니다).
+// 환경광의 색조도 바이옴 조명색을 섞기 전의 기본 색으로 되돌립니다
+export function clearLights() {
+  for (const material of disposables) material.dispose();
+  disposables = [];
+  sources = [];
+  lightGroup.clear();
+  for (const light of pointLights) light.intensity = 0;
+  buildPillarFlames([]);
+  setAmbientTint(0xffffff, 0);
+}
+
 // 방의 광원을 새로 놓습니다. roomart.js가 방을 만들 때 부릅니다
 //   halfW, halfH  걸을 수 있는 범위의 절반 크기 / doorXs 뒤쪽 벽에 난 문의 가로 위치들 / pillars 방 안의 기둥들 [{ x, z, r }]
 export function buildLights(options) {

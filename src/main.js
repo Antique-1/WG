@@ -26,7 +26,8 @@ import { updateDrops } from "./drop.js";
 import { updateChest } from "./chest.js";
 import { attack, resolveDodgeAreas, updateAreaFx } from "./combat.js";
 import { updateFloor } from "./floor.js";
-import { openSelect, updateRun } from "./run.js";
+import { updateLobby, interactLobby } from "./lobby.js";
+import { newRun, updateRun, updateTransition } from "./run.js";
 
 // ─────────────────────────────────────────────
 // 시작점: 각 기능 파일을 불러와서 매 프레임 순서대로 실행합니다.
@@ -64,20 +65,23 @@ import { openSelect, updateRun } from "./run.js";
 //   combat.js   플레이어 공격 판정 (적, 황금 상자)
 //   altar.js    침식 제단 창 (침식 시간을 한 번 바치고 무작위 보상)
 //   floor.js    층 시작·클리어·다음 층
-//   shop.js     판이 끝난 뒤의 기지 화면 (선택지 3개 중 하나를 돈을 내고 고르기)
+//   shop.js     로비의 상인 창 (선택지 3개 중 하나를 돈을 내고 고르기)
 //   record.js   기록과 캐릭터 해금 저장 (localStorage)
-//   character.js 캐릭터 선택 화면
-//   run.js      한 판의 흐름 (캐릭터 선택 → 파밍 → 기지 → 보스 → 결과)
+//   character.js 캐릭터 교체 창
+//   lobby.js    로비 (걸어 다니는 공간과 시설 넷: 환전소, 상인, 캐릭터 교체, 출구)
+//   run.js      한 판의 흐름 (로비 → 파밍 → 로비 → 보스 → 결과)
 // ─────────────────────────────────────────────
 
-// 게임이 흘러가는 중인지. 캐릭터 선택·기지·결과 화면, 그리고 침식 상점 창이 열려 있는 동안에는 멈춰 있습니다
+// 게임이 흘러가는 중인지(싸우는 동안). 로비·결과 화면, 그리고 침식 제단 창이 열려 있는 동안에는 멈춰 있습니다
 function isPlaying() {
   return (game.phase === "farming" || game.phase === "boss") && !game.paused;
 }
 
 // 한 번 누를 때 한 번만 실행되는 동작 (누르고 있는 동안 계속되는 이동은 input.js가 처리)
 window.addEventListener("keydown", function (e) {
-  if (e.code === "KeyR" && game.phase === "result") openSelect();
+  if (e.code === "KeyR" && game.phase === "result") newRun();
+  // 로비: E 키로 가까이 있는 시설을 엽니다(창이 열려 있는 동안에는 받지 않습니다)
+  if (e.code === "KeyE" && !e.repeat && game.phase === "lobby" && !game.paused) interactLobby();
   // 디버그: T 키로 타일별 조명의 "타일 단위로 끊어지는 정도"(tileStep)를 차례로 바꿔 봅니다
   if (e.code === "KeyT" && !e.repeat && isPlaying()) showToast("타일 끊어짐(tileStep): " + cycleTileStep());
   // 디버그: B 키로 바이옴(구간의 색 묶음)을 차례로 바꿔 지금 방을 그 색으로 다시 그립니다
@@ -139,7 +143,21 @@ function frame() {
     updateRun();
     updateTimer(dt);
     tickRunLog(dt);   // 확인용 판 기록의 시간
+  } else if (game.phase === "ending") {
+    // 파밍이 끝나 로비로 넘어가는 연출: 세계가 점점 느려지다 멈춥니다(게임 속도 = game.timeScale. run.js의 updateTransition이 줄입니다).
+    // 타이머는 이미 0이라 더 깎이지 않고, 공격과 층 진행은 하지 않습니다
+    const slow = dt * game.timeScale;
+    if (slow > 0) {
+      updatePlayer(slow);
+      updateEnemies(slow);
+      updateDrops(slow);
+    }
+  } else if (game.phase === "lobby") {
+    // 로비: 걸어 다니기만 합니다(타이머, 몹, 피격, 공격, 구르기 없음). 창이 열려 있는 동안에는 캐릭터가 멈춥니다
+    if (!game.paused && dt > 0) updatePlayer(dt);
+    updateLobby();
   }
+  updateTransition(rawDt);   // 파밍 → 로비로 넘어가는 연출(느려짐 → 어두워짐 → 로비에서 밝아짐)
 
   // 연출은 히트 스톱 중에도 계속 흘러가야 하므로 실제 시간(rawDt)으로 갱신
   updateSwingEffect(rawDt);
@@ -159,9 +177,9 @@ function frame() {
   updateClock(rawDt);        // 위쪽 가운데의 원형 시계(침식 타이머)
   updateLootBag(rawDt, player.position);   // 오른쪽 아래의 가방: 주운 것이 날아가는 연출, 캐릭터나 몹이 뒤에 오면 흐리게
   updateHints(rawDt, player.position);     // 왼쪽 아래: 싸우는 동안에는 조작 안내
-  updatePerkList(rawDt);                   // 왼쪽 아래: 기지 화면에서는 선택지 목록
+  updatePerkList(rawDt);                   // 왼쪽 아래: 로비에서는 선택지 목록
   renderFrame();   // 장면을 그리고 블룸·비네트를 입혀 화면에 내보냅니다(postfx.js)
 }
 
-openSelect();   // 캐릭터를 고르면 판이 시작됩니다
+newRun();   // 로비에서 시작합니다. 출구로 나가면 탑 1층입니다
 frame();

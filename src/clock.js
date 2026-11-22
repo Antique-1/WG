@@ -1,5 +1,6 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
+import { hudShown } from "./hudlayout.js";
 
 // ─────────────────────────────────────────────
 // 원형 시계(디렉터, 2026-11-20): 침식 타이머를 화면 위쪽 가운데에 원으로 보여 줍니다(그전에는 왼쪽 위의 막대와 글자).
@@ -16,6 +17,7 @@ import { game } from "./state.js";
 // ─────────────────────────────────────────────
 
 const cfg = CONFIG.hud.clock;
+const areaEl = document.getElementById("clockArea");
 const clockEl = document.getElementById("clock");
 const svg = document.getElementById("clockSvg");
 const numberEl = document.getElementById("clockNumber");
@@ -114,6 +116,8 @@ function startHit(before, after, lost) {
 
 // 매 프레임 호출(rawDt: 히트 스톱 중에도 흐르는 실제 시간)
 export function updateClock(rawDt) {
+  // 로비에는 타이머가 없으므로 시계를 통째로 숨깁니다(어느 단계에 보이는지는 hudlayout.js의 표). 그 자리에는 다음 목적지가 나옵니다(hud.js)
+  areaEl.classList.toggle("hide", !hudShown("clock"));
   const inBoss = game.phase === "boss";
   const playing = game.phase === "farming" || inBoss;
   const ratio = Math.max(0, Math.min(1, game.time / game.timeMax));
