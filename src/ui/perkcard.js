@@ -14,7 +14,7 @@ import "./perkcard.css";
 // 한 장의 구성(아래에서 위로 겹칩니다)
 //   석판 틀  구워 둔 그림(public/ui/stone_frame.png. tools/bake-stone.mjs)을 9-슬라이스로. 질감 필터를 실시간으로 돌리지 않습니다
 //   네온     SVG 3겹: 번짐(흐림, 석판 영역으로 잘림) → 관(등급 색) → 심지(등급 색에 흰색을 섞은 색). 홈을 따라 한 바퀴 돌고 위쪽 가운데에서 뇌문 4칸
-//   안쪽 면  계열 배지와 세트 진행도, 역할 마크, 이름, 효과문, 세트 보너스 상자, 등급
+//   안쪽 면  계열 배지와 세트 진행도, 역할 마크, 이름, 효과문, 세트 보너스 상자, 등급 (신화는 배경과 글자 사이에 불씨의 층)
 // 등급이 드물수록 연출이 큽니다: 전부 점등 + 맥동 / 전설은 뇌문 반짝임 + 금빛 스윕 / 신화는 전용 등장 연출(CONFIG.ui.mythicReveal)
 // 치수는 시안과 같은 260 × 372칸이고, 스타일(perkcard.css)이 카드의 폭(--pcW)에 맞춰 통째로 키웁니다.
 // 이 파일은 카드의 HTML만 만듭니다. 고르기, 리롤, 건너뛰기는 shop.js가 맡습니다
@@ -156,14 +156,19 @@ export function perkCardHtml(choice, index, intro) {
   if (note) body += '<span class="pcNote">' + note + "</span>";
   if (perk.family) body += setBoxHtml(perk.family, familyCount(perk.family), reached);
   body += '<span class="pcGrade">' + grade.name + "</span>";
-  html += '<span class="pcBody">' + body + "</span>";
-
+  // 신화의 불씨: 안쪽 면의 맨 앞 층(.pcEmbers)에 넣습니다. 층의 순서는 안쪽 면의 배경 → 불씨 → 글자와 세트 보너스 상자.
+  // (처음에는 안쪽 면 밖에 두었는데, 불투명한 안쪽 면이 그 위를 덮어서 하나도 보이지 않았습니다. 2026-11-23)
+  // 안쪽 면의 깎은 모서리로 잘리므로 패널 안에서만 보이고, 배경이 칠해진 칸(세트 보너스 상자)의 뒤에서는 가려집니다.
+  // --ed는 불씨마다의 무작위 지연입니다(네온이 켜진 뒤부터 셉니다. 건너뛰면 바로부터. perkcard.css)
+  let embers = "";
   if (mythic) {
-    // 불씨 입자(글자와 상자의 뒤에서 떠오릅니다)
+    embers = '<span class="pcEmbers">';
     for (let e = 0; e < reveal.embers; e++) {
-      html += '<span class="pcEmber" style="left:' + (4 + Math.random() * 92).toFixed(1) + "%;animation-delay:" + (reveal.igniteAt + 0.1 + Math.random() * 2.4).toFixed(2) + "s;animation-duration:" + (1.6 + Math.random() * 1.4).toFixed(2) + 's"></span>';
+      embers += '<i class="pcEmber" style="left:' + (4 + Math.random() * 92).toFixed(1) + "%;--ed:" + (0.1 + Math.random() * 2.4).toFixed(2) + "s;animation-duration:" + (1.6 + Math.random() * 1.4).toFixed(2) + 's"></i>';
     }
+    embers += "</span>";
   }
+  html += '<span class="pcBody">' + embers + body + "</span>";
   return html + "</div></div>";
 }
 

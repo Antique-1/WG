@@ -36,6 +36,9 @@
   display: flex; flex-direction: column; gap: calc(var(--u) * 8); z-index: 1;
 }
 .pcBody > span { display: block; }
+/* 안쪽 면 안의 층: 배경 → 불씨(.pcEmbers, 신화만) → 글자와 상자. 그래서 글자와 상자는 불씨보다 위(z-index 1)에 둡니다 */
+.pcBody > span:not(.pcEmbers) { position: relative; z-index: 1; }
+.pcBody > .pcEmbers { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
 .pcTop { display: flex !important; justify-content: space-between; align-items: flex-start; gap: calc(var(--u) * 8); }
 .pcFam { display: flex; flex-direction: column; gap: calc(var(--u) * 6); align-items: flex-start; }
 .pcChip {
@@ -124,13 +127,16 @@
   animation: pcAura 2.4s ease-in-out var(--mIgniteAt) infinite both;
 }
 @keyframes pcAura { 0%, 100% { opacity: 0.55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.05); } }
-/* 불씨: 글자와 상자의 뒤(안쪽 면보다 아래)에서 떠오릅니다 */
+/* 불씨: 안쪽 면의 배경과 글자 사이의 층(.pcEmbers)에서, 안쪽 면의 아래쪽 끝에서 떠올라 높이의 약 85%까지 올라갑니다.
+   (안쪽 면의 높이 = 372 - 34 - 20 = 318칸. 그 85% = 270칸.) 글자 위로는 올라오지 않고, 배경이 칠해진 칸의 뒤에서는 가려집니다.
+   지연: 네온이 켜진 뒤(--mIgniteAt)부터 불씨마다의 무작위 지연(--ed). 건너뛰면(pcSkip) 네온을 기다리지 않고 바로부터 셉니다 */
 .pcEmber {
-  position: absolute; bottom: calc(var(--u) * 20); width: calc(var(--u) * 4); height: calc(var(--u) * 4); z-index: 0;
-  background: color-mix(in srgb, var(--c) 70%, var(--core)); box-shadow: 0 0 calc(var(--u) * 6) var(--c); opacity: 0; pointer-events: none;
-  animation: pcEmber 2s linear infinite;
+  position: absolute; bottom: 0; width: calc(var(--u) * 4); height: calc(var(--u) * 4);
+  background: color-mix(in srgb, var(--c) 70%, var(--core)); box-shadow: 0 0 calc(var(--u) * 6) var(--c); opacity: 0;
+  animation: pcEmber 2s linear calc(var(--mIgniteAt) + var(--ed, 0s)) infinite;
 }
-@keyframes pcEmber { 0% { opacity: 0; transform: translateY(0); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(calc(var(--u) * -170)) translateX(calc(var(--u) * 10)); } }
+.pc.pcSkip .pcEmber { animation-delay: var(--ed, 0s); }
+@keyframes pcEmber { 0% { opacity: 0; transform: translateY(0); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(calc(var(--u) * -270)) translateX(calc(var(--u) * 10)); } }
 
 /* 건너뛰기(클릭했거나, 이미 본 카드를 다시 그릴 때): 한 번뿐인 등장 연출을 끝난 상태로. 맥동, 도는 빛, 불씨 같은 지속 효과는 그대로 둡니다 */
 .pc.pcSkip .pcIgnite, .pc.pcSkip .pcCrack { animation: none; opacity: 1; }
