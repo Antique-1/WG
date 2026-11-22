@@ -5,14 +5,15 @@ import { CONFIG } from "../config.js";
 //
 // 뜻: 무언가 열렸다 / 얻었다. 그 순간에만 씁니다.
 //   쓰는 곳      퍼크 카드의 네온(ui/perkcard.js), 문이 열릴 때의 문 테두리·문 앞 빛·양옆 화로(room.js, lighting.js),
-//               로비 보스 문의 봉인이 풀릴 때(lobby.js), 황금 상자의 등급이 정해지거나 바뀔 때(chest.js), 세트 단계를 달성했을 때 목록의 줄(perklist.js)
+//               로비 보스 문의 봉인이 풀릴 때(lobby.js), 세트 단계를 달성했을 때 목록의 줄(perklist.js)
+//               (황금 상자의 등급에도 넣었다가 디렉터가 되돌렸습니다. 2026-11-23)
 //   쓰지 않는 곳  늘 보이는 HUD(시계의 고리, 가방), 장식(바닥등, 뇌문 띠), 보통 몹과 드랍. 아무 데나 쓰면 신호가 묽어집니다
 //
 // 곡선은 CONFIG.ui.ignite 하나에 있습니다: duration(초), stagger(여럿이 엇갈리는 간격), keys([시각의 비율, 밝기] 목록).
 // 구간마다 값이 바로 바뀝니다(부드럽게 잇지 않습니다. CSS의 steps(1, end)와 같습니다): 꺼짐 → 켜짐 → 거의 꺼짐 → 켜져서 유지.
 //
 // 세 가지로 씁니다
-//   igniteValue(초)                  점등이 시작된 뒤 흐른 시간 → 밝기(0 ~ 1). 제 갱신 함수에서 밝기에 곱해 쓰는 곳(화로, 황금 상자)
+//   igniteValue(초)                  점등이 시작된 뒤 흐른 시간 → 밝기(0 ~ 1). 제 갱신 함수에서 밝기에 곱해 쓰는 곳(화로)
 //   igniteKeyframes(이름, 값 → CSS)   같은 곡선의 @keyframes를 만들어 페이지에 넣습니다(퍼크 카드, 목록의 줄). 길이는 CSS 변수 --igniteTime
 //   startIgnite(대상들, { delay })    3D 물체의 밝기에 곡선을 곱합니다(문 테두리, 문 앞 빛). 매 프레임 updateIgnite가 진행합니다
 // 3D 쪽은 전부 이 파일의 시계(igniteClock) 하나로 흘러서, 화면을 찍는 도구가 시계를 멈추고 원하는 순간으로 옮겨 놓을 수 있습니다(freezeIgnite, stepIgnite)
@@ -74,11 +75,12 @@ export function scaleColor(material) {
 }
 
 // 점등을 시작합니다. targets: 밝기(0 ~ 1)를 받아 물체에 반영하는 함수들.
-// options.delay 시작을 늦추는 시간(초. 여럿이 엇갈릴 때), options.onDone 다 켜진 뒤에 한 번 부를 함수.
+// options.delay 시작을 늦추는 시간(초. 여럿이 엇갈릴 때), options.onDone 다 켜진 뒤(길이가 끝났을 때)에 한 번 부를 함수,
+// options.onStable 깜빡임이 끝나 빛이 안정된 때(igniteStableAt. 약 0.3초)에 한 번 부를 함수(문이 이때 바닥의 빛을 다시 그립니다).
 // 부르는 순간 대상들은 꺼진 값이 됩니다(늦춰 둔 것도 기다리는 동안 꺼져 있습니다)
 export function startIgnite(targets, options) {
   const opt = options || {};
-  const item = { targets: targets, start: clock + (opt.delay || 0), onDone: opt.onDone || null };
+  const item = { targets: targets, start: clock + (opt.delay || 0), onDone: opt.onDone || null, onStable: opt.onStable || null };
   running.push(item);
   for (const set of targets) set(igniteValue(clock - item.start));
   return item;
@@ -95,6 +97,11 @@ function advance() {
     const age = clock - item.start;
     const done = age >= cfg.duration;
     for (const set of item.targets) set(done ? cfg.keys[cfg.keys.length - 1][1] : igniteValue(age));
+    if (item.onStable && age >= igniteStableAt()) {
+      const stable = item.onStable;
+      item.onStable = null;
+      stable();
+    }
     if (done) {
       running.splice(i, 1);
       if (item.onDone) item.onDone();

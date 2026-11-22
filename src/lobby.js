@@ -241,7 +241,7 @@ function gateOpen() {
 }
 
 // 보스 문의 봉인을 풉니다(파밍 후 로비. 디렉터, 2026-11-23): 문짝이 사라지고 대문의 테두리, 문 앞의 빛, 양옆의 화로가
-// 보스 방의 색(자홍)으로 깜빡이며 켜집니다(점등 문법. 탑의 문이 열릴 때와 같은 박자). 다 켜지면 방의 겉모습을 한 번 다시 그립니다(화로의 빛이 바닥에 닿음).
+// 보스 방의 색(자홍)으로 깜빡이며 켜집니다(점등 문법. 탑의 문이 열릴 때와 같은 박자). 빛이 안정되면(약 0.3초) 방의 겉모습을 한 번 다시 그립니다(화로의 빛이 바닥에 닿음).
 // 부르는 때: 결산 연출이 끝났을 때(tally.js가 알림), 결산할 것이 없으면 화면이 다 밝아진 뒤 gates.boss.unsealDelay초(updateLobby).
 // instant: 연출 없이 바로 열린 상태로(화면을 찍는 도구용)
 export function unsealBossGate(instant) {
@@ -261,7 +261,7 @@ export function unsealBossGate(instant) {
     relight();
     return;
   }
-  startIgnite(look.glows.map(function (mesh) { return scaleColor(mesh.material); }), { onDone: relight });
+  startIgnite(look.glows.map(function (mesh) { return scaleColor(mesh.material); }), { onStable: relight });   // 빛이 안정된 때(약 0.3초)에 바닥의 빛을 다시 그립니다
   igniteBraziers(colors, [0, 0]);
   // (효과음 자리) 점등 시작: 보스 문의 봉인이 풀렸을 때
 }

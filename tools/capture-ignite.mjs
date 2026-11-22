@@ -4,10 +4,8 @@
 //   node tools/capture-ignite.mjs   → docs/style/compare/ignite_*.png
 //
 // "깜빡이며 켜지는 네온"(CONFIG.ui.ignite. src/ui/ignite.js)이 쓰이는 곳마다 0.1초 간격의 장면을 한 장에 모읍니다
-//   ignite_door.png          탑의 문이 열릴 때: 문 테두리, 문 앞 빛, 양옆 화로(문 둘은 0.18초 엇갈림). 다 켜진 뒤 바닥의 빛이 다시 그려지는 것까지
+//   ignite_door.png          탑의 문이 열릴 때: 문 테두리, 문 앞 빛, 양옆 화로(문 둘이 동시에). 빛이 안정된 때(약 0.3초) 바닥의 빛이 다시 그려지는 것까지
 //   ignite_bossgate.png      로비 보스 문의 봉인이 풀릴 때(자홍)
-//   ignite_chest_place.png   황금 상자가 놓일 때: 첫 등급의 바닥 고리
-//   ignite_chest_mythic.png  황금 상자가 신화 등급이 될 때: 맞은 흔들림 0.2초 → 떨림 0.3초 → 점등
 //   ignite_set.png           세트 단계를 달성했을 때: 로비 목록의 그 계열 줄의 금색 테두리
 // 기다렸다 찍지 않습니다(찍는 데 걸리는 시간 때문에 박자가 밀립니다): 3D는 점등의 시계를 멈추고 0.1초씩 옮겨 가며(freezeIgnite, stepIgnite),
 // HUD는 애니메이션을 멈추고 그 시각으로 옮겨 놓고 찍습니다. 점등의 값이나 쓰는 곳을 고친 뒤에 돌립니다
@@ -105,38 +103,9 @@ try {
     openDoors();
   });
   let center = await screenOf(0, 2, -roomInfo.halfH);
-  await sheet("ignite_door", "문 열림 · 문 둘은 0.18초 엇갈림 · 다 켜진 뒤(1.3초) 바닥의 빛을 다시 그림", await stepShots(steps(0, 1.5), clipAround(center, 1100, 520)), 400);
+  await sheet("ignite_door", "문 열림 · 문 둘이 동시에 · 빛이 안정된 때(0.3초) 바닥의 빛을 다시 그림", await stepShots(steps(0, 1.2), clipAround(center, 1100, 520)), 400);
 
-  // ── 2) 황금 상자 ──
-  await page.evaluate(async function () {
-    const { game } = await import("/src/state.js");
-    const { startFloor } = await import("/src/floor.js");
-    const { player } = await import("/src/player.js");
-    game.floor = 3;
-    startFloor("gold");   // 상자가 놓입니다(점등의 시계가 멈춰 있어서 놓인 순간에 머뭅니다)
-    player.position.set(1.6, 0, 2.2);
-  });
-  await page.waitForTimeout(1200);
-  center = await screenOf(0, 0.5, 0);
-  await sheet("ignite_chest_place", "황금 상자가 놓일 때 · 첫 등급의 바닥 고리", await stepShots(steps(0, 1.2), clipAround(center, 420, 360)), 220);
-  // 신화까지 올립니다: 등급 굴림이 언제나 성공하게 해 두고 세 번 때립니다(맞은 흔들림과 커지는 번쩍임은 실제 시간으로 지나가므로 잠깐 기다립니다)
-  await page.evaluate(async function () {
-    const { hitChest } = await import("/src/chest.js");
-    const { player } = await import("/src/player.js");
-    const { stepIgnite } = await import("/src/ui/ignite.js");
-    const random = Math.random;
-    Math.random = function () { return 0; };
-    hitChest(player.position);
-    stepIgnite(2);
-    hitChest(player.position);
-    stepIgnite(2);
-    hitChest(player.position);
-    Math.random = random;
-  });
-  await page.waitForTimeout(700);
-  await sheet("ignite_chest_mythic", "황금 상자가 신화가 될 때 · 맞은 흔들림 0.2초 → 떨림 0.3초 → 0.5초에 점등", await stepShots([0, 0.2, 0.4].concat(steps(0.5, 1.2)).concat([1.6]), clipAround(center, 420, 360)), 220);
-
-  // ── 3) 로비 보스 문의 봉인 해제 ──
+  // ── 2) 로비 보스 문의 봉인 해제 ──
   await page.evaluate(async function () {
     const { game } = await import("/src/state.js");
     const { clearEnemies } = await import("/src/enemy.js");
@@ -163,7 +132,7 @@ try {
   center = await screenOf(0, 3, gateZ);
   await sheet("ignite_bossgate", "로비 보스 문의 봉인이 풀릴 때 · 대문의 테두리와 화로(자홍)", await stepShots(steps(0, 1.3), clipAround(center, 1000, 600)), 400);
 
-  // ── 4) 세트 단계 달성(로비의 목록) ──
+  // ── 3) 세트 단계 달성(로비의 목록) ──
   await page.evaluate(async function () {
     const { game } = await import("/src/state.js");
     const { perkById, takePerk } = await import("/src/perk.js");

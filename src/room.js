@@ -437,9 +437,10 @@ export function cycleBiome() {
 }
 
 // 문을 엽니다. 문짝이 사라지고 어두운 통로가 보이며, 문틀 안쪽 테두리와 문 앞 바닥, 양옆의 화로가 방 종류의 색으로 켜집니다.
-// 켜질 때는 점등 문법대로 깜빡이며 켜집니다(디렉터, 2026-11-23. ui/ignite.js. "열렸다"의 신호). 문이 둘이면 stagger만큼 엇갈립니다.
+// 켜질 때는 점등 문법대로 깜빡이며 켜집니다(디렉터, 2026-11-23. ui/ignite.js. "열렸다"의 신호). 문이 둘이어도 동시에 켜집니다(ui.ignite.doorStagger = 0).
 // 화로는 바닥 타일과 벽 밑동, 외곽 띠를 비추는 광원이기도 해서 방의 겉모습을 통째로 다시 그려야 하는데, 그 무거운 계산은
-// 깜빡임이 끝났을 때 한 번만 합니다. 깜빡이는 동안에는 문 테두리, 문 앞 빛, 화로의 불꽃과 빛 번짐처럼 가벼운 것만 바꿉니다.
+// 깜빡임이 끝나 빛이 안정된 때(약 0.3초)에 한 번만 합니다. 깜빡이는 동안에는 문 테두리, 문 앞 빛, 화로의 불꽃과 빛 번짐처럼 가벼운 것만 바꿉니다.
+// (처음에는 점등이 다 끝난 1.3초 뒤에 다시 그렸는데 바닥이 뒤늦게 툭 밝아져서 당겼습니다)
 // instant: 연출 없이 바로 다 켜진 상태로(화면을 찍는 도구용)
 export function openDoors(instant) {
   for (const door of room.doors) {
@@ -456,13 +457,13 @@ export function openDoors(instant) {
     relight();
     return;
   }
-  const stagger = CONFIG.ui.ignite.stagger;
+  const stagger = CONFIG.ui.ignite.doorStagger;
   const delays = [];
   room.doors.forEach(function (door, index) {
     const delay = index * stagger;
     delays.push(delay, delay);   // 문마다 양옆의 화로 둘
-    // 마지막 문이 다 켜지면 방의 겉모습을 다시 그립니다(화로의 빛이 바닥 타일에 닿습니다)
-    startIgnite(door.look.glows.map(function (mesh) { return scaleColor(mesh.material); }), { delay: delay, onDone: index === room.doors.length - 1 ? relight : null });
+    // 마지막 문의 빛이 안정되면 방의 겉모습을 다시 그립니다(화로의 빛이 바닥 타일에 닿습니다)
+    startIgnite(door.look.glows.map(function (mesh) { return scaleColor(mesh.material); }), { delay: delay, onStable: index === room.doors.length - 1 ? relight : null });
   });
   igniteBraziers(brazierColors(), delays);
   // (효과음 자리) 점등 시작: 문이 열렸을 때
