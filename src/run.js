@@ -88,7 +88,6 @@ function clearFight() {
   game.rollCd = 0;
   game.hitStop = 0;
   game.shake = 0;
-  game.doorHint = "";
   game.buffs = { speed: 0, speedAmount: 0, invuln: 0 };   // 침식 제단의 버프는 탑 안에서만 갑니다(로비와 보스전으로 가져가지 않습니다)
 }
 

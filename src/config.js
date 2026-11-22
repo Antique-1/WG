@@ -855,6 +855,9 @@ export const CONFIG = {
     },
   },
 
+  // debugHud: 화면 구석의 디버그 표시를 보여 줄지(디렉터, 2026-11-22). 왼쪽 위의 "남은 적"과 오른쪽 위의 "화면 가로: 타일 N칸 · [ 줄이기 ] 늘리기".
+  //   기본은 켜 둡니다. 과제 제출 전에 끌지는 나중에 정합니다. 꺼도 제단 버프의 남은 시간과 보스전의 캐릭터 정보는 그대로 나옵니다
+  debugHud: true,
   // debugHudBounds: 켜면 HUD 요소마다의 영역, 화살표 금지 구역, 가방의 가림 감지 영역을 선으로 그립니다(확인용)
   debugHudBounds: false,
   hud: {
@@ -868,9 +871,11 @@ export const CONFIG = {
       floorSize: 0.02,         // 시계 아래 층수("12F")의 글자 크기
       faceImage: null,         // 시계 판 그림(정사각형, 투명 배경). null이면 임시 원판
       fillImage: null,         // 남은 시간 고리 그림(가득 찬 모습으로 그린 정사각형 그림. 코드가 시계 방향으로 잘라 냅니다). null이면 임시 고리
-      fillColor: "danger",     // 남은 시간 고리의 색(colors의 색 이름). 침식 = 보라
-      hitColor: "danger",      // 맞았을 때 떨어지는 조각과 "-4s"의 색
-      flashColor: "dangerHot", // 맞은 순간의 번쩍임. 같은 보라 계열의 밝은 색이라 보라색 고리 위에서도 번쩍임이 보입니다
+      // 색은 UI 토큰의 이름으로 적습니다(src/ui/tokens.js. 2026-11-22). 그전에는 전부 보라였습니다(fillColor "danger", hitColor "danger", flashColor "dangerHot")
+      fillColor: "glow",       // 남은 시간 고리의 평소 색: 발광선(지금 바이옴의 조명색 × 0.7)
+      dangerColor: "danger",   // 위기일 때(timerDangerSeconds 이하)의 고리와 테두리의 색: 침식의 보라
+      hitColor: "hit",         // 맞았을 때 떨어지는 조각과 "-4s"의 색: 흰색(피격 신호)
+      flashColor: "hit",       // 맞은 순간의 번쩍임: 흰색
       flashTime: 0.1,          // 맞은 순간 시계 전체가 번쩍이는 시간(초)
       chipTime: 0.5,           // 깎인 조각이 떨어져 나가며 사라지는 시간(초)
       chipDrift: 0.22,         // 조각이 바깥으로 밀려나는 거리(시계 지름에 대한 비율)
@@ -1293,6 +1298,8 @@ export const CONFIG = {
     door: {
       width: 2.6,              // 문짝의 너비(칸)
       frameWidth: 0.55,        // 문틀(양쪽 기둥과 윗틀)의 굵기
+      labelInside: true,       // 방 종류 팻말을 언제나 문 안쪽(문이 뚫린 자리의 앞)에 놓을지(2026-11-22). 문 위에 놓으면 문에서 떨어져 있을 때 화면 위로 잘려서,
+                               // 화면 가운데의 문 안내 문구를 없앤 뒤로는 팻말이 보이지 않는 때가 생깁니다. false면 그전처럼 문 위(카메라가 "방에 맞춤"일 때만 문 안쪽)
       labelInsideY: 3.7,       // 카메라가 "방에 맞춤"일 때 방 종류 팻말을 놓는 높이(칸). 문 위는 화면 밖으로 잘리므로 문 안쪽(문이 뚫린 자리 앞)에 놓습니다
       labelInsideWidth: 3.2,   // 그때의 팻말 폭(칸). 문 위에 놓을 때는 4칸입니다
       frameHeight: 5.9,        // 바닥에서 문틀 꼭대기까지의 높이. 벽(2.375)보다 훨씬 높고 캐릭터 키의 약 3.1배

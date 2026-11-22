@@ -17,6 +17,10 @@ import attackSvg from "./icons/role_attack.svg?raw";
 import defenseSvg from "./icons/role_defense.svg?raw";
 import mobilitySvg from "./icons/role_mobility.svg?raw";
 import utilitySvg from "./icons/role_utility.svg?raw";
+import roomNormalSvg from "./icons/room_normal.svg?raw";
+import roomEliteSvg from "./icons/room_elite.svg?raw";
+import roomGoldSvg from "./icons/room_gold.svg?raw";
+import roomAltarSvg from "./icons/room_altar.svg?raw";
 
 // 계열의 키(CONFIG.base.families의 키) → SVG 글. 파일 맨 위의 설명 주석은 떼어 냅니다
 const FAMILY_SVG = {
@@ -52,4 +56,18 @@ const ROLE_SVG = {
 export function roleIconHtml(key) {
   const svg = ROLE_SVG[key];
   return svg ? '<span class="uk-icon">' + svg + "</span>" : "";
+}
+
+// 방 종류 아이콘(2026-11-22): 문의 팻말에 그리는 그림. 일반 전투 = 엇갈린 검, 엘리트 = 뿔 셋의 관, 황금 상자 = 상자, 침식 제단 = 받침 위의 마름모.
+// 팻말은 3D 화면 안의 그림판(캔버스)에 그리므로 HTML이 아니라 선의 길(SVG의 path d 글)을 돌려줍니다. 24 × 24 칸 기준이고 선으로만 그립니다
+const ROOM_SVG = { normal: roomNormalSvg, elite: roomEliteSvg, gold: roomGoldSvg, altar: roomAltarSvg };
+const roomPaths = {};
+export function roomIconPaths(kind) {
+  if (!ROOM_SVG[kind]) return [];
+  if (!roomPaths[kind]) {
+    roomPaths[kind] = [];
+    const found = stripComment(ROOM_SVG[kind]).matchAll(/ d="([^"]+)"/g);
+    for (const m of found) roomPaths[kind].push(m[1]);
+  }
+  return roomPaths[kind];
 }

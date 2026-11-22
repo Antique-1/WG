@@ -75,7 +75,7 @@ const info = document.getElementById("debugInfo");
 let infoText = "";
 
 function updateInfo() {
-  const playing = game.phase === "farming" || game.phase === "boss";
+  const playing = CONFIG.debugHud && (game.phase === "farming" || game.phase === "boss");   // 디버그 표시를 껐으면 나오지 않습니다
   const text = playing ? "화면 가로: 타일 " + CONFIG.camera.follow.viewTilesAcross + "칸  ·  [ 줄이기  ] 늘리기" : "";
   if (text === infoText) return;   // 글자가 바뀔 때만 화면을 건드립니다
   infoText = text;

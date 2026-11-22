@@ -1,0 +1,4 @@
+<!-- 방 종류 아이콘: 엘리트 전투 = 뿔 셋의 관(더 센 적). 문의 팻말에 그립니다. 24 x 24, 선 굵기 2, 색은 쓰는 쪽의 색 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M4 19 V8 L8.5 13 L12 5 L15.5 13 L20 8 V19 Z"/>
+</svg>

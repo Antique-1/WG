@@ -7,6 +7,8 @@ import { game, room } from "./state.js";
 import { rollDoorKinds, roomInfo, chestDoorIndex } from "./reward.js";
 import { buildRoomArt, refreshFloorLight, clearRoomArt } from "./roomart.js";
 import { clearLights } from "./lighting.js";
+import { uiTokens } from "./ui/tokens.js";
+import { roomIconPaths } from "./ui/icons.js";
 
 // ─────────────────────────────────────────────
 // 방: 생성, 문, 벽·기둥 충돌
@@ -166,22 +168,45 @@ export function collide(pos, radius) {
 // 3D 화면에는 글자를 바로 쓸 수 없어서, 보이지 않는 캔버스(그림판)에 글자를 그린 뒤
 // 그 그림을 항상 카메라를 바라보는 판(Sprite)에 붙입니다
 // wide: 팻말의 가로 배수(적지 않으면 1 = 가로 4칸). 글이 긴 팻말은 1.5처럼 넓힙니다(로비의 시설 꼬리표가 씁니다. lobby.js)
-export function makeLabel(text, cssColor, wide = 1) {
+// icon: 방 종류의 이름("normal", "elite", "gold", "altar"). 주면 글 왼쪽에 그 방 종류의 아이콘을 같은 색으로 그립니다(탑의 문 팻말)
+// 겉모습은 UI 키트의 꼬리표(문 팻말형)입니다: 어두운 판(UI 토큰의 panel. 지금 바이옴의 색) + 색 테두리 + 같은 색 글자, 직각
+export function makeLabel(text, cssColor, wide = 1, icon = null) {
   const width = Math.round(256 * wide);
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = 64;
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "rgba(16, 20, 28, 0.88)";
+  ctx.fillStyle = uiTokens("farm").panel;   // 지금 바이옴의 패널 색(로비에서는 로비 팔레트가 지금 바이옴입니다)
   ctx.fillRect(0, 0, width, 64);
   ctx.strokeStyle = cssColor;
   ctx.lineWidth = 6;
   ctx.strokeRect(3, 3, width - 6, 58);
   ctx.fillStyle = cssColor;
-  ctx.font = 'bold 30px "Malgun Gothic", "Noto Sans KR", sans-serif';
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, width / 2, 34);
+  // 아이콘: 24 × 24 칸의 선 그림을 40픽셀로 키워 왼쪽에 그립니다. 글은 남은 자리의 가운데에 놓습니다
+  const paths = icon ? roomIconPaths(icon) : [];
+  let left = 0;
+  if (paths.length > 0) {
+    const size = 40;
+    ctx.save();
+    ctx.translate(14, (64 - size) / 2);
+    ctx.scale(size / 24, size / 24);
+    ctx.lineWidth = 2.2;
+    ctx.lineJoin = "miter";
+    for (const d of paths) ctx.stroke(new Path2D(d));
+    ctx.restore();
+    left = 14 + size;
+  }
+  // 글이 자리를 넘치면 글자를 줄입니다(아이콘이 들어간 긴 이름)
+  const space = width - left - 16;
+  let fontSize = 30;
+  ctx.font = "bold " + fontSize + 'px "Malgun Gothic", "Noto Sans KR", sans-serif';
+  while (fontSize > 18 && ctx.measureText(text).width > space) {
+    fontSize -= 1;
+    ctx.font = "bold " + fontSize + 'px "Malgun Gothic", "Noto Sans KR", sans-serif';
+  }
+  ctx.fillText(text, left + (width - left) / 2, 34);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -279,7 +304,7 @@ export function buildRoom(options = {}) {
 
     const look = makeDoorLook(x, -room.halfH, info.color);
 
-    const label = makeLabel(info.label, hexToCss(info.color));
+    const label = makeLabel(info.label, hexToCss(info.color), 1, doorKind);   // 방 종류의 아이콘과 같이
     placeLabel(label, x);
     roomGroup.add(label);
 
@@ -291,13 +316,30 @@ export function buildRoom(options = {}) {
 // 문 안쪽(문이 뚫린 자리의 앞, 조금 작게)에 놓습니다. x는 문의 가로 위치
 function placeLabel(label, x) {
   const cfg = CONFIG.env.door;
-  if (isRoomFraming()) {
+  // labelInside가 켜져 있으면 언제나 문 안쪽에 놓습니다(2026-11-22: 문에서 떨어져 있어도 팻말이 화면 위로 잘리지 않게.
+  // 화면 가운데의 문 안내 문구를 없앤 뒤로는 팻말이 문 뒤의 방 종류를 알리는 유일한 글입니다)
+  if (cfg.labelInside || isRoomFraming()) {
     label.position.set(x, cfg.labelInsideY, -room.halfH + 0.3);
     label.scale.set(cfg.labelInsideWidth, cfg.labelInsideWidth / 4, 1);
   } else {
     label.position.set(x, cfg.frameHeight + 0.9, -room.halfH - 0.1);
     label.scale.set(4, 1, 1);
   }
+}
+
+// 도구용: 지금 방의 문 뒤의 방 종류를 정해 준 것으로 바꿉니다(문의 색과 팻말까지). kinds: ["elite", "normal"]처럼 문마다 하나씩.
+// 화면을 찍는 도구들이 같은 장면을 만들 때 씁니다(문의 종류는 난수로 뽑혀서 그대로 두면 찍을 때마다 달라집니다). 게임에서는 부르지 않습니다
+export function setDoorKinds(kinds) {
+  room.doors.forEach(function (door, index) {
+    if (!kinds[index]) return;
+    door.kind = kinds[index];
+    const info = roomInfo(door.kind);
+    roomGroup.remove(door.label);
+    disposeObject(door.label);
+    door.label = makeLabel(info.label, hexToCss(info.color), 1, door.kind);
+    roomGroup.add(door.label);
+  });
+  repaintRoom();   // 문의 겉모습을 새 종류의 색으로 다시 그리고 팻말의 자리를 잡습니다
 }
 
 // 디버그: 방의 겉모습만 다시 그립니다. 방의 크기, 기둥의 자리, 문 뒤의 방 종류, 문이 열렸는지는 그대로 둡니다.

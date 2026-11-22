@@ -1,0 +1,5 @@
+<!-- 방 종류 아이콘: 침식 제단 = 받침 위의 마름모(바치는 것). 문의 팻말에 그립니다. 24 x 24, 선 굵기 2, 색은 쓰는 쪽의 색 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M12 3 L15.5 8 L12 13 L8.5 8 Z"/>
+  <path d="M4 20 H20 M7 20 V16 H17 V20"/>
+</svg>

@@ -3,6 +3,7 @@ import { CONFIG } from "./config.js";
 import { hexToCss } from "./utils.js";
 import { camera } from "./scene.js";
 import { game, enemies } from "./state.js";
+import { applyUiTokens } from "./ui/tokens.js";
 
 // ─────────────────────────────────────────────
 // HUD 배치(디렉터, 2026-11-20): HUD 요소들의 자리와 크기를 한 곳에서 맡습니다.
@@ -41,9 +42,11 @@ function applyVars() {
   set("--perkText", vh(cfg.perkList.textSize));
   set("--perkIcon", vh(cfg.perkList.iconSize));
   set("--bagTotal", vh(cfg.bag.totalSize));
-  set("--hudFill", hexToCss(CONFIG.colors[cfg.clock.fillColor]));
-  set("--hudHit", hexToCss(CONFIG.colors[cfg.clock.hitColor]));
-  set("--hudFlash", hexToCss(CONFIG.colors[cfg.clock.flashColor]));
+  // 시계의 색은 UI 토큰을 가리킵니다(CONFIG.hud.clock에 토큰의 이름이 적혀 있습니다. 예: "glow" → var(--ui-glow))
+  set("--hudFill", "var(--ui-" + cfg.clock.fillColor + ")");
+  set("--hudDanger", "var(--ui-" + cfg.clock.dangerColor + ")");
+  set("--hudHit", "var(--ui-" + cfg.clock.hitColor + ")");
+  set("--hudFlash", "var(--ui-" + cfg.clock.flashColor + ")");
   set("--gold", hexToCss(CONFIG.colors.reward));
 }
 applyVars();
@@ -159,7 +162,19 @@ function drawBounds() {
 }
 
 // 매 프레임 호출(메인 루프가 화살표와 가방보다 먼저 부릅니다): HUD의 영역을 다시 재고, 디버그 선을 그립니다
+// UI 토큰(src/ui/tokens.js)을 화면에 넣습니다: 싸우는 동안은 farm(지금 바이옴. 바이옴이 바뀌면 따라갑니다), 로비에서는 lobby(로비 팔레트).
+// 단계나 바이옴이 바뀔 때만 다시 넣습니다. HUD의 스타일(index.html)은 이 변수(--ui-…)만 씁니다
+let tokenKey = "";
+function refreshUiTokens() {
+  const set = game.phase === "lobby" ? "lobby" : "farm";
+  const key = set + ":" + CONFIG.env.biome;
+  if (key === tokenKey) return;
+  tokenKey = key;
+  applyUiTokens(document.body, set);
+}
+
 export function refreshHudLayout() {
+  refreshUiTokens();
   hudRects.clock = rectOf(clockArea);
   hudRects.bag = rectOf(bagArea);
   hudRects.hints = rectOf(hintList);

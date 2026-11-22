@@ -98,26 +98,14 @@ async function main() {
       const { clearEnemies } = await import("/src/enemy.js");
       const { player } = await import("/src/player.js");
       const { mouse } = await import("/src/input.js");
-      const { roomInfo } = await import("/src/reward.js");
-      const { makeLabel, repaintRoom } = await import("/src/room.js");
-      const { hexToCss } = await import("/src/utils.js");
+      const { setDoorKinds } = await import("/src/room.js");
       window.__reseed(scene.seed);   // 여기서부터의 난수 순서가 언제나 같게
       startRun(scene.character);
       clearEnemies();
       game.paused = true;            // 게임을 멈춥니다(연출과 카메라는 계속 돕니다). 문이 닫힌 채로 남습니다.
                                      // 몹을 치운 바로 그 자리에서 멈춰야 합니다(사이에 한 프레임이라도 돌면 방이 클리어되어 문이 열립니다)
       // 문의 종류와 팻말을 정해 둔 것으로 맞춥니다
-      room.doors.forEach(function (door, index) {
-        door.kind = scene.doorKinds[index] || door.kind;
-        const kindInfo = roomInfo(door.kind);
-        const label = makeLabel(kindInfo.label, hexToCss(kindInfo.color));
-        label.position.copy(door.label.position);
-        label.scale.copy(door.label.scale);
-        door.label.parent.add(label);
-        door.label.removeFromParent();
-        door.label = label;
-      });
-      repaintRoom();   // 문의 겉모습을 정한 종류의 색으로 다시 그립니다
+      setDoorKinds(scene.doorKinds);   // 문의 색과 팻말까지 바꿉니다(room.js)
       player.position.set(scene.player.x, 0, scene.player.z);
       player.rotation.y = 0;         // 캐릭터가 보는 방향도 고정합니다(게임이 로비에서 시작하면서, 찍기 전에 마우스 쪽으로 돌아가 있을 수 있습니다)
       mouse.ndc.set(0, 0);

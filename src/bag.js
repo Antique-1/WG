@@ -16,12 +16,9 @@ import { coinById } from "./coins.js";
 
 const cfg = CONFIG.hud.bag;
 
-// 임시 가방 배경(96 × 96, 가장자리 32): 어두운 둥근 판에 아주 옅은 테두리. 버튼처럼 보이지 않게 강한 테두리를 두지 않습니다
-const TEMP_BAG_IMAGE = "data:image/svg+xml," + encodeURIComponent(
-  "<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'>" +
-  "<rect x='2' y='2' width='92' height='92' rx='22' fill='rgb(16,20,28)' fill-opacity='0.74' stroke='rgb(233,237,242)' stroke-opacity='0.14' stroke-width='2'/></svg>"
-);
-const TEMP_BAG_SLICE = 32;
+// 가방의 배경: 그림 파일(CONFIG.hud.bag.image)이 없으면 UI 키트의 패널(가는 선 두 줄의 직각 9-슬라이스. src/ui/tokens.js의 panelImage)을 씁니다.
+// 그 그림은 CSS 변수 --ui-panel-image에 들어 있어서 바이옴이 바뀌면 가방의 색도 따라 바뀝니다
+const PANEL_SLICE = 32;
 
 // 임시 아이콘(24 × 24). 이름은 CONFIG.hud.bagItems의 icon에 적습니다. c는 채우는 색
 // (지금 환금 재화 동 / 은 / 금은 셋 다 coin을 쓰고 색으로 구분합니다. 나머지 모양은 다른 종류가 생기면 쓰려고 남겨 둔 것입니다)
@@ -102,7 +99,9 @@ export function createBag(parent, options) {
   element.style.setProperty("--bagBorder", size(cfg.border));
   element.style.setProperty("--bagCount", size(cfg.countSize));
   // 9-슬라이스: 그림의 가장자리 slice픽셀을 테두리로 쓰고(귀퉁이는 그대로), 가운데(fill)는 늘려서 채웁니다
-  element.style.borderImage = 'url("' + (cfg.image || TEMP_BAG_IMAGE) + '") ' + (cfg.image ? cfg.imageSlice : TEMP_BAG_SLICE) + " fill / " + size(cfg.border) + " stretch";
+  element.style.borderImage = cfg.image
+    ? 'url("' + cfg.image + '") ' + cfg.imageSlice + " fill / " + size(cfg.border) + " stretch"
+    : "var(--ui-panel-image) " + PANEL_SLICE + " fill / " + size(cfg.border) + " stretch";
 
   const grid = document.createElement("div");
   grid.className = "bagGrid";
@@ -113,7 +112,7 @@ export function createBag(parent, options) {
   for (let i = 0; i < cols * rows; i++) {
     const item = items[i];   // 종류가 칸보다 적으면 남는 칸은 빈칸(undefined)
     const root = document.createElement("div");
-    root.className = "bagSlot" + (item ? " none" : "");
+    root.className = "bagSlot" + (item ? " none" : " blank");   // blank: 들어갈 종류가 없는 빈 칸(네모 안의 네모)
     const frame = document.createElement("div");
     frame.className = "bagSlotFrame";
     if (cfg.slotImage) {

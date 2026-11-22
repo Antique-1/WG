@@ -85,12 +85,11 @@ async function main() {
       const { clearEnemies } = await import("/src/enemy.js");
       const { player } = await import("/src/player.js");
       const { mouse } = await import("/src/input.js");
-      const { openDoors, repaintRoom } = await import("/src/room.js");
+      const { openDoors, setDoorKinds } = await import("/src/room.js");
       const { toggleReadability } = await import("/src/debugview.js");
       window.__reseed(args.seed);
       startRun("sword");
-      room.doors.forEach(function (door, index) { door.kind = args.kinds[index]; });
-      repaintRoom();   // 문의 겉모습을 정한 종류의 색으로 다시 그립니다
+      setDoorKinds(args.kinds);   // 문의 색과 팻말까지 정한 종류로 바꿉니다(room.js)
       const seed = args.seed;
       const kinds = room.doors.map(function (door) { return door.kind; });
       clearEnemies();

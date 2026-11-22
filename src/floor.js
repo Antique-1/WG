@@ -38,7 +38,6 @@ export function startFloor(kind) {
   const order = CONFIG.env.biomeOrder;
   CONFIG.env.biome = order[Math.min(index, order.length - 1)];
   game.dangerTier = index;
-  game.doorHint = "";
   finishChest();       // 다 때린 상자가 열리기를 기다리는 중이었다면 지금 엽니다(아래에서 그 조각까지 줍습니다)
   collectAllDrops();   // 앞 방에서 아직 날아오던 조각은 방을 떠나는 순간 전부 줍습니다
   clearEnemies();
@@ -78,26 +77,5 @@ export function updateFloor() {
   if (touchedAltar()) openAltar();
   blockByChest(player.position, CONFIG.player.radius);
 
-  // 방이 화면보다 커서 문과 상자가 안 보일 수 있으므로, 위치와 문 뒤의 방 종류를 글로도 알려 줍니다.
-  // 상자를 열거나 상점을 쓰고 나면 그 안내는 빠져야 해서 매 프레임 다시 만듭니다
-  if (game.cleared) {
-    const center = centerObjectKind();
-    const centerText =
-      center === "altar" ? "가운데에 침식 제단 · " :
-      center === "gold" ? "가운데에 황금 상자(공격해서 열기) · " : "";
-    game.doorHint =
-      centerText + "문(방 위쪽) 왼쪽: " + roomInfo(room.doors[0].kind).label +
-      " / 오른쪽: " + roomInfo(room.doors[1].kind).label;
-  }
-
-  // 3) 열린 문에 닿으면 다음 층으로
-  if (!game.cleared) return;
-  for (const door of room.doors) {
-    const d = Math.hypot(player.position.x - door.x, player.position.z - door.z);
-    if (d < 1.4) {
-      game.floor += 1;
-      startFloor(door.kind);
-      return;
-    }
-  }
+  // (문 뒤의 방 종류를 화면 가운데의 글로 알리던 안내는 2026-11-22에 없앴습니다. 문의 팻말이 아이콘과 색으로 알립니다. room.js)
 }

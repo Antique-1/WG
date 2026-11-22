@@ -15,7 +15,6 @@ const el = {
   enemyLine: document.getElementById("enemyLine"),
   statLevel: document.getElementById("statLevel"),
   statWeapon: document.getElementById("statWeapon"),
-  message: document.getElementById("message"),
   toast: document.getElementById("toast"),
   bossBar: document.getElementById("bossBar"),
   bossFill: document.getElementById("bossFill"),
@@ -36,8 +35,8 @@ function setText(element, text) {
 export function updateHud(rawDt) {
   const inBoss = game.phase === "boss";
 
-  // 남은 적(파밍 중에만. 보스전과 로비에서는 숨깁니다)
-  const hideEnemies = inBoss || game.phase === "lobby";
+  // 남은 적(파밍 중에만. 보스전과 로비에서는 숨깁니다). 디버그 표시라서 CONFIG.debugHud가 꺼져 있으면 나오지 않습니다
+  const hideEnemies = inBoss || game.phase === "lobby" || !CONFIG.debugHud;
   setText(el.enemyLine, hideEnemies ? "" : "남은 적 " + enemies.length);
   el.enemyLine.classList.toggle("hide", hideEnemies);
 
@@ -61,11 +60,6 @@ export function updateHud(rawDt) {
   el.statWeapon.classList.toggle("hide", hideStats);
   setText(el.statLevel, getCharacter().name + " · Lv." + getLevel() + " · 공격력 " + getDamage());
   setText(el.statWeapon, "무기 " + getWeaponStage() + "/" + CONFIG.weapon.maxStage + "단계");
-
-  // 문 안내 문구 (파밍 중, 문이 열렸을 때만)
-  const showHint = game.phase === "farming" && game.doorHint !== "";
-  setText(el.message, game.doorHint);
-  el.message.classList.toggle("show", showHint);
 
   // 알림 문구: 남은 시간이 있으면 보이고, 시간이 다 되면 사라집니다
   game.toastTime = Math.max(0, game.toastTime - rawDt);

@@ -53,6 +53,18 @@ function build() {
   html += cfg.faceImage
     ? '<image href="' + cfg.faceImage + '" x="0" y="0" width="100" height="100"/>'
     : '<circle class="clockFace" cx="50" cy="50" r="48"/>';
+  if (!cfg.faceImage) {
+    // 판의 무늬(UI 키트의 시계 판. 맵의 가운데 문양과 같은 문법): 안쪽의 가는 고리와 12등분 눈금. 3, 6, 9, 12시의 눈금은 조금 깁니다
+    const inner = RING_R - RING_W / 2;   // 굵은 고리의 안쪽 가장자리
+    html += '<circle class="clockInner" cx="50" cy="50" r="' + (inner - 6.5) + '"/>';
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2;
+      const r0 = inner - (i % 3 === 0 ? 5 : 3.2);
+      const r1 = inner - 0.8;
+      html += '<line class="clockTick" x1="' + (50 + Math.sin(a) * r0).toFixed(2) + '" y1="' + (50 - Math.cos(a) * r0).toFixed(2) +
+        '" x2="' + (50 + Math.sin(a) * r1).toFixed(2) + '" y2="' + (50 - Math.cos(a) * r1).toFixed(2) + '"/>';
+    }
+  }
   html += '<circle class="clockTrack" cx="50" cy="50" r="' + RING_R + '" stroke-width="' + RING_W + '"/>';
   html += '<g class="clockFill" mask="url(#clockWedge)">' + fullRing() + "</g>";
   for (let i = 0; i < CHIP_COUNT; i++) html += '<g class="clockChip" mask="url(#clockChipMask' + i + ')">' + fullRing() + "</g>";

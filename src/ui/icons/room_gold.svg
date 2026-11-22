@@ -1,0 +1,5 @@
+<!-- 방 종류 아이콘: 황금 상자 = 뚜껑과 잠금쇠가 있는 상자. 문의 팻말에 그립니다. 24 x 24, 선 굵기 2, 색은 쓰는 쪽의 색 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M4 10 H20 V20 H4 Z"/>
+  <path d="M6 10 V6 H18 V10 M4 14 H20 M11 14 V17 H13 V14"/>
+</svg>

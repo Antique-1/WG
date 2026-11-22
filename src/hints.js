@@ -17,12 +17,12 @@ import { keys, mouse } from "./input.js";
 const cfg = CONFIG.hud.hints;
 const listEl = document.getElementById("hintList");
 
-// 마우스 그림(20 × 28). button: "left"면 왼쪽 버튼을 채워서 강조, "move"면 양옆에 움직임 표시
+// 마우스 그림(20 × 28. 2026-11-22: 직각으로. UI에서 원은 시계뿐입니다). button: "left"면 왼쪽 버튼을 채워서 강조, "move"면 양옆에 움직임 표시
 function mouseSvg(button) {
   let svg = '<svg viewBox="-6 0 32 28">' +
-    '<rect x="2" y="1.5" width="16" height="25" rx="8" fill="rgba(16,20,28,0.6)" stroke="currentColor" stroke-opacity="0.75" stroke-width="1.6"/>' +
+    '<rect x="2" y="1.5" width="16" height="25" style="fill:var(--ui-face)" stroke="currentColor" stroke-opacity="0.75" stroke-width="1.6"/>' +
     '<path d="M10 1.5 V11 M2 11 H18" stroke="currentColor" stroke-opacity="0.75" stroke-width="1.4" fill="none"/>';
-  if (button === "left") svg += '<path class="mouseButton" d="M10 2.3 V10.3 H2.8 V9.5 A7.2 7.2 0 0 1 10 2.3Z" fill="currentColor" fill-opacity="0.7"/>';
+  if (button === "left") svg += '<path class="mouseButton" d="M10 2.3 V10.3 H2.8 V2.3 Z" fill="currentColor" fill-opacity="0.7"/>';
   if (button === "move") {
     svg += '<path d="M-1 10 L-4.5 14 L-1 18 M21 10 L24.5 14 L21 18" stroke="currentColor" stroke-opacity="0.75" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
   }

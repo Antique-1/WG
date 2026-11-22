@@ -34,7 +34,9 @@
     #hud {
       --safe: 3vmin; --clock: 12vh; --clockNumber: 3vh; --clockFloor: 2vh; --lossText: 2.6vh; --lossTime: 0.9s; --pulse: 1s;
       --hintText: 2vh; --hintCap: 2.6vh; --hintGap: 0.7vh; --perkText: 1.5vh; --perkIcon: 3vh; --bagTotal: 1.7vh;
-      --hudFill: #9b5cff; --hudHit: #9b5cff; --hudFlash: #d9c2ff;
+      /* 시계의 색(2026-11-22): 평소의 고리는 발광선(지금 바이옴의 조명색), 위기일 때만 침식의 보라, 맞았을 때의 조각·"-4s"·번쩍임은 흰색(피격 신호).
+         어느 토큰을 쓰는지는 hudlayout.js가 CONFIG.hud.clock에서 읽어 넣습니다. 색 토큰(--ui-…)은 src/ui/tokens.js가 넣습니다 */
+      --hudFill: var(--ui-glow); --hudDanger: var(--ui-danger); --hudHit: var(--ui-hit); --hudFlash: var(--ui-hit);
       --outline: 0 0 2px #0a0c12, 0 0 2px #0a0c12, 1px 1px 0 #0a0c12, -1px -1px 0 #0a0c12, 1px -1px 0 #0a0c12, -1px 1px 0 #0a0c12;
       /* 시계와 층수 바로 아래의 높이. 안내 문구와 알림이 여기서부터 놓입니다 */
       --underClock: calc(var(--safe) + var(--clock) + var(--clockFloor) * 1.2 + 1.6vh);
@@ -45,12 +47,14 @@
       position: absolute; left: var(--safe); top: var(--safe);
       display: flex; flex-direction: column; align-items: flex-start; gap: 0.8vh;
     }
+    /* (겉모습은 UI 키트의 패널: 9-슬라이스의 가는 선 두 줄. 직각. 색은 UI 토큰) */
     #status {
-      background: var(--panel); border-radius: 1vh; padding: 1.1vh 1.5vh;
+      border-style: solid; border-width: 0.9vh; border-image: var(--ui-panel-image) 32 fill / 0.9vh stretch; padding: 0.2vh 0.6vh;
       font-size: 1.3vh; line-height: 1.65;
     }
     #enemyLine { color: var(--dim); }
     #status .hide { display: none; }
+    #status:not(:has(> div:not(.hide))) { display: none; }   /* 보여 줄 줄이 하나도 없으면 판도 숨깁니다 */
     #buffLine { font-weight: 800; color: var(--ink); }   /* 침식 제단에서 받은 버프의 남은 시간(hud.js) */
 
     /* 위쪽 가운데: 원형 시계(침식 타이머)와 층수. 그림은 clock.js가 #clockSvg 안에 그립니다.
@@ -63,18 +67,21 @@
     /* 로비: 시계가 있던 위쪽 가운데에 다음 목적지("1층부터" / "다음: 보스")를 적습니다(hud.js) */
     #lobbyGoal {
       position: absolute; left: 50%; top: var(--safe); transform: translateX(-50%); display: none;
-      background: var(--panel); border: 1px solid rgba(233, 237, 242, 0.25); padding: 1vh 2.4vh;
+      background: var(--ui-panel); border: 0.14vh solid var(--ui-line); border-top-color: var(--ui-panel-top); padding: 1vh 2.4vh;
       font-size: 2.4vh; font-weight: 800; white-space: nowrap; text-shadow: var(--outline);
     }
     #lobbyGoal.show { display: block; }
     #clock { position: relative; width: var(--clock); height: var(--clock); }
     #clockSvg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-    .clockFace { fill: rgba(16, 20, 28, 0.78); }
-    .clockTrack { fill: none; stroke: rgba(233, 237, 242, 0.12); }
+    /* 시계의 판(UI 키트): 가는 고리 + 굵은 고리 + 12등분 눈금. 선은 바이옴의 trim 색 */
+    .clockFace { fill: var(--ui-panel); }
+    .clockTrack { fill: none; stroke: var(--ui-trim); stroke-opacity: 0.3; }
+    .clockInner { fill: none; stroke: var(--ui-trim); stroke-opacity: 0.5; stroke-width: 1.2; }
+    .clockTick { stroke: var(--ui-trim); stroke-opacity: 0.7; stroke-width: 1.4; }
     .clockFill { fill: none; stroke: var(--hudFill); }
     .clockChip { display: none; }
     .clockChip circle { fill: none; stroke: var(--hudHit); }
-    .clockBorder { fill: none; stroke: rgba(233, 237, 242, 0.28); stroke-width: 2; }
+    .clockBorder { fill: none; stroke: var(--ui-trim); stroke-opacity: 0.75; stroke-width: 2; }
     #clockNumber {
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
       font-size: var(--clockNumber); font-weight: 800; font-variant-numeric: tabular-nums; text-shadow: var(--outline);
@@ -96,26 +103,20 @@
     }
     /* 위기 상태(남은 시간이 CONFIG.hud.timerDangerSeconds 이하): 테두리가 위험색으로 바뀌고 --pulse초 주기로 맥동합니다 */
     #clock.danger { animation: clockBeat var(--pulse) ease-in-out infinite; }
-    #clock.danger .clockBorder { stroke: var(--hudFill); animation: clockPulse var(--pulse) ease-in-out infinite; }
+    #clock.danger .clockFill { stroke: var(--hudDanger); }   /* 평소의 고리는 발광선 색이고 위기일 때만 침식의 보라 */
+    #clock.danger .clockBorder { stroke: var(--hudDanger); stroke-opacity: 1; animation: clockPulse var(--pulse) ease-in-out infinite; }
     @keyframes clockBeat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
     @keyframes clockPulse {
-      0%, 100% { stroke-width: 2; filter: drop-shadow(0 0 0 var(--hudFill)); }
-      50% { stroke-width: 5; filter: drop-shadow(0 0 0.9vh var(--hudFill)); }
+      0%, 100% { stroke-width: 2; filter: drop-shadow(0 0 0 var(--hudDanger)); }
+      50% { stroke-width: 5; filter: drop-shadow(0 0 0.9vh var(--hudDanger)); }
     }
     #clockFloor { font-size: var(--clockFloor); font-weight: 800; line-height: 1.2; text-shadow: var(--outline); }
 
-    /* 시계 아래: 문 안내 문구, 그 아래에 알림 */
-    #message {
-      position: absolute; left: 50%; top: var(--underClock); transform: translateX(-50%);
-      background: var(--panel); border-radius: 999px; padding: 0.8vh 1.8vh;
-      font-size: 1.5vh; font-weight: 600; color: var(--open); white-space: nowrap;
-      opacity: 0; transition: opacity 0.2s;
-    }
-    #message.show { opacity: 1; }
+    /* 시계 아래: 알림(문 안내 문구는 2026-11-22에 없앴습니다. 문 뒤의 방 종류는 문의 팻말이 아이콘과 색으로 알립니다) */
     #toast {
       position: absolute; left: 50%; top: calc(var(--underClock) + 4.6vh); transform: translateX(-50%);
-      background: rgba(16, 20, 28, 0.88); border: 1px solid rgba(255,255,255,0.18);
-      border-radius: 1vh; padding: 1vh 1.8vh; max-width: 80vw; text-align: center;
+      background: var(--ui-panel); border: 0.14vh solid var(--ui-line); border-top-color: var(--ui-panel-top);
+      padding: 1vh 1.8vh; max-width: 80vw; text-align: center;
       font-size: 1.6vh; font-weight: 700;
       opacity: 0; transition: opacity 0.25s;
     }
@@ -147,7 +148,7 @@
     }
     #bossBar.show { display: block; }
     #bossName { font-size: 1.4vh; font-weight: 700; text-align: center; margin-bottom: 0.5vh; text-shadow: var(--outline); }
-    #bossTrack { height: 1.4vh; border-radius: 0.7vh; background: rgba(255,255,255,0.12); overflow: hidden; }
+    #bossTrack { height: 1.4vh; box-sizing: border-box; background: var(--ui-gap); border: 0.14vh solid var(--ui-line); overflow: hidden; }
     #bossFill { height: 100%; width: 100%; background: var(--boss); transition: width 0.12s linear; }
 
     /* 왼쪽 아래: 게임 단계에 따라 나눠 쓰는 자리. 싸우는 동안에는 조작 안내(#hintList), 기지 화면에서는 선택지 목록(#perkList).
@@ -166,11 +167,16 @@
       box-sizing: border-box; min-width: var(--hintCap); height: var(--hintCap); padding: 0 0.7vh;
       display: flex; align-items: center; justify-content: center;
       font-size: calc(var(--hintText) * 0.7); font-weight: 800; line-height: 1; text-shadow: none;
-      border: 1px solid rgba(233, 237, 242, 0.6); border-bottom-width: 0.3vh; border-radius: 0.6vh;
-      background: rgba(16, 20, 28, 0.6);
+      /* UI 키트의 키캡: 직각 + 선 테두리 + 위쪽 변의 가는 밝은 선 */
+      border: 0.14vh solid var(--ui-line); border-top: 0.28vh solid var(--ui-panel-top);
+      background: var(--ui-face);
     }
     /* 눌린 모습: 살짝 내려가고 밝아집니다 */
-    .keycap.pressed { transform: translateY(0.2vh) scale(0.94); background: rgba(233, 237, 242, 0.4); }
+    .keycap.pressed {
+      transform: translateY(0.2vh) scale(0.94); filter: brightness(1.3);
+      /* 바닥등의 틈처럼 가운데가 밝은 가로 띠 */
+      background: linear-gradient(90deg, var(--ui-glow), var(--ui-glow-core) 50%, var(--ui-glow)) center bottom 0.25vh / 70% 0.24vh no-repeat, var(--ui-face);
+    }
     .keycap.mouse, .keycap.image { border: none; background: none; padding: 0; height: calc(var(--hintCap) * 1.25); }
     .keycap.mouse svg, .keycap.image img { display: block; height: 100%; width: auto; }
     .keycap.mouse.pressed { background: none; }
@@ -184,7 +190,7 @@
     }
     .perkRow {
       position: relative; display: flex; align-items: center; gap: 0.9vh; min-height: calc(var(--perkIcon) + 1vh);
-      padding: 0.5vh 1vh; border: 1px solid transparent; border-radius: 0.9vh; background: rgba(16, 20, 28, 0.72);
+      padding: 0.5vh 1vh; border: 1px solid transparent; border-top-color: var(--ui-panel-top); background: var(--ui-panel);
     }
     .perkRow.done { border-color: var(--gold); }            /* 세트 단계를 하나라도 열었음: 금색 테두리 */
     .perkRow.full .perkProgress { color: var(--gold); }     /* 세트를 끝까지(6개) 열었음: 진행도 숫자도 금색 */
@@ -207,13 +213,13 @@
     }
     .perkPicks { position: absolute; right: -0.4vh; bottom: -0.4vh; font-size: calc(var(--perkIcon) * 0.38); font-weight: 900; line-height: 1; text-shadow: var(--outline); }
     .perkRowGlow {
-      position: absolute; inset: -1px; border-radius: inherit; opacity: 0; pointer-events: none;
+      position: absolute; inset: -1px; opacity: 0; pointer-events: none;
       background: color-mix(in srgb, var(--gold) 40%, transparent); box-shadow: 0 0 1.2vh var(--gold);
     }
     /* 아이콘에 마우스를 올렸을 때의 설명 */
     #perkTip {
       position: fixed; left: 0; top: 0; display: none; max-width: 38vh; pointer-events: none;
-      padding: 0.8vh 1.1vh; border-radius: 0.8vh; border: 1px solid rgba(233, 237, 242, 0.25); background: rgba(16, 20, 28, 0.96);
+      padding: 0.8vh 1.1vh; border: 0.14vh solid var(--ui-line); border-top-color: var(--ui-panel-top); background: var(--ui-panel-solid);
       font-size: 1.4vh; line-height: 1.5;
     }
     #perkTip .tipDone { color: var(--gold); font-weight: 800; }
@@ -230,12 +236,14 @@
        아래에서 위로: 가방 배경(9-슬라이스, .bag의 테두리 그림) → 칸 테두리(.bagSlotFrame) → 아이콘(.bagIcon) → 개수(.bagCount) → 획득 반짝임(.bagGlow)
        버튼처럼 보이지 않게 호버 효과와 강한 테두리를 넣지 않습니다 */
     .bag { display: inline-block; box-sizing: content-box; border: var(--bagBorder) solid transparent; padding: var(--bagPad); }
-    .bagGrid { display: grid; gap: var(--bagGap); }
+    .bagGrid { display: grid; gap: var(--bagGap); background: var(--ui-gap); }   /* 칸 사이는 가장 어두운 틈(UI 키트의 슬롯) */
     .bagSlot { position: relative; width: var(--bagCell); height: var(--bagCell); }
     .bagSlotFrame {
-      position: absolute; inset: 0; border: 1px solid rgba(233, 237, 242, 0.12); border-radius: 16%;
-      background: rgba(233, 237, 242, 0.04) center / 100% 100% no-repeat;
+      position: absolute; inset: 0; border-top: 0.14vh solid var(--ui-panel-top);
+      background: var(--ui-face) center / 100% 100% no-repeat;
     }
+    /* 빈 칸(들어갈 종류가 없는 칸): 칸 안에 한 단계 어두운 네모(네모 안의 네모) */
+    .bagSlot.blank .bagSlotFrame::after { content: ""; position: absolute; inset: 22%; background: var(--ui-hole); }
     .bagIcon { position: absolute; inset: 15%; }
     .bagIcon svg, .bagIcon img, .lootFly svg, .lootFly img { display: block; width: 100%; height: 100%; }
     /* 아직 얻지 않은 종류: 어둡고 흐리게 */
@@ -245,7 +253,7 @@
       transform-origin: 100% 100%; text-shadow: var(--outline); font-variant-numeric: tabular-nums;
     }
     .bagGlow {
-      position: absolute; inset: 0; border-radius: 16%; opacity: 0;
+      position: absolute; inset: 0; opacity: 0;
       background: radial-gradient(circle, color-mix(in srgb, var(--gold) 85%, transparent) 0%, color-mix(in srgb, var(--gold) 35%, transparent) 65%, transparent 100%);
       box-shadow: 0 0 1.2vh var(--gold);
     }
@@ -370,7 +378,6 @@
     <div id="damageText"></div>
     <div id="edgeArrows"></div>
     <div id="debugInfo"></div>
-    <div id="message"></div>
     <div id="toast"></div>
     <div id="bossBar">
       <div id="bossName">보스</div>
