@@ -258,7 +258,7 @@ function spawnEnemy(kind, options = {}) {
 
   // 체력 막대 (맞기 전에는 숨김). 큰 적은 막대도 길게
   const barWidth = Math.max(1.2, type.size[0] * 1.2);
-  // 색은 중립 회백(CONFIG.colors.health). 빨강은 신화 등급 전용이라 체력 막대에 쓰지 않습니다(디렉터, 2026-11-22)
+  // 색은 CONFIG.colors.health(빨강). 적의 체력 막대는 "빨강은 신화 등급 전용" 규칙의 예외입니다(디렉터, 2026-11-22)
   const bar = new THREE.Sprite(new THREE.SpriteMaterial({ color: CONFIG.colors.health, depthTest: false }));
   bar.position.y = type.size[1] + 0.7;
   bar.scale.set(barWidth, 0.13, 1);
