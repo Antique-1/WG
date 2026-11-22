@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { CONFIG } from "../src/config.js";
-import { conditionText } from "../src/perk.js";
+import { conditionText, perkEffect, plainEffect } from "../src/perk.js";
 import { COINS, mobDropAverage, mobDropValue, makeChange, coinsText } from "../src/coins.js";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -169,7 +169,7 @@ for (const key in base.families) {
     // 단계의 값은 계열마다 이름이 다른 항목에 들어 있습니다(count, bonus가 아닌 것)
     const values = Object.keys(tier).filter(function (k) { return k !== "count" && k !== "bonus"; })
       .map(function (k) { return "`" + k + ": " + tier[k] + "`"; }).join(", ");
-    setRows.push([index === 0 ? f.name : "", tier.count + "개", tier.bonus, values, index === 0 ? count : ""]);
+    setRows.push([index === 0 ? f.name : "", tier.count + "개", plainEffect(tier.bonus), values, index === 0 ? count : ""]);
   });
 }
 table(["계열", "단계", "보너스", "값", "선택지 수"], setRows);

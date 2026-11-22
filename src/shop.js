@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
-import { rollChoices, takePerk, describePerk, perkById, getStat, familyCount, familyProgress } from "./perk.js";
+import { rollChoices, takePerk, describePerk, perkById, getStat, familyCount, familyProgress, perkEffect, plainEffect } from "./perk.js";
 import { getDamage, getAttackInterval, getRollCooldown, getWeaponStage, getLevel } from "./progress.js";
 import { familyIconHtml } from "./ui/icons.js";
 
@@ -168,7 +168,7 @@ function ownedHtml() {
       const owned = game.perks[id];
       // "항상" 선택지는 합친 수치를, 조건이 붙은 선택지는 가진 등급을 보여 줍니다
       const detail = perk.when === "always"
-        ? perk.text.replace("{v}", owned.total)
+        ? plainEffect(perkEffect(perk, owned.total))
         : "[" + cfg.rarities[owned.rarity].name + "]";
       names.push(perk.name + " " + detail);
     }
@@ -178,7 +178,7 @@ function ownedHtml() {
     html += '<div><b class="familyName">' + familyIconHtml(key) + family.name + " " + progress.count + "/" + progress.need + "</b>";
     html += names.join(" · ");
     for (let i = 0; i < progress.tier; i++) {
-      html += ' <span class="bonus">★ 세트 ' + family.tiers[i].count + "개: " + family.tiers[i].bonus + "</span>";
+      html += ' <span class="bonus">★ 세트 ' + family.tiers[i].count + "개: " + plainEffect(family.tiers[i].bonus) + "</span>";
     }
     html += "</div>";
   }

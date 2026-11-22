@@ -24,7 +24,7 @@ export function perkById(id) {
 
 // ── 설명 문구 ──
 
-// 조건을 글로 바꿉니다. 예: "남은 시간 20초 이하일 때"
+// 조건만 짧게 글로 바꿉니다(데이터 시트의 "조건" 칸용. 화면의 효과문은 아래 perkEffect가 만듭니다). 예: "남은 시간 20초 이하일 때"
 export function conditionText(perk) {
   const d = perk.duration;
   if (perk.when === "always") return "항상";
@@ -38,9 +38,36 @@ export function conditionText(perk) {
   return "";
 }
 
-// 선택지의 rarity 등급 설명. 예: "항상: 공격 간격 -10%"
+// ── 효과문(디렉터, 2026-11-22) ──
+// 데이터의 효과문에는 표시가 들어 있습니다: [키워드], <수치>, 그리고 채울 자리 {v} {x} {d} {low}(config.js의 perks 설명).
+
+// 효과문의 자리를 채웁니다(표시는 그대로 남습니다). value: 수치(등급의 값이나, 여러 번 고른 "항상" 선택지의 합)
+export function perkEffect(perk, value) {
+  return perk.text
+    .replace("{v}", value)
+    .replace("{x}", Math.round(value) / 100)
+    .replace("{d}", perk.duration)
+    .replace("{low}", cfg.lowTime);
+}
+
+// 표시를 뗀 보통 글(알림, 데이터 시트, 색을 못 쓰는 자리)
+export function plainEffect(marked) {
+  return marked.replace(/[\[\]<>]/g, "");
+}
+
+// 표시를 HTML로: 키워드는 <b class="kw" data-kw="용어">, 수치는 <b class="num">. 색과 밑줄, 툴팁은 쓰는 쪽의 스타일과 코드가 맡습니다
+export function effectHtml(marked) {
+  // 수치를 먼저 바꿉니다(키워드를 먼저 바꾸면 그 태그의 꺾쇠가 수치의 표시로 읽힙니다)
+  return marked
+    .replace(/<([^<>]+)>/g, "$1")
+    .replace(/\[([^\]]+)\]/g, '<b class="kw" data-kw="$1">$1</b>')
+    .replace(//g, '<b class="num">')
+    .replace(//g, "</b>");
+}
+
+// 선택지의 rarity 등급의 효과문(보통 글). 예: "보스가 빈틈일 때 피해 +20%"
 export function describePerk(perk, rarity) {
-  return conditionText(perk) + ": " + perk.text.replace("{v}", perk.values[rarity]);
+  return plainEffect(perkEffect(perk, perk.values[rarity]));
 }
 
 // ── 뽑기와 획득 ──

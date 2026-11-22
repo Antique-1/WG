@@ -416,20 +416,20 @@ export const CONFIG = {
     //   (그전에는 계열마다 색이 있었습니다: 연타 #5fd3b3, 강타 #ff7a6b, 회피 #7ab8ff, 집념 #d6a45b)
     families: {
       combo: { name: "연타", tiers: [
-        { count: 3, bonus: "모든 공격이 20% 확률로 한 번 더 들어감", extraHitChance: 0.2 },
-        { count: 6, bonus: "세 번째 공격마다 반드시 한 번 더 들어감", extraHitOnThird: true },
+        { count: 3, bonus: "[추가타] 확률 <+20%>", extraHitChance: 0.2 },
+        { count: 6, bonus: "[세 번째 공격]마다 [추가타] 확률 <100%>", extraHitOnThird: true },
       ] },
       heavy: { name: "강타", tiers: [
-        { count: 3, bonus: "치명타 피해가 2배에서 3배로", critMult: 3 },
-        { count: 6, bonus: "치명타 확률 +15%", critChance: 15 },
+        { count: 3, bonus: "[치명타] 피해 <x3>", critMult: 3 },
+        { count: 6, bonus: "[치명타] 확률 <+15%>", critChance: 15 },
       ] },
       evade: { name: "회피", tiers: [
-        { count: 3, bonus: "구르기를 두 번까지 모아 둘 수 있음", rollCharges: 2 },
-        { count: 6, bonus: "무적 구르기로 피하면 구르기 한 번이 바로 참", dodgeRefund: 1 },
+        { count: 3, bonus: "[구르기] 충전 <x2>", rollCharges: 2 },
+        { count: 6, bonus: "[회피]하면 [구르기] 충전 <+1>", dodgeRefund: 1 },
       ] },
       grit: { name: "집념", tiers: [
-        { count: 3, bonus: "보스전에서 처음 맞는 한 대는 시간을 잃지 않음", freeHits: 1 },
-        { count: 6, bonus: "보스전에서 처음 맞는 세 대까지 시간을 잃지 않음", freeHits: 3 },
+        { count: 3, bonus: "보스전에서 [피격] 무효화 [보호막] <x1>", freeHits: 1 },
+        { count: 6, bonus: "보스전에서 [피격] 무효화 [보호막] <x3>", freeHits: 3 },
       ] },
     },
 
@@ -481,40 +481,60 @@ export const CONFIG = {
     //   weight  뽑기에 나올 가중치. 적지 않으면 1 (3이면 다른 선택지보다 세 배 자주 나옴)
     //   "항상" 선택지는 합친 값이 statCaps의 상한에 닿으면 더 나오지 않습니다(골라도 소용없으므로)
     //   values  등급별 수치 [일반, 레어, 전설, 신화]. area 선택지는 "공격력의 몇 %"
-    //   text    설명. {v} 자리에 등급별 수치가 들어갑니다. 조건 문구는 자동으로 앞에 붙습니다
+    //   text    효과문(디렉터, 2026-11-22에 문법을 정함). 한 문장: [조건]하면 / 일 때 / 동안 + [대상] + [수치]. 수치로 끝나고 "조건:" 같은 이름표를 붙이지 않습니다.
+    //           표시: [키워드]는 게임 용어(아래 keywords에 뜻이 있고 카드에서 굵게 + 점선 밑줄 + 툴팁), <수치>는 카드에서 등급 색 굵게.
+    //           자리: {v} 등급별 수치 / {x} 수치 ÷ 100(범위 피해의 배수. 40 → 0.4) / {d} 지속 시간(duration) / {low} lowTime
+    //           글로 바꾸는 함수는 perk.js(perkEffect, plainEffect, effectHtml). 세트 보너스의 bonus도 같은 표시를 씁니다
     //   roles   역할 1 ~ 2개(위 roles). 효과가 주는 것이 첫 번째, 조건이 구르기면 "mobility"가 두 번째
+    // 키워드 사전(디렉터, 2026-11-22): 효과문에서 [ ]로 감싼 게임 용어와 그 뜻(카드의 툴팁에 나옵니다).
+    // 같은 것을 두 이름으로 부르지 않습니다: 내 공격이 맞으면 "적중", 내가 맞으면 "피격", 행동은 "구르기", 구르기의 무적으로 흘려 낸 것은 "회피"
+    keywords: {
+      "적중": "내 공격이 적에게 맞는 것",
+      "피격": "적의 공격에 내가 맞는 것",
+      "구르기": "짧게 굴러 이동하는 행동. 구르는 처음 잠깐은 무적이다",
+      "회피": "구르기의 무적 시간으로 적의 공격을 흘려 낸 것",
+      "남은 시간": "침식 타이머(탑)나 보스전 제한 시간에서 지금 남은 초",
+      "시간 손실": "피격될 때 남은 시간에서 깎이는 초",
+      "빈틈": "보스가 공격을 마친 직후 잠깐 아무것도 못 하는 때",
+      "치명타": "확률로 터지는 강한 타격. 피해 x2",
+      "범위 피해": "주변 원 안의 모든 적에게 주는 피해. 수치는 공격력의 배수",
+      "추가타": "공격이 한 번 더 들어가는 것",
+      "세 번째 공격": "이어서 휘두른 공격 가운데 세 번째마다",
+      "누적": "조건이 맞을 때마다 쌓이는 효과. 피격되거나 2초 동안 적중하지 못하면 사라진다",
+      "보호막": "보스의 공격에 맞아도 시간 손실 없이 넘기는 방어. 한 번 막을 때마다 하나씩 사라진다",
+    },
     perks: [
       // ── 연타 ──
-      { id: "quickHands",  family: "combo", name: "빠른 손",      when: "always",    stat: "haste",     values: [6, 10, 15, 30],     text: "공격 간격 -{v}%", roles: ["attack"] },
-      { id: "chainCut",    family: "combo", name: "연속 베기",    when: "onHit",     stat: "damage",    values: [2, 3, 5, 10],       text: "피해 +{v}% 누적 (최대 10번, 맞거나 2초간 못 때리면 초기화)", stacks: 10, roles: ["attack"] },
-      { id: "shockwave",   family: "combo", name: "충격파",       when: "third",     area: 3,           values: [40, 65, 100, 200],  text: "주변 3칸에 공격력의 {v}% 범위 피해", roles: ["attack"] },
-      { id: "wideCut",     family: "combo", name: "넓은 베기",    when: "always",    stat: "arc",       values: [15, 25, 40, 80],    text: "부채꼴 +{v}도", roles: ["attack"] },
-      { id: "flurry",      family: "combo", name: "몰아치기",     when: "bossGap",   stat: "haste",     values: [12, 20, 30, 50],    text: "공격 간격 -{v}%", roles: ["attack"] },
-      { id: "quicken",     family: "combo", name: "가속",         when: "lowTime",   stat: "haste",     values: [10, 16, 25, 45],    text: "공격 간격 -{v}%", roles: ["attack"] },
+      { id: "quickHands",  family: "combo", name: "빠른 손",      when: "always",    stat: "haste",     values: [6, 10, 15, 30],     text: "공격 간격 <-{v}%>", roles: ["attack"] },
+      { id: "chainCut",    family: "combo", name: "연속 베기",    when: "onHit",     stat: "damage",    values: [2, 3, 5, 10],       text: "[적중]할 때마다 피해 <+{v}%> [누적], 최대 <x10>", stacks: 10, roles: ["attack"] },
+      { id: "shockwave",   family: "combo", name: "충격파",       when: "third",     area: 3,           values: [40, 65, 100, 200],  text: "[세 번째 공격]마다 주변 3칸에 [범위 피해] <x{x}>", roles: ["attack"] },
+      { id: "wideCut",     family: "combo", name: "넓은 베기",    when: "always",    stat: "arc",       values: [15, 25, 40, 80],    text: "공격 각도 <+{v}도>", roles: ["attack"] },
+      { id: "flurry",      family: "combo", name: "몰아치기",     when: "bossGap",   stat: "haste",     values: [12, 20, 30, 50],    text: "보스가 [빈틈]일 때 공격 간격 <-{v}%>", roles: ["attack"] },
+      { id: "quicken",     family: "combo", name: "가속",         when: "lowTime",   stat: "haste",     values: [10, 16, 25, 45],    text: "[남은 시간]이 {low}초 이하일 때 공격 간격 <-{v}%>", roles: ["attack"] },
       // ── 강타 ──
-      { id: "sharpen",     family: "heavy", name: "날 세우기",    when: "always",    stat: "power",     values: [8, 13, 20, 40],     text: "공격력 +{v}%", roles: ["attack"] },
-      { id: "vitalSpot",   family: "heavy", name: "급소",         when: "always",    stat: "crit",      values: [6, 10, 15, 30],     text: "치명타 확률 +{v}%", roles: ["attack"] },
-      { id: "thirdStrike", family: "heavy", name: "세 번째 일격", when: "third",     stat: "damage",    values: [60, 100, 150, 300], text: "그 공격의 피해 +{v}%", roles: ["attack"] },
-      { id: "longBlade",   family: "heavy", name: "긴 날",        when: "always",    stat: "range",     values: [0.3, 0.5, 0.8, 1.5], text: "공격 거리 +{v}칸", roles: ["attack"] },
-      { id: "heavyBlow",   family: "heavy", name: "무거운 일격",  when: "always",    stat: "damage",    values: [40, 55, 75, 130],   text: "피해 +{v}%, 대신 공격 간격 +25%", also: { stat: "slow", value: 25 }, roles: ["attack"] },
-      { id: "exploit",     family: "heavy", name: "빈틈 노리기",  when: "bossGap",   stat: "damage",    values: [20, 32, 50, 100],   text: "피해 +{v}%", roles: ["attack"] },
+      { id: "sharpen",     family: "heavy", name: "날 세우기",    when: "always",    stat: "power",     values: [8, 13, 20, 40],     text: "공격력 <+{v}%>", roles: ["attack"] },
+      { id: "vitalSpot",   family: "heavy", name: "급소",         when: "always",    stat: "crit",      values: [6, 10, 15, 30],     text: "[치명타] 확률 <+{v}%>", roles: ["attack"] },
+      { id: "thirdStrike", family: "heavy", name: "세 번째 일격", when: "third",     stat: "damage",    values: [60, 100, 150, 300], text: "[세 번째 공격]마다 피해 <+{v}%>", roles: ["attack"] },
+      { id: "longBlade",   family: "heavy", name: "긴 날",        when: "always",    stat: "range",     values: [0.3, 0.5, 0.8, 1.5], text: "공격 거리 <+{v}칸>", roles: ["attack"] },
+      { id: "heavyBlow",   family: "heavy", name: "무거운 일격",  when: "always",    stat: "damage",    values: [40, 55, 75, 130],   text: "공격 간격 +25%인 대신 피해 <+{v}%>", also: { stat: "slow", value: 25 }, roles: ["attack"] },
+      { id: "exploit",     family: "heavy", name: "빈틈 노리기",  when: "bossGap",   stat: "damage",    values: [20, 32, 50, 100],   text: "보스가 [빈틈]일 때 피해 <+{v}%>", roles: ["attack"] },
       // ── 회피 ──
-      { id: "nimble",      family: "evade", name: "날랜 몸",      when: "always",    stat: "rollHaste", values: [10, 16, 25, 50],    text: "구르기 쿨타임 -{v}%", roles: ["mobility"] },
-      { id: "rollCounter", family: "evade", name: "구르기 반격",  when: "afterRoll", stat: "damage",    values: [80, 130, 200, 400], text: "피해 +{v}%", roles: ["attack", "mobility"] },
-      { id: "closeCall",   family: "evade", name: "아슬아슬",     when: "onDodge",   stat: "power",     values: [20, 32, 50, 100],   text: "공격력 +{v}%", duration: 3, roles: ["attack", "mobility"] },
-      { id: "lightFoot",   family: "evade", name: "가벼운 발",    when: "always",    stat: "moveSpeed", values: [6, 10, 15, 30],     text: "이동 속도 +{v}%", roles: ["mobility"] },
-      { id: "momentum",    family: "evade", name: "기세",         when: "afterRoll", stat: "haste",     values: [15, 24, 35, 60],    text: "공격 간격 -{v}%", duration: 2, roles: ["attack", "mobility"] },
-      { id: "afterimage",  family: "evade", name: "잔영",         when: "onDodge",   area: 3,           values: [100, 160, 250, 500], text: "주변 3칸에 공격력의 {v}% 범위 피해", roles: ["attack", "mobility"] },
+      { id: "nimble",      family: "evade", name: "날랜 몸",      when: "always",    stat: "rollHaste", values: [10, 16, 25, 50],    text: "[구르기] 쿨타임 <-{v}%>", roles: ["mobility"] },
+      { id: "rollCounter", family: "evade", name: "구르기 반격",  when: "afterRoll", stat: "damage",    values: [80, 130, 200, 400], text: "[구르기] 직후 첫 공격의 피해 <+{v}%>", roles: ["attack", "mobility"] },
+      { id: "closeCall",   family: "evade", name: "아슬아슬",     when: "onDodge",   stat: "power",     values: [20, 32, 50, 100],   text: "[회피]하면 {d}초 동안 공격력 <+{v}%>", duration: 3, roles: ["attack", "mobility"] },
+      { id: "lightFoot",   family: "evade", name: "가벼운 발",    when: "always",    stat: "moveSpeed", values: [6, 10, 15, 30],     text: "이동 속도 <+{v}%>", roles: ["mobility"] },
+      { id: "momentum",    family: "evade", name: "기세",         when: "afterRoll", stat: "haste",     values: [15, 24, 35, 60],    text: "[구르기] 후 {d}초 동안 공격 간격 <-{v}%>", duration: 2, roles: ["attack", "mobility"] },
+      { id: "afterimage",  family: "evade", name: "잔영",         when: "onDodge",   area: 3,           values: [100, 160, 250, 500], text: "[회피]하면 그 자리 주변 3칸에 [범위 피해] <x{x}>", roles: ["attack", "mobility"] },
       // ── 집념 ──
-      { id: "leeway",      family: "grit",  name: "여유",         when: "always",    stat: "bossTime",  values: [5, 8, 12, 25],      text: "보스전 시간 +{v}초", roles: ["utility"] },
-      { id: "lastStand",   family: "grit",  name: "배수진",       when: "lowTime",   stat: "power",     values: [25, 40, 60, 120],   text: "공격력 +{v}%", roles: ["attack"] },
-      { id: "rage",        family: "grit",  name: "분노",         when: "onHurt",    stat: "power",     values: [20, 32, 50, 100],   text: "공격력 +{v}%", duration: 5, roles: ["attack"] },
-      { id: "callus",      family: "grit",  name: "굳은살",       when: "always",    stat: "guard",     values: [10, 16, 25, 50],    text: "맞을 때 잃는 시간 -{v}%", roles: ["defense"] },
-      { id: "pressure",    family: "grit",  name: "압박",         when: "lowTime",   stat: "bossSlow",  values: [15, 25, 35, 60],    text: "보스가 {v}% 느려짐", roles: ["utility"] },
-      { id: "endure",      family: "grit",  name: "버티기",       when: "onHurt",    stat: "bossSlow",  values: [20, 30, 45, 70],    text: "보스가 {v}% 느려짐", duration: 3, roles: ["utility", "defense"] },
+      { id: "leeway",      family: "grit",  name: "여유",         when: "always",    stat: "bossTime",  values: [5, 8, 12, 25],      text: "보스전 제한 시간 <+{v}초>", roles: ["utility"] },
+      { id: "lastStand",   family: "grit",  name: "배수진",       when: "lowTime",   stat: "power",     values: [25, 40, 60, 120],   text: "[남은 시간]이 {low}초 이하일 때 공격력 <+{v}%>", roles: ["attack"] },
+      { id: "rage",        family: "grit",  name: "분노",         when: "onHurt",    stat: "power",     values: [20, 32, 50, 100],   text: "[피격]되면 {d}초 동안 공격력 <+{v}%>", duration: 5, roles: ["attack"] },
+      { id: "callus",      family: "grit",  name: "굳은살",       when: "always",    stat: "guard",     values: [10, 16, 25, 50],    text: "[피격] 시 [시간 손실] <-{v}%>", roles: ["defense"] },
+      { id: "pressure",    family: "grit",  name: "압박",         when: "lowTime",   stat: "bossSlow",  values: [15, 25, 35, 60],    text: "[남은 시간]이 {low}초 이하일 때 보스 속도 <-{v}%>", roles: ["utility"] },
+      { id: "endure",      family: "grit",  name: "버티기",       when: "onHurt",    stat: "bossSlow",  values: [20, 30, 45, 70],    text: "[피격]되면 {d}초 동안 보스 속도 <-{v}%>", duration: 3, roles: ["utility", "defense"] },
       // ── 강화 (계열 없음. 계열 개수에 들어가지 않습니다) ──
-      { id: "weaponUp",    family: null,    name: "무기 강화",    when: "always",    stat: "weapon",    values: [1, 2, 3, 5],        text: "무기 +{v}단계", weight: 3, roles: ["attack"] },
-      { id: "levelUp",     family: null,    name: "레벨 업",      when: "always",    stat: "level",     values: [1, 2, 3, 5],        text: "레벨 +{v}", weight: 3, roles: ["attack"] },
+      { id: "weaponUp",    family: null,    name: "무기 강화",    when: "always",    stat: "weapon",    values: [1, 2, 3, 5],        text: "무기 단계 <+{v}>", weight: 3, roles: ["attack"] },
+      { id: "levelUp",     family: null,    name: "레벨 업",      when: "always",    stat: "level",     values: [1, 2, 3, 5],        text: "레벨 <+{v}>", weight: 3, roles: ["attack"] },
     ],
   },
 
@@ -943,7 +963,7 @@ export const CONFIG = {
         { text: "S", codes: ["KeyS", "ArrowDown"] }, { text: "D", codes: ["KeyD", "ArrowRight"] },
       ] },
       { label: "공격", caps: [{ mouse: "left" }] },
-      { label: "회피", caps: [{ text: "Space", codes: ["Space"] }] },
+      { label: "구르기", caps: [{ text: "Space", codes: ["Space"] }] },   // 2026-11-22: "회피" → "구르기"(행동의 이름을 하나로. "회피"는 구르기의 무적으로 공격을 흘려 낸 것)
       { label: "상호작용", caps: [{ text: "E", codes: ["KeyE"] }] },   // 로비의 시설을 엽니다(2026-11-22). 탑 안에서는 아직 쓰는 곳이 없습니다
       { label: "조준", caps: [{ mouse: "move" }] },
     ],

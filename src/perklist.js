@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
-import { perkById, conditionText, describePerk, familyProgress } from "./perk.js";
+import { perkById, perkEffect, plainEffect, familyProgress } from "./perk.js";
 import { getWeaponStage, getLevel } from "./progress.js";
 import { hudShown, stepToward } from "./hudlayout.js";
 import { familyIconHtml } from "./ui/icons.js";
@@ -51,8 +51,8 @@ function tipHtml(perk, owned) {
   const rarity = base.rarities[owned.rarity];
   // "항상" 선택지는 고를 때마다 더해지므로 합친 수치를, 조건이 붙은 선택지는 가진 등급의 수치를 보여 줍니다
   const text = perk.when === "always"
-    ? conditionText(perk) + ": " + perk.text.replace("{v}", owned.total) + (owned.picks > 1 ? " (" + owned.picks + "번 고른 합)" : "")
-    : describePerk(perk, owned.rarity);
+    ? plainEffect(perkEffect(perk, owned.total)) + (owned.picks > 1 ? " (" + owned.picks + "번 고른 합)" : "")
+    : plainEffect(perkEffect(perk, perk.values[owned.rarity]));
   return '<b>' + perk.name + '</b> <span style="color:' + rarity.css + '">[' + rarity.name + "]</span><br>" + text;
 }
 
@@ -114,7 +114,7 @@ function rebuild() {
     let bonusTip = "<b>" + family.name + " 세트 보너스</b>";
     family.tiers.forEach(function (tier, index) {
       const got = index < progress.tier;
-      bonusTip += '<span class="tipTier' + (got ? " got" : "") + '">' + tier.count + "개: " + tier.bonus +
+      bonusTip += '<span class="tipTier' + (got ? " got" : "") + '">' + tier.count + "개: " + plainEffect(tier.bonus) +
         (got ? ' <span class="tipDone">달성</span>' : "") + "</span>";
     });
     made.name.addEventListener("mouseenter", function () { showTip(made.name, bonusTip); });
