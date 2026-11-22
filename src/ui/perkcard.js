@@ -37,8 +37,9 @@ const MEANDER = (function () {
   }
   return d;
 })();
-// 홈의 길: 석판 두께의 가운데를 한 바퀴 + 뇌문
-const GROOVE = "M22 24 H" + (W - 22) + " L" + (W - 10) + " 36 V" + (H - 22) + " L" + (W - 22) + " " + (H - 10) + " H22 L10 " + (H - 22) + " V36 Z" + MEANDER;
+// 홈의 길: 석판 두께의 가운데를 한 바퀴(RING) + 뇌문
+const RING = "M22 24 H" + (W - 22) + " L" + (W - 10) + " 36 V" + (H - 22) + " L" + (W - 22) + " " + (H - 10) + " H22 L10 " + (H - 22) + " V36 Z";
+const GROOVE = RING + MEANDER;
 // 신화 등급의 균열(석판의 금이 빨갛게 빛납니다)
 const CRACKS = "M0 92 L8 98 L6 108 L14 116 L11 126 M260 210 L251 214 L254 224 L246 232 M70 350 L76 341 L86 344 L92 336 M188 0 L192 9 L188 15 L195 22 M0 260 L9 262 L12 271";
 
@@ -76,7 +77,7 @@ function neonSvg(c, core, rarity) {
     svg += '<g class="pcGlint"><path d="' + MEANDER + '" fill="none" stroke="' + c + '" stroke-width="7" filter="url(#' + id + 'b)"/><path d="' + MEANDER + '" fill="none" stroke="' + core + '" stroke-width="1.6"/></g>';
     svg += '<g clip-path="url(#' + id + 'c)"><rect class="pcSheen" x="0" y="-40" width="70" height="' + (H + 80) + '" fill="url(#' + id + 's)" transform="skewX(-18)"/></g>';
   }
-  if (mythic) svg += '<path class="pcChase" d="' + GROOVE + '" pathLength="1000" fill="none" stroke="' + core + '" stroke-width="3" stroke-linecap="round"/>';   // 홈을 따라 도는 빛 한 점
+  if (mythic) svg += '<path class="pcChase" d="' + RING + '" pathLength="1000" fill="none" stroke="' + core + '" stroke-width="3" stroke-linecap="round"/>';   // 홈을 따라 도는 빛 한 점. 한 바퀴의 길(RING)만 씁니다: 점선은 이어지지 않은 길마다 처음부터 다시 시작해서, 뇌문까지 넣으면 뇌문 네 칸에 빛이 붙어 있게 됩니다
   return svg + "</svg>";
 }
 

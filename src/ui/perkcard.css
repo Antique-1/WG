@@ -115,7 +115,8 @@
 }
 @keyframes pcFlash { 0% { opacity: 0; transform: scale(0.6); } 25% { opacity: 1; } 100% { opacity: 0; transform: scale(1.4); } }
 .pc.myth .pcIgnite { animation-delay: var(--mIgniteAt); }
-.pcChase { stroke-dasharray: 70 930; animation: pcChase var(--mChase) linear calc(var(--mIgniteAt) + 0.2s) infinite both; }
+/* 도는 빛은 네온이 켜진 뒤에 나타납니다(그전에는 보이지 않게 기본값이 투명) */
+.pcChase { stroke-dasharray: 70 930; opacity: 0; animation: pcChase var(--mChase) linear calc(var(--mIgniteAt) + 0.2s) infinite; }
 @keyframes pcChase { from { stroke-dashoffset: 1000; opacity: 1; } to { stroke-dashoffset: 0; opacity: 1; } }
 .pcAura {
   position: absolute; inset: calc(var(--u) * -10); pointer-events: none; z-index: -1; filter: blur(calc(var(--u) * 14));

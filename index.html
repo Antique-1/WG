@@ -310,6 +310,13 @@
     #shop h1 { font-size: 3.4vh; }
     #shop p { font-size: 1.5vh; color: var(--ui-dim); }
     #shop .money { font-size: 2vh; margin-top: 0; color: var(--gold); }
+    /* 상인 창의 버튼: UI 키트의 버튼 처방(직각, 로비 토큰. 호버는 색을 바꾸지 않고 밝게만) */
+    #shop button {
+      color: var(--ui-ink); background: var(--ui-panel-solid); border: 0.14vh solid var(--ui-line); border-radius: 0;
+      font-size: 1.5vh; font-weight: 700; padding: 0.5vh 1.2vh;
+    }
+    #shop button:hover:not(:disabled) { background: var(--ui-panel-solid); filter: brightness(1.35); }
+    #shop .primary { font-size: 1.9vh; padding: 1vh 3.2vh; margin-top: 0.6vh; border-color: var(--ui-trim); }
     .shopReroll { display: flex; align-items: center; gap: 1.2vh; font-size: 1.5vh; color: var(--ui-dim); }
     /* 로비의 지갑(오른쪽 아래. hud.js): 가진 돈, 리롤권, 무기 강화석. UI 키트의 작은 패널 */
     #lobbyWallet {
