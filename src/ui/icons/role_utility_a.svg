@@ -1,0 +1,5 @@
+<!-- 역할 마크: 보조 = 후보 A(고르지 않음). 네모 틀 안의 십자(보급, 지원). 24 x 24, 선 굵기 2, 색은 쓰는 쪽의 글자색(currentColor) -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M4 4 H20 V20 H4 Z"/>
+  <path d="M12 8 V16 M8 12 H16"/>
+</svg>

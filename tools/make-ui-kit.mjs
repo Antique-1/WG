@@ -125,7 +125,7 @@ body += "<section><h2>아이콘 (선으로 그린 무채색. 색은 글자색을
   "<span class='sep'></span>" +
   Object.keys(families).map(function (key) { return "<div class='cell'><span class='uk-icon'>" + icon("family_" + key) + "</span><span class='uk-text dim'>" + families[key].name + "</span></div>"; }).join("") +
   "<span class='sep'></span>" +
-  [["role_utility", "보조 후보 A (틀 안의 십자)"], ["role_utility_b", "보조 후보 B (깃발)"], ["role_utility_c", "보조 후보 C (꺾쇠와 네모)"]].map(function (c) {
+  [["role_utility", "보조 (확정: C 꺾쇠와 네모)"], ["role_utility_a", "고르지 않은 후보 A (틀 안의 십자)"], ["role_utility_b", "고르지 않은 후보 B (깃발)"]].map(function (c) {
     return "<div class='cell'><span class='uk-icon' style='--uk:1.8vh'>" + icon(c[0]) + "</span><span class='uk-text dim'>" + c[1] + "</span></div>";
   }).join("") +
   "</div></section>";

@@ -38,7 +38,8 @@ export function familyIconHtml(key) {
 }
 
 // 역할 마크(2026-11-22. UI 키트): 선택지의 역할(CONFIG.base.roles의 키)을 알리는 무채색 아이콘.
-//   공격 = 검, 방어 = 방패, 기동 = 겹화살표, 보조 = 틀 안의 십자(후보 A. 후보 B, C는 icons/role_utility_b.svg, _c.svg)
+//   공격 = 검, 방어 = 방패, 기동 = 겹화살표, 보조 = 마주 보는 꺾쇠 둘과 가운데의 네모(디렉터가 후보 셋 가운데 C로 정함.
+//   고르지 않은 후보 A, B는 icons/role_utility_a.svg, _b.svg에 남겨 두었습니다)
 // 아직 게임 화면에는 쓰지 않습니다(역할은 화면에 나오지 않습니다). 스타일은 src/ui/kit.css의 .uk-icon
 const ROLE_SVG = {
   attack: stripComment(attackSvg),
