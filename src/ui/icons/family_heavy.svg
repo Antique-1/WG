@@ -1,0 +1,5 @@
+<!-- 계열 아이콘: 강타 = 내리꽂는 쐐기 + 충격선. 24 x 24, 선 굵기 2, 색은 쓰는 쪽의 글자색(currentColor) -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M8 3 H16 V9 L12 14 L8 9 Z"/>
+  <path d="M3 20 H21 M6 17 L4 14 M18 17 L20 14"/>
+</svg>

@@ -1,0 +1,5 @@
+<!-- 계열 아이콘: 회피 = 겹친 마름모(잔상). 뒤의 마름모는 점선이고 흐립니다. 24 x 24, 선 굵기 2, 색은 쓰는 쪽의 글자색(currentColor) -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M15 4 L21 12 L15 20 L9 12 Z"/>
+  <path d="M9 4 L15 12 L9 20 L3 12 Z" stroke-dasharray="2.2 2" opacity="0.6"/>
+</svg>

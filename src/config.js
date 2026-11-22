@@ -9,7 +9,8 @@ export const CONFIG = {
   //
   // 정보색("어떤 종류·등급인가"를 알리는 색)은 강조색 규칙과 별개입니다(디렉터, 2026-11-18).
   // 방 종류 색은 아래 roomType에 모았고, 나머지는 각 항목 옆에 있습니다: 황금 상자 등급 색은 goldChest.grades,
-  // 선택지의 등급·계열 색은 base.rarities와 base.families, 캐릭터별 카드 색은 characters. 이 색들은 강조색과 비슷해도 됩니다
+  // 선택지의 등급 색은 base.rarities, 캐릭터별 카드 색은 characters. 이 색들은 강조색과 비슷해도 됩니다
+  // (선택지의 계열에는 색이 없습니다. 무채색 아이콘으로만 구분합니다. 2026-11-22)
   colors: {
     reward: 0xf2b632,          // 금색: 돈, 보상. 환금 재화 "금"의 색이고 HUD의 값 합계와 획득 반짝임의 색
                                // (동·은의 색은 "어떤 재화인가"를 알리는 정보색이라 아래 loot.coins에 있습니다)
@@ -286,12 +287,15 @@ export const CONFIG = {
     // 계열 4개. 같은 계열의 선택지를 familyBonusCount개 모으면 그 계열의 보너스가 열립니다
     //   개수는 등급과 상관없이 고른 선택지 하나를 1개로 셉니다("항상" 선택지를 두 번 고르면 2개, 교체는 그대로 1개)
     //   bonus: 화면에 보여 줄 설명. 그 뒤의 숫자가 실제 보너스 값입니다
+    //   계열에는 색이 없습니다(디렉터, 2026-11-22). 무채색 아이콘의 모양으로만 구분합니다: 연타 = 사선 세 줄, 강타 = 쐐기 + 충격선,
+    //   회피 = 겹친 마름모, 집념 = 모래시계. 그림은 src/ui/icons/family_<키>.svg, 쓰는 함수는 src/ui/icons.js의 familyIconHtml.
+    //   (그전에는 계열마다 색이 있었습니다: 연타 #5fd3b3, 강타 #ff7a6b, 회피 #7ab8ff, 집념 #d6a45b)
     familyBonusCount: 3,
     families: {
-      combo: { name: "연타", color: "#5fd3b3", bonus: "모든 공격이 20% 확률로 한 번 더 들어감", extraHitChance: 0.2 },
-      heavy: { name: "강타", color: "#ff7a6b", bonus: "치명타 피해가 2배에서 3배로",           critMult: 3 },
-      evade: { name: "회피", color: "#7ab8ff", bonus: "구르기를 두 번까지 모아 둘 수 있음",     rollCharges: 2 },
-      grit:  { name: "집념", color: "#d6a45b", bonus: "보스전에서 처음 맞는 한 대는 시간을 잃지 않음", freeHits: 1 },
+      combo: { name: "연타", bonus: "모든 공격이 20% 확률로 한 번 더 들어감", extraHitChance: 0.2 },
+      heavy: { name: "강타", bonus: "치명타 피해가 2배에서 3배로",           critMult: 3 },
+      evade: { name: "회피", bonus: "구르기를 두 번까지 모아 둘 수 있음",     rollCharges: 2 },
+      grit:  { name: "집념", bonus: "보스전에서 처음 맞는 한 대는 시간을 잃지 않음", freeHits: 1 },
     },
 
     // 여러 선택지를 합친 값의 상한. 여기 없는 수치는 상한이 없습니다
@@ -637,14 +641,14 @@ export const CONFIG = {
     },
 
     // 선택지 목록(기지 화면): 계열별로 한 줄. 계열 이름 + 세트 진행도 + 가진 선택지의 아이콘
-    //   계열과 등급의 색은 base.families, base.rarities의 것(정보색)을 그대로 씁니다. 세트를 다 모은 줄의 테두리와 새로 얻었을 때의 빛은 금색(보상)
+    //   계열은 무채색 아이콘(src/ui/icons.js)으로, 등급은 base.rarities의 색(정보색)으로 알립니다. 세트를 다 모은 줄의 테두리와 새로 얻었을 때의 빛은 금색(보상)
     perkList: {
       textSize: 0.015,         // 글자 크기
       iconSize: 0.03,          // 아이콘의 크기
       glowTime: 0.45,          // 새로 얻은 줄이 금색으로 빛나는 시간(초)
       punchScale: 1.3,         // 그때 진행도 숫자가 커지는 배수
       punchTime: 0.25,         // 숫자가 커졌다 돌아오는 시간(초)
-      // 선택지 아이콘 그림. 지금은 비어 있어서 계열별 임시 도형 + 이름의 첫 글자가 나옵니다.
+      // 선택지 아이콘 그림. 지금은 비어 있어서 임시 아이콘(어두운 네모 칸 + 등급 색 테두리 + 이름의 첫 글자)이 나옵니다.
       // 그림을 넣으려면 선택지의 id에 경로를 적습니다. 예: perkImages: { quickHands: "/textures/perk_quickHands.png" }
       perkImages: {},
     },

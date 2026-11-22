@@ -3,6 +3,7 @@ import { game } from "./state.js";
 import { coinsText } from "./coins.js";
 import { rollChoices, takePerk, describePerk, perkById, getStat, familyCount, hasFamilyBonus } from "./perk.js";
 import { getDamage, getAttackInterval, getRollCooldown, getWeaponStage, getLevel } from "./progress.js";
+import { familyIconHtml } from "./ui/icons.js";
 
 // ─────────────────────────────────────────────
 // 기지(쇼핑): 파밍이 끝난 뒤, 환금 아이템을 판 돈으로 캐릭터를 키우는 화면
@@ -86,7 +87,8 @@ function cardHtml(choice, index) {
     const count = familyCount(perk.family);
     const adds = !owned || perk.when === "always";   // 교체는 개수가 늘지 않습니다
     const opens = adds && count + 1 === cfg.familyBonusCount;
-    html += '<span class="family" style="color:' + family.color + '">' + family.name + " (지금 " + count + "/" + cfg.familyBonusCount + ")" +
+    // 계열은 색이 아니라 무채색 아이콘으로 알립니다(디렉터, 2026-11-22)
+    html += '<span class="family">' + familyIconHtml(perk.family) + family.name + " (지금 " + count + "/" + cfg.familyBonusCount + ")" +
             (opens ? " · 고르면 계열 보너스!" : "") + "</span>";
   }
   // 계열이 없는 카드는 강화 카드(무기 강화, 레벨 업)입니다
@@ -117,7 +119,7 @@ function ownedHtml() {
     // 계열 이름 옆에 "모은 개수/보너스에 필요한 개수"를 보여 주고(다 모았으면 개수만), 보너스가 열렸으면 그 내용을 덧붙입니다
     const count = familyCount(key);
     const countText = count < cfg.familyBonusCount ? count + "/" + cfg.familyBonusCount : count + "개";
-    html += '<div><b style="color:' + family.color + '">' + family.name + " " + countText + "</b>";
+    html += '<div><b class="familyName">' + familyIconHtml(key) + family.name + " " + countText + "</b>";
     html += names.join(" · ");
     if (hasFamilyBonus(key)) html += ' <span class="bonus">★ 계열 보너스: ' + family.bonus + "</span>";
     html += "</div>";

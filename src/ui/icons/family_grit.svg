@@ -1,0 +1,5 @@
+<!-- 계열 아이콘: 집념 = 모래시계(버티는 시간). 24 x 24, 선 굵기 2, 색은 쓰는 쪽의 글자색(currentColor) -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M6 3 H18 L12 12 L18 21 H6 L12 12 Z"/>
+  <path d="M9 19 H15"/>
+</svg>

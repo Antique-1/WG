@@ -3,19 +3,21 @@ import { game } from "./state.js";
 import { perkById, conditionText, describePerk, familyCount } from "./perk.js";
 import { getWeaponStage, getLevel } from "./progress.js";
 import { hudShown, stepToward } from "./hudlayout.js";
+import { familyIconHtml } from "./ui/icons.js";
 
 // ─────────────────────────────────────────────
 // 선택지 목록(디렉터, 2026-11-20): 기지(쇼핑) 화면의 왼쪽 아래. 지금까지 고른 선택지를 계열별로 한 줄씩 보여 줍니다.
 // 파밍 중에는 캐릭터가 강해지지 않으므로 이 정보는 기지에서만 필요합니다. 그래서 같은 자리를 싸우는 동안에는 조작 안내(hints.js)가 씁니다.
 //
 //   강화 줄      무기 단계와 레벨(계열이 없는 "무기 강화", "레벨 업" 카드)
-//   계열 줄 넷   계열 이름 + 세트 진행도("연타 2/3") + 가진 선택지의 아이콘. 세트를 다 모은 줄은 금색 테두리
+//   계열 줄 넷   계열 아이콘 + 계열 이름 + 세트 진행도("연타 2/3") + 가진 선택지의 아이콘. 세트를 다 모은 줄은 금색 테두리
 //   아이콘       마우스를 올리면 그 선택지의 조건과 효과가 뜹니다
 //   새로 얻으면  그 줄이 금색으로 짧게 빛나고 진행도 숫자가 커졌다 돌아옵니다
 //
 // 이 파일은 game.perks를 읽어서 그리기만 합니다(기지의 뽑기 화면과 버튼은 shop.js, 뽑기 규칙은 perk.js).
 // 무엇이 바뀌었는지는 매 프레임 "지금 가진 것"을 글로 만들어 앞 프레임과 견줘서 알아냅니다. 그래서 shop.js는 이 파일을 모릅니다.
-// 아이콘은 계열별 임시 도형 + 선택지 이름의 첫 글자입니다. CONFIG.hud.perkList의 perkImages에 그림 경로를 적으면 그 그림으로 바뀝니다
+// 선택지 아이콘은 임시 네모 칸 + 선택지 이름의 첫 글자입니다. CONFIG.hud.perkList의 perkImages에 그림 경로를 적으면 그 그림으로 바뀝니다.
+// 계열은 색 없이 줄 맨 앞의 무채색 아이콘으로만 구분합니다(src/ui/icons.js)
 // ─────────────────────────────────────────────
 
 const cfg = CONFIG.hud.perkList;
@@ -23,13 +25,10 @@ const base = CONFIG.base;
 const listEl = document.getElementById("perkList");
 const tipEl = document.getElementById("perkTip");
 
-// 계열별 임시 도형(24 × 24). 채우는 색은 계열 색, 테두리는 등급 색입니다
-const SHAPES = {
-  combo: '<circle cx="12" cy="12" r="10"',                       // 연타: 원
-  heavy: '<polygon points="12,1.5 22.5,12 12,22.5 1.5,12"',      // 강타: 마름모
-  evade: '<polygon points="12,2 22.5,21 1.5,21"',                // 회피: 세모
-  grit: '<polygon points="12,1.5 21.5,6.5 21.5,17.5 12,22.5 2.5,17.5 2.5,6.5"',   // 집념: 육각형
-};
+// 선택지의 임시 아이콘(24 × 24): 어두운 네모 칸 + 등급 색 테두리 + 이름의 첫 글자.
+// 계열은 색이나 칸의 모양으로 알리지 않습니다(디렉터, 2026-11-22: 계열 색 폐지). 계열은 줄 맨 앞의 계열 아이콘(src/ui/icons.js)이 알립니다.
+// 그전에는 계열마다 칸의 모양(원, 마름모, 세모, 육각형)과 채우는 색이 달랐습니다
+const TILE_FILL = "#0a0c12";   // 칸의 바탕: 외곽선과 같은 중립의 어두운 색(CONFIG.outline.color)
 
 function iconHtml(perk, owned) {
   const image = cfg.perkImages[perk.id];
@@ -37,9 +36,8 @@ function iconHtml(perk, owned) {
   if (image) {
     html = '<img src="' + image + '" alt="">';
   } else {
-    const fill = base.families[perk.family].color;
     const stroke = base.rarities[owned.rarity].color;
-    html = '<svg viewBox="0 0 24 24">' + SHAPES[perk.family] + ' fill="' + fill + '" fill-opacity="0.8" stroke="' + stroke + '" stroke-width="2"/></svg>' +
+    html = '<svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" fill="' + TILE_FILL + '" fill-opacity="0.8" stroke="' + stroke + '" stroke-width="2"/></svg>' +
       '<span class="perkLetter">' + perk.name.charAt(0) + "</span>";
   }
   // "항상" 선택지를 여러 번 골랐으면 고른 횟수를 작게 적습니다
@@ -72,15 +70,14 @@ function hideTip() {
   tipEl.style.display = "none";
 }
 
-// 줄 하나를 만듭니다. key는 계열 이름("upgrade"는 강화 줄)
-function addRow(key, label, color, progress, done, empty) {
+// 줄 하나를 만듭니다. key는 계열 이름("upgrade"는 강화 줄). 계열 줄은 이름 앞에 무채색 계열 아이콘이 붙습니다
+function addRow(key, label, progress, done, empty) {
   const row = document.createElement("div");
   row.className = "perkRow" + (done ? " done" : "") + (empty ? " empty" : "");
   row.dataset.key = key;
   const name = document.createElement("span");
   name.className = "perkFamily";
-  name.style.color = color;
-  name.textContent = label;
+  name.innerHTML = familyIconHtml(key) + label;
   const count = document.createElement("span");
   count.className = "perkProgress";
   count.textContent = progress;
@@ -101,7 +98,7 @@ function rebuild() {
   hideTip();
   listEl.innerHTML = "";
   // 강화 줄: 무기 단계와 레벨
-  const upgrade = addRow("upgrade", "강화", "", "", false, false);
+  const upgrade = addRow("upgrade", "강화", "", false, false);
   upgrade.name.classList.add("upgrade");
   upgrade.icons.textContent = "무기 " + getWeaponStage() + "/" + CONFIG.weapon.maxStage + "단계 · Lv." + getLevel();
   upgrade.icons.classList.add("text");
@@ -111,7 +108,7 @@ function rebuild() {
     const count = familyCount(key);
     const need = base.familyBonusCount;
     const done = count >= need;
-    const made = addRow(key, family.name, family.color, Math.min(count, need) + "/" + need, done, count === 0);
+    const made = addRow(key, family.name, Math.min(count, need) + "/" + need, done, count === 0);
     // 계열 이름에 마우스를 올리면 그 계열의 세트 보너스를 알려 줍니다
     const bonusTip = "<b>" + family.name + " 세트 보너스</b> (" + need + "개)" + (done ? ' <span class="tipDone">완성</span>' : "") + "<br>" + family.bonus;
     made.name.addEventListener("mouseenter", function () { showTip(made.name, bonusTip); });

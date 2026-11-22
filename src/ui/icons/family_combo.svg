@@ -1,0 +1,4 @@
+<!-- 계열 아이콘: 연타 = 사선 세 줄(여러 번 베기). 24 x 24, 선 굵기 2, 색은 쓰는 쪽의 글자색(currentColor) -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M3 13 L11 5 M7 17 L15 9 M11 21 L19 13"/>
+</svg>
