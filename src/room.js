@@ -220,6 +220,9 @@ export function buildRoom(options = {}) {
   // 보스 방은 층 번호 대신 0을 섞습니다(탑의 층은 1부터라 겹치지 않습니다)
   const seed = options.seed !== undefined ? options.seed : Math.floor(hash01(game.seed, isBoss ? 0 : game.floor) * 4294967296);
   const rng = makeRng(seed);
+  // 보스 방은 층 번호와 관계없이 보스 전용 팔레트를 씁니다(디렉터, 2026-11-22: 자홍). 탑의 방은 floor.js가 층 번호로 이미 정해 두었습니다.
+  // 겉모습을 그리기 전에 바꿔야 방의 색이 맞게 나옵니다
+  if (isBoss) CONFIG.env.biome = CONFIG.env.bossBiome;
 
   disposeObject(roomGroup);
   roomGroup.clear();

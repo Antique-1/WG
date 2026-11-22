@@ -7,6 +7,7 @@
 //   npm run frames            → frame_<바이옴>_v1.png, frame_<바이옴>_v1_actors.png
 //   npm run frames -- v2      → 판 번호를 바꿔서 새로 찍습니다(이미 있는 판은 덮어쓰지 않게 번호를 올려 씁니다)
 //   npm run frames -- v1 lobby            → 로비만 찍습니다(바이옴의 기준 화면은 건드리지 않습니다): frame_lobby_v1.png, frame_lobby_v1_after.png
+//   npm run frames -- v1 boss             → 보스 방만 찍습니다: frame_boss_v1.png(맵만), _windup(공격 예고), _gap(빈틈)
 //   npm run frames -- v1 lobby patterns   → 로비의 외곽 띠 무늬를 바꿔 가며 견줄 화면도 찍습니다(docs/style/compare/lobby_pattern_<무늬>.png)
 //   로비(2026-11-22): 바이옴을 다 찍은 뒤에 로비도 찍습니다. frame_lobby_<판>.png = 판 시작 전(탑 입구 열림, 보스 문 봉인),
 //   frame_lobby_<판>_after.png = 파밍 후(탑 입구 닫힘, 보스 문 열림, 캐릭터 거치대 잠김).
@@ -36,6 +37,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "docs", "style", "frames");
 const VERSION = process.argv[2] || "v1";
 const LOBBY_ONLY = process.argv.includes("lobby");        // 로비만 찍기
+const BOSS_ONLY = process.argv.includes("boss");          // 보스 방만 찍기
+const SKIP_TOWER = LOBBY_ONLY || BOSS_ONLY;              // 탑의 바이옴 기준 화면은 건드리지 않습니다
 const PATTERNS = process.argv.includes("patterns");      // 로비의 띠 무늬 비교도 찍기
 const COMPARE_DIR = path.join(ROOT, "docs", "style", "compare");
 const PORT = 5199;
@@ -147,28 +150,101 @@ async function main() {
     };
 
     // 1) 맵만
-    for (const biome of LOBBY_ONLY ? [] : info.biomes) {
+    for (const biome of SKIP_TOWER ? [] : info.biomes) {
       await setBiome(biome);
       await shoot("frame_" + biome + "_" + VERSION + ".png");
     }
 
     // 2) 가독성 확인용 모형 + 열린 문
-    if (!LOBBY_ONLY) await page.evaluate(async function () {
+    if (!SKIP_TOWER) await page.evaluate(async function () {
       const { openDoors } = await import("/src/room.js");
       const { toggleReadability } = await import("/src/debugview.js");
       openDoors();
       toggleReadability();
     });
-    for (const biome of LOBBY_ONLY ? [] : info.biomes) {
+    for (const biome of SKIP_TOWER ? [] : info.biomes) {
       await setBiome(biome);
       await shoot("frame_" + biome + "_" + VERSION + "_actors.png");
     }
-    if (!LOBBY_ONLY) await page.evaluate(async function () {
+    if (!SKIP_TOWER) await page.evaluate(async function () {
       const { toggleReadability } = await import("/src/debugview.js");
       toggleReadability();   // 모형을 치웁니다(로비에는 놓지 않습니다)
     });
 
-    // 3) 로비: 판 시작 전과 파밍 후. 실제 로비를 그대로 엽니다(lobby.js의 openLobby). 캐릭터는 정해진 자리에 세웁니다
+    // 3) 보스 방(2026-11-22: 보스 전용 팔레트 = 자홍). 실제 보스전을 열어 찍습니다
+    //   frame_boss_<판>.png         맵만(HUD를 숨기고 보스를 치운 것. 캐릭터 하나만)
+    //   frame_boss_<판>_windup.png  보스가 공격을 예고하는 순간(보라색 예고 + 보스 체력 막대)
+    //   frame_boss_<판>_gap.png     보스가 빈틈인 순간(흰 네모 테두리) + 견줘 볼 보라색 예고 모형 하나
+    if (!LOBBY_ONLY) {
+      await page.evaluate(async function (scene) {
+        const { game } = await import("/src/state.js");
+        const { startBoss } = await import("/src/run.js");
+        const { player } = await import("/src/player.js");
+        const { mouse } = await import("/src/input.js");
+        window.__reseed(scene.seed);
+        game.character = scene.character;
+        startBoss();
+        game.time = 60;
+        mouse.ndc.set(0, 0);
+        document.getElementById("hud").style.visibility = "visible";
+        player.rotation.y = 0;
+      }, SCENE);
+      // 보스가 다가와 공격할 때까지 기다렸다가, 조건이 맞는 프레임에 게임을 멈춥니다(페이지 안에서 매 프레임 봅니다)
+      const pauseWhen = async function (what) {
+        await page.evaluate(function (kind) {
+          return new Promise(function (resolve) {
+            import("/src/state.js").then(function (m) {
+              m.game.paused = false;
+              const started = performance.now();
+              const look = function () {
+                const boss = m.enemies[0];
+                const hit = boss && (kind === "gap" ? boss.gap === true : boss.state === "windup" && boss.timer / boss.windupTotal < 0.4);
+                if (hit || performance.now() - started > 20000) {
+                  m.game.paused = true;
+                  resolve(hit);
+                  return;
+                }
+                requestAnimationFrame(look);
+              };
+              look();
+            });
+          });
+        }, what);
+        await page.waitForTimeout(250);
+      };
+      await pauseWhen("windup");
+      await shoot("frame_boss_" + VERSION + "_windup.png");
+      await pauseWhen("gap");
+      // 빈틈인 장면에 보라색 공격 예고 모형 하나를 캐릭터 옆에 놓습니다(자홍 바닥 위에서 보라가 어떻게 보이는지 같이 보려고)
+      await page.evaluate(async function () {
+        const { scene } = await import("/src/scene.js");
+        const { player } = await import("/src/player.js");
+        const { makeDangerMarkDummy } = await import("/src/enemy.js");
+        const mark = makeDangerMarkDummy();
+        mark.position.set(player.position.x + 5, mark.position.y, player.position.z + 1);
+        scene.add(mark);
+        window.__bossMark = mark;
+      });
+      await page.waitForTimeout(200);
+      await shoot("frame_boss_" + VERSION + "_gap.png");
+      // 맵만: 보스와 모형을 치우고 HUD를 숨깁니다
+      await page.evaluate(async function (scene) {
+        const sceneModule = await import("/src/scene.js");
+        const { clearEnemies } = await import("/src/enemy.js");
+        const { player } = await import("/src/player.js");
+        const { game, room } = await import("/src/state.js");
+        if (window.__bossMark) sceneModule.scene.remove(window.__bossMark);
+        clearEnemies();
+        game.paused = true;
+        player.position.set(scene.player.x, 0, room.halfH - 8);
+        player.rotation.y = 0;
+        document.getElementById("hud").style.visibility = "hidden";
+      }, SCENE);
+      await page.waitForTimeout(SCENE.settle);
+      await shoot("frame_boss_" + VERSION + ".png");
+    }
+
+    // 4) 로비: 판 시작 전과 파밍 후. 실제 로비를 그대로 엽니다(lobby.js의 openLobby). 캐릭터는 정해진 자리에 세웁니다
     const setLobby = async function (stage, pattern) {
       await page.evaluate(async function (args) {
         const { CONFIG } = await import("/src/config.js");
@@ -200,7 +276,7 @@ async function main() {
       }, { x: x, z: z });
       await page.waitForTimeout(SCENE.settle);
     };
-    for (const stage of ["start", "after"]) {
+    for (const stage of BOSS_ONLY ? [] : ["start", "after"]) {
       const tail = stage === "after" ? "_after" : "";
       await setLobby(stage);
       await shoot("frame_lobby_" + VERSION + tail + ".png");
@@ -213,7 +289,7 @@ async function main() {
       await moveTo(spots.towerGate.x, spots.towerGate.z - 1.5);
       await shoot("frame_lobby_" + VERSION + tail + "_towergate.png");
     }
-    if (PATTERNS) {
+    if (PATTERNS && !BOSS_ONLY) {
       mkdirSync(COMPARE_DIR, { recursive: true });
       for (const pattern of ["meander", "diamond"]) {
         await setLobby("start", pattern);

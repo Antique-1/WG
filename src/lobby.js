@@ -13,7 +13,7 @@ import { clearRoom, makeLabel, makeDoorLook } from "./room.js";
 import { loadRecords } from "./record.js";
 import { getAttackInterval } from "./progress.js";
 import { player, applyCharacterLook } from "./player.js";
-import { spawnDummy, flashEnemy, removeEnemy } from "./enemy.js";
+import { spawnDummy, flashEnemy, removeEnemy, makeGapMark } from "./enemy.js";
 import { openShop, closeShop } from "./shop.js";
 import { openCharacterSelect, closeCharacterSelect } from "./character.js";
 
@@ -641,13 +641,8 @@ function dummyLabelText() {
 function buildGapMark() {
   const mark = cfg.dummy.gapMark;
   const at = dummyAt();
-  gapMark = new THREE.Group();
-  const half = mark.size / 2;
-  const color = new THREE.Color(CONFIG.colors.impact);
-  for (const s of [-1, 1]) {
-    addFlat(gapMark, at.x, 0.03, at.z + s * half, mark.size + mark.line, 0.02, mark.line, color.clone(), true);
-    addFlat(gapMark, at.x + s * half, 0.03, at.z, mark.line, 0.02, mark.size - mark.line, color.clone(), true);
-  }
+  gapMark = makeGapMark(mark.size, mark.line);   // 보스의 빈틈 표시와 같은 모양(enemy.js)
+  gapMark.position.set(at.x, 0, at.z);
   gapMark.visible = false;
   lobbyGroup.add(gapMark);
 }

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { rand, randInt, disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
+import { markGlow } from "./postfx.js";
 import { addOutline } from "./outline.js";
 import { game, room, enemies } from "./state.js";
 import { collide } from "./room.js";
@@ -350,6 +351,24 @@ export function spawnBoss() {
   });
 }
 
+// 빈틈 표시: 바닥에 놓이는 흰 네모 테두리(한 변 size, 선의 굵기 line. 칸). 원점이 가운데인 그룹을 돌려줍니다.
+// 보스(이 파일)와 로비의 허수아비(lobby.js)가 같이 씁니다. 흰색 = 때릴 기회(colors.impact). 빛 번짐이 걸립니다
+export function makeGapMark(size, line) {
+  const group = new THREE.Group();
+  const half = size / 2;
+  const strip = function (w, d, x, z) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.02, d), new THREE.MeshBasicMaterial({ color: CONFIG.colors.impact }));
+    mesh.position.set(x, 0.03, z);
+    markGlow(mesh);
+    group.add(mesh);
+  };
+  for (const s of [-1, 1]) {
+    strip(size + line, line, 0, s * half);
+    strip(line, size - line, s * half, 0);
+  }
+  return group;
+}
+
 export function removeEnemy(enemy) {
   // 이미 지운 적이면 아무것도 하지 않습니다. 목록에 없는 적은 indexOf가 -1을 돌려주는데,
   // 그대로 splice(-1, 1)을 하면 목록의 "마지막 적"이 대신 지워집니다(엉뚱한 적이 사라지는 버그)
@@ -360,6 +379,10 @@ export function removeEnemy(enemy) {
   if (enemy.areaMark) {
     scene.remove(enemy.areaMark);
     disposeObject(enemy.areaMark);
+  }
+  if (enemy.gapMark) {
+    scene.remove(enemy.gapMark);
+    disposeObject(enemy.gapMark);
   }
   enemies.splice(index, 1);
 }
@@ -554,6 +577,20 @@ export function updateEnemies(frameDt) {
     }
     const swell = e.state === "lunge" ? 1.3 : 1 + 0.3 * progress;
     e.body.scale.set(swell, swell, swell);
+
+    // 보스의 빈틈 표시: 빈틈인 동안 보스 둘레의 바닥에 흰 네모 테두리를 켭니다(처음 필요할 때 만들고, 보스를 따라다닙니다).
+    // 방에 직접 놓으므로(보스가 돌아도 같이 돌지 않게) 보스를 지울 때 removeEnemy가 따로 치웁니다
+    if (e.kind === "boss") {
+      if (!e.gapMark && e.gap) {
+        const mark = CONFIG.enemy.gapMark;
+        e.gapMark = makeGapMark(e.radius * 2 + mark.pad * 2, mark.line);
+        scene.add(e.gapMark);
+      }
+      if (e.gapMark) {
+        e.gapMark.visible = e.gap === true;
+        e.gapMark.position.set(pos.x, 0, pos.z);
+      }
+    }
 
     // 공격 범위 표시: 예고 중인 공격의 표시만 보이고, 공격이 가까워질수록 진해집니다
     for (const key in e.marks) {

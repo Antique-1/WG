@@ -165,7 +165,8 @@ function beginEnding() {
 }
 
 // 보스전 시작: 보스 방을 만들고 타이머를 보스전 제한 시간으로 맞춥니다
-function startBoss() {
+// (내보내는 이유: 기준 화면을 찍는 도구가 로비를 거치지 않고 바로 보스전을 열 때 씁니다. 게임에서는 leaveLobby만 부릅니다)
+export function startBoss() {
   closeLobby();
   clearFight();
   game.phase = "boss";
