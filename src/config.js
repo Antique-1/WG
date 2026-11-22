@@ -533,7 +533,8 @@ export const CONFIG = {
       { id: "pressure",    family: "grit",  name: "압박",         when: "lowTime",   stat: "bossSlow",  values: [15, 25, 35, 60],    text: "[남은 시간]이 {low}초 이하일 때 보스 속도 <-{v}%>", roles: ["utility"] },
       { id: "endure",      family: "grit",  name: "버티기",       when: "onHurt",    stat: "bossSlow",  values: [20, 30, 45, 70],    text: "[피격]되면 {d}초 동안 보스 속도 <-{v}%>", duration: 3, roles: ["utility", "defense"] },
       // ── 강화 (계열 없음. 계열 개수에 들어가지 않습니다) ──
-      { id: "weaponUp",    family: null,    name: "무기 강화",    when: "always",    stat: "weapon",    values: [1, 2, 3, 5],        text: "무기 단계 <+{v}>", weight: 3, roles: ["attack"] },
+      // "무기 강화" 카드(무기 단계 +1 / 2 / 3 / 5)는 뺐습니다(디렉터, 2026-11-23). 무기 단계는 이제 무기 강화석으로만 오릅니다(CONFIG.stone).
+      // 되살리려면 이 줄을 넣습니다: { id: "weaponUp", family: null, name: "무기 강화", when: "always", stat: "weapon", values: [1, 2, 3, 5], text: "무기 단계 <+{v}>", weight: 3, roles: ["attack"] }
       { id: "levelUp",     family: null,    name: "레벨 업",      when: "always",    stat: "level",     values: [1, 2, 3, 5],        text: "레벨 <+{v}>", weight: 3, roles: ["attack"] },
     ],
   },

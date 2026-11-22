@@ -129,7 +129,7 @@ try {
     const { perkById, takePerk } = await import("/src/perk.js");
     const { player } = await import("/src/player.js");
     newRun();
-    for (const pick of [["quickHands", 1], ["chainCut", 2], ["shockwave", 0], ["sharpen", 3], ["nimble", 1], ["weaponUp", 2]]) takePerk(perkById(pick[0]), pick[1]);
+    for (const pick of [["quickHands", 1], ["chainCut", 2], ["shockwave", 0], ["sharpen", 3], ["nimble", 1], ["levelUp", 2]]) takePerk(perkById(pick[0]), pick[1]);
     player.position.set(-3, 0, 6);
   });
   await page.waitForTimeout(1500);

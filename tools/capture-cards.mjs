@@ -97,7 +97,7 @@ try {
   await offer([{ id: "sharpen", rarity: 0 }, { id: "momentum", rarity: 1 }, { id: "lastStand", rarity: 2 }]);
   await page.waitForTimeout(2350);   // 점등이 끝나고 전설의 금빛 스윕이 지나가는 때
   await shoot("card_grades");
-  await offer([{ id: "quicken", rarity: 3 }, { id: "weaponUp", rarity: 2 }, { id: "rollCounter", rarity: 1 }]);
+  await offer([{ id: "quicken", rarity: 3 }, { id: "levelUp", rarity: 2 }, { id: "rollCounter", rarity: 1 }]);
   await page.waitForTimeout(430);
   await shoot("card_mythic_crack");
   await page.waitForTimeout(540);
@@ -107,7 +107,7 @@ try {
   // 등장 장면의 연속 사진
   const commons = [{ id: "sharpen", rarity: 0 }, { id: "momentum", rarity: 1 }, { id: "lastStand", rarity: 2 }];
   await sequence("card_reveal_common", "일반 카드 · 전체 연출(창을 열고 처음 나오는 3장)", commons, "full", 0, steps(0, 1.2));
-  await sequence("card_reveal_mythic", "신화 카드 · 전체 연출(균열 → 흔들림 → 섬광 → 1.0초에 점등 → 내용)", [{ id: "quicken", rarity: 3 }, { id: "weaponUp", rarity: 2 }, { id: "rollCounter", rarity: 1 }], "full", 0, [0, 0.5].concat(steps(0.9, 2.0)));
+  await sequence("card_reveal_mythic", "신화 카드 · 전체 연출(균열 → 흔들림 → 섬광 → 1.0초에 점등 → 내용)", [{ id: "quicken", rarity: 3 }, { id: "levelUp", rarity: 2 }, { id: "rollCounter", rarity: 1 }], "full", 0, [0, 0.5].concat(steps(0.9, 2.0)));
   await sequence("card_reveal_quick", "일반 카드 · 짧은 연출(고른 뒤와 리롤 뒤의 3장)", commons, "quick", 0, steps(0, 0.6));
   // 로비의 HUD: 상인 창을 닫고 찍습니다
   await page.evaluate(async function () {
