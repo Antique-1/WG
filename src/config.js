@@ -867,6 +867,24 @@ export const CONFIG = {
       // 평소의 선은 floor × env.edgeGlow.lineShade(1.45), 발광선은 lightColor × env.edgeGlow.litBright(0.7),
       // 틈의 가운데는 env.floorLamp.slitWhite(0.7), 슬롯 사이의 틈은 shadowColor × env.floorLight.seam.shade(0.7): 맵의 값을 그대로 읽습니다
     },
+    // 퍼크 카드(src/ui/perkcard.js. 디렉터, 2026-11-22). 디자인 언어의 "의도된 예외"라서 깎은 모서리와 석판 질감을 씁니다
+    perkCard: {
+      cores: ["#f0f6f2", "#e0eeff", "#fff6cc", "#ffe2dc"],   // 등급마다의 네온 심지 색(등급 색에 흰색을 섞은 색). 차례는 grades(일반, 레어, 전설, 신화)
+      igniteTime: 1.1,         // 점등 연출의 시간(초. 깜빡이며 켜짐). 스타일(perkcard.css의 pcIgnite)과 같은 값
+      igniteStagger: 0.18,     // 카드 세 장이 엇갈려 켜지는 간격(초)
+      pickTime: 0.2,           // 고른 뒤 다음 선택지가 나오기까지의 시간(초). 그동안 고르지 않은 카드가 어두워집니다
+    },
+    // 신화 등급 전용 등장 연출(초). 균열 → 흔들림 → 섬광 → 점등, 그 뒤로 지속 효과
+    mythicReveal: {
+      crack: 0.6,              // 균열: 석판의 금이 빨갛게 서서히 빛나는 시간(네온은 꺼져 있음). (효과음 자리: 시작할 때)
+      shakeAt: 0.6,            // 흔들림이 시작되는 때
+      shake: 0.3,              // 흔들리는 시간(카드의 위치가 ±3픽셀)
+      flashAt: 0.9,            // 섬광이 터지는 때(카드 한가운데에서 퍼지는 붉은 원형 빛). (효과음 자리)
+      flash: 0.5,              // 섬광의 시간
+      igniteAt: 1.0,           // 네온이 켜지는 때
+      chase: 2.2,              // 지속: 빛 한 점이 홈을 한 바퀴 도는 시간
+      embers: 12,              // 지속: 불씨 입자의 수(10 ~ 14)
+    },
     fixed: {
       ink: "#e9edf2",          // 글자
       dim: "#8d97a5",          // 흐린 글자

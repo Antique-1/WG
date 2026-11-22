@@ -4,6 +4,7 @@ import { perkById, perkEffect, plainEffect, familyProgress } from "./perk.js";
 import { getWeaponStage, getLevel } from "./progress.js";
 import { hudShown, stepToward } from "./hudlayout.js";
 import { familyIconHtml } from "./ui/icons.js";
+import { pipsHtml } from "./ui/perkcard.js";
 
 // ─────────────────────────────────────────────
 // 선택지 목록(디렉터, 2026-11-20): 기지(쇼핑) 화면의 왼쪽 아래. 지금까지 고른 선택지를 계열별로 한 줄씩 보여 줍니다.
@@ -110,6 +111,9 @@ function rebuild() {
     const progress = familyProgress(key);
     const made = addRow(key, family.name, progress.count + "/" + progress.need, progress.tier > 0, progress.count === 0);
     if (progress.full) made.row.classList.add("full");
+    // 세트 진행도: 퍼크 카드와 같은 그림(칸 6개를 3개씩 두 묶음 + "가진 개수/다음 단계")
+    const progressEl = made.row.querySelector(".perkProgress");
+    if (progressEl) progressEl.innerHTML = pipsHtml(progress.count, -1, false);
     // 계열 이름에 마우스를 올리면 그 계열의 세트 보너스를 단계마다 한 줄씩 알려 줍니다(연 단계는 밝게 + "달성")
     let bonusTip = "<b>" + family.name + " 세트 보너스</b>";
     family.tiers.forEach(function (tier, index) {

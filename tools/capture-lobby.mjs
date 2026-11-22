@@ -325,7 +325,7 @@ async function main() {
     check("상인 → 선택지 창이 열림", s.shop && s.paused, { shop: s.shop });
     await page.waitForTimeout(300);
     await shoot("merchant");
-    const names = function () { return page.locator("#shop .card strong").allTextContents(); };
+    const names = function () { return page.locator("#shop .pc .pcName").allTextContents(); };
     const before = await names();
     await page.locator("#shopStart").click();
     await page.waitForTimeout(200);
@@ -333,7 +333,10 @@ async function main() {
     await page.waitForTimeout(300);
     const again = await names();
     check("창을 닫았다 열어도 나와 있던 선택지가 그대로(공짜 다시 뽑기 없음)", before.join() === again.join() && before.length === 3, { before: before, again: again });
-    await page.locator("#shop .card").first().click();
+    // 카드를 누릅니다. 등장 연출이 끝나기 전의 클릭은 건너뛰기라서(고르지 않음), 연출이 끝날 때까지 기다렸다가 누릅니다
+    await page.waitForTimeout(2600);
+    await page.locator("#shop .pc").first().click();
+    await page.waitForTimeout(500);   // 고른 뒤 다음 선택지가 나올 때까지
     await page.waitForTimeout(300);
     s = await state();
     check("하나를 고르면 돈 50을 쓰고 선택지를 가짐", s.money === 480 && s.perks === 1, { money: s.money, perks: s.perks });

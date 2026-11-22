@@ -1,0 +1,201 @@
+import { CONFIG } from "../config.js";
+import { game } from "../state.js";
+import { perkEffect, effectHtml, familyCount } from "../perk.js";
+import { getWeaponStage, getLevel } from "../progress.js";
+import { familyIconHtml, roleIconSvg } from "./icons.js";
+import "./perkcard.css";
+
+// ─────────────────────────────────────────────
+// 퍼크 카드(디렉터, 2026-11-22. 기준 시안: docs/style/perk_final_mock.html)
+//
+// 상인 창에서 고르는 선택지 한 장. 디자인 언어의 "의도된 예외"입니다(design_language.md 6-2):
+// 깎은 모서리, 석판 질감, 두께, 홈 속의 네온을 씁니다. 직각·평면 규칙으로 고치지 않습니다.
+//
+// 한 장의 구성(아래에서 위로 겹칩니다)
+//   석판 틀  구워 둔 그림(public/ui/stone_frame.png. tools/bake-stone.mjs)을 9-슬라이스로. 질감 필터를 실시간으로 돌리지 않습니다
+//   네온     SVG 3겹: 번짐(흐림, 석판 영역으로 잘림) → 관(등급 색) → 심지(등급 색에 흰색을 섞은 색). 홈을 따라 한 바퀴 돌고 위쪽 가운데에서 뇌문 4칸
+//   안쪽 면  계열 배지와 세트 진행도, 역할 마크, 이름, 효과문, 세트 보너스 상자, 등급
+// 등급이 드물수록 연출이 큽니다: 전부 점등 + 맥동 / 전설은 뇌문 반짝임 + 금빛 스윕 / 신화는 전용 등장 연출(CONFIG.ui.mythicReveal)
+// 치수는 시안과 같은 260 × 372칸이고, 스타일(perkcard.css)이 카드의 폭(--pcW)에 맞춰 통째로 키웁니다.
+// 이 파일은 카드의 HTML만 만듭니다. 고르기, 리롤, 건너뛰기는 shop.js가 맡습니다
+// ─────────────────────────────────────────────
+
+const W = 260;
+const H = 372;
+// 깎은 모서리의 네모 길
+function chamfer(x0, y0, x1, y1, c) {
+  return "M" + (x0 + c) + " " + y0 + " H" + (x1 - c) + " L" + x1 + " " + (y0 + c) + " V" + (y1 - c) + " L" + (x1 - c) + " " + y1 + " H" + (x0 + c) + " L" + x0 + " " + (y1 - c) + " V" + (y0 + c) + " Z";
+}
+const OUTER = chamfer(0, 0, W, H, 16);            // 석판의 바깥(깎은 모서리 16)
+const INNER = chamfer(20, 34, W - 20, H - 20, 8); // 안쪽 면(깎은 모서리 8). 석판의 두께: 좌우·아래 20, 위 34
+// 뇌문 4칸(위쪽 가운데에서 꺾여 올라가는 네온). tools/bake-stone.mjs의 홈과 같은 길입니다(같이 고칩니다)
+const MEANDER = (function () {
+  let d = "";
+  for (let i = 0; i < 4; i++) {
+    const x = W / 2 - 44 + i * 22;
+    d += " M" + x + " 24 V10 H" + (x + 16) + " V20 H" + (x + 7) + " V15 H" + (x + 11);
+  }
+  return d;
+})();
+// 홈의 길: 석판 두께의 가운데를 한 바퀴 + 뇌문
+const GROOVE = "M22 24 H" + (W - 22) + " L" + (W - 10) + " 36 V" + (H - 22) + " L" + (W - 22) + " " + (H - 10) + " H22 L10 " + (H - 22) + " V36 Z" + MEANDER;
+// 신화 등급의 균열(석판의 금이 빨갛게 빛납니다)
+const CRACKS = "M0 92 L8 98 L6 108 L14 116 L11 126 M260 210 L251 214 L254 224 L246 232 M70 350 L76 341 L86 344 L92 336 M188 0 L192 9 L188 15 L195 22 M0 260 L9 262 L12 271";
+
+let serial = 0;   // 카드마다 다른 번호(SVG 안의 필터와 잘라 내기 영역의 이름이 겹치지 않게)
+
+function rgba(css, alpha) {
+  const n = parseInt(css.slice(1), 16);
+  return "rgba(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ", " + alpha + ")";
+}
+
+// 네온(SVG). c 등급 색, core 심지의 색, rarity 등급 번호
+function neonSvg(c, core, rarity) {
+  const id = "pc" + (serial += 1);
+  const legend = rarity === 2;
+  const mythic = rarity === 3;
+  let svg = '<svg class="pcNeon" viewBox="0 0 ' + W + " " + H + '">';
+  svg += "<defs>";
+  svg += '<filter id="' + id + 'b" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3.5"/></filter>';
+  svg += '<clipPath id="' + id + 'c"><path d="' + OUTER + " " + INNER + '" clip-rule="evenodd"/></clipPath>';
+  if (legend) svg += '<linearGradient id="' + id + 's" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="' + core + '" stop-opacity="0"/><stop offset=".5" stop-color="' + core + '" stop-opacity=".3"/><stop offset="1" stop-color="' + core + '" stop-opacity="0"/></linearGradient>';
+  svg += "</defs>";
+  if (mythic) {
+    // 균열: 네온이 켜지기 전에 석판의 금이 먼저 빨갛게 빛납니다
+    svg += '<g class="pcCrack" clip-path="url(#' + id + 'c)"><path d="' + CRACKS + '" fill="none" stroke="' + c + '" stroke-width="5" filter="url(#' + id + 'b)" opacity=".9"/>' +
+      '<path d="' + CRACKS + '" fill="none" stroke="' + core + '" stroke-width="1.4"/></g>';
+  }
+  // 네온 3겹: 번짐(석판 영역으로 자름) → 관 → 심지
+  svg += '<g class="pcIgnite">';
+  svg += '<g clip-path="url(#' + id + 'c)"><path class="pcHalo" d="' + GROOVE + '" fill="none" stroke="' + c + '" stroke-width="9" filter="url(#' + id + 'b)"/></g>';
+  svg += '<path d="' + GROOVE + '" fill="none" stroke="' + c + '" stroke-width="2.8" stroke-linejoin="miter" stroke-linecap="square"/>';
+  svg += '<path d="' + GROOVE + '" fill="none" stroke="' + core + '" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="square"/>';
+  svg += "</g>";
+  if (legend) {
+    // 전설: 뇌문 반짝임 + 금빛 스윕(석판 위를 비스듬히 지나가는 빛의 띠. 석판 영역으로 자름)
+    svg += '<g class="pcGlint"><path d="' + MEANDER + '" fill="none" stroke="' + c + '" stroke-width="7" filter="url(#' + id + 'b)"/><path d="' + MEANDER + '" fill="none" stroke="' + core + '" stroke-width="1.6"/></g>';
+    svg += '<g clip-path="url(#' + id + 'c)"><rect class="pcSheen" x="0" y="-40" width="70" height="' + (H + 80) + '" fill="url(#' + id + 's)" transform="skewX(-18)"/></g>';
+  }
+  if (mythic) svg += '<path class="pcChase" d="' + GROOVE + '" pathLength="1000" fill="none" stroke="' + core + '" stroke-width="3" stroke-linecap="round"/>';   // 홈을 따라 도는 빛 한 점
+  return svg + "</svg>";
+}
+
+// 세트 진행도의 계산. own 지금 가진 개수, adds 이 카드가 개수를 늘리는지(교체는 늘리지 않습니다)
+//   after 고른 뒤의 개수(6에서 멈춤) / need 다음 단계(3 또는 6) / lit 숫자와 칸이 점등되는지 / reached 이 카드로 달성되는 단계(없으면 0)
+function setProgress(own, adds) {
+  const full = own >= 6;
+  const after = full ? 6 : adds ? own + 1 : own;
+  const lit = adds && !full;
+  return { after: after, need: after <= 3 ? 3 : 6, lit: lit, reached: lit && (after === 3 || after === 6) ? after : 0 };
+}
+
+// 세트 진행도: 칸 6개(3개씩 두 묶음) + "고른 뒤 개수 / 다음 단계". 로비의 목록(perklist.js)도 같은 그림을 씁니다(newAt: 점등할 칸의 번호. 없으면 -1)
+export function pipsHtml(count, newAt, numberLit) {
+  const shown = Math.min(6, count);
+  const need = Math.max(shown, newAt + 1) <= 3 ? 3 : 6;
+  let html = '<span class="pcPips">';
+  for (let i = 0; i < 6; i++) html += '<i class="' + (i === newAt ? "new" : i < shown ? "on" : "") + (i === 3 ? " gap" : "") + '"></i>';
+  const after = newAt >= 0 ? newAt + 1 : shown;
+  return html + "<b>" + (numberLit ? '<span class="nn">' + after + "</span>" : after) + "/" + need + "</b></span>";
+}
+
+// 세트 보너스 상자: 모든 계열 카드에 언제나 나옵니다. 달성한 단계는 밝게, 이 카드로 달성되는 단계는 금색, 먼 단계는 흐리게
+function setBoxHtml(familyKey, own, reached) {
+  const family = CONFIG.base.families[familyKey];
+  let html = '<span class="pcSet' + (reached ? " gold" : "") + '"><span class="pcSetHead">' + familyIconHtml(familyKey) + "<b>세트 보너스</b></span>";
+  for (const tier of family.tiers) {
+    const state = own >= tier.count ? " got" : reached === tier.count ? " hit" : "";
+    html += '<span class="pcTier' + state + '"><span class="tn">' + tier.count + "</span><span>" + effectHtml(tier.bonus) + "</span></span>";
+  }
+  return html + "</span>";
+}
+
+// 카드 한 장의 HTML. choice: { perk, rarity }, index: 놓이는 차례(점등의 엇갈림), intro: 등장 연출을 보여 줄지(false면 켜진 상태로 바로)
+export function perkCardHtml(choice, index, intro) {
+  const perk = choice.perk;
+  const grade = CONFIG.grades[choice.rarity];
+  const core = CONFIG.ui.perkCard.cores[choice.rarity];
+  const owned = game.perks[perk.id];
+  const mythic = choice.rarity === 3;
+  const reveal = CONFIG.ui.mythicReveal;
+  const card = CONFIG.ui.perkCard;
+
+  let style = "--c:" + grade.css + ";--core:" + core + ";--spill:" + rgba(grade.css, 0.14) + ";--delay:" + (index * card.igniteStagger) + "s";
+  if (mythic) {
+    style += ";--mCrack:" + reveal.crack + "s;--mShakeAt:" + reveal.shakeAt + "s;--mShake:" + reveal.shake + "s;--mFlashAt:" + reveal.flashAt + "s;--mFlash:" + reveal.flash + "s;--mIgniteAt:" + reveal.igniteAt + "s;--mChase:" + reveal.chase + "s";
+  }
+  let html = '<div class="pc g' + choice.rarity + (mythic ? " myth" : "") + (intro ? "" : " pcSkip") + '" data-index="' + index + '" style="' + style + '"><div class="pcInner">';
+  if (mythic) html += '<span class="pcAura"></span>';
+  html += '<span class="pcFrame"></span>' + neonSvg(grade.css, core, choice.rarity);
+
+  // 안쪽 면
+  let body = "";
+  let reached = 0;
+  const roles = (perk.roles || []).map(function (role) {
+    return '<span class="pcRole">' + roleIconSvg(role) + "<i>" + CONFIG.base.roles[role].name + "</i></span>";
+  }).join("");
+  if (perk.family) {
+    // 계열 배지 + 세트 진행도. 조건이 붙은 선택지를 이미 갖고 있으면 교체라서 개수가 늘지 않습니다
+    const own = familyCount(perk.family);
+    const progress = setProgress(own, !owned || perk.when === "always");
+    reached = progress.reached;
+    body += '<span class="pcTop"><span class="pcFam"><span class="pcChip">' + familyIconHtml(perk.family) + CONFIG.base.families[perk.family].name + "</span>" +
+      pipsHtml(own, progress.lit ? own : -1, progress.lit) + '</span><span class="pcRoles">' + roles + "</span></span>";
+  } else {
+    body += '<span class="pcTop"><span class="pcFam"><span class="pcChip up">강화</span></span><span class="pcRoles">' + roles + "</span></span>";
+  }
+  body += '<span class="pcName">' + perk.name + "</span>";
+  body += '<span class="pcDesc">' + effectHtml(perkEffect(perk, perk.values[choice.rarity])) + "</span>";
+  // 고르면 어떻게 되는지(강화 카드의 전후 단계, 이미 가진 선택지의 합산과 교체)
+  let note = "";
+  if (perk.stat === "weapon") note = "무기 " + getWeaponStage() + "단계 → " + Math.min(CONFIG.weapon.maxStage, getWeaponStage() + perk.values[choice.rarity]) + "단계";
+  else if (perk.stat === "level") note = "Lv." + getLevel() + " → Lv." + (getLevel() + perk.values[choice.rarity]);
+  else if (owned && perk.when === "always") note = "가진 것에 더해집니다 (지금 " + owned.picks + "개)";
+  else if (owned) note = "가진 것을 바꿉니다 (" + CONFIG.grades[owned.rarity].name + " → " + grade.name + ")";
+  if (note) body += '<span class="pcNote">' + note + "</span>";
+  if (perk.family) body += setBoxHtml(perk.family, familyCount(perk.family), reached);
+  body += '<span class="pcGrade">' + grade.name + "</span>";
+  html += '<span class="pcBody">' + body + "</span>";
+
+  if (mythic) {
+    // 불씨 입자(글자와 상자의 뒤에서 떠오릅니다)
+    for (let e = 0; e < reveal.embers; e++) {
+      html += '<span class="pcEmber" style="left:' + (4 + Math.random() * 92).toFixed(1) + "%;animation-delay:" + (reveal.igniteAt + 0.1 + Math.random() * 2.4).toFixed(2) + "s;animation-duration:" + (1.6 + Math.random() * 1.4).toFixed(2) + 's"></span>';
+    }
+  }
+  return html + "</div></div>";
+}
+
+// 이 선택지를 고르면 세트 단계가 달성되는지(달성되는 단계의 개수 3 또는 6, 아니면 0). shop.js가 고르는 순간의 연출에 씁니다
+export function tierReachedBy(choice) {
+  const perk = choice.perk;
+  if (!perk.family) return 0;
+  const owned = game.perks[perk.id];
+  return setProgress(familyCount(perk.family), !owned || perk.when === "always").reached;
+}
+
+// 키워드 툴팁: 효과문의 키워드(.kw)에 마우스를 올리면 용어의 뜻(CONFIG.base.keywords)을 보여 줍니다. root 안의 키워드에 한 번만 걸어 둡니다
+let tipEl = null;
+export function bindKeywordTips(root) {
+  if (!tipEl) {
+    tipEl = document.createElement("div");
+    tipEl.id = "kwTip";
+    document.body.appendChild(tipEl);
+  }
+  root.addEventListener("mouseover", function (event) {
+    const kw = event.target.closest ? event.target.closest(".kw") : null;
+    if (!kw) return;
+    const word = kw.dataset.kw;
+    const rect = kw.getBoundingClientRect();
+    tipEl.innerHTML = "<b>" + word + "</b><br>" + (CONFIG.base.keywords[word] || "");
+    tipEl.style.display = "block";
+    tipEl.style.left = Math.max(8, Math.min(window.innerWidth - tipEl.offsetWidth - 8, rect.left)) + "px";
+    tipEl.style.top = (rect.bottom + 6) + "px";
+  });
+  root.addEventListener("mouseout", function (event) {
+    if (event.target.closest && event.target.closest(".kw")) tipEl.style.display = "none";
+  });
+}
+export function hideKeywordTip() {
+  if (tipEl) tipEl.style.display = "none";
+}

@@ -305,6 +305,21 @@
 
     /* 상점 창 두 가지(판이 끝난 뒤의 쇼핑, 탑 안의 침식 상점)가 같은 모양을 씁니다 */
     .shopbox { pointer-events: auto; }   /* 버튼을 눌러야 하므로 클릭을 받습니다 */
+    /* 상인 창(2026-11-22): 퍼크 카드가 뜨면 뒤 화면을 약 60% 어둡게 덮습니다. 글은 로비의 UI 토큰 */
+    #shop { background: rgba(6, 4, 4, 0.6); gap: 0.8vh; color: var(--ui-ink); }
+    #shop h1 { font-size: 3.4vh; }
+    #shop p { font-size: 1.5vh; color: var(--ui-dim); }
+    #shop .money { font-size: 2vh; margin-top: 0; color: var(--gold); }
+    .shopReroll { display: flex; align-items: center; gap: 1.2vh; font-size: 1.5vh; color: var(--ui-dim); }
+    /* 로비의 지갑(오른쪽 아래. hud.js): 가진 돈, 리롤권, 무기 강화석. UI 키트의 작은 패널 */
+    #lobbyWallet {
+      position: absolute; right: var(--safe); bottom: var(--safe); display: none; white-space: nowrap;
+      border-style: solid; border-width: 0.9vh; border-image: var(--ui-panel-image) 32 fill / 0.9vh stretch; padding: 0.3vh 0.9vh;
+      font-size: 1.6vh; font-weight: 700; line-height: 1.7; text-align: right;
+    }
+    #lobbyWallet.show { display: block; }
+    #lobbyWallet b { color: var(--gold); }
+    #lobbyWallet span { color: var(--ui-dim); font-weight: 600; }
     .shopbox .money { color: var(--gold); font-size: 22px; font-weight: 800; margin-top: 6px; }
     .shopbox .items { display: flex; gap: 12px; margin: 10px 0; flex-wrap: wrap; justify-content: center; }
     .shopbox button {
@@ -386,6 +401,7 @@
     </div>
     <!-- 오른쪽 아래: 가방. 칸은 lootbag.js가 bag.js로 만들어 넣습니다 -->
     <div id="bagArea"><div id="bagTotal"></div></div>
+    <div id="lobbyWallet"></div>
     <div id="lootFly"></div>
     <div id="hudBounds"></div>
 

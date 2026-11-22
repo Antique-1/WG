@@ -13,6 +13,7 @@ import { hudShown } from "./hudlayout.js";
 // ─────────────────────────────────────────────
 const el = {
   enemyLine: document.getElementById("enemyLine"),
+  wallet: document.getElementById("lobbyWallet"),
   statLevel: document.getElementById("statLevel"),
   statWeapon: document.getElementById("statWeapon"),
   toast: document.getElementById("toast"),
@@ -32,8 +33,21 @@ function setText(element, text) {
 }
 
 // rawDt: 실제로 흐른 시간. 알림 문구가 사라지는 시간을 재는 데 씁니다
+let walletHtml = "";   // 지갑에 지금 적혀 있는 글(바뀔 때만 화면을 건드립니다)
+
 export function updateHud(rawDt) {
   const inBoss = game.phase === "boss";
+
+  // 로비의 지갑(오른쪽 아래): 가진 돈, 리롤권, 무기 강화석. 파밍에서 가방이 있던 자리입니다(재화는 로비에 들어설 때 돈이 됩니다)
+  const inLobby = game.phase === "lobby";
+  if (inLobby) {
+    const wallet = "<b>돈 " + game.money + "</b><br><span>리롤권 " + game.rerollTickets + "장" + (game.stones > 0 ? " · " + CONFIG.stone.name + " " + game.stones + "개" : "") + "</span>";
+    if (wallet !== walletHtml) {
+      walletHtml = wallet;
+      el.wallet.innerHTML = wallet;
+    }
+  }
+  el.wallet.classList.toggle("show", inLobby);
 
   // 남은 적(파밍 중에만. 보스전과 로비에서는 숨깁니다). 디버그 표시라서 CONFIG.debugHud가 꺼져 있으면 나오지 않습니다
   const hideEnemies = inBoss || game.phase === "lobby" || !CONFIG.debugHud;

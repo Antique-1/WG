@@ -52,6 +52,11 @@ const ROLE_SVG = {
   utility: stripComment(utilitySvg),
 };
 
+// 역할 마크의 SVG 글(퍼크 카드가 제 틀 안에 넣습니다). 모르는 역할이면 빈 문자열
+export function roleIconSvg(key) {
+  return ROLE_SVG[key] || "";
+}
+
 // 역할 마크의 HTML(UI 키트의 아이콘 부품). 모르는 역할이면 빈 문자열
 export function roleIconHtml(key) {
   const svg = ROLE_SVG[key];
