@@ -8,12 +8,14 @@
     "build": "vite build",
     "preview": "vite preview",
     "sheet": "node tools/make-sheet.mjs",
-    "sim": "node tools/simulate.mjs"
+    "sim": "node tools/simulate.mjs",
+    "frames": "node tools/capture-frames.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"
   },
   "devDependencies": {
+    "playwright-core": "^1.65.1",
     "vite": "^6.0.0"
   }
 }
