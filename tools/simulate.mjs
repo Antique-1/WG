@@ -67,7 +67,7 @@ function pickDoor(withChest) {
   return "normal";
 }
 
-// 한 판의 파밍을 계산합니다. { money 번 돈, floor 도달 층 }
+// 한 판의 파밍을 계산합니다. { money 번 돈, floor 도달 층, kills 잡은 일반 몹 수, altars 침식 제단에 바친 횟수, stones 얻은 무기 강화석 수 }
 export function simulateFarming(skill, charId) {
   const char = CONFIG.characters[charId];
   const damage = Math.round(CONFIG.weapon.baseDamage * char.damageMult);
@@ -75,6 +75,10 @@ export function simulateFarming(skill, charId) {
   let floor = 1;
   let money = 0;
   let kind = "normal";
+  let kills = 0;      // 잡은 일반 몹(근접, 돌진)의 수. 엘리트는 세지 않습니다
+  let altars = 0;     // 침식 제단에 바친 횟수
+  let stones = 0;     // 얻은 무기 강화석(일반 몹이 mobChance로 1개, 제단의 결과로 count개)
+  let roomKills = 0;  // 이 방에서 잡는 일반 몹 수
   let sinceChest = 0;   // 마지막 상자 방 뒤로 클리어한 일반 전투 방 수(src/reward.js의 chestDoorIndex와 같은 규칙)
 
   while (time > 0) {
@@ -86,6 +90,7 @@ export function simulateFarming(skill, charId) {
     const tier = danger.tiers[Math.min(danger.tiers.length - 1, Math.floor((floor - 1) / CONFIG.env.floorsPerBiome))];   // 바이옴 번호 = 위험도 단계
     let cost = 0;    // 이 방에서 쓰는 시간
     let income = 0;  // 이 방에서 버는 돈
+    roomKills = 0;
 
     if (kind === "normal" || kind === "elite") {
       const mobs = randInt(CONFIG.enemy.mobsPerRoom[0], CONFIG.enemy.mobsPerRoom[1]);
@@ -108,6 +113,7 @@ export function simulateFarming(skill, charId) {
       }
       // 몹의 드랍 한 묶음마다 동 / 은 / 금을 게임과 같은 함수로 굴립니다(src/coins.js)
       for (let i = 0; i < pieces; i++) income += coinsValue(rollMobCoins(floor));
+      roomKills = mobs;
     } else if (kind === "gold") {
       const chest = CONFIG.goldChest;
       let grade = 0;
@@ -121,6 +127,7 @@ export function simulateFarming(skill, charId) {
       cost = 2;
       if (time - CONFIG.altar.cost > ALTAR_KEEP) {
         cost += CONFIG.altar.cost;
+        altars += 1;
         let point = Math.random();
         let outcome = CONFIG.altar.outcomes[CONFIG.altar.outcomes.length - 1];
         for (const o of CONFIG.altar.outcomes) { point -= o.chance; if (point < 0) { outcome = o; break; } }
@@ -130,6 +137,8 @@ export function simulateFarming(skill, charId) {
         } else if (outcome.kind === "invuln") {
           // 무적 버프: 그동안 맞아서 잃었을 시간만큼 번 것으로 칩니다(어림: 방 하나에 약 12초, 몹 4.5마리)
           cost -= outcome.seconds / ALTAR_ROOM_SECONDS * 4.5 * skill.hitChance * CONFIG.enemy.baseHitPenalty * tier.hitPenalty;
+        } else if (outcome.kind === "stone") {
+          stones += outcome.count;   // 무기 강화석
         } else {
           income = value * outcome.mult;
         }
@@ -138,9 +147,17 @@ export function simulateFarming(skill, charId) {
 
     // 방을 다 끝내기 전에 시간이 끝나면, 전투 방은 그때까지 잡은 만큼만 벌고 상자는 못 엽니다
     if (cost >= time) {
-      if (kind === "normal" || kind === "elite") money += income * (time / cost);
-      break;
+      if (kind === "normal" || kind === "elite") {
+        money += income * (time / cost);
+        roomKills = Math.floor(roomKills * (time / cost));
+      } else {
+        roomKills = 0;
+      }
     }
+    // 잡은 일반 몹마다 강화석을 굴립니다
+    kills += roomKills;
+    for (let i = 0; i < roomKills; i++) if (Math.random() < CONFIG.stone.mobChance) stones += 1;
+    if (cost >= time) break;
     money += income;
     if (kind === "elite") floor += CONFIG.rooms.eliteFloorBonus;   // 엘리트를 잡으면 층수 보너스
     time -= cost + skill.doorTime;
@@ -155,7 +172,7 @@ export function simulateFarming(skill, charId) {
     if (kind === "gold") sinceChest = 0;
     floor += 1;
   }
-  return { money: Math.round(money), floor: floor };
+  return { money: Math.round(money), floor: floor, kills: kills, altars: altars, stones: stones };
 }
 
 // ── 보스전 ──
@@ -163,7 +180,8 @@ export function simulateFarming(skill, charId) {
 // 가진 선택지(perks)로 보스전을 치렀을 때의 평균 결과를 계산합니다.
 // 조건이 붙은 선택지는 "그 조건이 맞는 시간의 비율"만큼만 효과가 있는 것으로 칩니다.
 // 돌려주는 값: { hit 한 대의 평균 피해, interval 공격 간격, dps 쉬지 않고 때릴 때의 초당 피해, seconds 실제로 싸우는 시간, damage 보스에게 주는 피해 }
-export function expectedFight(perks, charId, skill) {
+//   stoneStages  무기 강화석으로 오른 무기 단계(적지 않으면 0)
+export function expectedFight(perks, charId, skill, stoneStages) {
   const char = CONFIG.characters[charId];
 
   // 계열 개수
@@ -227,7 +245,7 @@ export function expectedFight(perks, charId, skill) {
   }
 
   // 공격력과 한 대의 평균 피해 (src/progress.js, src/combat.js와 같은 식)
-  const stage = 1 + (avg.weapon || 0);
+  const stage = Math.min(CONFIG.weapon.maxStage, 1 + (avg.weapon || 0) + (stoneStages || 0));   // src/progress.js의 getWeaponStage와 같은 식
   const level = 1 + (avg.level || 0);
   const power = CONFIG.weapon.baseDamage * Math.pow(1 + CONFIG.weapon.damagePerStage, stage - 1) * char.damageMult *
                 (1 + CONFIG.level.damagePerLevel * (level - 1)) * (1 + (avg.power || 0) / 100);
@@ -257,10 +275,28 @@ function take(perks, choice) {
   }
 }
 
-// 기지: 돈이 떨어질 때까지 고릅니다. 가진 선택지를 돌려줍니다
-export function simulateBase(money, charId, skill) {
+// 무기 강화석 하나를 썼을 때 오르는 단계를 굴립니다(게임의 shop.js와 같은 확률표)
+function rollStone() {
+  let point = Math.random();
+  for (const g of CONFIG.stone.gains) { point -= g.chance; if (point < 0) return g.stages; }
+  return CONFIG.stone.gains[CONFIG.stone.gains.length - 1].stages;
+}
+
+// 기지: 강화석을 먼저 쓰고(무기가 끝 단계면 팔고), 돈이 떨어질 때까지 고릅니다. 가진 선택지와 강화석으로 오른 단계를 돌려줍니다
+//   stones  가진 무기 강화석 수(적지 않으면 0) / policy "use"(기본: 끝 단계가 아니면 쓴다) 또는 "sell"(전부 판다. 견줘 보는 용도)
+export function simulateBase(money, charId, skill, stones, policy) {
   let perks = {};
   let picks = 0;
+  let stoneStages = 0;
+  let sold = 0;
+  for (let i = 0; i < (stones || 0); i++) {
+    if (policy !== "sell" && 1 + stoneStages < CONFIG.weapon.maxStage) {
+      stoneStages = Math.min(CONFIG.weapon.maxStage - 1, stoneStages + rollStone());
+    } else {
+      money += CONFIG.stone.sellPrice;
+      sold += 1;
+    }
+  }
   while (money >= base.drawPrice) {
     game.perks = perks;                 // rollChoices는 game.perks를 보고 나올 수 있는 것을 정합니다
     const choices = rollChoices();
@@ -271,7 +307,7 @@ export function simulateBase(money, charId, skill) {
       for (const c of choices) {
         const trial = Object.assign({}, perks);
         take(trial, c);
-        const d = expectedFight(trial, charId, skill).damage;
+        const d = expectedFight(trial, charId, skill, stoneStages).damage;
         if (d > best) { best = d; chosen = c; }
       }
     }
@@ -280,7 +316,7 @@ export function simulateBase(money, charId, skill) {
     money -= base.drawPrice;
     picks += 1;
   }
-  return { perks: perks, picks: picks };
+  return { perks: perks, picks: picks, stoneStages: stoneStages, sold: sold };
 }
 
 // ── 여러 판 돌리기 ──
@@ -290,15 +326,23 @@ function percentile(sorted, p) {
 }
 
 // runs판을 돌려 요약합니다
-export function simulate(skillName, charId, runs) {
+//   policy  무기 강화석을 어떻게 하는지: "use"(기본) / "sell"(전부 판다) / "none"(강화석이 없는 것으로 친다. 넣기 전과 견줄 때)
+export function simulate(skillName, charId, runs, policy) {
   const skill = SKILLS[skillName];
   const rows = [];
   for (let i = 0; i < runs; i++) {
     const farm = simulateFarming(skill, charId);
-    const b = simulateBase(farm.money, charId, skill);
-    const fight = expectedFight(b.perks, charId, skill);
+    const b = simulateBase(farm.money, charId, skill, policy === "none" ? 0 : farm.stones, policy);
+    const fight = expectedFight(b.perks, charId, skill, b.stoneStages);
     rows.push({ floor: farm.floor, money: farm.money, picks: b.picks, pct: Math.min(100, fight.damage / CONFIG.boss.hp * 100),
-      dps: fight.dps, stage: fight.stage, level: fight.level });
+      dps: fight.dps, stage: fight.stage, level: fight.level, kills: farm.kills, altars: farm.altars, stones: farm.stones });
+  }
+  const mean = function (key) { return (rows.reduce(function (sum, r) { return sum + r[key]; }, 0) / runs); };
+  // 강화석 개수의 분포: 0개, 1개, … 6개 이상인 판의 비율
+  const share = [];
+  for (let n = 0; n <= 6; n++) {
+    const count = rows.filter(function (r) { return n === 6 ? r.stones >= 6 : r.stones === n; }).length;
+    share.push((n === 6 ? "6+" : n) + "개 " + (count / runs * 100).toFixed(0) + "%");
   }
   const col = function (key) { return rows.map(function (r) { return r[key]; }).sort(function (a, b) { return a - b; }); };
   const three = function (key, digits) {
@@ -315,6 +359,10 @@ export function simulate(skillName, charId, runs) {
     "쉬지 않고 때릴 때 초당 피해": three("dps"),
     "보스 체력을 깎은 비율(%)": three("pct"),
     "보스 처치율": rate(function (r) { return r.pct >= 100; }),
+    "잡은 일반 몹 (평균)": mean("kills").toFixed(1),
+    "침식 제단에 바친 횟수 (평균)": mean("altars").toFixed(2),
+    "무기 강화석 (평균 / 중간값)": mean("stones").toFixed(2) + " / " + percentile(col("stones"), 0.5),
+    "무기 강화석의 분포": share.join(" · "),
     "10층 이상 도달": rate(function (r) { return r.floor >= 10; }),
     "보스 체력 50% 이상": rate(function (r) { return r.pct >= 50; }),
   };
@@ -325,10 +373,13 @@ if (typeof process !== "undefined" && process.argv[1] && process.argv[1].endsWit
   const runs = Number(process.argv[2]) || 3000;
   console.log("밸런스 시뮬레이션: " + runs + "판씩 · 보스 체력 " + CONFIG.boss.hp + " · 보스전 " + CONFIG.boss.time + "초 · 고를 때마다 돈 " + base.drawPrice);
   console.log("(어림 계산입니다. 실력 가정은 tools/simulate.mjs의 SKILLS)\n");
+  // 넷째 값: 무기 강화석을 어떻게 하는지(use 기본 / sell 전부 판다 / none 강화석이 없는 것으로). 예: node tools/simulate.mjs 4000 sword sell
+  const policy = process.argv[4] || "use";
+  if (policy !== "use") console.log("(무기 강화석: " + policy + ")\n");
   for (const charId of process.argv[3] ? [process.argv[3]] : ["sword"]) {
     for (const skillName in SKILLS) {
       console.log("■ " + CONFIG.characters[charId].name + " · 실력 " + skillName);
-      const result = simulate(skillName, charId, runs);
+      const result = simulate(skillName, charId, runs, policy);
       for (const key in result) console.log("  " + key.padEnd(28, " ") + result[key]);
       console.log();
     }

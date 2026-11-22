@@ -326,6 +326,12 @@
     .shopbox .card .desc { font-size: 14px; line-height: 1.45; }
     .shopbox .card .own { font-size: 12px; color: var(--dim); margin-top: auto; }
     /* 가진 선택지 목록 */
+    /* 무기 강화석 줄(상인 창): 이름과 개수, [사용] [판매] 버튼, 방금 쓴 결과. 카드 스타일은 뒤 단계에서 입힙니다 */
+    .shopbox .stoneRow { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 15px; }
+    .shopbox .stoneRow b { color: var(--ink); }
+    .shopbox .stoneRow .stoneResult { color: var(--dim); }
+    .shopbox .stoneRow .stoneGain { display: inline-block; font-size: 22px; font-weight: 800; margin-right: 6px; animation: stoneGainPop 0.5s ease-out; }
+    @keyframes stoneGainPop { 0% { transform: scale(0.6); } 40% { transform: scale(1.7); } 100% { transform: scale(1); } }
     .shopbox .owned { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--dim); max-width: 900px; }
     .shopbox .owned b { margin-right: 8px; }
     .shopbox .owned .familyName { color: var(--ink); }   /* 계열 이름: 색 없이 밝은 글자 + 무채색 아이콘 */

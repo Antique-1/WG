@@ -2,7 +2,7 @@ import { CONFIG } from "./config.js";
 import { game } from "./state.js";
 import { coinsText } from "./coins.js";
 import { lootValueAt } from "./progress.js";
-import { spawnCoins } from "./drop.js";
+import { spawnCoins, spawnStones } from "./drop.js";
 
 // ─────────────────────────────────────────────
 // 침식 제단(디렉터, 2026-11-18. 그전의 침식 상점을 대신함): 탑 안에서 만나는 방.
@@ -41,6 +41,7 @@ function rollOutcome() {
 function outcomeLabel(outcome) {
   if (outcome.kind === "speed") return "이동 속도 +" + outcome.amount + "% " + outcome.seconds + "초";
   if (outcome.kind === "invuln") return "무적 " + outcome.seconds + "초";
+  if (outcome.kind === "stone") return CONFIG.stone.name + " " + outcome.count + "개";
   return "재화 " + outcome.mult + "배";
 }
 
@@ -56,6 +57,10 @@ function offer() {
   } else if (outcome.kind === "invuln") {
     game.buffs.invuln = outcome.seconds;
     lastResult = "무적 " + outcome.seconds + "초! 그동안 맞아도 시간을 잃지 않습니다";
+  } else if (outcome.kind === "stone") {
+    // 무기 강화석: 제단 자리에서 튀어나옵니다(재화처럼 창을 닫으면 빨려 옵니다)
+    spawnStones({ x: 0, z: 0 }, outcome.count);
+    lastResult = CONFIG.stone.name + " " + outcome.count + "개! 로비의 상인에게서 쓰거나 팔 수 있습니다";
   } else {
     const value = Math.round(lootValueAt(game.floor) * outcome.mult);
     // 제단은 방 가운데에 있습니다. 창이 열려 있는 동안에는 게임이 멈춰 있어서, 쏟아진 재화는 창을 닫은 뒤에 흩어졌다가 빨려 옵니다.

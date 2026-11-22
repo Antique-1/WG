@@ -57,6 +57,8 @@ function initialGame() {
     hitLossAmount: 0,   // 그때 잃은 시간(초)
     combatRoomsSinceChest: 0,   // 마지막 상자 방 뒤로 클리어한 일반 전투 방 수(상자 방 출현 확률표에 씀. reward.js)
     chestRoll: null,    // 지금 방(일반 전투)의 문을 만들 때 굴린 상자 방 굴림 { since, chance, roll, success }. 클리어할 때 콘솔에 찍습니다
+    stones: 0,          // 무기 강화석의 수(CONFIG.stone). 파밍에서 줍고 로비의 상인 창에서 쓰거나 팝니다. 자동 환전에서는 팔리지 않고, 새 판에서 0이 됩니다
+    stoneStages: 0,     // 강화석을 써서 올린 무기 단계의 합(progress.js의 getWeaponStage가 더합니다)
     rerollTickets: 0,   // 리롤권 수. 엘리트를 잡으면 얻고 판이 끝날 때까지 남습니다. 기지에서 선택지 3개를 무료로 다시 뽑는 데 씁니다(shop.js)
 
     // 캐릭터의 강함(무기 단계, 레벨)은 따로 적어 두지 않습니다.

@@ -206,13 +206,28 @@ table(["받는 것", "확률"], CONFIG.altar.outcomes.map(function (o) {
   let what = "재화: 그 층 기준 값의 " + o.mult + "배";
   if (o.kind === "speed") what = "버프: 이동 속도 +" + o.amount + "%, " + o.seconds + "초";
   if (o.kind === "invuln") what = "버프: 무적 " + o.seconds + "초(맞아도 시간을 잃지 않음)";
+  if (o.kind === "stone") what = CONFIG.stone.name + " " + o.count + "개";
   return [what, num(o.chance * 100, 1) + "%"];
 }));
-add("- 재화가 나올 확률 " + num(altarCoinChance * 100, 0) + "%, 버프가 나올 확률 " + num((1 - altarCoinChance) * 100, 0) + "%. 버프는 탑 안에서만 가고 파밍이 끝나면 사라진다");
+const altarStoneChance = CONFIG.altar.outcomes.filter(function (o) { return o.kind === "stone"; }).reduce(function (sum, o) { return sum + o.chance; }, 0);
+add("- 재화가 나올 확률 " + num(altarCoinChance * 100, 0) + "%, " + CONFIG.stone.name + "이 나올 확률 " + num(altarStoneChance * 100, 0) + "%, 버프가 나올 확률 " + num((1 - altarCoinChance - altarStoneChance) * 100, 0) + "%. 버프는 탑 안에서만 가고 파밍이 끝나면 사라진다");
 add("- 한 번 바칠 때의 재화 평균: 그 층 기준 값의 약 " + num(altarAvg, 1) + "배(재화가 나왔을 때만 보면 약 " + num(altarAvg / altarCoinChance, 1) + "배)");
 add("- 받는 값은 동 / 은 / 금으로 바뀌어 쏟아진다(아래 6번의 \"총액을 재화로 바꾸기\")");
 add();
 
+add("### 무기 강화석 (탑에서 줍고, 로비의 상인 창에서 쓰거나 판다)");
+add();
+add("고칠 곳: `src/config.js`의 `stone`. 환금 재화가 아니다: 가방의 \"값\" 합계에 들어가지 않고 자동 환전에서도 팔리지 않는다. 판이 끝나면 0개");
+add();
+table(["쓰면 오르는 무기 단계", "확률"], CONFIG.stone.gains.map(function (g) { return ["+" + g.stages, num(g.chance * 100, 0) + "%"]; }));
+const stoneAvg = CONFIG.stone.gains.reduce(function (sum, g) { return sum + g.stages * g.chance; }, 0);
+const stoneAltar = CONFIG.altar.outcomes.filter(function (o) { return o.kind === "stone"; });
+add("- 평균 +" + num(stoneAvg, 2) + "단계(공격력 약 " + num((Math.pow(1 + CONFIG.weapon.damagePerStage, stoneAvg) - 1) * 100, 0) + "% 증가). 무기의 끝 단계(" + CONFIG.weapon.maxStage + ")를 넘는 만큼은 버려진다");
+add("- 얻는 곳: 일반 몹(근접, 돌진)이 죽을 때 " + num(CONFIG.stone.mobChance * 100, 1) + "% 확률로 1개" +
+    stoneAltar.map(function (o) { return ", 침식 제단의 결과로 " + o.count + "개(" + num(o.chance * 100, 0) + "%)"; }).join("") + ". 엘리트, 보스, 허수아비는 떨어뜨리지 않는다");
+add("- 팔 때: 돈 +" + CONFIG.stone.sellPrice + "(선택지 한 번의 가격은 " + CONFIG.base.drawPrice + ")");
+add("- 한 판에 얻는 개수(시뮬레이터, 2026-11-22): 보통 실력 평균 약 3.1개, 잘하는 실력 평균 약 3.8개. 한 판에 잡는 일반 몹은 약 30 ~ 37마리, 침식 제단에 바치는 횟수는 약 1.4 ~ 1.8번(숫자를 바꾸면 `npm run sim`으로 다시 잰다)");
+add();
 add("## 6. 환금 재화와 드랍 테이블");
 add();
 add("탑에서 얻는 환금 아이템은 전부 아래 세 가지다(이름은 임시). 한 개의 값은 어느 층에서나 같고, 번 돈 = 개수 × 값의 합이다. 고칠 곳: `loot.coins`");

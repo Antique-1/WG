@@ -39,6 +39,22 @@ const ICONS = {
   coin: function (c) {
     return "<circle cx='12' cy='12' r='9.5' fill='" + c + "'/><circle cx='12' cy='12' r='6' fill='none' stroke='#000' stroke-opacity='0.28' stroke-width='1.6'/>";
   },
+  // 무기 강화석의 후보 셋(직각으로만 그립니다. CONFIG.stone.looks의 icon)
+  // A. 숫돌: 가로로 긴 직사각형 + 비스듬한 홈 두 줄
+  stoneBlock: function (c) {
+    return "<rect x='2' y='7' width='20' height='10' fill='" + c + "'/><rect x='2' y='14' width='20' height='3' fill='#000' fill-opacity='0.22'/>" +
+      "<polygon points='7,7 9.5,7 6.5,14 4,14' fill='#fff' fill-opacity='0.4'/><polygon points='12,7 14.5,7 11.5,14 9,14' fill='#fff' fill-opacity='0.4'/>";
+  },
+  // B. 모루: 위가 넓고 아래가 좁은 두 단
+  stoneAnvil: function (c) {
+    return "<rect x='2' y='5' width='20' height='7' fill='" + c + "'/><rect x='7' y='12' width='10' height='5' fill='" + c + "'/><rect x='4' y='17' width='16' height='3' fill='" + c + "'/>" +
+      "<rect x='7' y='12' width='10' height='5' fill='#000' fill-opacity='0.22'/><rect x='2' y='5' width='20' height='2' fill='#fff' fill-opacity='0.35'/>";
+  },
+  // C. 기둥: 세로로 긴 직사각형 + 밝은 옆줄
+  stonePillar: function (c) {
+    return "<rect x='8' y='2' width='8' height='20' fill='" + c + "'/><rect x='8' y='2' width='3' height='20' fill='#fff' fill-opacity='0.35'/>" +
+      "<rect x='8' y='18' width='8' height='4' fill='#000' fill-opacity='0.22'/>";
+  },
   // 제단의 보상: 불꽃
   flame: function (c) {
     return "<path d='M12 2 C16 8 19.5 11 19.5 15 a7.5 7.5 0 0 1 -15 0 C4.5 11 8 8 12 2Z' fill='" + c + "'/>" +
@@ -48,8 +64,13 @@ const ICONS = {
 
 // 종류 하나의 아이콘(HTML 글). 가방의 칸과 날아가는 아이콘(lootbag.js)이 같은 것을 씁니다.
 // 색: 환금 재화면(id가 CONFIG.loot.coins에 있으면) 그 재화의 색, 아니면 item.color에 적힌 CONFIG.colors의 색 이름, 그것도 없으면 보상의 금색
-export function bagIconHtml(item) {
+//     무기 강화석(id "stone")은 모양과 색을 CONFIG.stone의 지금 겉모습(look)에서 가져옵니다. lookName을 주면 그 후보의 것(견줘 보는 용도)
+export function bagIconHtml(item, lookName) {
   if (item.image) return '<img src="' + item.image + '" alt="">';
+  if (item.id === "stone") {
+    const look = CONFIG.stone.looks[lookName || CONFIG.stone.look];
+    return '<svg viewBox="0 0 24 24">' + (ICONS[look.icon] || ICONS.stoneBlock)(hexToCss(look.color)) + "</svg>";
+  }
   const draw = ICONS[item.icon] || ICONS.gem;
   const coin = coinById(item.id);
   const color = coin ? coin.color : CONFIG.colors[item.color] || CONFIG.colors.reward;

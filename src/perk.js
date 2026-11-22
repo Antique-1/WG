@@ -51,10 +51,12 @@ export function describePerk(perk, rarity) {
 //   조건이 붙은 선택지: 하나만 가지므로, 가진 것보다 높은 등급일 때만 나옵니다
 function canOffer(perk, rarity) {
   const owned = game.perks[perk.id];
-  if (!owned) return true;
+  if (!owned) return !(perk.stat === "weapon" && game.stoneStages >= cfg.statCaps.weapon);   // 강화석만으로 끝 단계면 무기 강화 카드는 나오지 않습니다
   if (perk.when === "always") {
     const cap = cfg.statCaps[perk.stat];
-    return cap === undefined || owned.total < cap;
+    // 무기 단계는 강화석으로도 오르므로 그만큼 뺀 자리까지만 카드로 올릴 수 있습니다(끝 단계인데 카드가 나오지 않게)
+    const used = perk.stat === "weapon" ? game.stoneStages : 0;
+    return cap === undefined || owned.total + used < cap;
   }
   return rarity > owned.rarity;
 }

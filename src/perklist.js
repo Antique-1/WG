@@ -136,7 +136,7 @@ function rebuild() {
 
 // 줄마다 "지금 가진 것"을 글로. 앞 프레임과 다르면 그 줄에 새로 얻은 것이 있다는 뜻입니다
 function signatures() {
-  const result = { upgrade: "" };
+  const result = { upgrade: "stone:" + game.stoneStages + "," };   // 무기 강화석으로 오른 단계도 강화 줄의 변화입니다
   for (const key in base.families) result[key] = "";
   for (const id in game.perks) {
     const perk = perkById(id);

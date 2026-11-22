@@ -161,6 +161,34 @@ export const CONFIG = {
     maxStage: 20,              // 무기 단계의 끝
     damagePerStage: 0.10,      // 한 단계마다 공격력이 10%씩 곱해짐 (20단계면 1.1^19 = 약 6.1배). 임시값
   },
+  // 무기 강화석(디렉터, 2026-11-22): 파밍에서 주워 두었다가 로비의 상인 창에서 쓰거나(무기 단계가 오름) 팔아서 돈으로 바꾸는 재화입니다.
+  //   동 / 은 / 금과 달리 환금 재화가 아닙니다: 가방의 "값" 합계에 들어가지 않고, 로비에 들어설 때의 자동 환전에서도 팔리지 않습니다.
+  //   판이 끝나면(새 판) 0개로 돌아갑니다. 지금 가진 개수는 game.stones, 강화석으로 올린 무기 단계는 game.stoneStages
+  stone: {
+    name: "무기 강화석",
+    // 쓰면: 무기 단계가 아래 확률로 오릅니다(합이 1). 평균 1.55단계. 무기의 끝 단계(weapon.maxStage)를 넘는 만큼은 버려집니다.
+    //   결과 연출의 색은 등급색을 다시 씁니다(확률이 낮을수록 높은 등급): +1 = 일반, +2 = 레어, +3 = 전설(grade는 GRADES의 번호)
+    gains: [
+      { stages: 1, chance: 0.55, grade: 0 },
+      { stages: 2, chance: 0.35, grade: 1 },
+      { stages: 3, chance: 0.10, grade: 2 },
+    ],
+    sellPrice: 50,             // 상인에게 팔 때 받는 돈(디렉터, 2026-11-22: 처음 지시의 시작값 25에서 50으로. 선택지 한 번 가격 base.drawPrice와 같습니다)
+    // 얻는 곳(한 판 평균 3 ~ 4개가 목표. 시뮬레이터로 맞춘 값)
+    mobChance: 0.085,          // 일반 몹(mobKinds)이 죽을 때 1개를 떨어뜨릴 확률
+    mobKinds: ["melee", "lunger"],   // 강화석을 떨어뜨리는 몹의 종류(근접, 돌진). 엘리트, 보스, 허수아비는 떨어뜨리지 않습니다
+    // 침식 제단에서는 결과의 하나로 2개가 나옵니다(아래 altar.outcomes의 kind "stone")
+    resultTime: 0.5,           // 상인 창에서 썼을 때 "+2"가 커졌다 돌아오는 연출의 시간(초). 클릭하면 건너뜁니다
+    // 조각과 가방 아이콘의 겉모습. look에 아래 looks의 이름을 적습니다(후보 셋. 디렉터가 보고 정함).
+    //   색은 강조색(금, 보라, 흰색), 등급색, 자홍(보스 전용), 동 / 은 / 금, 바이옴의 조명색(135 ~ 210도)과 겹치지 않아야 합니다.
+    //   shape: 조각의 모양(drop.js) / icon: 가방 아이콘의 모양(bag.js) / color: 색 / glow: 스스로 빛나는 세기 / scale: 크기 배수(drop.size에 곱함)
+    look: "whetstone",
+    looks: {
+      whetstone: { label: "A. 연두 숫돌", shape: "block", icon: "stoneBlock", color: 0xb4e04a, glow: 0.7, scale: 1.25 },    // 밝은 연두의 납작한 직육면체(숫돌)
+      anvil: { label: "B. 올리브 모루", shape: "anvil", icon: "stoneAnvil", color: 0x9fb23c, glow: 0.55, scale: 1.25 },      // 탁한 연두의 모루(위가 넓고 아래가 좁은 두 단)
+      crystal: { label: "C. 남색 기둥", shape: "pillar", icon: "stonePillar", color: 0x6f7dff, glow: 0.7, scale: 1.25 },     // 남색의 세로로 긴 사각 기둥
+    },
+  },
   level: {
     damagePerLevel: 0.10,      // 레벨 1마다 공격력 +10% (더해짐. 레벨 11이면 +100%). 상한 없음. 임시값
   },
@@ -321,6 +349,7 @@ export const CONFIG = {
   //     kind "coins"   환금 재화. mult = 그 층 환금 아이템 값의 배수. 동 / 은 / 금으로 바뀌어 제단 자리에서 쏟아집니다
   //     kind "speed"   이동 속도 버프. amount = 이동 속도 증가(%), seconds = 지속 시간(초)
   //     kind "invuln"  무적 버프. seconds = 지속 시간(초). 그동안 맞아도 시간을 잃지 않습니다
+  //     kind "stone"   무기 강화석 count개(디렉터, 2026-11-22. 위 stone). 제단 자리에서 튀어나옵니다
   //   버프는 탑(파밍) 안에서만 갑니다: 남은 시간은 방이 바뀌어도 이어지고, 파밍이 끝나면 사라집니다(보스전으로 가져가지 않습니다).
   //   같은 버프를 다시 받으면 남은 시간을 새 시간으로 바꿉니다(더하지 않음). 남은 시간은 왼쪽 위에 나옵니다(hud.js)
   //   재화의 배수는 황금 상자(1 / 2 / 4 / 10)보다 높게 둡니다(디렉터, 2026-11-22). 시간을 바치는 도박이라 걸어 볼 만해야 합니다.
@@ -331,10 +360,13 @@ export const CONFIG = {
   altar: {
     cost: 20,
     outcomes: [
-      { chance: 0.30, kind: "coins", mult: 2 },
-      { chance: 0.22, kind: "coins", mult: 4 },
-      { chance: 0.12, kind: "coins", mult: 8 },
-      { chance: 0.06, kind: "coins", mult: 20 },
+      // 2026-11-22: 무기 강화석 결과(20%)를 넣으면서 재화 결과 넷에서 비율대로 덜어 냈습니다(재화 70% → 50%. 버프 30%는 그대로).
+      //   그전 값: 재화 2배 30% / 4배 22% / 8배 12% / 20배 6%
+      { chance: 0.214, kind: "coins", mult: 2 },
+      { chance: 0.157, kind: "coins", mult: 4 },
+      { chance: 0.086, kind: "coins", mult: 8 },
+      { chance: 0.043, kind: "coins", mult: 20 },
+      { chance: 0.20, kind: "stone", count: 2 },
       { chance: 0.15, kind: "speed", amount: 60, seconds: 60 },
       { chance: 0.15, kind: "invuln", seconds: 12 },
     ],
@@ -835,6 +867,7 @@ export const CONFIG = {
       { id: "copper", icon: "coin", image: null },
       { id: "silver", icon: "coin", image: null },
       { id: "gold",   icon: "coin", image: null },
+      { id: "stone",  icon: null,   image: null },   // 무기 강화석(2026-11-22). 모양과 색은 stone.look에서 가져옵니다. "값" 합계에는 들어가지 않습니다
     ],
     bag: {
       cell: 0.052,             // 칸 하나의 크기

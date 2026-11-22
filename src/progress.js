@@ -15,9 +15,10 @@ export function getCharacter() {
   return CONFIG.characters[game.character];
 }
 
-// 지금의 무기 단계 (1 ~ maxStage). 기지에서 고른 "무기 강화" 카드의 합만큼 오릅니다
+// 지금의 무기 단계 (1 ~ maxStage) = 1 + 카드("무기 강화")로 오른 단계 + 무기 강화석으로 오른 단계. 끝 단계를 넘지 않습니다
+// (바꾸면 tools/simulate.mjs의 expectedFight도 같이 고칩니다)
 export function getWeaponStage() {
-  return 1 + getStat("weapon");
+  return Math.min(CONFIG.weapon.maxStage, 1 + getStat("weapon") + game.stoneStages);
 }
 
 // 지금의 레벨. 기지에서 고른 "레벨 업" 카드의 합만큼 오릅니다
@@ -103,6 +104,15 @@ export function lootValueAt(floor) {
 //   kind      재화의 id("copper", "silver", "gold"). 가방의 어느 칸에 셀지를 정합니다
 //   position  얻은 자리(세계 좌표 { x, y, z }). 가방으로 날아가는 연출의 출발점입니다
 // 연출은 여기서 만들지 않고 "주웠다"는 알림만 game.lootPickups에 적어 둡니다. 그리는 것은 lootbag.js가 합니다(로직과 연출을 나눔)
+// 무기 강화석 하나를 주웠습니다: 개수를 늘리고, 가방의 강화석 칸으로 날아가는 연출을 알립니다(값은 0. 가방의 "값" 합계에 들어가지 않습니다)
+export function addStone(position) {
+  game.stones += 1;
+  game.lootPickups.push({
+    kind: "stone", value: 0,
+    x: position ? position.x : 0, y: position ? position.y : 0, z: position ? position.z : 0,
+  });
+}
+
 export function addLoot(value, kind, position) {
   game.lootCount += 1;
   game.lootValue += value;

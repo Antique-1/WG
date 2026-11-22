@@ -278,6 +278,35 @@ async function main() {
     await page.waitForTimeout(300);
     s = await state();
     check("하나를 고르면 돈 50을 쓰고 선택지를 가짐", s.money === 480 && s.perks === 1, { money: s.money, perks: s.perks });
+
+    // 무기 강화석(2026-11-22): 상인 창에 강화석 줄이 나오고, 쓰면 무기 단계가 오르고, 팔면 돈이 됩니다
+    await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      game.stones = 3;
+    });
+    await page.locator("#shopStart").click();   // 닫았다 다시 열어 강화석 줄이 나오게 합니다
+    await page.waitForTimeout(200);
+    await pressE();
+    const stoneState = function () {
+      return page.evaluate(async function () {
+        const { game } = await import("/src/state.js");
+        const { getWeaponStage } = await import("/src/progress.js");
+        const row = document.querySelector("#shop .stoneRow");
+        return { stones: game.stones, stage: getWeaponStage(), money: game.money, row: row ? row.innerText.split(/\s+/).join(" ") : null };
+      });
+    };
+    const stone0 = await stoneState();
+    check("상인 창에 무기 강화석 줄이 나옴", stone0.row !== null && stone0.row.indexOf("3개") >= 0 && stone0.row.indexOf("판매 +50") >= 0, stone0.row);
+    await page.locator("#stoneUse").click();
+    await page.waitForTimeout(150);
+    const stone1 = await stoneState();
+    check("강화석 사용: 1개 줄고 무기 단계가 1 ~ 3 오름", stone1.stones === 2 && stone1.stage - stone0.stage >= 1 && stone1.stage - stone0.stage <= 3 && stone1.money === stone0.money, { stage: stone0.stage + " → " + stone1.stage, row: stone1.row });
+    await page.waitForTimeout(600);
+    await shoot("merchant_stone");
+    await page.locator("#stoneSell").click();
+    await page.waitForTimeout(150);
+    const stone2 = await stoneState();
+    check("강화석 판매: 1개 줄고 돈 +50", stone2.stones === 1 && stone2.money === stone1.money + 50 && stone2.stage === stone1.stage, { money: stone1.money + " → " + stone2.money });
     await page.locator("#shopStart").click();
     await page.waitForTimeout(200);
 

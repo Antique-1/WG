@@ -1,6 +1,5 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
-import { coinsText } from "./coins.js";
 import { rollChoices, takePerk, describePerk, perkById, getStat, familyCount, familyProgress } from "./perk.js";
 import { getDamage, getAttackInterval, getRollCooldown, getWeaponStage, getLevel } from "./progress.js";
 import { familyIconHtml } from "./ui/icons.js";
@@ -31,6 +30,10 @@ let offer = null;
 let offerShownAt = 0;
 const CLICK_GUARD_MS = 200;
 
+// 무기 강화석을 방금 쓴 결과 { gain 오른 단계, grade 등급 번호(색), before, after 전후의 무기 단계, lost 끝 단계를 넘어 버려진 단계 }.
+// 창에 "+2 · 무기 7단계 → 9단계"로 보여 줍니다. 창을 열 때 비웁니다
+let stoneResult = null;
+
 // 다음 선택지 3개를 내놓습니다. 한 번 고를 돈이 없으면 내놓지 않습니다
 function nextOffer() {
   offer = game.money >= cfg.drawPrice ? rollChoices() : null;
@@ -58,6 +61,56 @@ function choose(index) {
   // (효과음 자리) 선택지를 골랐을 때
   nextOffer();
   render();
+}
+
+// 무기 강화석 쓰기(디렉터, 2026-11-22): 하나를 써서 무기 단계를 굴려 올립니다(CONFIG.stone.gains의 확률표. +1 / +2 / +3).
+// 끝 단계를 넘는 만큼은 버려지고, 이미 끝 단계면 쓸 수 없습니다(팔 수만 있습니다)
+function useStone() {
+  if (game.stones <= 0 || getWeaponStage() >= CONFIG.weapon.maxStage) return;
+  const gains = CONFIG.stone.gains;
+  let point = Math.random();
+  let rolled = gains[gains.length - 1];
+  for (const g of gains) {
+    point -= g.chance;
+    if (point < 0) { rolled = g; break; }
+  }
+  const before = getWeaponStage();
+  game.stones -= 1;
+  game.stoneStages += rolled.stages;
+  const after = getWeaponStage();
+  stoneResult = { gain: rolled.stages, grade: rolled.grade, before: before, after: after, lost: before + rolled.stages - after };
+  // (효과음 자리) 강화석을 썼을 때. 많이 오를수록 다른 소리
+  render();
+}
+
+// 무기 강화석 팔기: 하나를 돈으로 바꿉니다. 그 돈으로 한 번 고를 수 있게 됐으면 선택지를 내놓습니다
+function sellStone() {
+  if (game.stones <= 0) return;
+  game.stones -= 1;
+  game.money += CONFIG.stone.sellPrice;
+  stoneResult = null;
+  // (효과음 자리) 강화석을 팔았을 때
+  if (!offer) nextOffer();
+  render();
+}
+
+// 강화석 줄의 HTML: "무기 강화석 N개 [사용] [판매 +50]"과 방금 쓴 결과. 가진 것이 없고 보여 줄 결과도 없으면 빈 글
+function stoneHtml() {
+  if (game.stones <= 0 && !stoneResult) return "";
+  const stone = CONFIG.stone;
+  const atMax = getWeaponStage() >= CONFIG.weapon.maxStage;
+  let html = '<div class="stoneRow">';
+  html += "<b>" + stone.name + " " + game.stones + "개</b>";
+  html += '<button id="stoneUse"' + (game.stones > 0 && !atMax ? "" : " disabled") + ">" + (atMax ? "사용 (무기가 끝 단계)" : "사용") + "</button>";
+  html += '<button id="stoneSell"' + (game.stones > 0 ? "" : " disabled") + ">판매 +" + stone.sellPrice + "</button>";
+  if (stoneResult) {
+    // 결과: "+2"를 등급색으로(확률이 낮을수록 높은 등급색) 크게 보여 주고 전후의 단계를 같이 적습니다. 커졌다 돌아오는 연출은 CSS(.stoneGain)
+    const grade = CONFIG.grades[stoneResult.grade];
+    html += '<span class="stoneResult"><span class="stoneGain" style="color:' + grade.css + ";animation-duration:" + stone.resultTime + 's">+' + stoneResult.gain + "</span>";
+    html += " 무기 " + stoneResult.before + "단계 → " + stoneResult.after + "단계" + (stoneResult.lost > 0 ? " (끝 단계. +" + stoneResult.lost + "은 버려짐)" : "") + "</span>";
+  }
+  html += "</div>";
+  return html;
 }
 
 // 선택지 카드 한 장의 HTML. 테두리와 등급 글자를 등급 색으로 칠합니다
@@ -137,9 +190,7 @@ function render() {
 
   let html = "";
   html += "<h1>상인</h1>";
-  // 아직 환전하지 않은 재화가 있으면 알려 줍니다(돈은 환전소에서 생깁니다)
-  const unsold = !game.exchanged && game.lootValue > 0;
-  html += "<p>" + game.floor + "층 도달" + (unsold ? " · 환전하지 않은 재화: " + coinsText(game.lootKinds) + " (환전소에서 돈으로 바꾸세요)" : "") + "</p>";
+  html += "<p>" + game.floor + "층 도달</p>";   // (재화는 로비에 들어설 때 자동으로 돈이 됩니다. lobby.js)
   html += '<p class="money">가진 돈 ' + game.money + "</p>";
 
   if (offer) {
@@ -154,13 +205,15 @@ function render() {
     html += "<p>돈이 부족해서 더 고를 수 없습니다 (한 번에 돈 " + cfg.drawPrice + ") · 리롤권 " + game.rerollTickets + "장</p>";
   }
 
+  // 무기 강화석 줄(가진 것이 있을 때만. 리롤권처럼 창 아래쪽에 둡니다)
+  html += stoneHtml();
   html += '<div class="owned">' + ownedHtml() + "</div>";
   html += '<p class="summary">보스전: 제한 시간 ' + bossTime + "초 · 공격력 " + getDamage() +
           " · 공격 간격 " + getAttackInterval().toFixed(2) + "초 · 구르기 쿨타임 " + getRollCooldown().toFixed(2) + "초" +
           " · 맞으면 -" + CONFIG.boss.hitPenalty + "초 · 보스 체력 " + CONFIG.boss.hp + "</p>";
   // 돈은 고를 때 쓰므로, 선택지가 나와 있어도 고르지 않고 닫을 수 있습니다
   html += '<button class="primary" id="shopStart">닫기</button>';
-  html += '<p class="note">보스 도전은 로비의 출구에서 합니다 · 남은 돈은 다음 판으로 이어지지 않습니다</p>';
+  html += '<p class="note">보스 도전은 로비의 보스 문에서 합니다 · 남은 돈과 무기 강화석은 다음 판으로 이어지지 않습니다</p>';
   shopEl.innerHTML = html;
 
   // 방금 만든 버튼들에 클릭 동작을 붙입니다
@@ -169,6 +222,10 @@ function render() {
   }
   const rerollButton = document.getElementById("shopReroll");
   if (rerollButton) rerollButton.addEventListener("click", reroll);
+  const useButton = document.getElementById("stoneUse");
+  if (useButton) useButton.addEventListener("click", useStone);
+  const sellButton = document.getElementById("stoneSell");
+  if (sellButton) sellButton.addEventListener("click", sellStone);
   document.getElementById("shopStart").addEventListener("click", function () {
     shopEl.classList.remove("show");
     if (doneHandler) doneHandler();
@@ -179,6 +236,7 @@ function render() {
 // 나와 있던 선택지가 있으면 그대로 보여 주고, 없으면(처음 열었거나 돈이 모자라서 못 내놨으면) 새로 내놓습니다
 export function openShop(onDone) {
   doneHandler = onDone;
+  stoneResult = null;   // 앞에서 쓴 강화석의 결과는 다시 열 때 지웁니다
   if (!offer) nextOffer();
   render();
   shopEl.classList.add("show");
@@ -191,5 +249,6 @@ export function closeShop() {
 // 새 판을 시작할 때: 나와 있던 선택지를 비웁니다
 export function resetShop() {
   offer = null;
+  stoneResult = null;
   shopEl.classList.remove("show");
 }

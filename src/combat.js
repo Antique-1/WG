@@ -7,7 +7,7 @@ import { getStat, ownedAreas, setValue, onAttackStart, onAttackEnd } from "./per
 import { getDamage, getAttackInterval, getAttackRange, getAttackArc, getCritMult, getCritChance, getKnockback, getCharacter } from "./progress.js";
 import { player, showSwing } from "./player.js";
 import { removeEnemy } from "./enemy.js";
-import { spawnDrops, spawnTickets } from "./drop.js";
+import { spawnDrops, spawnTickets, spawnStones } from "./drop.js";
 import { spawnDamageText } from "./damagetext.js";
 import { getChestTarget, hitChest } from "./chest.js";
 
@@ -38,7 +38,8 @@ function swingDistance(x, z, radius) {
 }
 
 // 적 하나에게 피해를 줍니다. 넉백과 경직, 죽었을 때의 처리까지 여기서 합니다. crit이면 치명타(데미지 숫자가 크게 나옴)
-function damageEnemy(e, damage, crit) {
+// (내보내는 이유: 확인 도구가 몹을 바로 죽여 드랍을 볼 때 씁니다. 게임에서는 이 파일 안에서만 부릅니다)
+export function damageEnemy(e, damage, crit) {
   // 이미 죽은 적은 다시 맞지 않습니다. 지금은 그런 경로가 없지만, 한 번에 여러 번 피해를 주는 기능
   // (지속 피해, 겹치는 범위 공격)을 넣을 때 죽은 적이 조각을 두 번 떨어뜨리는 것을 미리 막습니다
   if (e.hp <= 0) return;
@@ -78,6 +79,8 @@ function damageEnemy(e, damage, crit) {
     // (보스처럼 drops가 없는 종류는 떨어뜨리지 않습니다)
     const drops = e.type.drops;
     if (drops) spawnDrops(e.group.position, randInt(drops[0], drops[1]));
+    // 일반 몹(근접, 돌진)은 낮은 확률로 무기 강화석 1개를 떨어뜨립니다(CONFIG.stone. 엘리트, 보스, 허수아비는 떨어뜨리지 않습니다)
+    if (CONFIG.stone.mobKinds.includes(e.kind) && Math.random() < CONFIG.stone.mobChance) spawnStones(e.group.position, 1);
     // 엘리트는 리롤권을 확정으로 떨어뜨립니다(기지에서 선택지를 무료로 다시 뽑는 데 씀)
     if (e.kind === "elite" && CONFIG.rooms.eliteRerollTickets > 0) spawnTickets(e.group.position, CONFIG.rooms.eliteRerollTickets);
     // (효과음 자리) 적이 죽었을 때

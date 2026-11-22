@@ -134,7 +134,8 @@ export function updateLootBag(rawDt, playerPosition) {
     pendingCount[f.kind] = (pendingCount[f.kind] || 0) + 1;
     pendingValue += f.value;
   }
-  for (const id in items) bag.setCount(id, (game.lootKinds[id] || 0) - (pendingCount[id] || 0));
+  // (무기 강화석은 환금 재화가 아니라서 개수를 game.stones에서 읽습니다)
+  for (const id in items) bag.setCount(id, (id === "stone" ? game.stones : game.lootKinds[id] || 0) - (pendingCount[id] || 0));
   const total = "값 " + (game.lootValue - pendingValue);
   if (total !== shownTotal) {
     shownTotal = total;
