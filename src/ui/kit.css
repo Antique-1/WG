@@ -80,13 +80,14 @@
 /* 획득한 순간: 칸의 테두리에 발광선(면은 채우지 않습니다) */
 .uk-slot.is-glow { outline: calc(var(--uk) * 0.2) solid var(--ui-glow); outline-offset: calc(var(--uk) * -0.2); }
 
-/* ── 키캡 ── 직각 사각 + 선 테두리 + 위쪽 변의 가는 밝은 선. 누른 모습(.is-pressed)은 버튼과 같은 띠 */
+/* ── 키캡 ── 직각 사각 + 선 테두리 + 위쪽 변의 굵은 선. 누른 모습(.is-pressed)은 버튼과 같은 띠.
+   테두리는 trim 색입니다(평소의 선보다 밝게. 맵 위에 판 없이 놓이는 작은 부품이라 선이 약하면 묻힙니다. 디렉터, 2026-11-22) */
 .uk-key {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: calc(var(--uk) * 3.2); height: calc(var(--uk) * 3.2); padding: 0 calc(var(--uk) * 0.8);
   background: var(--ui-face);
-  border: calc(var(--uk) * 0.14) solid var(--ui-line);
-  border-top: calc(var(--uk) * 0.28) solid var(--ui-panel-top);
+  border: calc(var(--uk) * 0.14) solid var(--ui-trim);
+  border-top: calc(var(--uk) * 0.28) solid var(--ui-trim);
   color: var(--ui-ink); font-size: calc(var(--uk) * 1.5); font-weight: 800;
 }
 .uk-key.is-pressed {

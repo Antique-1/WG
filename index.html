@@ -167,8 +167,9 @@
       box-sizing: border-box; min-width: var(--hintCap); height: var(--hintCap); padding: 0 0.7vh;
       display: flex; align-items: center; justify-content: center;
       font-size: calc(var(--hintText) * 0.7); font-weight: 800; line-height: 1; text-shadow: none;
-      /* UI 키트의 키캡: 직각 + 선 테두리 + 위쪽 변의 가는 밝은 선 */
-      border: 0.14vh solid var(--ui-line); border-top: 0.28vh solid var(--ui-panel-top);
+      /* UI 키트의 키캡: 직각 + 선 테두리 + 위쪽 변의 굵은 선.
+         테두리는 평소의 선(--ui-line)보다 밝은 trim 색입니다(디렉터, 2026-11-22: 맵 위에서 키캡이 어두운 네모로만 보여서 밝게) */
+      border: 0.14vh solid var(--ui-trim); border-top: 0.28vh solid var(--ui-trim);
       background: var(--ui-face);
     }
     /* 눌린 모습: 살짝 내려가고 밝아집니다 */
