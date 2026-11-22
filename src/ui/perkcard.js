@@ -116,8 +116,8 @@ function setBoxHtml(familyKey, own, reached) {
   return html + "</span>";
 }
 
-// 네온의 점등(perkcard.css의 pcIgnite)에서 마지막 깜빡임이 끝나 빛이 안정되는 때(점등 시간에 대한 비율). 키프레임의 44%와 같은 값입니다(같이 고칩니다)
-const IGNITE_STABLE = 0.44;
+// 네온의 점등(perkcard.css의 pcIgnite)에서 마지막 깜빡임이 끝나 빛이 안정되는 때(점등 시간에 대한 비율). 키프레임의 26%와 같은 값입니다(같이 고칩니다)
+const IGNITE_STABLE = 0.26;
 
 // 등장 연출의 시간표(초). index: 카드의 차례, rarity: 등급, mode: "full" 전체 / "quick" 짧게 / "none" 없음, blocks: 순차 등장하는 블록의 수
 //   igniteAt 네온이 켜지기 시작하는 때 / textAt 첫 블록이 나타나기 시작하는 때 / done 안쪽 면의 내용이 다 보이는 때
