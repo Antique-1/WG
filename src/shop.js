@@ -217,6 +217,13 @@ export function openShop(onDone) {
   shopEl.classList.add("show");
 }
 
+// 창이 열려 있으면 지금 값으로 다시 그립니다(개발자 모드가 돈이나 강화석을 바꿨을 때). 돈이 생겨 고를 수 있게 됐으면 선택지도 내놓습니다
+export function refreshShop() {
+  if (!shopEl.classList.contains("show") || choosing) return;
+  if (!offer) nextOffer();
+  render();
+}
+
 export function closeShop() {
   hideKeywordTip();
   shopEl.classList.remove("show");

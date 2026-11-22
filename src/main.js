@@ -28,6 +28,7 @@ import { attack, resolveDodgeAreas, updateAreaFx } from "./combat.js";
 import { updateFloor } from "./floor.js";
 import { updateLobby, interactLobby } from "./lobby.js";
 import { newRun, updateRun, updateTransition } from "./run.js";
+import { initDevMode } from "./devmode.js";
 
 // ─────────────────────────────────────────────
 // 시작점: 각 기능 파일을 불러와서 매 프레임 순서대로 실행합니다.
@@ -187,4 +188,5 @@ function frame() {
 }
 
 newRun();   // 로비에서 시작합니다. 출구로 나가면 탑 1층입니다
+initDevMode();   // 개발자 모드(CONFIG.devMode가 켜져 있을 때만 버튼과 패널이 생깁니다)
 frame();

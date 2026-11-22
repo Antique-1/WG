@@ -398,6 +398,35 @@ async function main() {
     s = await state();
     check("R → 새 판은 다시 첫 로비(돈, 선택지, 재화가 처음 상태)", s.phase === "lobby" && s.stage === "start" && s.money === 0 && s.perks === 0 && s.loot === 0 && !s.result && s.goal === "1층부터",
       { phase: s.phase, stage: s.stage, money: s.money, perks: s.perks, loot: s.loot });
+
+    // ── 4) 개발자 모드(devmode.js): 파밍 건너뛰기, 돈과 강화석 바꾸기 ──
+    console.log("4) 개발자 모드");
+    await page.keyboard.press("Backquote");
+    await page.waitForTimeout(200);
+    await page.locator("#devSkip").click();
+    await page.waitForTimeout(1800);
+    s = await state();
+    check("개발자 모드: 판 시작 전 로비에서 파밍 건너뛰기 → 파밍 후 로비", s.phase === "lobby" && s.stage === "after" && !s.paused, { phase: s.phase, stage: s.stage, paused: s.paused });
+    await page.locator("#devMoney").fill("300");
+    await page.locator("#devStones").fill("4");
+    await page.locator("#devTickets").fill("2");
+    const dev = await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      return { money: game.money, stones: game.stones, tickets: game.rerollTickets };
+    });
+    check("개발자 모드: 적은 값으로 돈, 무기 강화석, 리롤권이 바뀜", dev.money === 300 && dev.stones === 4 && dev.tickets === 2, dev);
+    await page.evaluate(async function () {
+      const { openShop } = await import("/src/shop.js");
+      const { game } = await import("/src/state.js");
+      game.paused = true;
+      openShop(function () { game.paused = false; });
+    });
+    await page.locator("#devMoney").fill("150");
+    await page.waitForTimeout(200);
+    const shopText = await page.locator("#shop .money").innerText();
+    const cards = await page.locator("#shop .pc").count();
+    check("개발자 모드: 상인 창이 열려 있어도 바꾼 돈이 바로 반영됨", shopText.indexOf("150") >= 0 && cards === 3, { shopText: shopText, cards: cards });
+    await shoot("devmode");
   } finally {
     await browser.close();
     await server.close();

@@ -8,7 +8,7 @@
 // 투명한 PNG로 저장하고, 게임은 그 그림을 카드의 틀로 씁니다(9-슬라이스. src/ui/perkcard.css).
 // 그림에 들어 있는 것: 아래의 흐린 그림자, 석판의 두께(옆면과 그 위쪽 모서리의 가는 밝은 선), 질감 입힌 석판, 가장자리의 밝고 어두운 빗면,
 //   안쪽 턱의 그림자, 홈(네온이 들어갈 어두운 길). 네온과 카드의 내용은 들어 있지 않습니다(등급마다 달라서 게임이 그립니다).
-// 석판의 색은 로비의 UI 토큰에서 계산합니다(시안의 녹색 회색은 임시값이었습니다). 로비 팔레트나 치수를 바꾸면 다시 굽습니다.
+// 석판의 색은 CONFIG.ui.perkCard.stone에 있습니다(디렉터, 2026-11-23: 무채색 회색. 그전에는 로비 토큰에서 계산한 갈색 돌). 색이나 치수를 바꾸면 다시 굽습니다.
 // 치수(카드 260 × 372, 석판의 두께, 여백)는 src/ui/perkcard.js의 FRAME과 같은 값입니다(같이 고칩니다)
 // ─────────────────────────────────────────────
 import { chromium } from "playwright-core";
@@ -16,7 +16,6 @@ import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { CONFIG } from "../src/config.js";
-import { uiTokens } from "../src/ui/tokens.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "public", "ui", "stone_frame.png");
@@ -24,14 +23,12 @@ const W = 260, H = 372;                             // 카드의 크기(시안�
 const PAD = { left: 12, right: 12, top: 6, bottom: 30 };   // 그림자와 두께가 삐져나오는 여백
 const SCALE = 2;                                    // 두 배로 구워 큰 화면에서도 또렷하게
 
-const tk = uiTokens("lobby");
-const palette = CONFIG.env.biomes[CONFIG.lobby.biome];
-const hex = function (v) { return "#" + v.toString(16).padStart(6, "0"); };
-const stone = tk.line;            // 석판의 면: 새긴 무늬색(floor × 1.45). 패널보다 밝은 돌
-const side = tk.panelTop;         // 두께의 옆면: 석판보다 어두운 톤(wall)
-const sideLine = tk.trim;         // 옆면 위쪽 모서리의 가는 밝은 선
-const lightTint = hex(palette.flameCore);   // 엠보스의 빛 색(로비의 가장 밝은 색)
-const dark = hex(palette.void);   // 금과 깨진 자국
+const colors = CONFIG.ui.perkCard.stone;
+const stone = colors.face;          // 석판의 면
+const side = colors.side;           // 두께의 옆면: 석판보다 어두운 톤
+const sideLine = colors.sideLine;   // 옆면 위쪽 모서리의 가는 밝은 선
+const lightTint = colors.light;     // 엠보스의 빛 색
+const dark = colors.dark;           // 금과 깨진 자국
 
 function ch(x0, y0, x1, y1, c) {
   return "M" + (x0 + c) + " " + y0 + " H" + (x1 - c) + " L" + x1 + " " + (y0 + c) + " V" + (y1 - c) + " L" + (x1 - c) + " " + y1 + " H" + (x0 + c) + " L" + x0 + " " + (y1 - c) + " V" + (y0 + c) + " Z";

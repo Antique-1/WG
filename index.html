@@ -276,6 +276,36 @@
     /* 화면을 덮는 검은 막: 파밍이 끝나 로비로 넘어갈 때 어두워졌다 밝아집니다(진하기는 run.js가 정합니다). 클릭은 받지 않습니다 */
     #fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
 
+    /* 개발자 모드(devmode.js. CONFIG.devMode가 켜져 있을 때만 보입니다): 오른쪽 위의 버튼과 그 아래의 패널.
+       확인용 도구라 어느 화면에서나 같은 무채색이고(바이옴과 로비의 색을 따라가지 않음), 다른 UI처럼 직각입니다 */
+    #devToggle {
+      position: absolute; right: var(--safe); top: calc(var(--safe) + 2.4vh); display: none; pointer-events: auto; cursor: pointer;
+      font: inherit; font-size: 1.3vh; font-weight: 700; color: #b9c0ca; padding: 0.4vh 0.9vh;
+      background: rgba(18, 20, 24, 0.9); border: 0.14vh solid #4a4d51; border-radius: 0;
+    }
+    #devToggle.show { display: block; }
+    #devToggle:hover, #devToggle.on { filter: brightness(1.4); }
+    #devPanel {
+      position: absolute; right: var(--safe); top: calc(var(--safe) + 6vh); display: none; pointer-events: auto;
+      width: 30vh; padding: 1.2vh 1.4vh; text-align: left; font-size: 1.5vh; color: #e9edf2;
+      background: rgba(18, 20, 24, 0.94); border: 0.14vh solid #4a4d51;
+    }
+    #devPanel.show { display: block; }
+    #devPanel h2 { margin: 0 0 0.8vh; font-size: 1.6vh; font-weight: 800; }
+    #devPanel label { display: flex; align-items: center; justify-content: space-between; gap: 1vh; margin: 0.6vh 0; }
+    #devPanel input {
+      width: 12vh; font: inherit; font-size: 1.5vh; color: #e9edf2; text-align: right; padding: 0.3vh 0.6vh;
+      background: #0d0f12; border: 0.14vh solid #4a4d51; border-radius: 0; outline: none;
+    }
+    #devPanel input:focus { border-color: #b9c0ca; }
+    #devPanel button {
+      width: 100%; margin-top: 0.8vh; font: inherit; font-size: 1.4vh; font-weight: 700; color: #e9edf2; cursor: pointer; padding: 0.7vh 0;
+      background: #25272a; border: 0.14vh solid #4a4d51; border-radius: 0;
+    }
+    #devPanel button:hover:not(:disabled) { filter: brightness(1.35); }
+    #devPanel button:disabled { opacity: 0.45; cursor: not-allowed; }
+    #devPanel p { margin: 0.9vh 0 0; font-size: 1.2vh; color: #8d97a5; line-height: 1.5; }
+
     /* 장소의 이름(탑이나 보스 방에 들어갈 때): 화면 가운데에 크게 떴다 사라집니다. 검은 막 위에 그려집니다(run.js) */
     #stageTitle {
       position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); text-align: center;
@@ -443,6 +473,16 @@
     <div id="fade"></div>
     <!-- 장소의 이름(탑·보스 방에 들어갈 때). 검은 막 위에 보이게 그 뒤에 둡니다 -->
     <div id="stageTitle"></div>
+    <!-- 개발자 모드(devmode.js): 버튼과 패널. 어느 화면 위에서나 눌리게 맨 뒤에 둡니다 -->
+    <button id="devToggle">개발자 모드 [`]</button>
+    <div id="devPanel">
+      <h2>개발자 모드</h2>
+      <label>돈 <input id="devMoney" type="number" min="0" step="50"></label>
+      <label>무기 강화석 <input id="devStones" type="number" min="0" step="1"></label>
+      <label>리롤권 <input id="devTickets" type="number" min="0" step="1"></label>
+      <button id="devSkip">파밍 건너뛰기</button>
+      <p>숫자를 적으면 바로 바뀝니다. 상인 창이 열려 있어도 됩니다.<br>끄기: config.js의 devMode</p>
+    </div>
   </div>
   <script type="module" src="/src/main.js"></script>
 </body>

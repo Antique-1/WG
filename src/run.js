@@ -163,6 +163,23 @@ function beginEnding() {
   }, null, false);
 }
 
+// 개발자 모드(devmode.js)의 "파밍 건너뛰기": 바로 파밍 후 로비로 갑니다. 건너뛰었으면 true.
+//   파밍 중이면 타이머가 끝났을 때와 똑같이 끝냅니다(그때까지 번 재화는 그대로 돈이 됩니다)
+//   판 시작 전의 로비면 탑에 들어가지 않고 화면만 어두워졌다가 파밍 후 로비가 됩니다(번 것은 없습니다. 돈은 개발자 모드에서 정합니다)
+export function skipFarming() {
+  if (transition.step) return false;   // 이미 장소를 옮기는 중
+  if (game.phase === "farming") {
+    beginEnding();
+    return true;
+  }
+  if (game.phase === "lobby" && game.lobbyStage === "start") {
+    game.paused = true;
+    startTransition("out", function () { enterLobby("after"); }, null, false);
+    return true;
+  }
+  return false;
+}
+
 // 보스전 시작: 보스 방을 만들고 타이머를 보스전 제한 시간으로 맞춥니다
 // (내보내는 이유: 기준 화면을 찍는 도구가 로비를 거치지 않고 바로 보스전을 열 때 씁니다. 게임에서는 leaveLobby만 부릅니다)
 export function startBoss() {
