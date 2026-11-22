@@ -283,11 +283,12 @@ export const CONFIG = {
 
     // 선택지 등급 4단계. weight: 뽑힐 가중치(합이 100이라 그대로 퍼센트)
     //   선택지마다 values에 등급별 수치를 [일반, 희귀, 영웅, 전설] 순서로 적습니다
+    //   2026-11-22(디렉터): 60 / 29 / 9 / 2. 최고 등급 1%가 너무 낮아서 2%로 올리고 그만큼 두 번째 등급을 내렸습니다(그전 60 / 30 / 9 / 1)
     rarities: [
       { name: "일반", color: "#9aa3ad", weight: 60 },
-      { name: "희귀", color: "#4fa3ff", weight: 30 },
+      { name: "희귀", color: "#4fa3ff", weight: 29 },
       { name: "영웅", color: "#b06bff", weight: 9 },
-      { name: "전설", color: "#ff9a3d", weight: 1 },
+      { name: "전설", color: "#ff9a3d", weight: 2 },
     ],
 
     // 계열 4개. 같은 계열의 선택지를 familyBonusCount개 모으면 그 계열의 보너스가 열립니다
