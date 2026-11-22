@@ -103,13 +103,16 @@ function vividLight(amount) {
 
 // 불꽃의 색(기둥 위의 불꽃, 화로의 불꽃, 바닥등의 빛): CONFIG.env.lighting.flameSaturation만큼 채도를 올린 조명색
 export function flameColor() {
-  return vividLight(CONFIG.env.lighting.flameSaturation);
+  // 바이옴이 flameSaturation을 따로 적어 두면 그 값을 씁니다(로비: 채도를 낮게)
+  const own = biome().flameSaturation;
+  return vividLight(own !== undefined ? own : CONFIG.env.lighting.flameSaturation);
 }
 
 // 외곽 띠의 드러난 무늬(뇌문)의 색: CONFIG.env.lighting.edgeSaturation만큼 채도를 올린 조명색(디렉터, 2026-11-22).
 // 밝기는 쓰는 쪽(roomart.js)이 edgeGlow.litBright를 곱해서 정합니다. 여기서는 채도만 올립니다
 export function edgeColor() {
-  return vividLight(CONFIG.env.lighting.edgeSaturation);
+  const own = biome().edgeSaturation;   // 바이옴이 따로 적어 둔 값이 있으면 그것(로비)
+  return vividLight(own !== undefined ? own : CONFIG.env.lighting.edgeSaturation);
 }
 
 // 기둥마다 불꽃을 놓습니다. pillars: [{ x, z, r }]

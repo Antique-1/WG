@@ -48,7 +48,8 @@ function quadGeometry(quads) {
 //   열림: 어두운 통로(아래로 갈수록 조금 밝아짐) + 문틀 안쪽 가장자리의 발광 테두리 + 문 앞 바닥에 번지는 빛.
 //         테두리와 바닥의 빛은 그 문 뒤에 있는 방 종류의 색입니다. 열렸다는 것을 밝기가 아니라 색으로 알립니다
 //   x 문의 가로 위치 / wallZ 뒤쪽 벽의 앞면 / colorHex 방 종류 색
-function makeDoorLook(x, wallZ, colorHex) {
+// 로비의 출구도 이 함수를 씁니다(lobby.js. 만든 것을 로비의 그룹으로 옮겨 갑니다)
+export function makeDoorLook(x, wallZ, colorHex) {
   const cfg = CONFIG.env.door;
   const biome = CONFIG.env.biomes[CONFIG.env.biome];
   const half = cfg.width / 2;
@@ -317,7 +318,9 @@ export function repaintRoom() {
 // main.js가 B 키에 걸어 둡니다(바이옴끼리 견줘 보는 용도. 층에 따라 바이옴이 바뀌는 기능은 아직 없습니다)
 export function cycleBiome() {
   // 탑에서 나오는 차례(CONFIG.env.biomeOrder)대로 넘기고, 그 목록에 없는 바이옴은 뒤에 붙입니다
-  const names = CONFIG.env.biomeOrder.concat(Object.keys(CONFIG.env.biomes).filter(function (n) { return CONFIG.env.biomeOrder.indexOf(n) === -1; }));
+  const names = CONFIG.env.biomeOrder.concat(Object.keys(CONFIG.env.biomes).filter(function (n) {
+    return CONFIG.env.biomeOrder.indexOf(n) === -1 && CONFIG.env.biomes[n].tower !== false;   // 로비의 팔레트는 탑에서 쓰지 않습니다
+  }));
   CONFIG.env.biome = names[(names.indexOf(CONFIG.env.biome) + 1) % names.length];
   repaintRoom();
   return CONFIG.env.biome;

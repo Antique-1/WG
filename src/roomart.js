@@ -365,6 +365,12 @@ function floorSources() {
       power: cfg.lamp.power, range: cfg.lamp.range * t, focus: cfg.lamp.focus,
     });
   }
+  // 방을 만드는 쪽이 덧붙인 광원(로비의 시설: 환전소의 그릇, 상인의 등). 탑의 방에는 없습니다
+  for (const light of info.extraLights) {
+    sources.push({ kind: "extra", type: "point", x: light.x, z: light.z, power: light.power, range: light.range * t });
+  }
+  // 방 전체에 고르게 깔린 기본 밝기(로비). 0이면 넣지 않습니다
+  if (info.baseLight > 0) sources.push({ kind: "base", type: "ambient", power: info.baseLight });
   return sources;
 }
 
@@ -375,6 +381,7 @@ function lampSpots() {
   if (!floorInfo) return [];
   if (floorInfo.lamps) return floorInfo.lamps;
   const cfg = CONFIG.env.floorLamp;
+  const counts = floorInfo.lampCounts || cfg.counts;   // 벽마다의 개수. 방을 만드는 쪽이 따로 주면 그것(로비)
   const lamps = [];
   floorInfo.lamps = lamps;
   const halfW = floorInfo.halfW;
@@ -385,12 +392,12 @@ function lampSpots() {
     for (let i = 0; i < count; i++) list.push(-half + half * 2 * (i + 0.5) / count);
     return list;
   };
-  for (const x of divide(halfW, cfg.counts.back)) {
+  for (const x of divide(halfW, counts.back)) {
     const atDoor = floorInfo.doorXs.some(function (doorX) { return Math.abs(x - doorX) < cfg.doorClear; });
     if (!atDoor) lamps.push({ x: x, z: -halfH, fx: 0, fz: 1 });
   }
-  for (const x of divide(halfW, cfg.counts.front)) lamps.push({ x: x, z: halfH, fx: 0, fz: -1 });
-  for (const z of divide(halfH, cfg.counts.side)) {
+  for (const x of divide(halfW, counts.front)) lamps.push({ x: x, z: halfH, fx: 0, fz: -1 });
+  for (const z of divide(halfH, counts.side)) {
     lamps.push({ x: -halfW, z: z, fx: 1, fz: 0 });
     lamps.push({ x: halfW, z: z, fx: -1, fz: 0 });
   }
@@ -747,9 +754,11 @@ function texturedQuads(quads, y) {
 
 // 자리 (x, z)가 받는 빛의 비율(0 ~ 1)을 돌려주는 함수를 만듭니다. 바닥 타일의 조명과 같은 계산입니다.
 //   forWall이 true면 벽 아랫부분용: 바닥등의 빛이 방 안쪽만이 아니라 사방으로(벽을 타고 옆과 위로) 번지는 것으로 셉니다
-function lightField(forWall) {
+// noBase가 true면 방 전체에 깔린 기본 밝기(로비)는 빼고 광원의 빛만 봅니다(외곽 띠의 무늬가 방을 한 바퀴 다 빛나지 않게)
+function lightField(forWall, noBase) {
   const cfg = CONFIG.env.floorLight;
   let sources = floorInfo ? floorSources() : [];
+  if (noBase) sources = sources.filter(function (s) { return s.kind !== "base"; });
   if (forWall) {
     const glow = CONFIG.env.floorLamp.wallGlow;
     sources = sources.map(function (s) {
@@ -813,7 +822,7 @@ function addEdgeGlow(halfW, halfH) {
   const textures = edgeBandTextures(palette().edgePattern);
   const period = cfg.period * textures.stretch;   // 무늬 한 마디의 기준 길이(칸)
   // 무늬가 빛에 반응하는 정도(0 = 새긴 무늬 그대로 ~ 1 = 완전히 조명색): 그 자리의 타일 조명 값 × response
-  const fieldAt = lightField(false);
+  const fieldAt = lightField(false, true);   // 광원의 빛만(방 전체의 기본 밝기는 뺍니다)
   const lightAt = function (x, z) { return Math.min(1, fieldAt(x, z) * cfg.response); };
   const glowOn = cfg.response > 0;
 
@@ -1356,6 +1365,11 @@ export function clearRoomArt() {
 //   seed     방 시드(정수). 같은 시드와 같은 크기면 타일 배치가 언제나 같습니다
 //   pillars  방 안의 기둥 목록 [{ x, z, r }]
 //   doorXs   뒤쪽 벽에 난 문의 가로 위치들(문이 없는 방은 빈 배열)
+// 아래 셋은 탑의 방에서는 주지 않습니다(로비가 씁니다. lobby.js)
+//   lights      덧붙이는 광원 [{ x, z, power 세기, range 닿는 거리(타일 칸) }]. 바닥 타일, 벽 밑동, 외곽 띠가 이 빛을 같이 받습니다
+//   lampCounts  벽마다의 바닥등 개수 { back, side, front }. 적지 않으면 env.floorLamp.counts
+//   emblem      false면 가운데 문양을 그리지 않습니다
+//   baseLight   방 전체에 고르게 깔리는 기본 밝기(받은 빛에 더하는 값. env.floorLight.floorAt과 같으면 빛이 안 닿는 곳이 기본 바닥색). 적지 않으면 0
 export function buildRoomArt(options) {
   clearRoomArt();
   scene.background.set(palette().void);   // 화면 밖(허공)의 색도 바이옴을 따릅니다
@@ -1369,6 +1383,7 @@ export function buildRoomArt(options) {
   floorInfo = {
     halfW: halfW, halfH: halfH, doorXs: options.doorXs || [], pillars: options.pillars || [],
     kind: options.kind, seed: options.seed, nx: nx, nz: nz,
+    extraLights: options.lights || [], lampCounts: options.lampCounts || null, baseLight: options.baseLight || 0,
   };
   floorEdgeMesh = null;   // 그전 방의 것은 clearRoomArt가 이미 치웠습니다
   placeFloor(nx, nz, options.seed);
@@ -1377,7 +1392,7 @@ export function buildRoomArt(options) {
   addEdgeGlow(halfW, halfH);   // 외곽 타일의 빛(유지하는 요소)
   // 바이옴의 광원(화로, 기둥 위의 불꽃)과 환경광 색조
   buildLights({ halfW: halfW, halfH: halfH, doorXs: options.doorXs || [], pillars: options.pillars || [] });
-  addEmblem(options.kind);
+  if (options.emblem !== false) addEmblem(options.kind);
   addShadowCatcher(halfW, halfH);   // 캐릭터의 그림자는 벽 면까지만 받습니다
   addPillars(options.pillars);
 }

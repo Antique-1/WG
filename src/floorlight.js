@@ -41,6 +41,11 @@ export function tileLight(x, z, sources, falloff) {
   let dirX = 0;
   let dirZ = 0;
   for (const source of sources) {
+    // 고르게 깔린 빛(type "ambient"): 자리와 관계없이 power만큼 더합니다. 방향은 없습니다(로비의 기본 밝기. 탑의 방에는 없습니다)
+    if (source.type === "ambient") {
+      amount += Math.max(0, source.power);
+      continue;
+    }
     if (source.power <= 0 || source.range <= 0) continue;
     const to = toSource(x, z, source);
     const distance = Math.hypot(to[0], to[1]);
