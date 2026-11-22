@@ -108,7 +108,7 @@ export const CONFIG = {
   //                    value: 그 값이 이 숫자 이상이면 해금 / text: 화면에 보여 줄 조건 설명
   // 개발 서버(npm run dev)에서만 처음부터 해금된 것으로 보는 캐릭터(디렉터의 시험용, 2026-11-18).
   // 저장된 기록은 바꾸지 않고, 배포용 빌드(npm run build)에서는 쓰이지 않습니다. 빈 목록이면 끔
-  devUnlocked: ["dual"],
+  devUnlocked: ["spear", "dual", "great"],   // 2026-11-22(디렉터): 시험하려고 전부 해금. 그전에는 쌍검만이었습니다. 검사는 해금 조건이 없어서 적지 않습니다
   characters: {
     sword: {
       name: "검사", desc: "고르게 넓은 베기", color: 0x4fb3ff,
