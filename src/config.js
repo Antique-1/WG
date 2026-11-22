@@ -140,7 +140,7 @@ export const CONFIG = {
     },
     great: {
       name: "대검", desc: "느리고 넓은 한 방. 잡몹에 강하고 보스에게 약함", color: 0xd67bff,
-      attackRange: 3.0, attackArcDeg: 160, attackCooldown: 0.8, damageMult: 1.7, knockback: 12,   // 2026-11-18: 각도 150 → 180 → 160(디렉터), 피해 배수 2.1 → 1.7
+      attackRange: 3.0, attackArcDeg: 140, attackCooldown: 0.8, damageMult: 1.7, knockback: 12,   // 2026-11-18: 각도 150 → 180 → 160(디렉터), 피해 배수 2.1 → 1.7. 2026-11-22: 각도 160 → 140(디렉터: 너무 넓어 보인다)
       rollCooldown: 0.8, chestHits: 4,
       unlock: { stat: "bossDamagePct", value: 50, text: "보스 체력을 50% 이상 깎기" },
     },
