@@ -372,7 +372,7 @@ export const CONFIG = {
       { chance: 0.043, kind: "coins", mult: 20 },
       { chance: 0.20, kind: "stone", count: 2 },
       { chance: 0.15, kind: "speed", amount: 60, seconds: 60 },
-      { chance: 0.15, kind: "invuln", seconds: 25 },   // 2026-11-22: 12초 → 25초(디렉터: 너무 짧다. 12초는 전투 방 하나가 채 안 됐습니다. 25초면 방 둘쯤)
+      { chance: 0.15, kind: "invuln", seconds: 30 },   // 2026-11-22: 12초 → 25초 → 30초(디렉터: 너무 짧다. 12초는 전투 방 하나가 채 안 됐습니다. 30초면 방 둘 남짓)
     ],
   },
 
