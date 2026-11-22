@@ -78,4 +78,15 @@ export function updateFloor() {
   blockByChest(player.position, CONFIG.player.radius);
 
   // (문 뒤의 방 종류를 화면 가운데의 글로 알리던 안내는 2026-11-22에 없앴습니다. 문의 팻말이 아이콘과 색으로 알립니다. room.js)
+
+  // 3) 열린 문에 닿으면 다음 층으로
+  if (!game.cleared) return;
+  for (const door of room.doors) {
+    const d = Math.hypot(player.position.x - door.x, player.position.z - door.z);
+    if (d < 1.4) {
+      game.floor += 1;
+      startFloor(door.kind);
+      return;
+    }
+  }
 }

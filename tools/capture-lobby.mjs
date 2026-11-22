@@ -221,6 +221,21 @@ async function main() {
     check("탑 입구(판 시작 전) → 탑 1층 파밍", s.phase === "farming" && s.floor === 1 && s.time >= 178, { phase: s.phase, floor: s.floor, time: s.time });
     check("파밍 HUD: 시계와 조작 안내, 가방이 보이고 목적지는 숨음", s.clock && s.hints && s.bag && s.goal === null && !s.perkList, { clock: s.clock, hints: s.hints, bag: s.bag, goal: s.goal });
 
+    // 탑의 문: 몹을 다 치우면 문이 열리고, 열린 문에 들어가면 다음 층이 됩니다
+    // (2026-11-22에 문 안내 문구를 지우다 이 처리가 같이 지워진 적이 있어서 넣은 확인입니다)
+    const doorWalk = await page.evaluate(async function () {
+      const { game, room } = await import("/src/state.js");
+      const { clearEnemies } = await import("/src/enemy.js");
+      const { player } = await import("/src/player.js");
+      clearEnemies();
+      await new Promise(function (resolve) { setTimeout(resolve, 400); });   // 방이 클리어되어 문이 열릴 때까지
+      const before = { floor: game.floor, cleared: game.cleared, doors: room.doors.length };
+      player.position.set(room.doors[0].x, 0, room.doors[0].z + 0.3);
+      await new Promise(function (resolve) { setTimeout(resolve, 400); });
+      return { before: before, floor: game.floor, phase: game.phase, time: Math.round(game.time) };
+    });
+    check("탑: 방을 클리어하고 열린 문에 들어가면 다음 층", doorWalk.before.cleared && doorWalk.floor === doorWalk.before.floor + 1 && doorWalk.phase === "farming", doorWalk);
+
     // ── 2) 파밍이 끝나고 로비로 ──
     console.log("2) 파밍 종료 → 로비");
     await page.evaluate(async function () {
