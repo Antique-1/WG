@@ -68,7 +68,9 @@ export function getCritChance() {
 
 // 지금의 이동 속도
 export function getMoveSpeed() {
-  return CONFIG.player.speed * (1 + getStat("moveSpeed") / 100);
+  // 침식 제단의 이동 속도 버프가 남아 있으면 그만큼 더 빠릅니다(선택지의 이동 속도와는 곱해집니다)
+  const altarBuff = game.buffs.speed > 0 ? game.buffs.speedAmount / 100 : 0;
+  return CONFIG.player.speed * (1 + getStat("moveSpeed") / 100) * (1 + altarBuff);
 }
 
 // 지금의 구르기 쿨타임(초)

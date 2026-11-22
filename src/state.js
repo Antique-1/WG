@@ -71,6 +71,10 @@ function initialGame() {
     // 보스전
     bossHpRatio: 1,     // 보스의 남은 체력 비율 (1 = 가득)
 
+    // 침식 제단에서 받은 버프의 남은 시간(초). 탑(파밍) 안에서만 갑니다(run.js가 파밍이 끝날 때 지웁니다)
+    //   speed 이동 속도 버프의 남은 시간, speedAmount 그 크기(%) / invuln 무적 버프의 남은 시간
+    buffs: { speed: 0, speedAmount: 0, invuln: 0 },
+
     // 전투 연출용 타이머들
     attackCd: 0,
     burstCount: 0,      // 연타(두 대씩 끊어 치기)에서 지금 묶음의 몇 번째 대까지 쳤는지(combat.js)

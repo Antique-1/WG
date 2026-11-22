@@ -198,12 +198,18 @@ add("## 5. 침식 제단 (탑 안, 침식 시간을 한 번 바치고 무작위 
 add();
 add("고칠 곳: `src/config.js`의 `altar`. 한 방에서 한 번만 바칠 수 있고, 바치지 않고 지나가도 된다. 바치는 시간: " + CONFIG.altar.cost + "초");
 add();
-const altarAvg = CONFIG.altar.outcomes.reduce(function (sum, o) { return sum + o.chance * o.mult; }, 0);
-table(["받는 것(그 층 기준 값의 배수)", "확률"], CONFIG.altar.outcomes.map(function (o) {
-  return [o.mult + "배", num(o.chance * 100, 0) + "%"];
+// 결과의 종류: 재화(coins), 이동 속도 버프(speed), 무적 버프(invuln)
+const altarCoins = CONFIG.altar.outcomes.filter(function (o) { return !o.kind || o.kind === "coins"; });
+const altarCoinChance = altarCoins.reduce(function (sum, o) { return sum + o.chance; }, 0);
+const altarAvg = altarCoins.reduce(function (sum, o) { return sum + o.chance * o.mult; }, 0);
+table(["받는 것", "확률"], CONFIG.altar.outcomes.map(function (o) {
+  let what = "재화: 그 층 기준 값의 " + o.mult + "배";
+  if (o.kind === "speed") what = "버프: 이동 속도 +" + o.amount + "%, " + o.seconds + "초";
+  if (o.kind === "invuln") what = "버프: 무적 " + o.seconds + "초(맞아도 시간을 잃지 않음)";
+  return [what, num(o.chance * 100, 1) + "%"];
 }));
-add();
-add("- 한 번 바칠 때의 평균: 그 층 기준 값의 약 " + num(altarAvg, 1) + "배");
+add("- 재화가 나올 확률 " + num(altarCoinChance * 100, 0) + "%, 버프가 나올 확률 " + num((1 - altarCoinChance) * 100, 0) + "%. 버프는 탑 안에서만 가고 파밍이 끝나면 사라진다");
+add("- 한 번 바칠 때의 재화 평균: 그 층 기준 값의 약 " + num(altarAvg, 1) + "배(재화가 나왔을 때만 보면 약 " + num(altarAvg / altarCoinChance, 1) + "배)");
 add("- 받는 값은 동 / 은 / 금으로 바뀌어 쏟아진다(아래 6번의 \"총액을 재화로 바꾸기\")");
 add();
 

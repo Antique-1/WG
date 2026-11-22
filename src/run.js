@@ -89,6 +89,7 @@ function clearFight() {
   game.hitStop = 0;
   game.shake = 0;
   game.doorHint = "";
+  game.buffs = { speed: 0, speedAmount: 0, invuln: 0 };   // 침식 제단의 버프는 탑 안에서만 갑니다(로비와 보스전으로 가져가지 않습니다)
 }
 
 // 로비에 들어갑니다. stage: "start"(판 시작 전) 또는 "after"(파밍 후)

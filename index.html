@@ -51,6 +51,7 @@
     }
     #enemyLine { color: var(--dim); }
     #status .hide { display: none; }
+    #buffLine { font-weight: 800; color: var(--ink); }   /* 침식 제단에서 받은 버프의 남은 시간(hud.js) */
 
     /* 위쪽 가운데: 원형 시계(침식 타이머)와 층수. 그림은 clock.js가 #clockSvg 안에 그립니다.
        맞으면 시간이 깎이므로 시계가 체력 막대 구실을 합니다. 그래서 눈에 가장 잘 띄는 위쪽 가운데에 크게 둡니다 */
@@ -343,6 +344,7 @@
     <div id="topLeft">
       <div id="status">
         <div id="enemyLine">남은 적 0</div>
+        <div id="buffLine" class="hide"></div>
         <div id="statLevel">Lv.1</div>
         <div id="statWeapon">무기 1/20단계</div>
       </div>

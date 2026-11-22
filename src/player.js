@@ -125,6 +125,9 @@ export function updatePlayer(dt) {
   if (game.attackCd > 0) game.attackCd -= dt;
   else game.attackCd = 0;
   game.sinceAttack += dt;   // 마지막 공격부터 흐른 시간(연타의 묶음을 새로 시작할지 정하는 데 씁니다. combat.js)
+  // 침식 제단에서 받은 버프의 남은 시간
+  game.buffs.speed = Math.max(0, game.buffs.speed - dt);
+  game.buffs.invuln = Math.max(0, game.buffs.invuln - dt);
   game.invuln = Math.max(0, game.invuln - dt);
   game.roll = Math.max(0, game.roll - dt);
   game.rollInvuln = Math.max(0, game.rollInvuln - dt);
@@ -143,6 +146,15 @@ export function updatePlayer(dt) {
 
   // 무적 시간 동안 깜빡임
   playerBody.visible = game.invuln <= 0 || Math.floor(game.invuln * 20) % 2 === 0;
+  // 침식 제단의 무적 버프: 몸이 은은하게 빛나며 느리게 맥동합니다(맞은 직후의 빠른 깜빡임과 구분됩니다).
+  // 끝나기 2초 전부터는 빠르게 깜빡여 곧 끝난다는 것을 알립니다
+  if (game.buffs.invuln > 0) {
+    const fast = game.buffs.invuln < 2;
+    playerMat.emissive.set(CONFIG.colors.impact);
+    playerMat.emissiveIntensity = 0.3 + 0.25 * Math.sin(game.buffs.invuln * (fast ? 24 : 7));
+  } else {
+    playerMat.emissiveIntensity = 0;
+  }
 
   // 구르는 동안 몸을 낮게 눌러서 표시 (임시 도형용 연출, 나중에 애니메이션으로 교체)
   playerBody.scale.y = rolling ? 0.6 : 1;
@@ -174,6 +186,8 @@ export function hitPlayer(timeLoss) {
     // (효과음 자리) 무적 구르기로 피했을 때
     return;
   }
+  // 침식 제단의 무적 버프 중에는 맞아도 아무 일도 없습니다(무적 구르기로 피한 것으로 세지는 않습니다)
+  if (game.buffs.invuln > 0) return;
   // 맞은 직후의 무적 중에는 맞지 않습니다
   if (game.invuln > 0) return;
   game.invuln = CONFIG.player.invulnTime;

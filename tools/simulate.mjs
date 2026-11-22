@@ -49,6 +49,8 @@ const BASE_RANGE = 2.6;
 const BOSS_CYCLE = 2.4;   // 보스가 공격 한 번을 하고 다음 공격을 할 때까지 걸리는 시간(초) 어림값
 const BOSS_GAP = 0.6;     // 그중 공격 뒤의 빈틈(초)
 const ALTAR_KEEP = 25;    // 침식 제단: 바치고 나서도 이만큼(초)은 남아야 바친다고 봅니다
+const ALTAR_WALK_SHARE = 0.55;    // 침식 제단의 이동 속도 버프: 탑에서 걷는 데 드는 시간의 비율 어림값(다가가기, 문까지 걷기)
+const ALTAR_ROOM_SECONDS = 12;    // 침식 제단의 무적 버프: 전투 방 하나에 드는 시간 어림값(그동안 맞을 기회가 몹 수만큼 있다고 봅니다)
 
 function rand(min, max) { return min + Math.random() * (max - min); }
 function randInt(min, max) { return Math.floor(rand(min, max + 1)); }
@@ -120,9 +122,17 @@ export function simulateFarming(skill, charId) {
       if (time - CONFIG.altar.cost > ALTAR_KEEP) {
         cost += CONFIG.altar.cost;
         let point = Math.random();
-        let mult = CONFIG.altar.outcomes[CONFIG.altar.outcomes.length - 1].mult;
-        for (const o of CONFIG.altar.outcomes) { point -= o.chance; if (point < 0) { mult = o.mult; break; } }
-        income = value * mult;
+        let outcome = CONFIG.altar.outcomes[CONFIG.altar.outcomes.length - 1];
+        for (const o of CONFIG.altar.outcomes) { point -= o.chance; if (point < 0) { outcome = o; break; } }
+        if (outcome.kind === "speed") {
+          // 이동 속도 버프: 걷는 데 드는 시간이 줄어든 만큼 시간을 번 것으로 칩니다(어림: 지속 시간의 절반쯤이 걷는 시간)
+          cost -= outcome.seconds * ALTAR_WALK_SHARE * (1 - 1 / (1 + outcome.amount / 100));
+        } else if (outcome.kind === "invuln") {
+          // 무적 버프: 그동안 맞아서 잃었을 시간만큼 번 것으로 칩니다(어림: 방 하나에 약 12초, 몹 4.5마리)
+          cost -= outcome.seconds / ALTAR_ROOM_SECONDS * 4.5 * skill.hitChance * CONFIG.enemy.baseHitPenalty * tier.hitPenalty;
+        } else {
+          income = value * outcome.mult;
+        }
       }
     }
 

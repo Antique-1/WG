@@ -20,6 +20,7 @@ const el = {
   bossBar: document.getElementById("bossBar"),
   bossFill: document.getElementById("bossFill"),
   goal: document.getElementById("lobbyGoal"),
+  buffLine: document.getElementById("buffLine"),
   result: document.getElementById("result"),
   resultTitle: document.getElementById("resultTitle"),
   resultBody: document.getElementById("resultBody"),
@@ -39,6 +40,13 @@ export function updateHud(rawDt) {
   const hideEnemies = inBoss || game.phase === "lobby";
   setText(el.enemyLine, hideEnemies ? "" : "남은 적 " + enemies.length);
   el.enemyLine.classList.toggle("hide", hideEnemies);
+
+  // 침식 제단에서 받은 버프의 남은 시간(있을 때만). 예: "무적 8초 · 이동 속도 +60% 42초"
+  const buffs = [];
+  if (game.buffs.invuln > 0) buffs.push("무적 " + Math.ceil(game.buffs.invuln) + "초");
+  if (game.buffs.speed > 0) buffs.push("이동 속도 +" + game.buffs.speedAmount + "% " + Math.ceil(game.buffs.speed) + "초");
+  setText(el.buffLine, buffs.join(" · "));
+  el.buffLine.classList.toggle("hide", buffs.length === 0);
 
   // 다음 목적지(로비에서만): 시계가 있던 위쪽 가운데에 "1층부터" 또는 "다음: 보스"
   // 로비의 창(상인, 캐릭터 교체, 출구 확인)이 열려 있는 동안에는 창의 제목과 겹치므로 숨깁니다
