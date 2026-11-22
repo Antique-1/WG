@@ -216,6 +216,25 @@ function addBrazier(x, wallZ, index) {
   lightGroup.add(flame);
   disposables.push(flameMaterial);
 
+  // 심지: 불꽃 속의 가장 밝은 점(기둥 위의 불꽃과 같은 구성: 몸체 + 심지). 한 가지 색의 도형만으로는 빛으로 읽히지 않아서 넣었습니다.
+  // 색은 바이옴의 flameCore(없으면 조명색을 흰색 쪽으로 섞은 색). 몸체 속에 넣으면 가려서 안 보이므로 카메라 쪽으로 조금 당겨 놓습니다
+  let coreMaterial = null;
+  let coreColor = null;
+  if (cfg.coreSize > 0) {
+    coreColor = biome().flameCore !== undefined
+      ? new THREE.Color(biome().flameCore)
+      : mixSeen(color, new THREE.Color(1, 1, 1), CONFIG.env.pillar.flame.coreWhite);
+    coreMaterial = new THREE.MeshBasicMaterial({ color: coreColor });
+    const core = new THREE.Mesh(flameGeometry, coreMaterial);
+    const toCamera = camera.getWorldDirection(new THREE.Vector3()).negate();
+    core.scale.setScalar(k * cfg.coreSize);
+    // 불꽃의 아랫부분(그릇 바로 위)에 밑동을 맞춥니다. 불꽃의 높이는 0.7, 가운데가 y + 0.46
+    core.position.set(x, y + (0.46 - 0.35 + 0.35 * cfg.coreSize + 0.04) * k, wallZ + out).addScaledVector(toCamera, 0.3 * k);
+    markGlow(core);
+    lightGroup.add(core);
+    disposables.push(coreMaterial);
+  }
+
   // 빛 번짐: 색을 더하는 재질. 벽과 바닥에 겹쳐 그려도 깜빡이지 않게 화면 쪽으로 아주 조금 당깁니다(polygonOffset)
   const floorMaterial = new THREE.MeshBasicMaterial({
     map: glowTexture, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide,
@@ -246,6 +265,7 @@ function addBrazier(x, wallZ, index) {
     color: color,
     flameColor: flameColor(),   // 불꽃만 채도를 올린 색으로 칠합니다(빛 번짐과 포인트 라이트는 조명색 그대로)
     flame: flameMaterial, floor: floorMaterial, wall: wallMaterial,
+    core: coreMaterial, coreColor: coreColor,   // 심지(없으면 null). 불꽃과 같이 흔들립니다
     // 화로마다 흔들림이 엇갈리게 하는 값. 번호로 정해지므로 같은 방은 언제나 같게 흔들립니다
     phase: [hash01(7, index, 1) * 100, hash01(7, index, 2) * 100, hash01(7, index, 3) * 100],
     power: 1,
@@ -315,6 +335,7 @@ function applyPower() {
   const cfg = CONFIG.env.lightTypes.brazier;
   for (const s of sources) {
     s.flame.color.copy(s.flameColor).multiplyScalar(cfg.flameGlow * s.power);
+    if (s.core) s.core.color.copy(s.coreColor).multiplyScalar(s.power);
     s.floor.color.copy(s.color).multiplyScalar(cfg.floorGlow * s.power);
     s.wall.color.copy(s.color).multiplyScalar(cfg.wallGlow * s.power);
   }

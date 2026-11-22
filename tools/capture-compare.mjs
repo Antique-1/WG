@@ -2,7 +2,7 @@
 // 전/후 비교 화면 찍기 (게임 코드가 아닙니다)
 //
 // 맵의 색이나 조명을 고치기 전과 후를 같은 장면으로 찍어 docs/style/compare/에 저장합니다.
-// 장면: 탑의 방 하나. 문 둘이 "일반 전투"와 "엘리트 전투"인 방을 시드로 찾아 문을 열고,
+// 장면: 탑의 방 하나(시드 고정). 문 둘을 "일반 전투"와 "엘리트 전투"로 정해 놓고 문을 열고,
 //       가독성 확인용 모형(몹, 재화, 황금 상자, 보라색 공격 예고. 게임의 G 키)을 놓습니다. 바이옴마다 한 장씩 찍습니다.
 //
 //   node tools/capture-compare.mjs <이름> <꼬리표>            → <이름>_<바이옴>_<꼬리표>.png (바이옴마다)
@@ -11,7 +11,10 @@
 //   예: node tools/capture-compare.mjs audit before   (고치기 전)  →  고친 뒤  node tools/capture-compare.mjs audit after edge
 //
 // 방법과 고정하는 조건은 tools/capture-frames.mjs와 같습니다(1920 × 1080, 화면 배율 1, 기본 카메라, 시드 난수, 게임 멈춤, HUD 숨김).
-// 같은 코드라면 전과 후가 같은 방입니다(방의 크기와 문의 종류를 출력하니 두 번의 출력이 같은지 봅니다)
+// 전과 후가 같은 방이어야 합니다(방의 크기와 기둥 수를 출력하니 두 번의 출력이 같은지 봅니다).
+// 문의 종류를 시드에 맡기지 않고 직접 정하는 이유: 문의 종류는 방을 그린 뒤에 Math.random으로 뽑는데, Three.js가 물체를 만들 때마다
+// 고유 번호를 Math.random으로 만들어서, 방에 물체가 하나만 늘어도(예: 화로의 심지) 뽑히는 종류가 달라집니다.
+// 방의 크기와 기둥의 자리는 판의 시드(다시 시드를 넣은 직후의 첫 난수)에서 나오므로 물체 수와 관계없이 같습니다
 // ─────────────────────────────────────────────
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
@@ -27,6 +30,8 @@ const WITH_EDGE = process.argv[4] === "edge";
 const PORT = 5196;
 const EDGE_VALUES = [0.4, 0.6, 0.8];
 const EDGE_BIOMES = ["green", "blue"];
+const SEED = 2;                              // 장면의 시드(방 34 × 24칸, 기둥 2개)
+const DOOR_KINDS = ["normal", "elite"];      // 문의 종류(왼쪽, 오른쪽)
 
 // 페이지가 열리기 전에 넣는 코드: Math.random을 시드 난수(mulberry32)로 바꿉니다
 function seedRandom(seed) {
@@ -60,24 +65,22 @@ async function main() {
     await page.addInitScript(seedRandom, 1);
     await page.goto("http://localhost:" + PORT + "/", { waitUntil: "networkidle" });
 
-    // 문 둘이 일반 전투와 엘리트 전투인 방이 나오는 시드를 찾아 그 방에서 장면을 맞춥니다
-    const info = await page.evaluate(async function () {
+    // 정해진 시드의 방에서 문의 종류를 맞추고 장면을 만듭니다
+    const info = await page.evaluate(async function (args) {
       const { CONFIG } = await import("/src/config.js");
       const { game, room } = await import("/src/state.js");
       const { startRun } = await import("/src/run.js");
       const { clearEnemies } = await import("/src/enemy.js");
       const { player } = await import("/src/player.js");
       const { mouse } = await import("/src/input.js");
-      const { openDoors } = await import("/src/room.js");
+      const { openDoors, repaintRoom } = await import("/src/room.js");
       const { toggleReadability } = await import("/src/debugview.js");
-      let seed = 0;
-      let kinds = [];
-      for (seed = 1; seed < 400; seed++) {
-        window.__reseed(seed);
-        startRun("sword");
-        kinds = room.doors.map(function (door) { return door.kind; });
-        if (kinds.indexOf("normal") >= 0 && kinds.indexOf("elite") >= 0) break;
-      }
+      window.__reseed(args.seed);
+      startRun("sword");
+      room.doors.forEach(function (door, index) { door.kind = args.kinds[index]; });
+      repaintRoom();   // 문의 겉모습을 정한 종류의 색으로 다시 그립니다
+      const seed = args.seed;
+      const kinds = room.doors.map(function (door) { return door.kind; });
       clearEnemies();
       openDoors();
       toggleReadability();
@@ -95,7 +98,7 @@ async function main() {
       mouse.ndc.set(0, 0);
       document.getElementById("hud").style.visibility = "hidden";
       return { seed: seed, doors: kinds, roomW: room.halfW * 2, roomH: room.halfH * 2, pillars: room.pillars.length, biomes: CONFIG.env.biomeOrder.slice() };
-    });
+    }, { seed: SEED, kinds: DOOR_KINDS });
     console.log("장면:", JSON.stringify(info));
 
     const setBiome = async function (name, edge) {
