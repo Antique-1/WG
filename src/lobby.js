@@ -708,11 +708,14 @@ function updateDummy(dt) {
   }
 
   // 빈틈 흉내: 보스처럼 주기마다 빈틈 상태를 켜고 끕니다. 주기의 마지막 부분이 빈틈이고, 길이는 보스의 값(recover) 그대로입니다
+  // 때리고 있는 동안에만 돕니다(gapOnlyWhenHit. 디렉터, 2026-11-22: 아무도 안 때리는데 혼자 깜빡인다). 측정이 끝나면 빈틈을 끄고 주기를 처음으로 돌립니다
   let changed = false;
   if (cfg.dummy.bossJudge) {
-    meter.gapClock += dt;
+    const running = meter.active || !cfg.dummy.gapOnlyWhenHit;
+    if (running) meter.gapClock += dt;
+    else meter.gapClock = 0;
     const cycle = cfg.dummy.gapCycle;
-    const inGap = (meter.gapClock % cycle) >= cycle - CONFIG.enemy.types.boss.recover;
+    const inGap = running && (meter.gapClock % cycle) >= cycle - CONFIG.enemy.types.boss.recover;
     if (inGap !== dummy.gap) {
       dummy.gap = inGap;
       if (gapMark) gapMark.visible = inGap;
