@@ -95,6 +95,7 @@ export function placeCenterObject(kind) {
     for (let i = 0; i < hits; i++) {
       const tick = makeTick(step * 0.75);
       tick.position.set((i - (hits - 1) / 2) * step, cfg.tickHeight, 0);
+      tick.visible = cfg.showTicks;   // 몇 번 쳐야 열리는지 보여 주지 않을 때는 숨깁니다(세는 것은 그대로)
       mesh.add(tick);   // 상자 그룹의 자식이라 상자와 함께 움직이고 함께 지워집니다
       ticks.push(tick);
     }

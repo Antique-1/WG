@@ -140,7 +140,7 @@ export const CONFIG = {
     },
     great: {
       name: "대검", desc: "느리고 넓은 한 방. 잡몹에 강하고 보스에게 약함", color: 0xd67bff,
-      attackRange: 3.0, attackArcDeg: 140, attackCooldown: 0.8, damageMult: 1.7, knockback: 12,   // 2026-11-18: 각도 150 → 180 → 160(디렉터), 피해 배수 2.1 → 1.7. 2026-11-22: 각도 160 → 140(디렉터: 너무 넓어 보인다)
+      attackRange: 3.0, attackArcDeg: 120, attackCooldown: 0.8, damageMult: 1.7, knockback: 12,   // 2026-11-18: 각도 150 → 180 → 160(디렉터), 피해 배수 2.1 → 1.7. 2026-11-22: 각도 160 → 140 → 120(디렉터: 너무 넓어 보인다)
       rollCooldown: 0.8, chestHits: 4,
       unlock: { stat: "bossDamagePct", value: 50, text: "보스 체력을 50% 이상 깎기" },
     },
@@ -285,6 +285,8 @@ export const CONFIG = {
     openDelay: 0.6,            // 다 때린 뒤 열릴 때까지 기다리는 시간(초). 마지막 한 대에서 등급이 올랐을 때 그것을 볼 시간입니다.
                                // flashTime보다 길어야 번쩍임이 끝나고 새 등급 색이 잠깐 보입니다. 이 동안에도 침식 타이머는 흐릅니다
     openSwell: 0.15,           // 열리기를 기다리는 동안 부풀어 오르는 비율 (0.15 = 열리는 순간 15% 커져 있음)
+    showTicks: false,          // 상자 위에 남은 타격 수를 눈금으로 보여 줄지(디렉터, 2026-11-22: 몇 번 쳐야 열리는지 안 보이게 → false).
+                               // false여도 타격 수는 그대로 세고, 다 때리면 그전처럼 열립니다. true로 바꾸면 눈금이 다시 나옵니다
     tickColor: 0xffffff,       // 상자 위 눈금(남은 타격 수)의 색
     tickUsedColor: 0x3a3f4a,   // 이미 때린 칸의 색
     tickHeight: 2.2,           // 눈금 줄의 높이(바닥에서). 상자 모델(높이 약 1.6칸)보다 높아야 가리지 않습니다
