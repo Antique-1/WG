@@ -1,0 +1,5 @@
+<!-- 역할 마크: 방어 = 방패(위는 직각, 아래는 뾰족). 24 x 24, 선 굵기 2, 색은 쓰는 쪽의 글자색(currentColor) -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M5 4 H19 V12 L12 21 L5 12 Z"/>
+  <path d="M12 8 V16"/>
+</svg>

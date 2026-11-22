@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>UI 키트</title>
+<!-- 이 파일은 tools/make-ui-kit.mjs가 만듭니다(npm run uikit). 직접 고치지 말고 src/ui/tokens.js, src/ui/kit.css를 고친 뒤 다시 만듭니다 -->
+<style>
+body.tk-green {
+  --ui-panel: rgba(17, 27, 18, 0.85);
+  --ui-panel-solid: #111b12;
+  --ui-panel-top: #1c2c1d;
+  --ui-face: #182519;
+  --ui-line: #3e5d37;
+  --ui-glow: #0eb938;
+  --ui-glow-core: #b7eac3;
+  --ui-gap: #0e1612;
+  --ui-hole: #0c140d;
+  --ui-trim: #608a60;
+  --ui-panel-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'96'%20height%3D'96'%20shape-rendering%3D'crispEdges'%3E%3Crect%20width%3D'96'%20height%3D'96'%20fill%3D'rgba(17%2C%2027%2C%2018%2C%200.85)'%2F%3E%3Crect%20x%3D'3.2'%20y%3D'4.640000000000001'%20width%3D'89.6'%20height%3D'1.44'%20fill%3D'%231c2c1d'%2F%3E%3Crect%20x%3D'3.2'%20y%3D'3.2'%20width%3D'89.6'%20height%3D'89.6'%20fill%3D'none'%20stroke%3D'%233e5d37'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'28.8'%20y%3D'28.8'%20width%3D'38.4'%20height%3D'38.4'%20fill%3D'none'%20stroke%3D'%233e5d37'%20stroke-width%3D'1.44'%2F%3E%3C%2Fsvg%3E");
+  --ui-panel-image-big: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'96'%20height%3D'96'%20shape-rendering%3D'crispEdges'%3E%3Crect%20width%3D'96'%20height%3D'96'%20fill%3D'rgba(17%2C%2027%2C%2018%2C%200.85)'%2F%3E%3Crect%20x%3D'3.2'%20y%3D'4.640000000000001'%20width%3D'89.6'%20height%3D'1.44'%20fill%3D'%231c2c1d'%2F%3E%3Crect%20x%3D'3.2'%20y%3D'3.2'%20width%3D'89.6'%20height%3D'89.6'%20fill%3D'none'%20stroke%3D'%233e5d37'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'28.8'%20y%3D'28.8'%20width%3D'38.4'%20height%3D'38.4'%20fill%3D'none'%20stroke%3D'%233e5d37'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'9.6'%20y%3D'9.6'%20width%3D'12.799999999999999'%20height%3D'12.799999999999999'%20fill%3D'none'%20stroke%3D'%233e5d37'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'14.08'%20y%3D'14.08'%20width%3D'3.84'%20height%3D'3.84'%20fill%3D'%233e5d37'%2F%3E%3Crect%20x%3D'9.6'%20y%3D'73.6'%20width%3D'12.799999999999999'%20height%3D'12.799999999999999'%20fill%3D'none'%20stroke%3D'%233e5d37'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'14.08'%20y%3D'78.08'%20width%3D'3.84'%20height%3D'3.84'%20fill%3D'%233e5d37'%2F%3E%3Crect%20x%3D'73.6'%20y%3D'9.6'%20width%3D'12.799999999999999'%20height%3D'12.799999999999999'%20fill%3D'none'%20stroke%3D'%233e5d37'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'78.08'%20y%3D'14.08'%20width%3D'3.84'%20height%3D'3.84'%20fill%3D'%233e5d37'%2F%3E%3Crect%20x%3D'73.6'%20y%3D'73.6'%20width%3D'12.799999999999999'%20height%3D'12.799999999999999'%20fill%3D'none'%20stroke%3D'%233e5d37'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'78.08'%20y%3D'78.08'%20width%3D'3.84'%20height%3D'3.84'%20fill%3D'%233e5d37'%2F%3E%3C%2Fsvg%3E");
+  --ui-ink: #e9edf2;
+  --ui-dim: #8d97a5;
+  --ui-outline: #0a0c12;
+  --ui-hit: #ffffff;
+  --ui-reward: #f2b632;
+  --ui-danger: #9b5cff;
+  --ui-health: #e5484d;
+  --ui-grade0: #b4c2b9;
+  --ui-grade1: #3d9bff;
+  --ui-grade2: #ffd23f;
+  --ui-grade3: #ff3b3b;
+  --ui-door-normal: #b2bdc3;
+  --ui-door-elite: #f0935a;
+  --ui-door-gold: #f2b632;
+  --ui-door-boss: #ef3db4;
+  --ui-door-altar: #9b5cff;
+  --ui-coin-copper: #c9824c;
+  --ui-coin-silver: #a9bbd2;
+  --ui-coin-gold: #f2b632;
+  --ui-coin-stone: #9fb23c;
+  --map-floor: #2b4026;
+  --map-lit: #537d36;
+  --map-shadow: #141f1a;
+}
+body.tk-teal {
+  --ui-panel: rgba(17, 26, 29, 0.85);
+  --ui-panel-solid: #111a1d;
+  --ui-panel-top: #1c2a2f;
+  --ui-face: #182428;
+  --ui-line: #365a64;
+  --ui-glow: #0db49e;
+  --ui-glow-core: #b6e8e2;
+  --ui-gap: #0f141b;
+  --ui-hole: #0c1315;
+  --ui-trim: #5e7f8d;
+  --ui-panel-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'96'%20height%3D'96'%20shape-rendering%3D'crispEdges'%3E%3Crect%20width%3D'96'%20height%3D'96'%20fill%3D'rgba(17%2C%2026%2C%2029%2C%200.85)'%2F%3E%3Crect%20x%3D'3.2'%20y%3D'4.640000000000001'%20width%3D'89.6'%20height%3D'1.44'%20fill%3D'%231c2a2f'%2F%3E%3Crect%20x%3D'3.2'%20y%3D'3.2'%20width%3D'89.6'%20height%3D'89.6'%20fill%3D'none'%20stroke%3D'%23365a64'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'28.8'%20y%3D'28.8'%20width%3D'38.4'%20height%3D'38.4'%20fill%3D'none'%20stroke%3D'%23365a64'%20stroke-width%3D'1.44'%2F%3E%3C%2Fsvg%3E");
+  --ui-panel-image-big: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'96'%20height%3D'96'%20shape-rendering%3D'crispEdges'%3E%3Crect%20width%3D'96'%20height%3D'96'%20fill%3D'rgba(17%2C%2026%2C%2029%2C%200.85)'%2F%3E%3Crect%20x%3D'3.2'%20y%3D'4.640000000000001'%20width%3D'89.6'%20height%3D'1.44'%20fill%3D'%231c2a2f'%2F%3E%3Crect%20x%3D'3.2'%20y%3D'3.2'%20width%3D'89.6'%20height%3D'89.6'%20fill%3D'none'%20stroke%3D'%23365a64'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'28.8'%20y%3D'28.8'%20width%3D'38.4'%20height%3D'38.4'%20fill%3D'none'%20stroke%3D'%23365a64'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'9.6'%20y%3D'9.6'%20width%3D'12.799999999999999'%20height%3D'12.799999999999999'%20fill%3D'none'%20stroke%3D'%23365a64'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'14.08'%20y%3D'14.08'%20width%3D'3.84'%20height%3D'3.84'%20fill%3D'%23365a64'%2F%3E%3Crect%20x%3D'9.6'%20y%3D'73.6'%20width%3D'12.799999999999999'%20height%3D'12.799999999999999'%20fill%3D'none'%20stroke%3D'%23365a64'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'14.08'%20y%3D'78.08'%20width%3D'3.84'%20height%3D'3.84'%20fill%3D'%23365a64'%2F%3E%3Crect%20x%3D'73.6'%20y%3D'9.6'%20width%3D'12.799999999999999'%20height%3D'12.799999999999999'%20fill%3D'none'%20stroke%3D'%23365a64'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'78.08'%20y%3D'14.08'%20width%3D'3.84'%20height%3D'3.84'%20fill%3D'%23365a64'%2F%3E%3Crect%20x%3D'73.6'%20y%3D'73.6'%20width%3D'12.799999999999999'%20height%3D'12.799999999999999'%20fill%3D'none'%20stroke%3D'%23365a64'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'78.08'%20y%3D'78.08'%20width%3D'3.84'%20height%3D'3.84'%20fill%3D'%23365a64'%2F%3E%3C%2Fsvg%3E");
+  --ui-ink: #e9edf2;
+  --ui-dim: #8d97a5;
+  --ui-outline: #0a0c12;
+  --ui-hit: #ffffff;
+  --ui-reward: #f2b632;
+  --ui-danger: #9b5cff;
+  --ui-health: #e5484d;
+  --ui-grade0: #b4c2b9;
+  --ui-grade1: #3d9bff;
+  --ui-grade2: #ffd23f;
+  --ui-grade3: #ff3b3b;
+  --ui-door-normal: #b2bdc3;
+  --ui-door-elite: #f0935a;
+  --ui-door-gold: #f2b632;
+  --ui-door-boss: #ef3db4;
+  --ui-door-altar: #9b5cff;
+  --ui-coin-copper: #c9824c;
+  --ui-coin-silver: #a9bbd2;
+  --ui-coin-gold: #f2b632;
+  --ui-coin-stone: #9fb23c;
+  --map-floor: #253e45;
+  --map-lit: #367e68;
+  --map-shadow: #151d27;
+}
+body.tk-blue {
+  --ui-panel: rgba(21, 24, 35, 0.85);
+  --ui-panel-solid: #151823;
+  --ui-panel-top: #222739;
+  --ui-face: #1d2130;
+  --ui-line: #43547d;
+  --ui-glow: #5fa7da;
+  --ui-glow-core: #cfe5f4;
+  --ui-gap: #141222;
+  --ui-hole: #0f1119;
+  --ui-trim: #697aae;
+  --ui-panel-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'96'%20height%3D'96'%20shape-rendering%3D'crispEdges'%3E%3Crect%20width%3D'96'%20height%3D'96'%20fill%3D'rgba(21%2C%2024%2C%2035%2C%200.85)'%2F%3E%3Crect%20x%3D'3.2'%20y%3D'4.640000000000001'%20width%3D'89.6'%20height%3D'1.44'%20fill%3D'%23222739'%2F%3E%3Crect%20x%3D'3.2'%20y%3D'3.2'%20width%3D'89.6'%20height%3D'89.6'%20fill%3D'none'%20stroke%3D'%2343547d'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'28.8'%20y%3D'28.8'%20width%3D'38.4'%20height%3D'38.4'%20fill%3D'none'%20stroke%3D'%2343547d'%20stroke-width%3D'1.44'%2F%3E%3C%2Fsvg%3E");
+  --ui-panel-image-big: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'96'%20height%3D'96'%20shape-rendering%3D'crispEdges'%3E%3Crect%20width%3D'96'%20height%3D'96'%20fill%3D'rgba(21%2C%2024%2C%2035%2C%200.85)'%2F%3E%3Crect%20x%3D'3.2'%20y%3D'4.640000000000001'%20width%3D'89.6'%20height%3D'1.44'%20fill%3D'%23222739'%2F%3E%3Crect%20x%3D'3.2'%20y%3D'3.2'%20width%3D'89.6'%20height%3D'89.6'%20fill%3D'none'%20stroke%3D'%2343547d'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'28.8'%20y%3D'28.8'%20width%3D'38.4'%20height%3D'38.4'%20fill%3D'none'%20stroke%3D'%2343547d'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'9.6'%20y%3D'9.6'%20width%3D'12.799999999999999'%20height%3D'12.799999999999999'%20fill%3D'none'%20stroke%3D'%2343547d'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'14.08'%20y%3D'14.08'%20width%3D'3.84'%20height%3D'3.84'%20fill%3D'%2343547d'%2F%3E%3Crect%20x%3D'9.6'%20y%3D'73.6'%20width%3D'12.799999999999999'%20height%3D'12.799999999999999'%20fill%3D'none'%20stroke%3D'%2343547d'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'14.08'%20y%3D'78.08'%20width%3D'3.84'%20height%3D'3.84'%20fill%3D'%2343547d'%2F%3E%3Crect%20x%3D'73.6'%20y%3D'9.6'%20width%3D'12.799999999999999'%20height%3D'12.799999999999999'%20fill%3D'none'%20stroke%3D'%2343547d'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'78.08'%20y%3D'14.08'%20width%3D'3.84'%20height%3D'3.84'%20fill%3D'%2343547d'%2F%3E%3Crect%20x%3D'73.6'%20y%3D'73.6'%20width%3D'12.799999999999999'%20height%3D'12.799999999999999'%20fill%3D'none'%20stroke%3D'%2343547d'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'78.08'%20y%3D'78.08'%20width%3D'3.84'%20height%3D'3.84'%20fill%3D'%2343547d'%2F%3E%3C%2Fsvg%3E");
+  --ui-ink: #e9edf2;
+  --ui-dim: #8d97a5;
+  --ui-outline: #0a0c12;
+  --ui-hit: #ffffff;
+  --ui-reward: #f2b632;
+  --ui-danger: #9b5cff;
+  --ui-health: #e5484d;
+  --ui-grade0: #b4c2b9;
+  --ui-grade1: #3d9bff;
+  --ui-grade2: #ffd23f;
+  --ui-grade3: #ff3b3b;
+  --ui-door-normal: #b2bdc3;
+  --ui-door-elite: #f0935a;
+  --ui-door-gold: #f2b632;
+  --ui-door-boss: #ef3db4;
+  --ui-door-altar: #9b5cff;
+  --ui-coin-copper: #c9824c;
+  --ui-coin-silver: #a9bbd2;
+  --ui-coin-gold: #f2b632;
+  --ui-coin-stone: #9fb23c;
+  --map-floor: #2e3a56;
+  --map-lit: #3b7a8a;
+  --map-shadow: #1c1a30;
+}
+body.tk-lobby {
+  --ui-panel: rgba(39, 27, 25, 0.85);
+  --ui-panel-solid: #271b19;
+  --ui-panel-top: #3f2c28;
+  --ui-face: #362522;
+  --ui-line: #835e4d;
+  --ui-glow: #b48b68;
+  --ui-glow-core: #e8dcd2;
+  --ui-gap: #251518;
+  --ui-hole: #1c1412;
+  --ui-trim: #9a7b67;
+  --ui-panel-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'96'%20height%3D'96'%20shape-rendering%3D'crispEdges'%3E%3Crect%20width%3D'96'%20height%3D'96'%20fill%3D'rgba(39%2C%2027%2C%2025%2C%200.85)'%2F%3E%3Crect%20x%3D'3.2'%20y%3D'4.640000000000001'%20width%3D'89.6'%20height%3D'1.44'%20fill%3D'%233f2c28'%2F%3E%3Crect%20x%3D'3.2'%20y%3D'3.2'%20width%3D'89.6'%20height%3D'89.6'%20fill%3D'none'%20stroke%3D'%23835e4d'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'28.8'%20y%3D'28.8'%20width%3D'38.4'%20height%3D'38.4'%20fill%3D'none'%20stroke%3D'%23835e4d'%20stroke-width%3D'1.44'%2F%3E%3C%2Fsvg%3E");
+  --ui-panel-image-big: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'96'%20height%3D'96'%20shape-rendering%3D'crispEdges'%3E%3Crect%20width%3D'96'%20height%3D'96'%20fill%3D'rgba(39%2C%2027%2C%2025%2C%200.85)'%2F%3E%3Crect%20x%3D'3.2'%20y%3D'4.640000000000001'%20width%3D'89.6'%20height%3D'1.44'%20fill%3D'%233f2c28'%2F%3E%3Crect%20x%3D'3.2'%20y%3D'3.2'%20width%3D'89.6'%20height%3D'89.6'%20fill%3D'none'%20stroke%3D'%23835e4d'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'28.8'%20y%3D'28.8'%20width%3D'38.4'%20height%3D'38.4'%20fill%3D'none'%20stroke%3D'%23835e4d'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'9.6'%20y%3D'9.6'%20width%3D'12.799999999999999'%20height%3D'12.799999999999999'%20fill%3D'none'%20stroke%3D'%23835e4d'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'14.08'%20y%3D'14.08'%20width%3D'3.84'%20height%3D'3.84'%20fill%3D'%23835e4d'%2F%3E%3Crect%20x%3D'9.6'%20y%3D'73.6'%20width%3D'12.799999999999999'%20height%3D'12.799999999999999'%20fill%3D'none'%20stroke%3D'%23835e4d'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'14.08'%20y%3D'78.08'%20width%3D'3.84'%20height%3D'3.84'%20fill%3D'%23835e4d'%2F%3E%3Crect%20x%3D'73.6'%20y%3D'9.6'%20width%3D'12.799999999999999'%20height%3D'12.799999999999999'%20fill%3D'none'%20stroke%3D'%23835e4d'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'78.08'%20y%3D'14.08'%20width%3D'3.84'%20height%3D'3.84'%20fill%3D'%23835e4d'%2F%3E%3Crect%20x%3D'73.6'%20y%3D'73.6'%20width%3D'12.799999999999999'%20height%3D'12.799999999999999'%20fill%3D'none'%20stroke%3D'%23835e4d'%20stroke-width%3D'1.44'%2F%3E%3Crect%20x%3D'78.08'%20y%3D'78.08'%20width%3D'3.84'%20height%3D'3.84'%20fill%3D'%23835e4d'%2F%3E%3C%2Fsvg%3E");
+  --ui-ink: #e9edf2;
+  --ui-dim: #8d97a5;
+  --ui-outline: #0a0c12;
+  --ui-hit: #ffffff;
+  --ui-reward: #f2b632;
+  --ui-danger: #9b5cff;
+  --ui-health: #e5484d;
+  --ui-grade0: #b4c2b9;
+  --ui-grade1: #3d9bff;
+  --ui-grade2: #ffd23f;
+  --ui-grade3: #ff3b3b;
+  --ui-door-normal: #b2bdc3;
+  --ui-door-elite: #f0935a;
+  --ui-door-gold: #f2b632;
+  --ui-door-boss: #ef3db4;
+  --ui-door-altar: #9b5cff;
+  --ui-coin-copper: #c9824c;
+  --ui-coin-silver: #a9bbd2;
+  --ui-coin-gold: #f2b632;
+  --ui-coin-stone: #9fb23c;
+  --map-floor: #5a4135;
+  --map-lit: #a68047;
+  --map-shadow: #351e22;
+}
+/* ─────────────────────────────────────────────
+   UI 키트 (디렉터, 2026-11-22. docs/style/design_language.md의 6번 "맵 → UI 번역표")
+
+   HUD와 창에 쓰는 부품의 스타일입니다. 색은 전부 UI 토큰(--ui-…. src/ui/tokens.js가 넣어 줍니다)만 씁니다.
+   아직 게임 화면에는 쓰지 않습니다(HUD 교체는 다음 단계). 지금은 테스트 페이지(docs/style/ui_kit.html)가 이 파일을 그대로 넣어 보여 줍니다.
+
+   규칙
+     완전 직각: border-radius와 깎은 모서리를 쓰지 않습니다(원은 시계뿐)
+     돌은 평평한 색과 선으로만: 질감, 광택, 그러데이션으로 볼록하게 보이게 하지 않습니다
+     기본은 꺼짐: 평소의 선은 새긴 무늬색(--ui-line)이고, 발광선(--ui-glow)은 호버·획득·위기처럼 반응할 때만 켭니다(.is-glow)
+     빛은 선으로만: 발광색으로 면을 채우지 않습니다(예외: 진행 막대의 채움, 누른 버튼의 띠, 짧은 획득 연출)
+     호버와 선택은 색을 바꾸지 않고 밝게만(filter: brightness)
+   크기는 화면 높이에 대한 비율(vh)로 적습니다(HUD 규칙). --uk는 부품의 기준 크기이고 부모에서 바꾸면 통째로 커집니다
+   ───────────────────────────────────────────── */
+
+.uk { --uk: 1vh; color: var(--ui-ink); font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif; }
+.uk, .uk * { box-sizing: border-box; border-radius: 0; }
+
+/* 글자: 3D 화면 위에서도 읽히게 짧고 진한 외곽선(멀리 번지는 그림자는 쓰지 않습니다) */
+.uk-text { color: var(--ui-ink); text-shadow: 0 0 0.2vh var(--ui-outline), 0 0.1vh 0 var(--ui-outline); }
+.uk-text.dim { color: var(--ui-dim); }
+
+/* ── 패널 ──
+   9-슬라이스: 그림의 가장자리가 테두리가 되고(가는 선 두 줄), 가운데는 패널 배경으로 늘어납니다.
+   .big은 큰 패널(창): 테두리가 굵고 네 귀퉁이에 回 장식이 있습니다. 작은 부품에는 回를 넣지 않습니다 */
+.uk-panel {
+  border-style: solid;
+  border-width: calc(var(--uk) * 1.6);
+  border-image: var(--ui-panel-image) 32 fill / calc(var(--uk) * 1.6) stretch;
+  padding: calc(var(--uk) * 0.6) calc(var(--uk) * 1.0);
+}
+.uk-panel.big {
+  border-width: calc(var(--uk) * 3.2);
+  border-image: var(--ui-panel-image-big) 32 fill / calc(var(--uk) * 3.2) stretch;
+  padding: calc(var(--uk) * 1.2) calc(var(--uk) * 1.8);
+}
+/* 반응할 때(획득, 위기): 패널의 바깥에 발광선 한 줄. 면은 그대로 어둡습니다 */
+.uk-panel.is-glow { outline: calc(var(--uk) * 0.14) solid var(--ui-glow); outline-offset: calc(var(--uk) * -0.3); }
+
+/* ── 버튼 ──
+   면은 패널보다 조금 밝은 돌(--ui-face), 테두리는 평소의 선, 위쪽 변에 가는 밝은 선 하나(광원 쪽 변의 밝은 선).
+   호버: 색을 바꾸지 않고 밝게만 / 누름: 바닥등의 틈처럼 가운데가 밝은 가로 띠 / 비활성: 흐리게 */
+.uk-btn {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--uk) * 0.6);
+  min-height: calc(var(--uk) * 4.4); padding: 0 calc(var(--uk) * 1.8);
+  background: var(--ui-face);
+  border: calc(var(--uk) * 0.14) solid var(--ui-line);
+  border-top-color: var(--ui-panel-top);
+  color: var(--ui-ink); font: inherit; font-size: calc(var(--uk) * 1.7); font-weight: 700;
+  cursor: pointer; pointer-events: auto;
+}
+.uk-btn:hover:not(:disabled), .uk-btn.is-hover { filter: brightness(1.35); }
+.uk-btn:active:not(:disabled), .uk-btn.is-pressed {
+  /* 가운데가 밝은 가로 띠(양 끝은 발광색, 가운데는 흰색에 가까운 색). 버튼의 아래쪽에 가늘게 */
+  background:
+    linear-gradient(90deg, var(--ui-glow), var(--ui-glow-core) 50%, var(--ui-glow)) center bottom calc(var(--uk) * 0.5) / 72% calc(var(--uk) * 0.34) no-repeat,
+    var(--ui-face);
+  filter: brightness(1.15);
+}
+.uk-btn:disabled, .uk-btn.is-disabled { opacity: 0.4; cursor: not-allowed; filter: none; }
+
+/* ── 슬롯(가방의 칸) ──
+   칸 사이는 가장 어두운 틈(--ui-gap). 격자의 바탕이 틈의 색이고 칸이 그 위에 놓입니다.
+   빈 슬롯(.empty)은 칸 안에 한 단계 어두운 네모(네모 안의 네모) */
+.uk-slots { display: inline-grid; gap: calc(var(--uk) * 0.5); padding: calc(var(--uk) * 0.5); background: var(--ui-gap); }
+.uk-slot {
+  position: relative; width: calc(var(--uk) * 5.2); height: calc(var(--uk) * 5.2);
+  background: var(--ui-face);
+  border-top: calc(var(--uk) * 0.14) solid var(--ui-panel-top);   /* 위쪽 변의 가는 밝은 선 */
+  display: flex; align-items: center; justify-content: center;
+}
+.uk-slot.empty::after { content: ""; position: absolute; inset: 22%; background: var(--ui-hole); }
+.uk-slot .uk-count {
+  position: absolute; right: calc(var(--uk) * 0.4); bottom: calc(var(--uk) * 0.2);
+  font-size: calc(var(--uk) * 1.6); font-weight: 800; color: var(--ui-ink);
+  text-shadow: 0 0 0.2vh var(--ui-outline), 0 0.1vh 0 var(--ui-outline);
+}
+.uk-slot svg, .uk-slot img { width: 62%; height: 62%; display: block; }
+/* 획득한 순간: 칸의 테두리에 발광선(면은 채우지 않습니다) */
+.uk-slot.is-glow { outline: calc(var(--uk) * 0.2) solid var(--ui-glow); outline-offset: calc(var(--uk) * -0.2); }
+
+/* ── 키캡 ── 직각 사각 + 선 테두리 + 위쪽 변의 가는 밝은 선. 누른 모습(.is-pressed)은 버튼과 같은 띠 */
+.uk-key {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: calc(var(--uk) * 3.2); height: calc(var(--uk) * 3.2); padding: 0 calc(var(--uk) * 0.8);
+  background: var(--ui-face);
+  border: calc(var(--uk) * 0.14) solid var(--ui-line);
+  border-top: calc(var(--uk) * 0.28) solid var(--ui-panel-top);
+  color: var(--ui-ink); font-size: calc(var(--uk) * 1.5); font-weight: 800;
+}
+.uk-key.is-pressed {
+  background:
+    linear-gradient(90deg, var(--ui-glow), var(--ui-glow-core) 50%, var(--ui-glow)) center bottom calc(var(--uk) * 0.3) / 70% calc(var(--uk) * 0.26) no-repeat,
+    var(--ui-face);
+  filter: brightness(1.15);
+}
+
+/* ── 꼬리표 ── 문 팻말형: 어두운 판 + 색 테두리 + 같은 색 글자. 색은 color로 줍니다(등급색, 방 종류 색, 평소에는 선의 색) */
+.uk-tag {
+  display: inline-flex; align-items: center; gap: calc(var(--uk) * 0.5);
+  padding: calc(var(--uk) * 0.3) calc(var(--uk) * 1.1);
+  background: var(--ui-panel);
+  border: calc(var(--uk) * 0.2) solid currentColor;
+  color: var(--ui-line); font-size: calc(var(--uk) * 1.6); font-weight: 800;
+}
+.uk-tag.is-hover { filter: brightness(1.35); }
+
+/* ── 원형 시계의 판 ── 원은 시계에만 씁니다. 가는 고리 + 굵은 고리 + 12등분 눈금(맵의 가운데 문양과 같은 문법).
+   그림은 SVG이고(구조는 tools/make-ui-kit.mjs의 clockHtml), 선의 색만 여기서 줍니다 */
+.uk-clock { width: calc(var(--uk) * 12); height: calc(var(--uk) * 12); position: relative; }
+.uk-clock svg { width: 100%; height: 100%; display: block; }
+.uk-clock .face { fill: var(--ui-panel); }
+.uk-clock .ring-thin { fill: none; stroke: var(--ui-trim); stroke-opacity: 0.55; }
+.uk-clock .ring-thick { fill: none; stroke: var(--ui-trim); stroke-opacity: 0.38; }
+.uk-clock .tick { stroke: var(--ui-trim); stroke-opacity: 0.75; }
+.uk-clock .fill { fill: none; stroke: var(--ui-danger); }          /* 남은 시간의 고리: 침식의 보라(신호색) */
+.uk-clock .time {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: calc(var(--uk) * 3); font-weight: 800; color: var(--ui-ink);
+  text-shadow: 0 0 0.2vh var(--ui-outline), 0 0.1vh 0 var(--ui-outline);
+}
+
+/* ── 진행 막대 ── 바닥등의 틈: 양 끝은 발광색, 가운데는 흰색에 가까운 색(가로 그러데이션). 빈 자리는 가장 어두운 틈 */
+.uk-bar { width: calc(var(--uk) * 30); height: calc(var(--uk) * 1.2); background: var(--ui-gap); border: calc(var(--uk) * 0.14) solid var(--ui-line); }
+.uk-bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--ui-glow), var(--ui-glow-core) 50%, var(--ui-glow)); }
+
+/* ── 아이콘 ── 선으로 그린 무채색 그림(SVG. src/ui/icons/). 색은 글자색을 따라갑니다. 역할 마크와 계열 아이콘이 같이 씁니다 */
+.uk-icon { display: inline-flex; width: calc(var(--uk) * 3); height: calc(var(--uk) * 3); color: var(--ui-ink); }
+.uk-icon svg { width: 100%; height: 100%; display: block; }
+.uk-icon.dim { color: var(--ui-dim); }
+
+  html, body { margin: 0; }
+  body { background: var(--map-floor); min-height: 100vh; padding: 2vh 3vh; box-sizing: border-box; overflow: hidden; position: relative; }
+  body::before { content: ""; position: fixed; right: 0; top: 0; bottom: 0; width: 9vh; background: linear-gradient(180deg, var(--map-lit) 0 50%, var(--map-shadow) 50% 100%); }
+  header { display: flex; align-items: baseline; gap: 1.6vh; margin-bottom: 1vh; }
+  header h1 { margin: 0; font-size: 3vh; color: var(--ui-ink); }
+  header p { margin: 0; color: var(--ui-dim); font-size: 1.6vh; }
+  .switch { display: flex; gap: 0.6vh; }
+  .switch button { font: inherit; font-size: 1.6vh; font-weight: 700; padding: 0.5vh 1.4vh; background: #10141c; color: #e9edf2; border: 1px solid #5a6472; cursor: pointer; }
+  .switch button.on { background: #e9edf2; color: #10141c; }
+  main { display: flex; flex-wrap: wrap; gap: 1.2vh 3vh; width: calc(100% - 10vh); }
+  section { width: 100%; }
+  section.half { width: calc(50% - 1.5vh); }
+  h2 { margin: 0 0 0.8vh; font-size: 1.5vh; font-weight: 700; color: var(--ui-dim); }
+  .row { display: flex; align-items: center; gap: 1.6vh; flex-wrap: wrap; }
+  .row.top { align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 1vh; }
+  .hint { margin: 0.6vh 0 1vh; font-size: 1.4vh; color: var(--ui-dim); }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 0.4vh; font-size: 1.4vh; }
+  .sep { width: 1px; align-self: stretch; background: var(--ui-line); margin: 0 1vh; }
+  .sw { display: flex; flex-direction: column; gap: 0.3vh; font-size: 1.3vh; color: var(--ui-ink); width: 15.5vh; }
+  .sw i { display: block; height: 3.4vh; border: 1px solid rgba(255, 255, 255, 0.25); }
+  .sw b { font-weight: 700; }
+  .sw span { color: var(--ui-dim); }
+</style>
+</head>
+<body class="uk">
+<header><h1>UI 키트</h1><p>토큰</p><div class='switch'><button data-set='green'>초록</button><button data-set='teal'>청록</button><button data-set='blue'>하늘색</button><button data-set='lobby'>로비</button></div><p class='note'>바탕은 그 바이옴의 바닥색입니다(오른쪽 띠: 빛 받은 바닥 / 그늘). 색은 src/ui/tokens.js가 맵의 색에서 계산합니다</p></header><main><section><h2>토큰과 상대 휘도</h2><div class='row top' id='swatches'></div></section><section class='half'><h2>패널 (9-슬라이스. 가는 선 두 줄, 윗변의 줄)</h2><div class='row top'><div class='uk-panel'><div class='uk-text'>작은 패널</div><div class='uk-text dim'>남은 적 3</div></div><div class='uk-panel is-glow'><div class='uk-text'>반응할 때</div><div class='uk-text dim'>바깥에 발광선 한 줄</div></div><div class='uk-panel big' style='width:38vh'><div class='uk-text' style='font-size:2.2vh;font-weight:800'>큰 패널</div><div class='uk-text dim'>창에 씁니다. 네 귀퉁이에 回 장식</div></div></div></section><section class='half'><h2>버튼 (기본 / 호버 / 누름 / 비활성)</h2><div class='row'><button class='uk-btn'>기본</button><button class='uk-btn is-hover'>호버</button><button class='uk-btn is-pressed'>누름</button><button class='uk-btn' disabled>비활성</button></div><p class='hint'>호버는 같은 색을 밝게만, 누름은 가운데가 밝은 가로 띠</p><h2>키캡 (마지막: 누른 모습)</h2><div class='row'><span class='uk-key'>W</span><span class='uk-key'>A</span><span class='uk-key'>S</span><span class='uk-key'>D</span><span class='uk-key'>Space</span><span class='uk-key is-pressed'>E</span></div></section><section class='half'><h2>슬롯 (틈은 가장 어두운 색, 빈 칸은 네모 안의 네모)</h2><div class='row'><div class='uk-slots' style='grid-template-columns:repeat(3, auto)'><div class='uk-slot'><svg viewBox='0 0 24 24'><rect x='4' y='4' width='16' height='16' fill='var(--ui-coin-copper)'/><rect x='8' y='8' width='8' height='8' fill='none' stroke='#000' stroke-opacity='0.3' stroke-width='1.6'/></svg><span class='uk-count'>12</span></div><div class='uk-slot'><svg viewBox='0 0 24 24'><rect x='4' y='4' width='16' height='16' fill='var(--ui-coin-silver)'/><rect x='8' y='8' width='8' height='8' fill='none' stroke='#000' stroke-opacity='0.3' stroke-width='1.6'/></svg><span class='uk-count'>3</span></div><div class='uk-slot is-glow'><svg viewBox='0 0 24 24'><rect x='4' y='4' width='16' height='16' fill='var(--ui-coin-gold)'/><rect x='8' y='8' width='8' height='8' fill='none' stroke='#000' stroke-opacity='0.3' stroke-width='1.6'/></svg><span class='uk-count'>1</span></div><div class='uk-slot'><svg viewBox='0 0 24 24'><rect x='4' y='4' width='16' height='16' fill='var(--ui-coin-stone)'/><rect x='8' y='8' width='8' height='8' fill='none' stroke='#000' stroke-opacity='0.3' stroke-width='1.6'/></svg><span class='uk-count'>2</span></div><div class='uk-slot empty'></div><div class='uk-slot empty'></div></div><span class='uk-text dim'>셋째 칸: 획득한 순간(테두리에 발광선)</span></div></section><section class='half'><h2>꼬리표 (문 팻말형: 어두운 판 + 색 테두리 + 같은 색 글자)</h2><div class='row'><span class='uk-tag'>평소</span><span class='uk-tag' style='color:var(--ui-door-normal)'>일반 전투</span><span class='uk-tag' style='color:var(--ui-door-elite)'>엘리트</span><span class='uk-tag' style='color:var(--ui-door-gold)'>황금 상자</span><span class='uk-tag' style='color:var(--ui-door-altar)'>침식 제단</span><span class='uk-tag' style='color:var(--ui-door-boss)'>보스</span><span class='uk-tag' style='color:var(--ui-grade0)'>일반</span><span class='uk-tag' style='color:var(--ui-grade1)'>레어</span><span class='uk-tag' style='color:var(--ui-grade2)'>전설</span><span class='uk-tag' style='color:var(--ui-grade3)'>신화</span></div></section><section class='half'><h2>원형 시계의 판 (가는 고리 + 굵은 고리 + 12등분 눈금)</h2><div class='row'><div class='uk-clock'><svg viewBox='0 0 100 100'><circle class='face' cx='50' cy='50' r='48'/><circle class='ring-thick' cx='50' cy='50' r='43.5' stroke-width='7'/><circle class='ring-thin' cx='50' cy='50' r='48' stroke-width='1.2'/><circle class='ring-thin' cx='50' cy='50' r='28' stroke-width='1.2'/><line class='tick' x1='50.00' y1='20.00' x2='50.00' y2='13.00' stroke-width='1.4'/><line class='tick' x1='66.50' y1='21.42' x2='68.50' y2='17.96' stroke-width='1.4'/><line class='tick' x1='78.58' y1='33.50' x2='82.04' y2='31.50' stroke-width='1.4'/><line class='tick' x1='80.00' y1='50.00' x2='87.00' y2='50.00' stroke-width='1.4'/><line class='tick' x1='78.58' y1='66.50' x2='82.04' y2='68.50' stroke-width='1.4'/><line class='tick' x1='66.50' y1='78.58' x2='68.50' y2='82.04' stroke-width='1.4'/><line class='tick' x1='50.00' y1='80.00' x2='50.00' y2='87.00' stroke-width='1.4'/><line class='tick' x1='33.50' y1='78.58' x2='31.50' y2='82.04' stroke-width='1.4'/><line class='tick' x1='21.42' y1='66.50' x2='17.96' y2='68.50' stroke-width='1.4'/><line class='tick' x1='20.00' y1='50.00' x2='13.00' y2='50.00' stroke-width='1.4'/><line class='tick' x1='21.42' y1='33.50' x2='17.96' y2='31.50' stroke-width='1.4'/><line class='tick' x1='33.50' y1='21.42' x2='31.50' y2='17.96' stroke-width='1.4'/><circle class='fill' cx='50' cy='50' r='43.5' stroke-width='7' stroke-dasharray='196.79 273.32' transform='rotate(-90 50 50)'/></svg><div class='time'>2:10</div></div><div class='uk-clock'><svg viewBox='0 0 100 100'><circle class='face' cx='50' cy='50' r='48'/><circle class='ring-thick' cx='50' cy='50' r='43.5' stroke-width='7'/><circle class='ring-thin' cx='50' cy='50' r='48' stroke-width='1.2'/><circle class='ring-thin' cx='50' cy='50' r='28' stroke-width='1.2'/><line class='tick' x1='50.00' y1='20.00' x2='50.00' y2='13.00' stroke-width='1.4'/><line class='tick' x1='66.50' y1='21.42' x2='68.50' y2='17.96' stroke-width='1.4'/><line class='tick' x1='78.58' y1='33.50' x2='82.04' y2='31.50' stroke-width='1.4'/><line class='tick' x1='80.00' y1='50.00' x2='87.00' y2='50.00' stroke-width='1.4'/><line class='tick' x1='78.58' y1='66.50' x2='82.04' y2='68.50' stroke-width='1.4'/><line class='tick' x1='66.50' y1='78.58' x2='68.50' y2='82.04' stroke-width='1.4'/><line class='tick' x1='50.00' y1='80.00' x2='50.00' y2='87.00' stroke-width='1.4'/><line class='tick' x1='33.50' y1='78.58' x2='31.50' y2='82.04' stroke-width='1.4'/><line class='tick' x1='21.42' y1='66.50' x2='17.96' y2='68.50' stroke-width='1.4'/><line class='tick' x1='20.00' y1='50.00' x2='13.00' y2='50.00' stroke-width='1.4'/><line class='tick' x1='21.42' y1='33.50' x2='17.96' y2='31.50' stroke-width='1.4'/><line class='tick' x1='33.50' y1='21.42' x2='31.50' y2='17.96' stroke-width='1.4'/><circle class='fill' cx='50' cy='50' r='43.5' stroke-width='7' stroke-dasharray='32.80 273.32' transform='rotate(-90 50 50)'/></svg><div class='time'>0:21</div></div></div></section><section class='half'><h2>진행 막대 (바닥등의 틈: 양 끝은 발광색, 가운데는 밝게)</h2><div class='col'><div class='uk-bar'><i style='width:100%'></i></div><div class='uk-bar'><i style='width:62%'></i></div><div class='uk-bar'><i style='width:18%'></i></div></div></section><section><h2>아이콘 (선으로 그린 무채색. 색은 글자색을 따라갑니다)</h2><div class='row'><div class='cell'><span class='uk-icon'><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M12 2 L15 6 V15 H9 V6 Z"/>
+  <path d="M6 15 H18 M12 15 V21 M10 21 H14"/>
+</svg></span><span class='uk-text dim'>공격</span></div><div class='cell'><span class='uk-icon'><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M5 4 H19 V12 L12 21 L5 12 Z"/>
+  <path d="M12 8 V16"/>
+</svg></span><span class='uk-text dim'>방어</span></div><div class='cell'><span class='uk-icon'><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M4 5 L11 12 L4 19"/>
+  <path d="M12 5 L19 12 L12 19"/>
+</svg></span><span class='uk-text dim'>기동</span></div><div class='cell'><span class='uk-icon'><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M4 4 H20 V20 H4 Z"/>
+  <path d="M12 8 V16 M8 12 H16"/>
+</svg></span><span class='uk-text dim'>보조</span></div><span class='sep'></span><div class='cell'><span class='uk-icon'><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M3 13 L11 5 M7 17 L15 9 M11 21 L19 13"/>
+</svg></span><span class='uk-text dim'>연타</span></div><div class='cell'><span class='uk-icon'><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M8 3 H16 V9 L12 14 L8 9 Z"/>
+  <path d="M3 20 H21 M6 17 L4 14 M18 17 L20 14"/>
+</svg></span><span class='uk-text dim'>강타</span></div><div class='cell'><span class='uk-icon'><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M15 4 L21 12 L15 20 L9 12 Z"/>
+  <path d="M9 4 L15 12 L9 20 L3 12 Z" stroke-dasharray="2.2 2" opacity="0.6"/>
+</svg></span><span class='uk-text dim'>회피</span></div><div class='cell'><span class='uk-icon'><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M6 3 H18 L12 12 L18 21 H6 L12 12 Z"/>
+  <path d="M9 19 H15"/>
+</svg></span><span class='uk-text dim'>집념</span></div><span class='sep'></span><div class='cell'><span class='uk-icon' style='--uk:1.8vh'><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M4 4 H20 V20 H4 Z"/>
+  <path d="M12 8 V16 M8 12 H16"/>
+</svg></span><span class='uk-text dim'>보조 후보 A (틀 안의 십자)</span></div><div class='cell'><span class='uk-icon' style='--uk:1.8vh'><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M6 3 V21 M3 21 H10"/>
+  <path d="M6 4 H19 V12 H6"/>
+</svg></span><span class='uk-text dim'>보조 후보 B (깃발)</span></div><div class='cell'><span class='uk-icon' style='--uk:1.8vh'><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M4 11 V4 H13"/>
+  <path d="M20 13 V20 H11"/>
+  <path d="M10 10 H14 V14 H10 Z"/>
+</svg></span><span class='uk-text dim'>보조 후보 C (꺾쇠와 네모)</span></div></div></section></main>
+<script>
+  const DATA = {"green":[{"name":"panel","color":"#111b12","note":"패널 (목표 0.03 이하)","lum":"0.009"},{"name":"panelTop","color":"#1c2c1d","note":"윗변의 줄","lum":"0.021"},{"name":"face","color":"#182519","note":"버튼·슬롯의 면","lum":"0.016"},{"name":"line","color":"#3e5d37","note":"평소의 선 (0.09 ~ 0.2)","lum":"0.091"},{"name":"glow","color":"#0eb938","note":"발광선 (0.25 ~ 0.6)","lum":"0.351"},{"name":"glowCore","color":"#b7eac3","note":"틈의 가운데","lum":"0.729"},{"name":"gap","color":"#0e1612","note":"슬롯 사이의 틈","lum":"0.007"},{"name":"hole","color":"#0c140d","note":"빈 슬롯의 네모","lum":"0.006"},{"name":"trim","color":"#608a60","note":"시계의 판","lum":"0.215"}],"teal":[{"name":"panel","color":"#111a1d","note":"패널 (목표 0.03 이하)","lum":"0.009"},{"name":"panelTop","color":"#1c2a2f","note":"윗변의 줄","lum":"0.021"},{"name":"face","color":"#182428","note":"버튼·슬롯의 면","lum":"0.016"},{"name":"line","color":"#365a64","note":"평소의 선 (0.09 ~ 0.2)","lum":"0.090"},{"name":"glow","color":"#0db49e","note":"발광선 (0.25 ~ 0.6)","lum":"0.352"},{"name":"glowCore","color":"#b6e8e2","note":"틈의 가운데","lum":"0.731"},{"name":"gap","color":"#0f141b","note":"슬롯 사이의 틈","lum":"0.007"},{"name":"hole","color":"#0c1315","note":"빈 슬롯의 네모","lum":"0.006"},{"name":"trim","color":"#5e7f8d","note":"시계의 판","lum":"0.195"}],"blue":[{"name":"panel","color":"#151823","note":"패널 (목표 0.03 이하)","lum":"0.009"},{"name":"panelTop","color":"#222739","note":"윗변의 줄","lum":"0.021"},{"name":"face","color":"#1d2130","note":"버튼·슬롯의 면","lum":"0.016"},{"name":"line","color":"#43547d","note":"평소의 선 (0.09 ~ 0.2)","lum":"0.090"},{"name":"glow","color":"#5fa7da","note":"발광선 (0.25 ~ 0.6)","lum":"0.351"},{"name":"glowCore","color":"#cfe5f4","note":"틈의 가운데","lum":"0.758"},{"name":"gap","color":"#141222","note":"슬롯 사이의 틈","lum":"0.007"},{"name":"hole","color":"#0f1119","note":"빈 슬롯의 네모","lum":"0.006"},{"name":"trim","color":"#697aae","note":"시계의 판","lum":"0.200"}],"lobby":[{"name":"panel","color":"#271b19","note":"패널 (목표 0.03 이하)","lum":"0.013"},{"name":"panelTop","color":"#3f2c28","note":"윗변의 줄","lum":"0.030"},{"name":"face","color":"#362522","note":"버튼·슬롯의 면","lum":"0.022"},{"name":"line","color":"#835e4d","note":"평소의 선 (0.09 ~ 0.2)","lum":"0.134"},{"name":"glow","color":"#b48b68","note":"발광선 (0.25 ~ 0.6)","lum":"0.292"},{"name":"glowCore","color":"#e8dcd2","note":"틈의 가운데","lum":"0.730"},{"name":"gap","color":"#251518","note":"슬롯 사이의 틈","lum":"0.010"},{"name":"hole","color":"#1c1412","note":"빈 슬롯의 네모","lum":"0.008"},{"name":"trim","color":"#9a7b67","note":"시계의 판","lum":"0.220"}]};
+  function pick(id) {
+    document.body.className = "uk tk-" + id;
+    for (const b of document.querySelectorAll(".switch button")) b.classList.toggle("on", b.dataset.set === id);
+    document.getElementById("swatches").innerHTML = DATA[id].map(function (s) {
+      return "<div class='sw'><i style='background:" + s.color + "'></i><b>" + s.name + " " + s.color + "</b><span>휘도 " + s.lum + " · " + s.note + "</span></div>";
+    }).join("");
+  }
+  for (const b of document.querySelectorAll(".switch button")) b.addEventListener("click", function () { pick(b.dataset.set); });
+  pick(new URLSearchParams(location.search).get("set") || "green");
+</script>
+</body>
+</html>

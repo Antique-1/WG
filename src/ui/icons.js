@@ -13,6 +13,10 @@ import comboSvg from "./icons/family_combo.svg?raw";
 import heavySvg from "./icons/family_heavy.svg?raw";
 import evadeSvg from "./icons/family_evade.svg?raw";
 import gritSvg from "./icons/family_grit.svg?raw";
+import attackSvg from "./icons/role_attack.svg?raw";
+import defenseSvg from "./icons/role_defense.svg?raw";
+import mobilitySvg from "./icons/role_mobility.svg?raw";
+import utilitySvg from "./icons/role_utility.svg?raw";
 
 // 계열의 키(CONFIG.base.families의 키) → SVG 글. 파일 맨 위의 설명 주석은 떼어 냅니다
 const FAMILY_SVG = {
@@ -31,4 +35,20 @@ function stripComment(text) {
 export function familyIconHtml(key) {
   const svg = FAMILY_SVG[key];
   return svg ? '<span class="famIcon">' + svg + "</span>" : "";
+}
+
+// 역할 마크(2026-11-22. UI 키트): 선택지의 역할(CONFIG.base.roles의 키)을 알리는 무채색 아이콘.
+//   공격 = 검, 방어 = 방패, 기동 = 겹화살표, 보조 = 틀 안의 십자(후보 A. 후보 B, C는 icons/role_utility_b.svg, _c.svg)
+// 아직 게임 화면에는 쓰지 않습니다(역할은 화면에 나오지 않습니다). 스타일은 src/ui/kit.css의 .uk-icon
+const ROLE_SVG = {
+  attack: stripComment(attackSvg),
+  defense: stripComment(defenseSvg),
+  mobility: stripComment(mobilitySvg),
+  utility: stripComment(utilitySvg),
+};
+
+// 역할 마크의 HTML(UI 키트의 아이콘 부품). 모르는 역할이면 빈 문자열
+export function roleIconHtml(key) {
+  const svg = ROLE_SVG[key];
+  return svg ? '<span class="uk-icon">' + svg + "</span>" : "";
 }

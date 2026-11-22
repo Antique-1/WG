@@ -835,6 +835,26 @@ export const CONFIG = {
     },
   },
 
+  // UI 토큰(디렉터, 2026-11-22. src/ui/tokens.js): UI의 색을 맵의 색(바이옴 토큰)에서 계산할 때의 배수와, 바이옴과 관계없는 고정 색.
+  //   계산한 색은 파밍 HUD용(지금 바이옴)과 로비용(로비 팔레트) 두 벌이고, 부품의 스타일은 src/ui/kit.css입니다(아직 HUD에는 쓰지 않습니다. 다음 단계)
+  ui: {
+    tokens: {
+      panel: 0.62,             // 패널 배경 = wall × 이 값(닫힌 문짝의 어두운 돌 env.door.closedShade와 같은 값)
+      panelAlpha: 0.85,        // 패널 배경의 불투명도
+      panelTop: 1.0,           // 패널 윗변의 가는 줄 = wall × 이 값(패널보다 한 단계 밝게)
+      face: 0.85,              // 버튼·슬롯·키캡의 면 = wall × 이 값(패널보다 조금 밝은 돌)
+      hole: 0.72,              // 빈 슬롯의 네모 = 패널 색 × 이 값(한 단계 어둡게)
+      // 평소의 선은 floor × env.edgeGlow.lineShade(1.45), 발광선은 lightColor × env.edgeGlow.litBright(0.7),
+      // 틈의 가운데는 env.floorLamp.slitWhite(0.7), 슬롯 사이의 틈은 shadowColor × env.floorLight.seam.shade(0.7): 맵의 값을 그대로 읽습니다
+    },
+    fixed: {
+      ink: "#e9edf2",          // 글자
+      dim: "#8d97a5",          // 흐린 글자
+      outline: "#0a0c12",      // 글자의 외곽선(캐릭터의 외곽선 outline.color와 같은 색)
+      hit: "#ffffff",          // 순백: 피격 연출 전용. 글자와 선에는 쓰지 않습니다(토큰에서 따로 둡니다)
+    },
+  },
+
   // debugHudBounds: 켜면 HUD 요소마다의 영역, 화살표 금지 구역, 가방의 가림 감지 영역을 선으로 그립니다(확인용)
   debugHudBounds: false,
   hud: {

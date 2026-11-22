@@ -1,0 +1,131 @@
+/* ─────────────────────────────────────────────
+   UI 키트 (디렉터, 2026-11-22. docs/style/design_language.md의 6번 "맵 → UI 번역표")
+
+   HUD와 창에 쓰는 부품의 스타일입니다. 색은 전부 UI 토큰(--ui-…. src/ui/tokens.js가 넣어 줍니다)만 씁니다.
+   아직 게임 화면에는 쓰지 않습니다(HUD 교체는 다음 단계). 지금은 테스트 페이지(docs/style/ui_kit.html)가 이 파일을 그대로 넣어 보여 줍니다.
+
+   규칙
+     완전 직각: border-radius와 깎은 모서리를 쓰지 않습니다(원은 시계뿐)
+     돌은 평평한 색과 선으로만: 질감, 광택, 그러데이션으로 볼록하게 보이게 하지 않습니다
+     기본은 꺼짐: 평소의 선은 새긴 무늬색(--ui-line)이고, 발광선(--ui-glow)은 호버·획득·위기처럼 반응할 때만 켭니다(.is-glow)
+     빛은 선으로만: 발광색으로 면을 채우지 않습니다(예외: 진행 막대의 채움, 누른 버튼의 띠, 짧은 획득 연출)
+     호버와 선택은 색을 바꾸지 않고 밝게만(filter: brightness)
+   크기는 화면 높이에 대한 비율(vh)로 적습니다(HUD 규칙). --uk는 부품의 기준 크기이고 부모에서 바꾸면 통째로 커집니다
+   ───────────────────────────────────────────── */
+
+.uk { --uk: 1vh; color: var(--ui-ink); font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif; }
+.uk, .uk * { box-sizing: border-box; border-radius: 0; }
+
+/* 글자: 3D 화면 위에서도 읽히게 짧고 진한 외곽선(멀리 번지는 그림자는 쓰지 않습니다) */
+.uk-text { color: var(--ui-ink); text-shadow: 0 0 0.2vh var(--ui-outline), 0 0.1vh 0 var(--ui-outline); }
+.uk-text.dim { color: var(--ui-dim); }
+
+/* ── 패널 ──
+   9-슬라이스: 그림의 가장자리가 테두리가 되고(가는 선 두 줄), 가운데는 패널 배경으로 늘어납니다.
+   .big은 큰 패널(창): 테두리가 굵고 네 귀퉁이에 回 장식이 있습니다. 작은 부품에는 回를 넣지 않습니다 */
+.uk-panel {
+  border-style: solid;
+  border-width: calc(var(--uk) * 1.6);
+  border-image: var(--ui-panel-image) 32 fill / calc(var(--uk) * 1.6) stretch;
+  padding: calc(var(--uk) * 0.6) calc(var(--uk) * 1.0);
+}
+.uk-panel.big {
+  border-width: calc(var(--uk) * 3.2);
+  border-image: var(--ui-panel-image-big) 32 fill / calc(var(--uk) * 3.2) stretch;
+  padding: calc(var(--uk) * 1.2) calc(var(--uk) * 1.8);
+}
+/* 반응할 때(획득, 위기): 패널의 바깥에 발광선 한 줄. 면은 그대로 어둡습니다 */
+.uk-panel.is-glow { outline: calc(var(--uk) * 0.14) solid var(--ui-glow); outline-offset: calc(var(--uk) * -0.3); }
+
+/* ── 버튼 ──
+   면은 패널보다 조금 밝은 돌(--ui-face), 테두리는 평소의 선, 위쪽 변에 가는 밝은 선 하나(광원 쪽 변의 밝은 선).
+   호버: 색을 바꾸지 않고 밝게만 / 누름: 바닥등의 틈처럼 가운데가 밝은 가로 띠 / 비활성: 흐리게 */
+.uk-btn {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--uk) * 0.6);
+  min-height: calc(var(--uk) * 4.4); padding: 0 calc(var(--uk) * 1.8);
+  background: var(--ui-face);
+  border: calc(var(--uk) * 0.14) solid var(--ui-line);
+  border-top-color: var(--ui-panel-top);
+  color: var(--ui-ink); font: inherit; font-size: calc(var(--uk) * 1.7); font-weight: 700;
+  cursor: pointer; pointer-events: auto;
+}
+.uk-btn:hover:not(:disabled), .uk-btn.is-hover { filter: brightness(1.35); }
+.uk-btn:active:not(:disabled), .uk-btn.is-pressed {
+  /* 가운데가 밝은 가로 띠(양 끝은 발광색, 가운데는 흰색에 가까운 색). 버튼의 아래쪽에 가늘게 */
+  background:
+    linear-gradient(90deg, var(--ui-glow), var(--ui-glow-core) 50%, var(--ui-glow)) center bottom calc(var(--uk) * 0.5) / 72% calc(var(--uk) * 0.34) no-repeat,
+    var(--ui-face);
+  filter: brightness(1.15);
+}
+.uk-btn:disabled, .uk-btn.is-disabled { opacity: 0.4; cursor: not-allowed; filter: none; }
+
+/* ── 슬롯(가방의 칸) ──
+   칸 사이는 가장 어두운 틈(--ui-gap). 격자의 바탕이 틈의 색이고 칸이 그 위에 놓입니다.
+   빈 슬롯(.empty)은 칸 안에 한 단계 어두운 네모(네모 안의 네모) */
+.uk-slots { display: inline-grid; gap: calc(var(--uk) * 0.5); padding: calc(var(--uk) * 0.5); background: var(--ui-gap); }
+.uk-slot {
+  position: relative; width: calc(var(--uk) * 5.2); height: calc(var(--uk) * 5.2);
+  background: var(--ui-face);
+  border-top: calc(var(--uk) * 0.14) solid var(--ui-panel-top);   /* 위쪽 변의 가는 밝은 선 */
+  display: flex; align-items: center; justify-content: center;
+}
+.uk-slot.empty::after { content: ""; position: absolute; inset: 22%; background: var(--ui-hole); }
+.uk-slot .uk-count {
+  position: absolute; right: calc(var(--uk) * 0.4); bottom: calc(var(--uk) * 0.2);
+  font-size: calc(var(--uk) * 1.6); font-weight: 800; color: var(--ui-ink);
+  text-shadow: 0 0 0.2vh var(--ui-outline), 0 0.1vh 0 var(--ui-outline);
+}
+.uk-slot svg, .uk-slot img { width: 62%; height: 62%; display: block; }
+/* 획득한 순간: 칸의 테두리에 발광선(면은 채우지 않습니다) */
+.uk-slot.is-glow { outline: calc(var(--uk) * 0.2) solid var(--ui-glow); outline-offset: calc(var(--uk) * -0.2); }
+
+/* ── 키캡 ── 직각 사각 + 선 테두리 + 위쪽 변의 가는 밝은 선. 누른 모습(.is-pressed)은 버튼과 같은 띠 */
+.uk-key {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: calc(var(--uk) * 3.2); height: calc(var(--uk) * 3.2); padding: 0 calc(var(--uk) * 0.8);
+  background: var(--ui-face);
+  border: calc(var(--uk) * 0.14) solid var(--ui-line);
+  border-top: calc(var(--uk) * 0.28) solid var(--ui-panel-top);
+  color: var(--ui-ink); font-size: calc(var(--uk) * 1.5); font-weight: 800;
+}
+.uk-key.is-pressed {
+  background:
+    linear-gradient(90deg, var(--ui-glow), var(--ui-glow-core) 50%, var(--ui-glow)) center bottom calc(var(--uk) * 0.3) / 70% calc(var(--uk) * 0.26) no-repeat,
+    var(--ui-face);
+  filter: brightness(1.15);
+}
+
+/* ── 꼬리표 ── 문 팻말형: 어두운 판 + 색 테두리 + 같은 색 글자. 색은 color로 줍니다(등급색, 방 종류 색, 평소에는 선의 색) */
+.uk-tag {
+  display: inline-flex; align-items: center; gap: calc(var(--uk) * 0.5);
+  padding: calc(var(--uk) * 0.3) calc(var(--uk) * 1.1);
+  background: var(--ui-panel);
+  border: calc(var(--uk) * 0.2) solid currentColor;
+  color: var(--ui-line); font-size: calc(var(--uk) * 1.6); font-weight: 800;
+}
+.uk-tag.is-hover { filter: brightness(1.35); }
+
+/* ── 원형 시계의 판 ── 원은 시계에만 씁니다. 가는 고리 + 굵은 고리 + 12등분 눈금(맵의 가운데 문양과 같은 문법).
+   그림은 SVG이고(구조는 tools/make-ui-kit.mjs의 clockHtml), 선의 색만 여기서 줍니다 */
+.uk-clock { width: calc(var(--uk) * 12); height: calc(var(--uk) * 12); position: relative; }
+.uk-clock svg { width: 100%; height: 100%; display: block; }
+.uk-clock .face { fill: var(--ui-panel); }
+.uk-clock .ring-thin { fill: none; stroke: var(--ui-trim); stroke-opacity: 0.55; }
+.uk-clock .ring-thick { fill: none; stroke: var(--ui-trim); stroke-opacity: 0.38; }
+.uk-clock .tick { stroke: var(--ui-trim); stroke-opacity: 0.75; }
+.uk-clock .fill { fill: none; stroke: var(--ui-danger); }          /* 남은 시간의 고리: 침식의 보라(신호색) */
+.uk-clock .time {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: calc(var(--uk) * 3); font-weight: 800; color: var(--ui-ink);
+  text-shadow: 0 0 0.2vh var(--ui-outline), 0 0.1vh 0 var(--ui-outline);
+}
+
+/* ── 진행 막대 ── 바닥등의 틈: 양 끝은 발광색, 가운데는 흰색에 가까운 색(가로 그러데이션). 빈 자리는 가장 어두운 틈 */
+.uk-bar { width: calc(var(--uk) * 30); height: calc(var(--uk) * 1.2); background: var(--ui-gap); border: calc(var(--uk) * 0.14) solid var(--ui-line); }
+.uk-bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--ui-glow), var(--ui-glow-core) 50%, var(--ui-glow)); }
+
+/* ── 아이콘 ── 선으로 그린 무채색 그림(SVG. src/ui/icons/). 색은 글자색을 따라갑니다. 역할 마크와 계열 아이콘이 같이 씁니다 */
+.uk-icon { display: inline-flex; width: calc(var(--uk) * 3); height: calc(var(--uk) * 3); color: var(--ui-ink); }
+.uk-icon svg { width: 100%; height: 100%; display: block; }
+.uk-icon.dim { color: var(--ui-dim); }

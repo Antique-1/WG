@@ -1,0 +1,5 @@
+<!-- 역할 마크: 공격 = 검(날이 위를 봄). 24 x 24, 선 굵기 2, 색은 쓰는 쪽의 글자색(currentColor) -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M12 2 L15 6 V15 H9 V6 Z"/>
+  <path d="M6 15 H18 M12 15 V21 M10 21 H14"/>
+</svg>
