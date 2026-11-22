@@ -131,7 +131,8 @@ function setupCamera() {
       //   세로: "벽에서 edge만큼 바깥의 바닥 점"이 화면의 맨 위(뒤쪽)·맨 아래(앞쪽)에 딱 걸리는 자리
       //   가로: 방의 절반 + edge − 화면의 가로 절반
       const edge = cfg.follow.edgeTiles * CONFIG.env.tileSize;
-      lookMinZ = solveLook(0, -roomInfo.halfH - edge, 1);
+      // (뒤쪽은 방이 backEdge를 따로 주면 그만큼까지 봅니다: 로비의 대문처럼 높은 문이 화면 위로 잘리지 않게)
+      lookMinZ = solveLook(0, -roomInfo.halfH - (roomInfo.backEdge || edge), 1);
       lookMaxZ = solveLook(0, roomInfo.halfH + edge, -1);
       lookMaxX = roomInfo.halfW + edge - halfViewWidth;
       lookMinX = -lookMaxX;
@@ -156,7 +157,8 @@ function setupCamera() {
 setupCamera();
 
 // 방이 새로 만들어졌을 때 room.js가 부릅니다. "방에 맞춤"일 때 이 크기에 맞춰 카메라를 다시 맞춥니다.
-//   info: { halfW, halfH 걸을 수 있는 범위의 절반 크기, topHeight 뒤쪽 벽에서 화면에 담을 높이(문틀 꼭대기) }
+//   info: { halfW, halfH 걸을 수 있는 범위의 절반 크기, topHeight 뒤쪽 벽에서 화면에 담을 높이(문틀 꼭대기),
+//           backEdge "캐릭터를 따라감"일 때 뒤쪽 벽 너머로 화면에 담는 거리(칸. 적지 않으면 follow.edgeTiles) }
 // 디버그용: 화면의 가로에 보이는 타일의 수를 step만큼 바꾸고(범위 안에서) 바뀐 값을 돌려줍니다
 export function changeViewTiles(step) {
   const cfg = CONFIG.camera.follow;

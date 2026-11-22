@@ -157,6 +157,15 @@ export function useFreeHit() {
 
 // ── 조건 ──
 
+// 지금 보스 판정으로 상대하고 있는 적(없으면 null). "지금 보스 판정인가"는 이 함수 하나로 묻습니다(디렉터, 2026-11-22).
+//   보스전: 보스 / 로비: 보스 판정 표적으로 놓인 허수아비(lobby.js가 적 항목에 bossJudge를 켜 둡니다)
+// 로비에서 허수아비를 때릴 때 "보스가 빈틈일 때" 같은 조건이 보스전과 같게 발동하게 하려는 것입니다. game.phase는 바꾸지 않습니다
+export function bossFoe() {
+  if (game.phase === "boss") return enemies[0] || null;
+  if (game.phase === "lobby") return enemies.find(function (e) { return e.bossJudge === true; }) || null;
+  return null;
+}
+
 // 지금 이 선택지의 조건이 맞는지. 맞으면 1, 아니면 0을 돌려줍니다.
 // 누적되는 선택지(onHit)는 지금 쌓인 횟수를 돌려줍니다. 그래서 "수치 × 이 값"이 지금의 효과입니다
 function activeAmount(perk) {
@@ -172,8 +181,8 @@ function activeAmount(perk) {
   if (perk.when === "onHurt") return buffOn;
   if (perk.when === "lowTime") return fighting && game.time <= cfg.lowTime ? 1 : 0;
   if (perk.when === "bossGap") {
-    const boss = enemies[0];
-    return game.phase === "boss" && boss && boss.gap ? 1 : 0;
+    const foe = bossFoe();   // 보스(보스전)나 허수아비(로비). 그 상대가 지금 빈틈 상태인지 봅니다
+    return foe && foe.gap ? 1 : 0;
   }
   return 0;
 }

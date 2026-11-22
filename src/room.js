@@ -49,8 +49,9 @@ function quadGeometry(quads) {
 //         테두리와 바닥의 빛은 그 문 뒤에 있는 방 종류의 색입니다. 열렸다는 것을 밝기가 아니라 색으로 알립니다
 //   x 문의 가로 위치 / wallZ 뒤쪽 벽의 앞면 / colorHex 방 종류 색
 // 로비의 출구도 이 함수를 씁니다(lobby.js. 만든 것을 로비의 그룹으로 옮겨 갑니다)
-export function makeDoorLook(x, wallZ, colorHex) {
-  const cfg = CONFIG.env.door;
+//   size  문의 크기를 따로 줄 때 { width, frameWidth, frameHeight }(로비의 보스 문 = 대문). 적지 않으면 env.door
+export function makeDoorLook(x, wallZ, colorHex, size) {
+  const cfg = size ? Object.assign({}, CONFIG.env.door, size) : CONFIG.env.door;
   const biome = CONFIG.env.biomes[CONFIG.env.biome];
   const half = cfg.width / 2;
   const top = cfg.frameHeight - cfg.frameWidth;      // 문틀의 윗틀 아래 = 문이 뚫린 높이

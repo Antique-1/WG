@@ -8,8 +8,9 @@
 //   npm run frames -- v2      → 판 번호를 바꿔서 새로 찍습니다(이미 있는 판은 덮어쓰지 않게 번호를 올려 씁니다)
 //   npm run frames -- v1 lobby            → 로비만 찍습니다(바이옴의 기준 화면은 건드리지 않습니다): frame_lobby_v1.png, frame_lobby_v1_after.png
 //   npm run frames -- v1 lobby patterns   → 로비의 외곽 띠 무늬를 바꿔 가며 견줄 화면도 찍습니다(docs/style/compare/lobby_pattern_<무늬>.png)
-//   로비(2026-11-22): 바이옴을 다 찍은 뒤에 로비도 찍습니다. frame_lobby_<판>.png = 판 시작 전(출구에 첫 바이옴의 빛),
-//   frame_lobby_<판>_after.png = 파밍 후(출구에 보스 방의 빛, 캐릭터 거치대 잠김)
+//   로비(2026-11-22): 바이옴을 다 찍은 뒤에 로비도 찍습니다. frame_lobby_<판>.png = 판 시작 전(탑 입구 열림, 보스 문 봉인),
+//   frame_lobby_<판>_after.png = 파밍 후(탑 입구 닫힘, 보스 문 열림, 캐릭터 거치대 잠김).
+//   로비가 화면보다 커서 상태마다 _bossgate(보스 문 앞), _towergate(탑 입구 앞) 두 장을 더 찍습니다
 //
 // 고정하는 것(같은 코드라면 언제 찍어도 같은 장면이 나오게)
 //   창 크기 1920 × 1080, 화면 배율(deviceScaleFactor) 1
@@ -51,7 +52,7 @@ const SCENE = {
   doorKinds: ["elite", "normal"],   // 문 뒤의 방 종류를 직접 정합니다(난수에 맡기지 않습니다).
                               // Three.js가 물체를 만들 때마다 고유 번호를 Math.random으로 만들기 때문에, 게임이 로비에서 미리 만들어 둔 것이
                               // 하나만 달라져도 그 뒤에 뽑히는 문의 종류가 달라집니다(2026-11-22에 로비 아트를 넣으면서 실제로 달라졌습니다)
-  lobbyPlayer: { x: 0.2, z: 1.2 },   // 로비에서 캐릭터를 세우는 자리(시설 넷과 출구가 한 화면에 들어오는 자리)
+  lobbyPlayer: { x: 0, z: 2 },   // 로비에서 캐릭터를 세우는 자리(방의 좌표. 홀의 가운데쯤: 위의 보스 문과 아래의 탑 입구가 같이 보이는 자리)
 };
 
 // 페이지가 열리기 전에 넣는 코드: Math.random을 시드 난수(mulberry32)로 바꿉니다
@@ -190,10 +191,28 @@ async function main() {
       }, { stage: stage, pattern: pattern || null, at: SCENE.lobbyPlayer });
       await page.waitForTimeout(SCENE.settle);
     };
-    await setLobby("start");
-    await shoot("frame_lobby_" + VERSION + ".png");
-    await setLobby("after");
-    await shoot("frame_lobby_" + VERSION + "_after.png");
+    // 로비는 화면보다 커서(2026-11-22 세로 축 배치) 상태마다 세 장을 찍습니다: 홀의 가운데 / 보스 문 앞(통로) / 탑 입구 앞
+    const moveTo = async function (x, z) {
+      await page.evaluate(async function (at) {
+        const { player } = await import("/src/player.js");
+        player.position.set(at.x, 0, at.z);
+        player.rotation.y = 0;
+      }, { x: x, z: z });
+      await page.waitForTimeout(SCENE.settle);
+    };
+    for (const stage of ["start", "after"]) {
+      const tail = stage === "after" ? "_after" : "";
+      await setLobby(stage);
+      await shoot("frame_lobby_" + VERSION + tail + ".png");
+      const spots = await page.evaluate(async function () {
+        const { lobbySpots } = await import("/src/lobby.js");
+        return lobbySpots();
+      });
+      await moveTo(spots.bossGate.x, spots.bossGate.z + 2.5);
+      await shoot("frame_lobby_" + VERSION + tail + "_bossgate.png");
+      await moveTo(spots.towerGate.x, spots.towerGate.z - 1.5);
+      await shoot("frame_lobby_" + VERSION + tail + "_towergate.png");
+    }
     if (PATTERNS) {
       mkdirSync(COMPARE_DIR, { recursive: true });
       for (const pattern of ["meander", "diamond"]) {

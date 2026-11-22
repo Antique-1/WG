@@ -277,10 +277,11 @@ function addBrazier(x, wallZ, index) {
 
 // 화로가 걸리는 가로 자리들: 문마다 양옆에 하나씩, 문이 없는 방(보스 방)은 벽의 좌우에 하나씩. 이 바이옴이 화로를 쓰지 않으면 빈 목록.
 // 바닥 타일의 조명 계산(roomart.js)도 같은 자리를 써야 해서 따로 떼어 둡니다
-export function brazierSpots(halfW, doorXs) {
+//   doorSize  문의 크기를 따로 줄 때(로비의 보스 문). 적지 않으면 env.door
+export function brazierSpots(halfW, doorXs, doorSize) {
   if (!(biome().lights || []).includes("brazier")) return [];
   const cfg = CONFIG.env.lightTypes.brazier;
-  const door = CONFIG.env.door;
+  const door = doorSize || CONFIG.env.door;
   const side = door.width / 2 + door.frameWidth + cfg.doorGap;   // 문 가운데에서 화로까지
   const limit = halfW - 0.8;                                      // 방의 귀퉁이에 박히지 않게
   let xs = [];
@@ -313,7 +314,7 @@ export function buildLights(options) {
   setAmbientTint(current.lightColor, CONFIG.env.lighting.ambientTint);
   bodyMaterial.color.set(current.wall).multiplyScalar(0.45);   // 벽보다 어두운 색(벽 앞에서 윤곽이 보이게)
 
-  brazierSpots(options.halfW, options.doorXs).forEach(function (x, index) { addBrazier(x, -options.halfH, index); });
+  brazierSpots(options.halfW, options.doorXs, options.door).forEach(function (x, index) { addBrazier(x, -options.halfH, index); });
 
   for (const light of pointLights) light.intensity = 0;
   applyPower();

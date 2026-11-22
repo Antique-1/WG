@@ -67,6 +67,11 @@ function palette() {
   return CONFIG.env.biomes[CONFIG.env.biome];
 }
 
+// 지금 방의 문 크기. 보통은 CONFIG.env.door이고, 방을 만드는 쪽이 따로 준 값이 있으면 그것을 씁니다(로비의 보스 문 = 대문)
+function doorSize() {
+  return floorInfo && floorInfo.door ? floorInfo.door : CONFIG.env.door;
+}
+
 // 화면에 보이는 밝기 v(0 ~ 1)를 계산용 밝기로 바꿉니다(색끼리 곱할 때는 계산용 값을 써야 합니다)
 function toLinear(v) {
   return new THREE.Color().setRGB(v, v, v, THREE.SRGBColorSpace).r;
@@ -352,7 +357,7 @@ function floorSources() {
   const t = CONFIG.env.tileSize;
   const info = floorInfo;
   const sources = [];
-  for (const x of brazierSpots(info.halfW, info.doorXs)) {
+  for (const x of brazierSpots(info.neck ? info.neck.halfW : info.halfW, info.doorXs, doorSize())) {
     sources.push({ kind: "torch", type: "point", x: x, z: -info.halfH, power: cfg.torch.power, range: cfg.torch.range * t });
   }
   for (const p of info.pillars) {
@@ -380,6 +385,10 @@ function floorSources() {
 function lampSpots() {
   if (!floorInfo) return [];
   if (floorInfo.lamps) return floorInfo.lamps;
+  if (floorInfo.lampList) {
+    floorInfo.lamps = floorInfo.lampList;   // 방을 만드는 쪽이 자리를 직접 정해 준 경우(로비: 벽의 모양이 네모가 아니라서)
+    return floorInfo.lamps;
+  }
   const cfg = CONFIG.env.floorLamp;
   const counts = floorInfo.lampCounts || cfg.counts;   // 벽마다의 개수. 방을 만드는 쪽이 따로 주면 그것(로비)
   const lamps = [];
@@ -826,13 +835,43 @@ function addEdgeGlow(halfW, halfH) {
   const lightAt = function (x, z) { return Math.min(1, fieldAt(x, z) * cfg.response); };
   const glowOn = cfg.response > 0;
 
-  // 네 변. along: 변이 뻗은 방향 / outer, inner: 띠의 바깥·안쪽 가장자리의 자리 / reach: 변의 무늬가 놓이는 범위(±)
-  const sides = [
-    { along: "x", outer: -c, inner: -d, reach: b },   // 뒤쪽
-    { along: "x", outer: c, inner: d, reach: b },     // 앞쪽
-    { along: "z", outer: -a, inner: -b, reach: d },   // 왼쪽
-    { along: "z", outer: a, inner: b, reach: d },     // 오른쪽
-  ];
+  // 띠의 변들. along: 변이 뻗은 방향 / outer, inner: 띠의 바깥(벽 쪽)·안쪽 가장자리의 자리 / from, to: 변의 무늬가 놓이는 범위
+  // 귀퉁이들. (ox, oz): 벽 쪽 귀퉁이 / (ix, iz): 방 안쪽을 향한 귀퉁이
+  const sides = [];
+  const cornerSpots = [];
+  const neck = floorInfo ? floorInfo.neck : null;
+  if (!neck) {
+    // 네모난 방(탑의 방): 네 변과 네 귀퉁이
+    sides.push({ along: "x", outer: -c, inner: -d, from: -b, to: b });   // 뒤쪽
+    sides.push({ along: "x", outer: c, inner: d, from: -b, to: b });     // 앞쪽
+    sides.push({ along: "z", outer: -a, inner: -b, from: -d, to: d });   // 왼쪽
+    sides.push({ along: "z", outer: a, inner: b, from: -d, to: d });     // 오른쪽
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) cornerSpots.push({ ox: sx * a, oz: sz * c, ix: sx * b, iz: sz * d });
+    }
+  } else {
+    // 뒤쪽이 좁은 통로로 이어지는 방(로비): 띠가 벽을 따라 ㅗ 모양으로 돕니다
+    const zn = -halfH + neck.depth;        // 홀의 위쪽 벽(통로가 시작되는 선)
+    const na = neck.halfW - cfg.offset;    // 통로의 띠: 바깥 가장자리(가로 절반)
+    const nb = na - size;                  // 통로의 띠: 안쪽 가장자리
+    const hc = zn + cfg.offset;            // 홀 위쪽 띠: 벽 쪽 가장자리
+    const hd = hc + size;                  // 홀 위쪽 띠: 안쪽 가장자리
+    sides.push({ along: "x", outer: -c, inner: -d, from: -nb, to: nb });   // 통로의 끝(뒤쪽 벽)
+    sides.push({ along: "x", outer: c, inner: d, from: -b, to: b });       // 앞쪽
+    for (const sx of [-1, 1]) {
+      sides.push({ along: "z", outer: sx * a, inner: sx * b, from: hd, to: d });                              // 홀의 좌우
+      sides.push({ along: "x", outer: hc, inner: hd, from: sx < 0 ? -b : na, to: sx < 0 ? -na : b });         // 홀의 위쪽(통로 양옆의 벽 앞)
+      sides.push({ along: "z", outer: sx * na, inner: sx * nb, from: -d, to: hc });                           // 통로의 좌우
+      cornerSpots.push({ ox: sx * a, oz: c, ix: sx * b, iz: d });         // 앞쪽 귀퉁이
+      cornerSpots.push({ ox: sx * a, oz: hc, ix: sx * b, iz: hd });       // 홀 위쪽의 귀퉁이
+      cornerSpots.push({ ox: sx * na, oz: -c, ix: sx * nb, iz: -d });     // 통로 끝의 귀퉁이
+      cornerSpots.push({ ox: sx * na, oz: hc, ix: sx * nb, iz: hd });     // 통로 입구의 꺾인 귀퉁이
+    }
+  }
+  // 방을 가로지르는 구획 띠(로비): 외곽 띠와 같은 폭과 무늬의 곧은 띠. 좌우 띠의 안쪽 가장자리 사이에 놓입니다
+  for (const line of floorInfo ? floorInfo.bandLines : []) {
+    sides.push({ along: "x", outer: line.z - size / 2, inner: line.z + size / 2, from: -b, to: b });
+  }
   const point = function (side, t, across) { return side.along === "x" ? [t, across] : [across, t]; };
   // 변 위의 네모 한 장. 그림의 세로(v)는 띠의 폭 방향입니다: 0이 바깥 가장자리, 1이 안쪽 가장자리. s0, s1은 양 끝의 밝기
   const sideQuad = function (side, t0, t1, u0, u1, s0, s1) {
@@ -858,7 +897,7 @@ function addEdgeGlow(halfW, halfH) {
   for (const side of sides) {
     // 변을 무늬로 채웁니다. 무늬가 귀퉁이에서 어색하게 잘리지 않게 마디 수를 무늬가 정한 꼴(정수, 또는 정수 + 반)로 맞추고
     // 무늬가 정한 자리에서 시작합니다. 변의 길이에 딱 맞지 않는 만큼은 무늬가 조금 늘거나 줄어듭니다(patterns.js의 start, extra, stretch)
-    const length = side.reach * 2;
+    const length = side.to - side.from;
     const count = Math.max(textures.extra || 1, Math.round(length / period - textures.extra) + textures.extra);
     const step = length / count;   // 이 변에서의 한 마디의 길이
     // 바탕: 무늬와 같은 방식으로 4분의 1 마디씩 끊어 판을 만들고, 판의 양 끝에서 그 자리(띠의 폭 한가운데)가 받은 빛으로 칠합니다.
@@ -866,8 +905,8 @@ function addEdgeGlow(halfW, halfH) {
     const baseMiddle = (side.outer + side.inner) / 2;
     const basePieces = Math.ceil(count * 4);
     for (let k = 0; k < basePieces; k++) {
-      const t0 = -side.reach + (k / 4) * step;
-      const t1 = -side.reach + Math.min(count, (k + 1) / 4) * step;
+      const t0 = side.from + (k / 4) * step;
+      const t1 = side.from + Math.min(count, (k + 1) / 4) * step;
       const s0 = [point(side, t0, baseMiddle)];
       const s1 = [point(side, t1, baseMiddle)];
       const v0 = baseVertex(point(side, t0, side.outer), s0);
@@ -877,7 +916,7 @@ function addEdgeGlow(halfW, halfH) {
       baseIndices.push(v0, v1, v2, v0, v2, v3);
     }
     if (!glowOn) {
-      carvedQuads.push(sideQuad(side, -side.reach, side.reach, textures.start, textures.start + count, 1, 1));
+      carvedQuads.push(sideQuad(side, side.from, side.to, textures.start, textures.start + count, 1, 1));
       continue;
     }
     // 빛을 받는 정도는 자리마다 다르므로 4분의 1 마디씩 끊어 판을 만들고, 판의 양 끝에 그 자리의 값을 밝기로 줍니다.
@@ -887,8 +926,8 @@ function addEdgeGlow(halfW, halfH) {
     for (let k = 0; k < pieces; k++) {
       const i0 = k / 4;
       const i1 = Math.min(count, (k + 1) / 4);
-      const t0 = -side.reach + i0 * step;
-      const t1 = -side.reach + i1 * step;
+      const t0 = side.from + i0 * step;
+      const t1 = side.from + i1 * step;
       const p0 = point(side, t0, middle);
       const p1 = point(side, t1, middle);
       const s0 = lightAt(p0[0], p0[1]);
@@ -901,21 +940,21 @@ function addEdgeGlow(halfW, halfH) {
   // 그림의 (0, 0)이 방의 바깥 귀퉁이, (1, 1)이 방 안쪽을 향한 귀퉁이가 되도록 입힙니다(귀퉁이마다 그림이 뒤집혀 놓입니다)
   const cornerQuads = [];
   const cornerGlowQuads = [];
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const corners = [[sx * a, sz * c], [sx * b, sz * c], [sx * b, sz * d], [sx * a, sz * d]];
-      const uvs = [[0, 0], [1, 0], [1, 1], [0, 1]];
-      // 귀퉁이의 바탕: 정사각형을 바깥 귀퉁이에서 안쪽 귀퉁이로 가는 대각선으로 나눈 삼각형 둘(액자의 모서리 이음처럼).
-      // 가로 변과 맞닿은 쪽은 그 변의 끝과 같은 색, 세로 변과 맞닿은 쪽은 그 변의 끝과 같은 색이라 변과 귀퉁이 사이에 색이 끊기지 않습니다
-      const cornerCenter = [[sx * (a + b) / 2, sz * (c + d) / 2]];
-      const fromRow = [[sx * b, sz * (c + d) / 2]];   // 가로 변(뒤쪽·앞쪽)의 끝에서 빛을 잰 자리
-      const fromColumn = [[sx * (a + b) / 2, sz * d]];   // 세로 변(좌우)의 끝에서 빛을 잰 자리
-      baseIndices.push(baseVertex(corners[0], cornerCenter), baseVertex(corners[1], fromRow), baseVertex(corners[2], fromRow));
-      baseIndices.push(baseVertex(corners[0], cornerCenter), baseVertex(corners[2], fromColumn), baseVertex(corners[3], fromColumn));
-      const s = glowOn ? lightAt(sx * (a + b) / 2, sz * (c + d) / 2) : 0;
-      if (s < 1) cornerQuads.push({ corners: corners, uvs: uvs, shades: [1 - s, 1 - s, 1 - s, 1 - s] });
-      if (s >= 0.01) cornerGlowQuads.push({ corners: corners, uvs: uvs, shades: [s, s, s, s] });
-    }
+  for (const spot of cornerSpots) {
+    const midX = (spot.ox + spot.ix) / 2;
+    const midZ = (spot.oz + spot.iz) / 2;
+    const corners = [[spot.ox, spot.oz], [spot.ix, spot.oz], [spot.ix, spot.iz], [spot.ox, spot.iz]];
+    const uvs = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    // 귀퉁이의 바탕: 정사각형을 바깥 귀퉁이에서 안쪽 귀퉁이로 가는 대각선으로 나눈 삼각형 둘(액자의 모서리 이음처럼).
+    // 가로 변과 맞닿은 쪽은 그 변의 끝과 같은 색, 세로 변과 맞닿은 쪽은 그 변의 끝과 같은 색이라 변과 귀퉁이 사이에 색이 끊기지 않습니다
+    const cornerCenter = [[midX, midZ]];
+    const fromRow = [[spot.ix, midZ]];      // 가로 변(뒤쪽·앞쪽)의 끝에서 빛을 잰 자리
+    const fromColumn = [[midX, spot.iz]];   // 세로 변(좌우)의 끝에서 빛을 잰 자리
+    baseIndices.push(baseVertex(corners[0], cornerCenter), baseVertex(corners[1], fromRow), baseVertex(corners[2], fromRow));
+    baseIndices.push(baseVertex(corners[0], cornerCenter), baseVertex(corners[2], fromColumn), baseVertex(corners[3], fromColumn));
+    const s = glowOn ? lightAt(midX, midZ) : 0;
+    if (s < 1) cornerQuads.push({ corners: corners, uvs: uvs, shades: [1 - s, 1 - s, 1 - s, 1 - s] });
+    if (s >= 0.01) cornerGlowQuads.push({ corners: corners, uvs: uvs, shades: [s, s, s, s] });
   }
 
   // 바탕을 장면에 넣고 지금의 빛으로 칠합니다
@@ -1095,7 +1134,7 @@ function addWallLight(halfW, halfH, doorXs, wallColor) {
   };
 
   // 뒤쪽 벽: 문과 문틀의 자리를 뺀 구간마다
-  const door = CONFIG.env.door;
+  const door = doorSize();
   const gap = door.width / 2 + door.frameWidth;
   const spans = [];
   let from = -halfW;
@@ -1140,7 +1179,7 @@ function addWallLight(halfW, halfH, doorXs, wallColor) {
 //   좌우 벽은 뒤쪽 끝에서 앞쪽 끝까지 통으로 서서 네 귀퉁이를 맡습니다(앞쪽 끝의 단면이 보여서 벽의 높이가 읽힙니다)
 function addWalls(halfW, halfH, doorXs) {
   const cfg = CONFIG.env.wall;
-  const door = CONFIG.env.door;
+  const door = doorSize();
   const t = cfg.thickness;
   const faceW = halfW;                        // 좌우 벽의 안쪽 면이 바닥과 만나는 선 = 걸을 수 있는 범위의 가장자리
   const topW = faceW + cfg.sideLean;          // 좌우 벽의 안쪽 면의 꼭대기(윗면의 안쪽 끝)
@@ -1154,8 +1193,24 @@ function addWalls(halfW, halfH, doorXs) {
   addSideWall(boxes, -1, faceW, cfg.sideLean, t, cfg.height, -outerH, outerH, wallTop, wallSide);
   addSideWall(boxes, 1, faceW, cfg.sideLean, t, cfg.height, -outerH, outerH, wallTop, wallSide);
 
-  // 앞쪽 턱(카메라 쪽): 시야를 가리지 않게 낮게
-  addBox(boxes, -faceW, faceW, 0, cfg.frontHeight, halfH, outerH, wallTop, wallSide);
+  // 앞쪽 턱(카메라 쪽): 시야를 가리지 않게 낮게. 트인 곳(frontGap. 로비의 탑 입구)이 있으면 그 자리를 비우고 두 토막으로 세웁니다
+  const frontGap = floorInfo ? floorInfo.frontGap : null;
+  if (frontGap) {
+    addBox(boxes, -faceW, frontGap.x0, 0, cfg.frontHeight, halfH, outerH, wallTop, wallSide);
+    addBox(boxes, frontGap.x1, faceW, 0, cfg.frontHeight, halfH, outerH, wallTop, wallSide);
+  } else {
+    addBox(boxes, -faceW, faceW, 0, cfg.frontHeight, halfH, outerH, wallTop, wallSide);
+  }
+
+  // 뒤쪽의 좁은 통로(neck. 로비): 통로 양옆을 벽 덩어리로 막습니다. 통로 쪽 면은 좌우 벽처럼 기울어 있고(화면에서 벽면이 보이게),
+  // 바깥으로는 좌우 벽의 바깥 면까지 꽉 찹니다. 덩어리의 카메라 쪽 단면이 홀의 위쪽 벽이 됩니다
+  const neck = floorInfo ? floorInfo.neck : null;
+  if (neck) {
+    const zn = -halfH + neck.depth;
+    const thick = faceW + t - neck.halfW;
+    addSideWall(boxes, -1, neck.halfW, cfg.sideLean, thick, cfg.height, -outerH, zn, wallTop, wallSide);
+    addSideWall(boxes, 1, neck.halfW, cfg.sideLean, thick, cfg.height, -outerH, zn, wallTop, wallSide);
+  }
 
   // 뒤쪽 벽: 문 자리(문짝 + 양쪽 문틀)를 비우고 나머지를 채웁니다.
   // 좌우로는 기운 벽의 꼭대기 선까지 뻗어서, 기운 벽면 위쪽의 빈 삼각형을 메웁니다
@@ -1185,8 +1240,10 @@ function addWalls(halfW, halfH, doorXs) {
   // 가로는 걸을 수 있는 범위까지만 깝니다(좌우 벽의 바깥으로 삐져나와 벽 뒤에 다른 것이 보이지 않게)
   baseMaterial.color.copy(shade(palette().floor, cfg.baseShade));
   const base = new THREE.Mesh(unitPlane, baseMaterial);
-  base.scale.set(halfW * 2, 1, outerH * 2);
-  base.position.y = Y_BASE;
+  // 앞쪽 턱에 트인 곳이 있으면 앞쪽은 걸을 수 있는 범위까지만 깝니다(트인 곳 아래로 내려가는 계단을 덮지 않게)
+  const baseFront = frontGap ? halfH : outerH;
+  base.scale.set(halfW * 2, 1, outerH + baseFront);
+  base.position.set(0, Y_BASE, (baseFront - outerH) / 2);
   artGroup.add(base);
 
   addContactShadow(halfW, halfH);
@@ -1369,6 +1426,12 @@ export function clearRoomArt() {
 //   lights      덧붙이는 광원 [{ x, z, power 세기, range 닿는 거리(타일 칸) }]. 바닥 타일, 벽 밑동, 외곽 띠가 이 빛을 같이 받습니다
 //   lampCounts  벽마다의 바닥등 개수 { back, side, front }. 적지 않으면 env.floorLamp.counts
 //   emblem      false면 가운데 문양을 그리지 않습니다
+//   neck        뒤쪽의 좁은 통로 { halfW 통로의 가로 절반, depth 통로의 깊이 }. 방의 뒤쪽 depth칸은 가로가 halfW × 2로 좁아지고
+//               그 양옆은 벽 덩어리로 막힙니다(충돌은 방을 만드는 쪽이 따로 막습니다). 문과 화로는 통로의 끝에 놓이고 외곽 띠가 벽을 따라 돕니다
+//   frontGap    앞쪽 턱의 트인 곳 { x0, x1 }
+//   lamps       바닥등의 자리를 직접 정한 목록 [{ x, z, fx, fz 방 안쪽을 향한 방향 }]. 주면 lampCounts 대신 이것을 씁니다
+//   bandLines   방을 가로지르는 구획 띠 [{ z }]. 외곽 띠와 같은 폭과 무늬
+//   door        문의 크기를 따로 줄 때 { width, frameWidth, frameHeight }(적지 않은 값은 env.door). 문틀과 화로의 자리가 이 크기를 따릅니다
 //   baseLight   방 전체에 고르게 깔리는 기본 밝기(받은 빛에 더하는 값. env.floorLight.floorAt과 같으면 빛이 안 닿는 곳이 기본 바닥색). 적지 않으면 0
 export function buildRoomArt(options) {
   clearRoomArt();
@@ -1384,6 +1447,8 @@ export function buildRoomArt(options) {
     halfW: halfW, halfH: halfH, doorXs: options.doorXs || [], pillars: options.pillars || [],
     kind: options.kind, seed: options.seed, nx: nx, nz: nz,
     extraLights: options.lights || [], lampCounts: options.lampCounts || null, baseLight: options.baseLight || 0,
+    neck: options.neck || null, frontGap: options.frontGap || null, lampList: options.lamps || null, bandLines: options.bandLines || [],
+    door: options.door ? Object.assign({}, CONFIG.env.door, options.door) : null,
   };
   floorEdgeMesh = null;   // 그전 방의 것은 clearRoomArt가 이미 치웠습니다
   placeFloor(nx, nz, options.seed);
@@ -1391,7 +1456,8 @@ export function buildRoomArt(options) {
   addFloorLamps();                  // 벽 밑동의 바닥등과 거기서 퍼지는 빛
   addEdgeGlow(halfW, halfH);   // 외곽 타일의 빛(유지하는 요소)
   // 바이옴의 광원(화로, 기둥 위의 불꽃)과 환경광 색조
-  buildLights({ halfW: halfW, halfH: halfH, doorXs: options.doorXs || [], pillars: options.pillars || [] });
+  // (통로가 있으면 화로는 통로의 폭 안에 겁니다)
+  buildLights({ halfW: floorInfo.neck ? floorInfo.neck.halfW : halfW, halfH: halfH, doorXs: options.doorXs || [], pillars: options.pillars || [], door: doorSize() });
   if (options.emblem !== false) addEmblem(options.kind);
   addShadowCatcher(halfW, halfH);   // 캐릭터의 그림자는 벽 면까지만 받습니다
   addPillars(options.pillars);
