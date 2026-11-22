@@ -67,6 +67,10 @@ function neonSvg(c, core, rarity) {
     svg += '<g class="pcCrack" clip-path="url(#' + id + 'c)"><path d="' + CRACKS + '" fill="none" stroke="' + c + '" stroke-width="5" filter="url(#' + id + 'b)" opacity=".9"/>' +
       '<path d="' + CRACKS + '" fill="none" stroke="' + core + '" stroke-width="1.4"/></g>';
   }
+  // 꺼진 네온관: 켜지기 전에도 홈 안에 보이는 어두운 관(켜지면 같은 굵기의 켜진 관이 그 위를 덮습니다)
+  const off = CONFIG.ui.perkCard.tubeOff;
+  svg += '<path d="' + GROOVE + '" fill="none" stroke="' + off.tube + '" stroke-width="2.8" stroke-linejoin="miter" stroke-linecap="square"/>';
+  svg += '<path d="' + GROOVE + '" fill="none" stroke="' + off.line + '" stroke-width="0.7" stroke-linejoin="miter" stroke-linecap="square"/>';
   // 네온 3겹: 번짐(석판 영역으로 자름) → 관 → 심지
   svg += '<g class="pcIgnite">';
   svg += '<g clip-path="url(#' + id + 'c)"><path class="pcHalo" d="' + GROOVE + '" fill="none" stroke="' + c + '" stroke-width="9" filter="url(#' + id + 'b)"/></g>';
@@ -129,7 +133,8 @@ export function revealTimes(index, rarity, mode, blocks) {
 }
 
 // 카드 한 장의 HTML. choice: { perk, rarity }, index: 놓이는 차례(점등의 엇갈림),
-// mode: 등장 연출. "full" 전체(안쪽 면이 네온과 같이 깜빡이며 밝아진 뒤 내용이 위에서 아래로) / "quick" 짧게(밝아지기만) / "none" 없음(켜진 상태로 바로)
+// mode: 등장 연출. "full" 전체(안쪽 면의 배경이 네온과 같이 깜빡이며 밝아진 뒤 내용이 위에서 아래로) / "quick" 짧게(배경이 밝아지며 내용이 한꺼번에) / "none" 없음(켜진 상태로 바로)
+// 어느 쪽이든 네온이 켜지기 전에는 석판 틀, 꺼진 네온관, 어두운 안쪽 면의 배경만 보이고 글자는 보이지 않습니다
 export function perkCardHtml(choice, index, mode) {
   const perk = choice.perk;
   const grade = CONFIG.grades[choice.rarity];
@@ -145,7 +150,7 @@ export function perkCardHtml(choice, index, mode) {
   const times = revealTimes(index, choice.rarity, mode, blocks);
   // 네온(pcIgnite)과 안쪽 면의 빛 반응(pcLit)이 같은 값(--igniteAt, --igniteTime)을 써서 박자가 어긋나지 않습니다
   let style = "--c:" + grade.css + ";--core:" + core + ";--spill:" + rgba(grade.css, 0.14) +
-    ";--igniteAt:" + times.igniteAt.toFixed(3) + "s;--igniteTime:" + card.igniteTime + "s;--pcDark:" + text.dark +
+    ";--igniteAt:" + times.igniteAt.toFixed(3) + "s;--igniteTime:" + card.igniteTime + "s;--pcShade:" + (1 - text.dark).toFixed(3) +
     ";--trAt:" + times.textAt.toFixed(3) + "s;--trStagger:" + text.stagger + "s;--trBlock:" + text.block + "s;--trRise:" + text.rise + ";--trQuick:" + text.quick +
     "s;--pipAt:" + times.done.toFixed(3) + "s";
   if (mythic) {
