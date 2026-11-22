@@ -4,7 +4,7 @@ import { randInt, disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
 import { game, enemies } from "./state.js";
 import { getStat, ownedAreas, setValue, onAttackStart, onAttackEnd } from "./perk.js";
-import { getDamage, getAttackInterval, getAttackRange, getAttackArc, getCritMult, getCritChance, getKnockback } from "./progress.js";
+import { getDamage, getAttackInterval, getAttackRange, getAttackArc, getCritMult, getCritChance, getKnockback, getCharacter } from "./progress.js";
 import { player, showSwing } from "./player.js";
 import { removeEnemy } from "./enemy.js";
 import { spawnDrops, spawnTickets } from "./drop.js";
@@ -142,10 +142,25 @@ export function updateAreaFx(rawDt) {
 
 // ── 공격 ──
 
+// 이번 공격 뒤에 다음 공격까지 기다리는 시간(초).
+// 보통은 공격 간격 그대로입니다. 연타(캐릭터 설정의 burst)가 있으면 몇 대를 빠르게 이어 치고 잠깐 쉬는 리듬이 됩니다:
+// 묶음 안에서는 간격 × quick, 묶음의 마지막 대 뒤에는 그만큼 길게 쉬어서 평균은 공격 간격과 같습니다(쉬지 않고 때릴 때의 초당 피해가 그대로)
+function nextAttackWait() {
+  const interval = getAttackInterval();
+  const burst = getCharacter().burst;
+  if (!burst) return interval;
+  // 한동안 공격을 쉬었으면 새 묶음의 첫 대부터
+  if (game.sinceAttack > burst.resetGap + interval) game.burstCount = 0;
+  game.burstCount = (game.burstCount % burst.hits) + 1;
+  const last = game.burstCount >= burst.hits;   // 묶음의 마지막 대인지
+  return interval * (last ? burst.hits - (burst.hits - 1) * burst.quick : burst.quick);
+}
+
 export function attack() {
   // 대기 시간을 새로 재되, 프레임 도중에 이미 지나간 자투리(0 이하인 attackCd)를 빼고 시작합니다.
   // 이렇게 해야 평균 공격 간격이 화면 주사율과 관계없이 설정값과 같아집니다(이유는 player.js의 updatePlayer)
-  game.attackCd = Math.min(game.attackCd, 0) + getAttackInterval();
+  game.attackCd = Math.min(game.attackCd, 0) + nextAttackWait();
+  game.sinceAttack = 0;
   showSwing(getAttackRange(), getAttackArc());   // 지금의 공격 거리와 각도대로 궤적을 보여 줌
   // (효과음 자리) 공격을 휘둘렀을 때
 

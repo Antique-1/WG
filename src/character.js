@@ -23,7 +23,7 @@ function cardHtml(id, records) {
   html += "<strong>" + c.name + "</strong>";
   html += '<span class="family" style="color:' + color + '">' + c.desc + "</span>";
   html += '<span class="desc">공격 거리 ' + c.attackRange + "칸 · 각도 " + c.attackArcDeg + "도<br>" +
-          "간격 " + c.attackCooldown + "초 · 한 대 " + damage + "<br>" +
+          (c.burst ? c.burst.hits + "연타 · 평균 간격 " : "간격 ") + c.attackCooldown + "초 · 한 대 " + damage + "<br>" +
           "구르기 쿨타임 " + c.rollCooldown + "초</span>";
   if (unlocked) {
     html += '<span class="own">' + record.runs + "판 · 보스 처치 " + record.clears + "번<br>" +

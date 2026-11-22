@@ -73,6 +73,8 @@ function initialGame() {
 
     // 전투 연출용 타이머들
     attackCd: 0,
+    burstCount: 0,      // 연타(두 대씩 끊어 치기)에서 지금 묶음의 몇 번째 대까지 쳤는지(combat.js)
+    sinceAttack: 0,     // 마지막 공격부터 흐른 시간(초). 오래 쉬었으면 다음 공격은 새 묶음의 첫 대부터입니다
     invuln: 0,
     hitStop: 0,         // 타격 순간 잠깐 멈추는 시간
     shake: 0,           // 화면 흔들림 세기

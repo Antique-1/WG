@@ -124,6 +124,7 @@ export function updatePlayer(dt) {
   // 준비가 됐는데 공격하지 않고 넘어간 프레임의 자투리는 버립니다(else). 쌓아 두면 쉬었다가 누를 때 연달아 나가게 됩니다
   if (game.attackCd > 0) game.attackCd -= dt;
   else game.attackCd = 0;
+  game.sinceAttack += dt;   // 마지막 공격부터 흐른 시간(연타의 묶음을 새로 시작할지 정하는 데 씁니다. combat.js)
   game.invuln = Math.max(0, game.invuln - dt);
   game.roll = Math.max(0, game.roll - dt);
   game.rollInvuln = Math.max(0, game.rollInvuln - dt);
