@@ -5,7 +5,8 @@
 //   node tools/capture-hud.mjs before   → hud_<장면>_before.png
 //   node tools/capture-hud.mjs after    → hud_<장면>_after.png
 // 장면
-//   farm_blue, farm_teal, farm_green  탑의 세 바이옴: 가방에 재화가 들어 있고 문이 열려 있습니다(문 위 팻말)
+//   farm_start                        방에 들어선 순간: 문이 닫혀 있고 문 옆의 화로가 꺼져 있습니다
+//   farm_blue, farm_teal, farm_green  탑의 세 바이옴: 가방에 재화가 들어 있고 문이 열려 있습니다(문 안의 방 종류 아이콘, 문 뒤 방의 색으로 켜진 화로)
 //   danger                            남은 시간이 위기(30초 이하)이고 방금 맞은 순간(시계의 피격 연출)
 //   boss                              보스전(보스 체력 막대)
 //   lobby                             로비(왼쪽 아래의 선택지 목록과 툴팁, 위쪽의 다음 목적지)
@@ -53,7 +54,7 @@ try {
   };
 
   // 탑의 방 하나를 그 층으로 열고, 가방에 재화를 넣고, 몹을 치워 문을 엽니다
-  const farm = async function (floor) {
+  const farm = async function (floor, keepEnemies) {
     await page.evaluate(async function (args) {
       const { game, room } = await import("/src/state.js");
       const { startRun } = await import("/src/run.js");
@@ -68,7 +69,7 @@ try {
       game.floor = args.floor;
       startFloor("normal");
       setDoorKinds(["elite", "gold"]);
-      clearEnemies();             // 몹이 없으면 방이 클리어되어 문이 열립니다
+      if (!args.keepEnemies) clearEnemies();   // 몹이 없으면 방이 클리어되어 문이 열립니다
       game.time = 150;
       player.position.set(0, 0, -room.halfH + 7);
       player.rotation.y = 0;
@@ -80,9 +81,15 @@ try {
         addLoot(50, "gold", at);
         if (addStone) { addStone(at); addStone(at); }
       }
-    }, { floor: floor, first: floor === 1 });
-    await page.waitForTimeout(3200);   // 문이 열리고, 가방으로 날아가는 아이콘이 다 들어갈 때까지
+    }, { floor: floor, first: floor === 1, keepEnemies: keepEnemies === true });
+    await page.waitForTimeout(keepEnemies ? 500 : 3200);   // 문이 열리고, 가방으로 날아가는 아이콘이 다 들어갈 때까지
   };
+  // 방에 들어선 순간: 몹이 남아 있어서 문이 닫혀 있고, 문 옆의 화로는 꺼져 있고, 방 종류 아이콘도 아직 없습니다
+  await farm(1, true);
+  await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.paused = true; });
+  await page.waitForTimeout(300);
+  await shoot("farm_start");
+  await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.paused = false; });
   await farm(1);
   await shoot("farm_blue");
   await farm(12);

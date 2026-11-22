@@ -239,6 +239,47 @@ async function main() {
     check("탑: 방 종류 아이콘은 문이 열릴 때 나타남(그전에는 숨김)", doorWalk.before.signsHiddenAtStart && doorWalk.before.signsShownWhenOpen, doorWalk.before);
     check("탑: 방을 클리어하고 열린 문에 들어가면 다음 층", doorWalk.before.cleared && doorWalk.floor === doorWalk.before.floor + 1 && doorWalk.phase === "farming", doorWalk);
 
+    // 황금 상자 방과 침식 제단 방: 들어서면 문이 닫혀 있고, 상자를 열거나 제단을 쓰고 나오면 열립니다
+    const centerRooms = await page.evaluate(async function () {
+      const { game, room } = await import("/src/state.js");
+      const { startFloor } = await import("/src/floor.js");
+      const { hitChest } = await import("/src/chest.js");
+      const { getChestHits } = await import("/src/progress.js");
+      const { player } = await import("/src/player.js");
+      const wait = function (ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); };
+      const open = function () { return room.doors.every(function (door) { return door.look.open.visible; }); };
+      const result = {};
+      // 이 확인이 번 것(상자의 재화)은 끝나고 되돌립니다(뒤의 확인들이 돈을 셉니다)
+      const { collectAllDrops } = await import("/src/drop.js");
+      const kept = { value: game.lootValue, count: game.lootCount, kinds: Object.assign({}, game.lootKinds), stones: game.stones, time: game.time, floor: game.floor };
+      startFloor("gold");
+      await wait(400);
+      result.goldClosedAtStart = !open() && !game.cleared;
+      for (let i = 0; i < getChestHits(); i++) hitChest(player.position);
+      await wait(1500);   // 다 때린 뒤 열릴 때까지 조금 기다립니다
+      result.goldOpenAfterChest = open() && game.cleared;
+      startFloor("altar");
+      await wait(400);
+      result.altarClosedAtStart = !open() && !game.cleared;
+      player.position.set(0, 0, 0);   // 제단에 닿습니다 → 창이 열립니다
+      await wait(400);
+      result.altarWindow = document.getElementById("altar").classList.contains("show");
+      document.getElementById("altarClose").click();   // 바치지 않고 나가기
+      await wait(400);
+      result.altarOpenAfterUse = open() && game.cleared;
+      collectAllDrops();
+      game.lootValue = kept.value;
+      game.lootCount = kept.count;
+      game.lootKinds = kept.kinds;
+      game.lootPickups.length = 0;
+      game.stones = kept.stones;
+      game.time = kept.time;
+      game.floor = kept.floor;
+      return result;
+    });
+    check("황금 상자 방: 상자를 열어야 문이 열림", centerRooms.goldClosedAtStart && centerRooms.goldOpenAfterChest, centerRooms);
+    check("침식 제단 방: 제단을 쓰고 나와야 문이 열림(바치지 않아도)", centerRooms.altarClosedAtStart && centerRooms.altarWindow && centerRooms.altarOpenAfterUse, centerRooms);
+
     // ── 2) 파밍이 끝나고 로비로 ──
     console.log("2) 파밍 종료 → 로비");
     await page.evaluate(async function () {

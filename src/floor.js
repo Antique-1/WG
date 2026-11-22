@@ -62,9 +62,14 @@ export function updateFloor() {
     showToast("엘리트 처치! 층수 +" + CONFIG.rooms.eliteFloorBonus + (CONFIG.rooms.eliteRerollTickets > 0 ? " · 리롤권 획득" : ""));
   }
 
-  // 1) 몹을 다 잡은 순간(몹이 없는 방은 들어오자마자): 문을 엽니다.
-  //    전투 방의 보상은 몹이 죽을 때 이미 조각으로 떨어졌으므로 여기서 따로 주는 것은 없습니다
-  if (!game.cleared && enemies.length === 0) {
+  // 1) 방의 할 일을 끝낸 순간: 문을 엽니다(문 안의 방 종류 아이콘도 이때 나타납니다).
+  //    전투 방: 몹을 다 잡았을 때. 전투 방의 보상은 몹이 죽을 때 이미 조각으로 떨어졌으므로 여기서 따로 주는 것은 없습니다
+  //    황금 상자 방: 상자를 열었을 때 / 침식 제단 방: 제단을 쓰고 창을 닫았을 때(바치지 않고 나가도 열립니다)
+  //    (디렉터, 2026-11-22. 그전에는 몹이 없는 이 두 방은 들어오자마자 문이 열려 있었습니다)
+  //    상자는 열리면, 제단은 닿으면 가운데 물체가 사라지므로 "가운데 물체가 없다"로 판정합니다. 제단의 창이 떠 있는 동안에는 게임이 멈춰 있어 이 줄에 오지 않습니다
+  const centerRoom = game.roomKind === "gold" || game.roomKind === "altar";
+  const centerDone = !centerRoom || centerObjectKind() === null;
+  if (!game.cleared && enemies.length === 0 && centerDone) {
     game.cleared = true;
     markRoomCleared();
     noteCombatRoomCleared();   // 일반 전투 방이면 상자 방 출현 확률표의 수 +1(콘솔에 굴림 결과)

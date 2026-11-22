@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { CONFIG } from "./config.js";
 import { hash01, pickWeighted } from "./utils.js";
 import { scene } from "./scene.js";
-import { buildLights, brazierSpots, flameColor, edgeColor } from "./lighting.js";
+import { buildLights, brazierSpots, flameColor, edgeColor, braziersLit } from "./lighting.js";
 import { tileLight, lightShare } from "./floorlight.js";
 import { getModel, releaseModel } from "./models.js";
 import { tileTexture, emblemTexture } from "./tempart.js";
@@ -357,7 +357,8 @@ function floorSources() {
   const t = CONFIG.env.tileSize;
   const info = floorInfo;
   const sources = [];
-  for (const x of brazierSpots(info.neck ? info.neck.halfW : info.halfW, info.doorXs, doorSize())) {
+  // (화로가 꺼져 있는 동안에는 바닥을 비추지 않습니다. 탑의 방은 방을 끝내야 화로가 켜집니다. lighting.js의 setBraziers)
+  for (const x of braziersLit() ? brazierSpots(info.neck ? info.neck.halfW : info.halfW, info.doorXs, doorSize()) : []) {
     sources.push({ kind: "torch", type: "point", x: x, z: -info.halfH, power: cfg.torch.power, range: cfg.torch.range * t });
   }
   for (const p of info.pillars) {

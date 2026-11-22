@@ -7,7 +7,7 @@ import { showToast } from "./toast.js";
 import { coinsText } from "./coins.js";
 import { markGlow } from "./postfx.js";
 import { addOutline } from "./outline.js";
-import { flameColor } from "./lighting.js";
+import { flameColor, setBraziers } from "./lighting.js";
 import { buildRoomArt } from "./roomart.js";
 import { clearRoom, makeLabel, makeDoorLook } from "./room.js";
 import { loadRecords } from "./record.js";
@@ -289,6 +289,8 @@ function buildTowerGate(L) {
 function buildSpace() {
   const L = layout();
   const gate = cfg.gates.tower;
+  // 보스 문 양옆의 화로: 탑의 문과 같은 규칙입니다. 봉인돼 있는 동안(판 시작 전)에는 꺼져 있고, 문이 열리면(파밍 후) 보스 방의 색으로 켜집니다
+  setBraziers(game.lobbyStage === "after", [gateColor("boss"), gateColor("boss")]);
   buildRoomArt({
     w: L.halfW * 2, h: L.halfH * 2, kind: "lobby", seed: cfg.tileSeed, pillars: [], doorXs: [0],
     lights: facilityLights(), lamps: lampList(L), baseLight: cfg.art.baseLight, emblem: false,

@@ -192,10 +192,28 @@ function biome() {
   return CONFIG.env.biomes[CONFIG.env.biome];
 }
 
+// 화로의 켜짐과 색(디렉터, 2026-11-22): 탑의 방에서는 문 옆의 화로가 꺼져 있다가, 방을 끝내 문이 열리면 그 문 뒤 방의 종류 색으로 켜집니다.
+//   lit     화로가 켜져 있는지(방의 화로 전부가 같이 켜지고 꺼집니다)
+//   colors  화로마다의 색(0xrrggbb. 순서는 brazierSpots). null이면 바이옴의 조명색(문이 없는 보스 방)
+// 방을 만드는 쪽(room.js, lobby.js)이 setBraziers로 정하고, 화로를 만들 때(buildLights) 이 값을 읽습니다.
+// 켜짐이 바뀌면 room.js가 방의 겉모습을 다시 그립니다(화로는 바닥 타일을 비추는 광원이기도 해서 바닥의 빛도 같이 달라집니다)
+const brazierPlan = { lit: true, colors: null };
+export function setBraziers(lit, colors) {
+  brazierPlan.lit = lit;
+  if (colors !== undefined) brazierPlan.colors = colors;
+}
+export function braziersLit() {
+  return brazierPlan.lit;
+}
+
 // 화로 하나를 뒤쪽 벽에 겁니다. x 가로 위치, wallZ 벽의 앞면
 function addBrazier(x, wallZ, index) {
   const cfg = CONFIG.env.lightTypes.brazier;
-  const color = new THREE.Color(biome().lightColor);
+  // 색: 정해 준 색(문 뒤 방의 종류 색)이 있으면 그 색, 없으면 바이옴의 조명색
+  const custom = brazierPlan.colors && brazierPlan.colors[index] !== undefined ? brazierPlan.colors[index] : null;
+  const color = new THREE.Color(custom !== null ? custom : biome().lightColor);
+  const lit = brazierPlan.lit;
+  const glowing = [];   // 켜져 있을 때만 보이는 것들(불꽃, 심지, 빛 번짐)
   const k = cfg.size;                       // 크기 배수
   const out = 0.45 * k;                     // 그릇의 중심이 벽에서 나온 거리
   const y = cfg.height;
@@ -217,6 +235,7 @@ function addBrazier(x, wallZ, index) {
   flame.position.set(x, y + 0.46 * k, wallZ + out);
   markGlow(flame);
   lightGroup.add(flame);
+  glowing.push(flame);
   disposables.push(flameMaterial);
 
   // 심지: 불꽃 속의 가장 밝은 점(기둥 위의 불꽃과 같은 구성: 몸체 + 심지). 한 가지 색의 도형만으로는 빛으로 읽히지 않아서 넣었습니다.
@@ -224,9 +243,9 @@ function addBrazier(x, wallZ, index) {
   let coreMaterial = null;
   let coreColor = null;
   if (cfg.coreSize > 0) {
-    coreColor = biome().flameCore !== undefined
+    coreColor = custom === null && biome().flameCore !== undefined
       ? new THREE.Color(biome().flameCore)
-      : mixSeen(color, new THREE.Color(1, 1, 1), CONFIG.env.pillar.flame.coreWhite);
+      : mixSeen(color, new THREE.Color(1, 1, 1), CONFIG.env.pillar.flame.coreWhite);   // 정해 준 색이면 그 색을 흰색 쪽으로 섞은 심지
     coreMaterial = new THREE.MeshBasicMaterial({ color: coreColor });
     const core = new THREE.Mesh(flameGeometry, coreMaterial);
     const toCamera = camera.getWorldDirection(new THREE.Vector3()).negate();
@@ -235,6 +254,7 @@ function addBrazier(x, wallZ, index) {
     core.position.set(x, y + (0.46 - 0.35 + 0.35 * cfg.coreSize + 0.04) * k, wallZ + out).addScaledVector(toCamera, 0.3 * k);
     markGlow(core);
     lightGroup.add(core);
+    glowing.push(core);
     disposables.push(coreMaterial);
   }
 
@@ -252,6 +272,7 @@ function addBrazier(x, wallZ, index) {
     floorGlow.position.set(x, 0.0055, wallZ);
     floorGlow.renderOrder = -3;   // 공격 예고 같은 다른 바닥 표시보다 먼저 그려서 그 밑에 깔리게 합니다
     lightGroup.add(floorGlow);
+    glowing.push(floorGlow);
   }
   if (cfg.wallGlow > 0) {
     // 벽 밖(바닥 아래, 벽 위)으로 삐져나오지 않게 반지름을 벽 높이 안으로 줄입니다
@@ -261,12 +282,17 @@ function addBrazier(x, wallZ, index) {
     wallGlow.position.set(x, y, wallZ);
     wallGlow.renderOrder = -3;
     lightGroup.add(wallGlow);
+    glowing.push(wallGlow);
   }
+  // 꺼져 있는 화로는 그릇과 받침만 보입니다
+  for (const mesh of glowing) mesh.visible = lit;
 
   sources.push({
     x: x, y: y + 0.5 * k, z: wallZ + out + 0.25,
     color: color,
-    flameColor: flameColor(),   // 불꽃만 채도를 올린 색으로 칠합니다(빛 번짐과 포인트 라이트는 조명색 그대로)
+    lit: lit,
+    // 불꽃만 채도를 올린 색으로 칠합니다(빛 번짐과 포인트 라이트는 조명색 그대로). 정해 준 색(방 종류 색)은 그 색 그대로 칠합니다
+    flameColor: custom !== null ? color.clone() : flameColor(),
     flame: flameMaterial, floor: floorMaterial, wall: wallMaterial,
     core: coreMaterial, coreColor: coreColor,   // 심지(없으면 null). 불꽃과 같이 흔들립니다
     // 화로마다 흔들림이 엇갈리게 하는 값. 번호로 정해지므로 같은 방은 언제나 같게 흔들립니다
@@ -300,6 +326,7 @@ export function clearLights() {
   for (const light of pointLights) light.intensity = 0;
   buildPillarFlames([]);
   setAmbientTint(0xffffff, 0);
+  setBraziers(true, null);   // 화로의 켜짐과 색도 처음 상태로(다음 방을 만드는 쪽이 다시 정합니다)
 }
 
 // 방의 광원을 새로 놓습니다. roomart.js가 방을 만들 때 부릅니다
@@ -357,7 +384,7 @@ export function updateLights(dt, focus) {
   // 가까운 순서로 줄 세워 앞에서부터 진짜 광원을 붙입니다. 광원이 닿는 거리가 화로 사이의 간격보다 짧아서,
   // 붙는 화로가 바뀌는 순간에도 캐릭터의 밝기가 튀지 않습니다
   const cfg = CONFIG.env.lightTypes.brazier;
-  const nearest = sources.slice().sort(function (a, b) {
+  const nearest = sources.filter(function (s) { return s.lit; }).sort(function (a, b) {   // 꺼진 화로에는 진짜 광원을 붙이지 않습니다
     return Math.hypot(a.x - focus.x, a.z - focus.z) - Math.hypot(b.x - focus.x, b.z - focus.z);
   });
   for (let i = 0; i < pointLights.length; i++) {

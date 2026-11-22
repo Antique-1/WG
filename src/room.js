@@ -6,7 +6,7 @@ import { markGlow } from "./postfx.js";
 import { game, room } from "./state.js";
 import { rollDoorKinds, roomInfo, chestDoorIndex } from "./reward.js";
 import { buildRoomArt, refreshFloorLight, clearRoomArt } from "./roomart.js";
-import { clearLights } from "./lighting.js";
+import { clearLights, setBraziers, braziersLit } from "./lighting.js";
 import { uiTokens } from "./ui/tokens.js";
 import { roomIconPaths } from "./ui/icons.js";
 
@@ -324,6 +324,9 @@ export function buildRoom(options = {}) {
     topHeight: doorXs.length > 0 ? CONFIG.env.door.frameHeight : CONFIG.env.lightTypes.brazier.height + 1.6,
   });
   lastArt = { w: w, h: h, kind: kind, seed: seed, pillars: room.pillars, doorXs: doorXs };
+  // 문 옆의 화로는 꺼진 채로 시작합니다. 방을 끝내 문이 열리면 그 문 뒤 방의 종류 색으로 켜집니다(openDoors. 디렉터, 2026-11-22).
+  // 문이 없는 보스 방의 화로는 처음부터 바이옴의 조명색으로 켜져 있습니다
+  setBraziers(doorXs.length === 0, null);
   buildRoomArt(lastArt);
 
   // 문과 팻말. 문마다 그 뒤에 있는 방의 종류를 무작위로 뽑아 걸고, 문 위 팻말에 보여 줍니다.
@@ -346,6 +349,18 @@ export function buildRoom(options = {}) {
 
     room.doors.push({ x: x, z: -room.halfH + 0.6, kind: doorKind, look: look, label: label });
   }
+  setBraziers(braziersLit(), brazierColors());   // 화로가 켜질 때의 색을 정해 둡니다(문 뒤 방의 종류 색)
+}
+
+// 화로마다의 색: 문마다 양옆에 하나씩 있으므로 문의 방 종류 색을 두 번씩 적습니다(순서는 lighting.js의 brazierSpots: 문 1의 왼쪽, 오른쪽, 문 2의 왼쪽, 오른쪽)
+function brazierColors() {
+  if (room.doors.length === 0) return null;
+  const colors = [];
+  for (const door of room.doors) {
+    const color = roomInfo(door.kind).color;
+    colors.push(color, color);
+  }
+  return colors;
 }
 
 // 문의 방 종류 팻말을 놓습니다. 보통은 문 위에 놓고, 카메라가 "방에 맞춤"일 때는 문 위가 화면 밖으로 잘리므로
@@ -391,6 +406,7 @@ export function setDoorKinds(kinds) {
 // (buildRoom을 다시 부르면 문 뒤의 방 종류를 새로 뽑아 버려서 게임의 상태가 달라집니다)
 export function repaintRoom() {
   if (!lastArt) return;
+  setBraziers(braziersLit(), brazierColors());   // 문의 종류가 바뀌었을 수 있으므로 화로의 색도 다시 정합니다
   buildRoomArt(lastArt);
   for (const door of room.doors) {
     const wasOpen = door.look.open.visible;
@@ -424,7 +440,9 @@ export function openDoors() {
     door.look.open.visible = true;
     door.label.visible = true;   // 문 뒤의 방 종류를 알리는 아이콘은 문이 열릴 때 나타납니다
   }
-  // 광원의 상태가 바뀌는 때이므로 바닥 타일의 조명을 다시 계산합니다
-  // (지금의 세 광원(화로, 외곽 띠, 기둥)은 문과 관계없이 켜져 있어서 결과는 같습니다. 문에 따라 켜지고 꺼지는 광원이 생기면 여기서 반영됩니다)
-  refreshFloorLight();
+  // 문 옆의 화로를 그 문 뒤 방의 종류 색으로 켭니다. 화로는 바닥 타일과 벽 밑동, 외곽 띠를 비추는 광원이기도 해서
+  // 방의 겉모습을 통째로 다시 그립니다(방을 끝낸 순간 한 번뿐입니다). 문과 팻말은 겉모습과 따로라서 그대로입니다
+  setBraziers(true, brazierColors());
+  if (lastArt) buildRoomArt(lastArt);
+  else refreshFloorLight();
 }
