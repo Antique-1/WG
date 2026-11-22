@@ -302,7 +302,51 @@ async function main() {
     await page.waitForTimeout(1500);
     s = await state();
     check("연출이 끝나면 로비(파밍 후)이고 화면이 다시 밝음", s.phase === "lobby" && s.stage === "after" && s.fade === 0, { phase: s.phase, stage: s.stage, fade: s.fade });
-    check("로비에 들어서면 재화가 자동으로 돈이 되고 가방이 사라짐", s.money === 530 && s.exchanged && !s.bag && s.toast.indexOf("환전:") === 0, { money: s.money, bag: s.bag, toast: s.toast });
+    check("로비에 들어서면 재화가 연출보다 먼저 한 번에 돈이 됨(가방 HUD는 사라짐)", s.money === 530 && s.exchanged && !s.bag, { money: s.money, bag: s.bag });
+
+    // 결산 연출(tally.js): 화면이 밝아지면 시작해서 조작을 잠그고, 가진 돈 표시는 총액 확정에서 오릅니다
+    const tally = function () {
+      return page.evaluate(async function () {
+        const { game } = await import("/src/state.js");
+        const { tallyActive, tallyStage } = await import("/src/tally.js");
+        return {
+          active: tallyActive(), stage: tallyStage(), paused: game.paused, hidden: game.moneyHidden, money: game.money,
+          wallet: document.getElementById("lobbyWallet").innerText.split("\n")[0],
+          layer: getComputedStyle(document.getElementById("tallyLayer")).display !== "none",
+        };
+      });
+    };
+    const waitTally = async function (done, limit) {
+      for (let i = 0; i < limit / 50; i++) {
+        const now = await tally();
+        if (done(now)) return now;
+        await page.waitForTimeout(50);
+      }
+      return tally();
+    };
+    let t = await waitTally(function (now) { return now.stage === "sell" || now.stage === "gap"; }, 6000);
+    check("결산 연출: 판매 중에는 조작이 잠기고 가진 돈 표시는 아직 예전 값(실제 돈은 이미 최종값)", t.active && t.paused && t.layer && t.wallet === "돈 0" && t.money === 530 && t.hidden === 530, t);
+    await shoot("tally");
+    t = await waitTally(function (now) { return !now.active; }, 12000);
+    check("결산 연출이 끝나면 조작이 풀리고 가진 돈 표시가 최종값", !t.active && !t.paused && !t.layer && t.wallet === "돈 530" && t.hidden === 0, t);
+    // 건너뛰기: 스페이스 두 번이면 바로 끝난 상태이고 금액은 같습니다(연출만 다시 틀어 봅니다: 돈 75를 미리 주고 그만큼의 연출을 시작)
+    await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      const { startTally } = await import("/src/tally.js");
+      game.money += 75;
+      startTally({ counts: { copper: 5, silver: 2, gold: 1 }, value: 75 });
+    });
+    await waitTally(function (now) { return now.stage !== "wait"; }, 3000);
+    await page.keyboard.press("Space");
+    t = await tally();
+    const afterOne = t.active;
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(100);
+    t = await tally();
+    const rolled = await page.evaluate(async function () { const { game } = await import("/src/state.js"); return game.roll > 0; });
+    check("결산 연출 건너뛰기: 한 번은 빨리 감기, 두 번이면 바로 끝(금액은 같고 캐릭터가 구르지 않음)", afterOne && !t.active && !t.paused && t.wallet === "돈 605" && t.money === 605 && !rolled, { afterOne: afterOne, t: t, rolled: rolled });
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.money -= 75; });
+    s = await state();   // 연출이 끝난 뒤의 상태로 다시 읽습니다(연출 중에는 멈춤 상태라 다음 목적지가 숨어 있습니다)
     check("시계는 숨고 다음 목적지는 보스", !s.clock && s.goal === "다음: 보스", { clock: s.clock, goal: s.goal });
     const spawnAfter = await position();
     check("파밍 후: 캐릭터는 탑 입구(계단 위)에 나타남", Math.abs(spawnAfter.x) < 0.5 && spawnAfter.z > 14.5, spawnAfter);

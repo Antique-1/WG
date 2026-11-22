@@ -29,6 +29,7 @@ function initialGame() {
     lobbyStage: "start", // 로비가 판의 어느 쪽인지: "start"(판 시작 전. 캐릭터 교체 가능) / "after"(파밍 후. 상인을 쓰고 보스 문으로 나감)
     exchanged: false,   // 이번 판의 재화를 돈으로 바꿨는지. 파밍 후 로비에 들어설 때 자동으로 바뀝니다(lobby.js). 그 뒤로는 가방이 보이지 않습니다
     timeScale: 1,       // "ending" 동안의 게임 속도(1 → 0). 다른 단계에서는 쓰지 않습니다
+    inTransition: false, // 장소를 옮기는 연출(어두워짐 → 밝아짐)이 도는 중인지. run.js가 적고, 결산 연출(tally.js)이 화면이 다 밝아지기를 기다릴 때 읽습니다
     character: "sword", // 이번 판의 캐릭터 (CONFIG.characters의 이름). 판을 시작할 때 run.js가 고른 것으로 바꿉니다
     floor: 1,
     seed: Math.floor(Math.random() * 4294967296),   // 이번 판의 시드(정수). 층 번호와 섞어 방마다의 시드를 만듭니다(room.js)
@@ -65,6 +66,7 @@ function initialGame() {
 
     // 기지(쇼핑)
     money: 0,
+    moneyHidden: 0,     // 결산 연출(tally.js) 동안 화면의 "가진 돈"에 아직 올리지 않은 돈. 화면에는 money - moneyHidden이 보입니다(hud.js). 실제 돈은 money 그대로
     perks: {},          // 기지에서 뽑아 가진 선택지. 예: { sharpen: { rarity: 1, total: 21, picks: 2 } }
                         //   rarity 가장 높은 등급 / total 수치의 합 / picks 고른 횟수
     perkState: initialPerkState(),

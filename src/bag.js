@@ -5,7 +5,7 @@ import { coinById } from "./coins.js";
 // ─────────────────────────────────────────────
 // 가방 위젯(디렉터, 2026-11-20): 칸이 격자로 놓인 가방 그림. 환금 아이템을 종류마다 고정 칸 하나에 개수로 보여 줍니다.
 // 여러 화면에서 같은 것을 쓰려고 만든 부품입니다. 지금은 파밍 HUD의 오른쪽 아래(lootbag.js)에서 쓰고,
-// 나중에 결산 연출과 상점 화면에서 createBag(부모 요소, { scale: 2 })처럼 크기만 키워 다시 씁니다.
+// 로비의 결산 연출(tally.js)이 하나 더 만들어 씁니다(2026-11-23. 크기는 CSS의 transform으로 키웁니다).
 // 이 파일은 "그리는 법"만 압니다. 게임 상태는 읽지 않고, 쓰는 쪽이 setCount로 개수를 알려 줍니다.
 //
 // 겹치는 순서(아래에서 위로): 가방 배경 → 칸 테두리 → 아이콘 → 개수 숫자 → 획득 반짝임
@@ -83,6 +83,8 @@ export function bagIconHtml(item, lookName) {
 //   setCount(id, n)  그 종류의 개수를 n으로 보여 줍니다(0이면 숫자 없이 아이콘을 어둡고 흐리게)
 //   arrive(id)       그 칸에 무언가 도착한 순간의 연출(칸이 금색으로 짧게 빛나고 숫자가 커졌다 돌아옴)
 //   slotCenter(id)   그 칸의 한가운데(화면의 픽셀 좌표 { x, y }). 날아가는 아이콘의 도착점
+//   slotSize(id)     그 칸의 화면에서의 한 변(픽셀)
+//   punchIcon(id, 배수, 초)  그 칸의 아이콘이 커졌다 돌아옴(결산 연출)
 export function createBag(parent, options) {
   const opt = options || {};
   const scale = opt.scale || 1;
@@ -131,7 +133,7 @@ export function createBag(parent, options) {
       root.appendChild(icon);
       root.appendChild(count);
       root.appendChild(glow);
-      slots[item.id] = { root: root, count: count, glow: glow, shown: 0 };
+      slots[item.id] = { root: root, icon: icon, count: count, glow: glow, shown: 0 };
     }
     grid.appendChild(root);
   }
@@ -155,6 +157,17 @@ export function createBag(parent, options) {
         [{ transform: "scale(1)" }, { transform: "scale(" + cfg.punchScale + ")" }, { transform: "scale(1)" }],
         { duration: cfg.punchTime * 1000, easing: "ease-out" }
       );
+    },
+    // 그 칸의 아이콘이 커졌다 돌아옵니다(결산 연출에서 팔리는 칸. tally.js)
+    punchIcon: function (id, scale, seconds) {
+      const slot = slots[id];
+      if (!slot) return;
+      slot.icon.animate([{ transform: "scale(1)" }, { transform: "scale(" + scale + ")" }, { transform: "scale(1)" }], { duration: seconds * 1000, easing: "ease-out" });
+    },
+    // 그 칸의 화면에서의 한 변(픽셀. 가방을 키워 놓았으면 커진 크기)
+    slotSize: function (id) {
+      const slot = slots[id];
+      return slot ? slot.root.getBoundingClientRect().width : 0;
     },
     slotCenter: function (id) {
       const slot = slots[id];

@@ -52,6 +52,27 @@ function release(index) {
   flying.splice(index, 1);
 }
 
+// 날아가는 길 위의 한 점. (x0, y0) 출발점 → (x1, y1) 도착점, t: 진행(0 ~ 1). 돌려주는 것: { x, y, scale 그때의 크기 배수 }
+// 위로 휘는 곡선입니다(2차 베지에 곡선. 가운데 조절점을 길의 옆으로 밀어 둔 것). 천천히 떠올라 점점 빨라지며 도착점으로 빨려 들어갑니다.
+// 로비의 결산 연출(tally.js)도 코인을 날릴 때 이 함수를 씁니다
+export function flightPoint(x0, y0, x1, y1, t) {
+  const e = t * t;
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const dist = Math.hypot(dx, dy);
+  // 조절점: 길의 한가운데에서 길과 직각인 방향으로(두 방향 가운데 화면 위쪽으로) 거리의 arc배만큼 밀어 둡니다
+  let px = dy / (dist || 1);
+  let py = -dx / (dist || 1);
+  if (py > 0) { px = -px; py = -py; }
+  const cx = x0 + dx / 2 + px * dist * flyCfg.arc;
+  const cy = y0 + dy / 2 + py * dist * flyCfg.arc;
+  return {
+    x: (1 - e) * (1 - e) * x0 + 2 * (1 - e) * e * cx + e * e * x1,
+    y: (1 - e) * (1 - e) * y0 + 2 * (1 - e) * e * cy + e * e * y1,
+    scale: 1 + (flyCfg.endScale - 1) * e,
+  };
+}
+
 // 주운 것 하나의 연출을 시작합니다. 그 종류의 칸이 없거나 날릴 자리가 없으면 연출 없이 넘어갑니다(숫자는 바로 오릅니다)
 function launch(pickup) {
   if (!bag.has(pickup.kind)) return;
@@ -105,26 +126,14 @@ export function updateLootBag(rawDt, playerPosition) {
       release(i);
       continue;
     }
-    // 길: 출발점 → 도착점(칸의 한가운데)을 위로 휘는 곡선으로 잇습니다(2차 베지에 곡선. 가운데 조절점을 길의 옆으로 밀어 둔 것).
-    // 천천히 떠올라 점점 빨라지며 칸으로 빨려 들어갑니다
+    // 길: 출발점 → 도착점(칸의 한가운데)을 위로 휘는 곡선으로(flightPoint)
     const end = bag.slotCenter(f.kind);
-    const e = t * t;
-    const dx = end.x - f.x0;
-    const dy = end.y - f.y0;
-    const dist = Math.hypot(dx, dy);
-    // 조절점: 길의 한가운데에서 길과 직각인 방향으로(두 방향 가운데 화면 위쪽으로) 거리의 arc배만큼 밀어 둡니다
-    let px = dy / (dist || 1);
-    let py = -dx / (dist || 1);
-    if (py > 0) { px = -px; py = -py; }
-    const cx = f.x0 + dx / 2 + px * dist * flyCfg.arc;
-    const cy = f.y0 + dy / 2 + py * dist * flyCfg.arc;
-    const x = (1 - e) * (1 - e) * f.x0 + 2 * (1 - e) * e * cx + e * e * end.x;
-    const y = (1 - e) * (1 - e) * f.y0 + 2 * (1 - e) * e * cy + e * e * end.y;
+    const at = flightPoint(f.x0, f.y0, end.x, end.y, t);
     const style = f.slot.element.style;
     style.display = "block";
     style.width = size + "px";
     style.height = size + "px";
-    style.transform = "translate(" + (x - size / 2) + "px, " + (y - size / 2) + "px) scale(" + (1 + (flyCfg.endScale - 1) * e) + ")";
+    style.transform = "translate(" + (at.x - size / 2) + "px, " + (at.y - size / 2) + "px) scale(" + at.scale + ")";
   }
 
   // 가방의 숫자: 실제 값에서 아직 날아가는 중인 것을 뺀 값. 아이콘이 도착하면 그만큼 오릅니다

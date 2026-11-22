@@ -29,6 +29,7 @@ import { updateFloor } from "./floor.js";
 import { updateLobby, interactLobby } from "./lobby.js";
 import { newRun, updateRun, updateTransition } from "./run.js";
 import { initDevMode } from "./devmode.js";
+import { updateTally } from "./tally.js";
 
 // ─────────────────────────────────────────────
 // 시작점: 각 기능 파일을 불러와서 매 프레임 순서대로 실행합니다.
@@ -179,6 +180,7 @@ function frame() {
   updateEdgeArrows();        // 화면 밖의 몹과 열린 문의 방향 화살표(카메라가 자리를 잡은 뒤에 계산합니다)
   updateDamageText(rawDt);   // 데미지 숫자(히트 스톱 중에도 떠오르게 실제 시간으로)
 
+  updateTally(rawDt);        // 파밍 후 로비의 결산 연출(가방의 재화가 돈으로. 화면의 "가진 돈"을 정하므로 HUD보다 먼저)
   updateHud(rawDt);
   updateClock(rawDt);        // 위쪽 가운데의 원형 시계(침식 타이머)
   updateLootBag(rawDt, player.position);   // 오른쪽 아래의 가방: 주운 것이 날아가는 연출, 캐릭터나 몹이 뒤에 오면 흐리게

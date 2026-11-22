@@ -355,6 +355,26 @@
       font-size: 1.6vh; font-weight: 700; line-height: 1.7; text-align: right;
     }
     #lobbyWallet.show { display: block; }
+    #lobbyWallet { transform-origin: 100% 100%; }   /* 결산 연출에서 커졌다 돌아올 때의 기준점(화면 밖으로 나가지 않게 오른쪽 아래) */
+    /* 자동 결산 연출(tally.js. 파밍 후 로비에 들어설 때): 가장자리를 어둡게 하는 막, 커지는 가방, "+금액" 글자, 강화석 안내, 금색 번쩍임.
+       강조색은 보상의 금색뿐입니다. 직각이고 새 그림자는 없습니다(글자의 테두리는 HUD가 쓰던 --outline) */
+    #tallyDim {
+      position: absolute; inset: 0; pointer-events: none; opacity: 0;
+      background: radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, var(--tallyDim, 0.45)) 100%);
+    }
+    #tallyLayer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; display: none; }
+    #tallyLayer.show { display: block; }
+    #tallyBag { position: absolute; right: var(--safe); bottom: 0; transform-origin: 50% 50%; will-change: transform; }
+    #tallyBag .bag { display: block; }
+    #tallyNote {
+      position: absolute; left: 0; top: 0; transform: translate(-50%, 0.8vh); white-space: nowrap; opacity: 0;
+      font-size: 1.6vh; font-weight: 700; color: var(--ink); text-shadow: var(--outline);
+    }
+    .tallyGain {
+      position: absolute; left: 0; top: 0; display: none; white-space: nowrap; will-change: transform, opacity;
+      font-size: 2.8vh; font-weight: 900; color: var(--gold); text-shadow: var(--outline); font-variant-numeric: tabular-nums;
+    }
+    #tallyFlash { position: absolute; background: var(--gold); opacity: 0; }
     #lobbyWallet b { color: var(--gold); }
     #lobbyWallet span { color: var(--ui-dim); font-weight: 600; }
     .shopbox .money { color: var(--gold); font-size: 22px; font-weight: 800; margin-top: 6px; }

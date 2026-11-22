@@ -4,7 +4,6 @@ import { disposeObject } from "./utils.js";
 import { scene, frameRoom } from "./scene.js";
 import { game, room } from "./state.js";
 import { showToast } from "./toast.js";
-import { coinsText } from "./coins.js";
 import { markGlow } from "./postfx.js";
 import { addOutline } from "./outline.js";
 import { flameColor, setBraziers } from "./lighting.js";
@@ -16,6 +15,7 @@ import { player, applyCharacterLook } from "./player.js";
 import { spawnDummy, flashEnemy, removeEnemy, makeGapMark } from "./enemy.js";
 import { openShop, closeShop } from "./shop.js";
 import { openCharacterSelect, closeCharacterSelect } from "./character.js";
+import { startTally, cancelTally } from "./tally.js";
 
 // ─────────────────────────────────────────────
 // 로비(디렉터, 2026-11-22): 판을 시작할 때와 파밍이 끝난 뒤에 들르는 걸어 다니는 공간. 그전의 기지 화면(방 위에 뜨는 창)을 대신합니다.
@@ -543,15 +543,15 @@ function resume() {
 }
 
 // 자동 환전(디렉터, 2026-11-22: 환전소를 없앰): 파밍이 끝나 로비에 들어서는 순간 가방의 재화가 전부 돈이 됩니다. 돈은 여기서 처음 생깁니다.
-// openLobby가 파밍 후의 로비를 열 때 한 번 부릅니다(그전에는 환전소 앞에서 E를 눌러야 했습니다)
+// openLobby가 파밍 후의 로비를 열 때 한 번 부릅니다(그전에는 환전소 앞에서 E를 눌러야 했습니다).
+// 돈은 여기서 한 번에 다 줍니다. 그 뒤의 결산 연출(tally.js. 2026-11-23)은 보여 주기만 해서, 연출을 건너뛰거나 끊겨도 금액은 같습니다.
+// 무기 강화석은 팔리지 않습니다(상인 창에서 쓰거나 팝니다)
 function autoExchange() {
   if (game.lobbyStage !== "after" || game.exchanged) return;
-  if (game.lootValue > 0) {
-    game.money += game.lootValue;
-    showToast("환전: " + coinsText(game.lootKinds) + " → 돈 " + game.lootValue);
-    // (효과음 자리) 재화가 돈이 됐을 때
-  }
+  const sold = { counts: Object.assign({}, game.lootKinds), value: game.lootValue };
+  if (game.lootValue > 0) game.money += game.lootValue;
   game.exchanged = true;
+  startTally(sold);   // 화면이 다 밝아지면 연출이 시작됩니다(팔 것도 강화석도 없으면 아무 일도 없습니다)
 }
 
 function useMerchant() {
@@ -798,6 +798,7 @@ export function openLobby(handlers) {
 
 // 로비를 장면에서 치웁니다(탑이나 보스 방으로 갈 때). 열려 있던 로비의 창도 닫습니다
 export function closeLobby() {
+  cancelTally();   // 결산 연출이 돌고 있었다면 끝난 상태로(돈은 이미 받았습니다)
   closeConfirm();
   closeShop();
   closeCharacterSelect();

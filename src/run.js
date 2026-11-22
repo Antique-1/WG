@@ -24,7 +24,7 @@ import { openLobby, closeLobby } from "./lobby.js";
 //   newRun()            새 판: 로비(phase = "lobby", lobbyStage = "start"). 게임을 켰을 때와 결과 화면에서 R을 눌렀을 때
 //   로비의 출구         → (화면이 어두워짐) → startFarming()  탑 1층부터 파밍(phase = "farming") → 밝아지며 "탑 1층"
 //   타이머 0            → beginEnding()   짧은 연출(phase = "ending": 게임 속도 1 → 0 → 화면이 어두워짐)
-//                       → enterLobby("after")  로비(phase = "lobby", lobbyStage = "after"). 자동 환전 → 상인 → 보스 문
+//                       → enterLobby("after")  로비(phase = "lobby", lobbyStage = "after"). 자동 환전(밝아진 뒤 결산 연출. tally.js) → 상인 → 보스 문
 //   로비의 출구         → (화면이 어두워짐) → startBoss()     보스전(phase = "boss") → 밝아지며 "보스"
 //   보스 처치 또는 타이머 0 → finishRun()  결과(phase = "result")
 //   R 키                → newRun()
@@ -56,10 +56,12 @@ function startTransition(step, atBlack, title, hold) {
   transition.atBlack = atBlack;
   transition.title = title || null;
   transition.hold = !!hold;
+  game.inTransition = true;
 }
 
 function cancelTransition() {
   transition.step = null;
+  game.inTransition = false;
   setFade(0);
   titleEl.classList.remove("show");
 }
@@ -258,6 +260,7 @@ export function updateTransition(rawDt) {
       setFade(0);
       if (transition.hold) game.paused = false;
       transition.step = null;
+      game.inTransition = false;   // 화면이 다 밝아졌습니다(결산 연출이 이때 시작합니다. tally.js)
     }
   }
 }
