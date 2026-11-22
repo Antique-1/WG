@@ -86,11 +86,11 @@ function mixSeen(a, b, t) {
   return new THREE.Color().setRGB(p.r + (q.r - p.r) * t, p.g + (q.g - p.g) * t, p.b + (q.b - p.b) * t, THREE.SRGBColorSpace);
 }
 
-// 불꽃의 색: 지금 바이옴의 조명색에서 채도만 올린 색(CONFIG.env.lighting.flameSaturation).
+// 지금 바이옴의 조명색에서 채도만 올린 색. amount: 0 = 조명색 그대로, 1 = 그 색상에서 가장 선명한 색.
 // 가장 밝은 색 성분은 그대로 두고 나머지 성분을 낮춰서, 밝기는 지키고 흰 기운만 뺍니다(HSV의 채도 S를 1 쪽으로 옮기는 것).
 // 화면에 보이는 색(sRGB) 기준으로 계산합니다
-export function flameColor() {
-  const boost = Math.max(0, Math.min(1, CONFIG.env.lighting.flameSaturation));
+function vividLight(amount) {
+  const boost = Math.max(0, Math.min(1, amount));
   const seen = new THREE.Color(biome().lightColor).getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace);
   const max = Math.max(seen.r, seen.g, seen.b);
   const min = Math.min(seen.r, seen.g, seen.b);
@@ -99,6 +99,17 @@ export function flameColor() {
   const factor = (saturation + (1 - saturation) * boost) / saturation;
   const push = function (c) { return Math.max(0, max - (max - c) * factor); };
   return new THREE.Color().setRGB(push(seen.r), push(seen.g), push(seen.b), THREE.SRGBColorSpace);
+}
+
+// 불꽃의 색(기둥 위의 불꽃, 화로의 불꽃, 바닥등의 빛): CONFIG.env.lighting.flameSaturation만큼 채도를 올린 조명색
+export function flameColor() {
+  return vividLight(CONFIG.env.lighting.flameSaturation);
+}
+
+// 외곽 띠의 드러난 무늬(뇌문)의 색: CONFIG.env.lighting.edgeSaturation만큼 채도를 올린 조명색(디렉터, 2026-11-22).
+// 밝기는 쓰는 쪽(roomart.js)이 edgeGlow.litBright를 곱해서 정합니다. 여기서는 채도만 올립니다
+export function edgeColor() {
+  return vividLight(CONFIG.env.lighting.edgeSaturation);
 }
 
 // 기둥마다 불꽃을 놓습니다. pillars: [{ x, z, r }]

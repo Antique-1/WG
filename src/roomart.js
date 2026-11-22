@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { CONFIG } from "./config.js";
 import { hash01, pickWeighted } from "./utils.js";
 import { scene } from "./scene.js";
-import { buildLights, brazierSpots, flameColor } from "./lighting.js";
+import { buildLights, brazierSpots, flameColor, edgeColor } from "./lighting.js";
 import { tileLight, lightShare } from "./floorlight.js";
 import { getModel, releaseModel } from "./models.js";
 import { tileTexture, emblemTexture } from "./tempart.js";
@@ -841,7 +841,8 @@ function addEdgeGlow(halfW, halfH) {
   // 새긴 무늬의 색: 바닥보다 조금 밝은 탁한 색. 색을 더하는 재질이라 "원하는 색 − 띠의 바탕색"을 얹습니다
   const lineColor = shade(palette().floor, cfg.lineShade).sub(baseColor);
   lineColor.setRGB(Math.max(0, lineColor.r), Math.max(0, lineColor.g), Math.max(0, lineColor.b));
-  const glowColor = new THREE.Color(palette().lightColor).multiplyScalar(cfg.litBright);
+  // 드러난 무늬의 색: 조명색에서 채도만 올린 색(env.lighting.edgeSaturation) × 밝기. 밝기와 드러나는 범위는 그전과 같습니다
+  const glowColor = edgeColor().multiplyScalar(cfg.litBright);
   const layers = [
     // [판들, 재질 이름, 그림, 색, 높이]
     [carvedQuads, "straight", textures.straight, lineColor, Y_EDGE_LINE],
