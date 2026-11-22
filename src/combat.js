@@ -194,7 +194,7 @@ export function attack() {
   const chest = getChestTarget();
   if (chest && swingDistance(chest.x, chest.z, chest.radius) >= 0) {
     hitAny = true;
-    hitChest();
+    hitChest(player.position);   // 플레이어의 자리를 넘겨, 상자가 맞은 반대쪽으로 흔들리게 합니다
   }
 
   // 3) 세 번째 공격의 범위 피해(충격파): 맞았는지와 관계없이 플레이어 주변에 터집니다

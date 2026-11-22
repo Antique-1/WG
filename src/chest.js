@@ -67,15 +67,18 @@ export function placeCenterObject(kind) {
     // 몸통: 모델(public/models의 GoldChest.glb)을 쓰고, 아직 못 불렀거나 파일이 없으면 임시 상자 도형을 씁니다
     const model = getModel("goldChest");
     let materials;
+    let body;   // 상자의 몸통(맞을 때 흔들리는 부분). 모델이거나 임시 상자 도형
     if (model) {
       mesh.add(model);
       materials = modelMaterials(model);
+      body = model;
     } else {
       const box = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.9, 0.9), new THREE.MeshStandardMaterial({ roughness: 0.5 }));
       box.position.y = 0.45;
       box.castShadow = true;
       mesh.add(box);
       materials = [box.material];
+      body = box;
     }
 
     // 바닥 고리: 등급을 색으로 알려 줍니다. 모델은 제 그림(금색)을 그대로 보여 주므로,
@@ -103,6 +106,9 @@ export function placeCenterObject(kind) {
       kind: kind, mesh: mesh, grade: 0, hitsLeft: hits, ticks: ticks, flash: 0, opening: false, openTimer: 0,
       model: model, materials: materials, ring: ring,
       glow: model ? cfg.modelGlow : cfg.boxGlow,
+      // 맞을 때의 흔들림: 몸통과 그 원래 자리·기울기·크기, 남은 시간, 밀리는 방향
+      body: body, bodyPosition: body.position.clone(), bodyRotation: body.rotation.clone(), bodyScale: body.scale.clone(),
+      shake: 0, shakeX: 0, shakeZ: 1,
     };
     paintGrade();   // 첫 등급(레어)의 색으로 시작합니다
   }
@@ -201,12 +207,20 @@ export function getChestTarget() {
   return { x: current.mesh.position.x, z: current.mesh.position.z, radius: CONFIG.goldChest.radius };
 }
 
-// 상자가 한 대 맞았을 때 (combat.js가 호출)
-export function hitChest() {
+// 상자가 한 대 맞았을 때 (combat.js가 호출). from: 때린 쪽의 자리(플레이어). 상자가 그 반대쪽으로 밀리며 흔들립니다
+export function hitChest(from) {
   if (!current || current.kind !== "gold") return;
   if (current.opening) return;   // 다 때려서 열리기를 기다리는 중에는 더 맞지 않습니다
   const cfg = CONFIG.goldChest;
   const grade = cfg.grades[current.grade];
+
+  // 0) 흔들림을 시작합니다(updateChest가 움직입니다). 때린 쪽에서 상자 쪽으로 가는 방향으로 밀립니다
+  current.shake = cfg.hitShake.time;
+  const dx = from ? current.mesh.position.x - from.x : 0;
+  const dz = from ? current.mesh.position.z - from.z : -1;
+  const dist = Math.hypot(dx, dz) || 1;
+  current.shakeX = dx / dist;
+  current.shakeZ = dz / dist;
 
   // 1) 등급 승급 굴림. 확률은 "기준 타격 수(검)일 때의 확률 × (기준 타격 수 ÷ 이 캐릭터의 타격 수)"입니다.
   //    적게 때리는 캐릭터는 한 번에 오를 확률이 높아져서, 다 열었을 때의 기대 등급이 비슷해집니다
@@ -261,6 +275,21 @@ export function updateChest(rawDt) {
     swell = 1 - Math.max(0, current.openTimer) / CONFIG.goldChest.openDelay;
   }
   current.mesh.scale.setScalar(1 + CONFIG.goldChest.flashScale * t + CONFIG.goldChest.openSwell * swell);
+
+  // 맞을 때의 흔들림: 몸통만 움직입니다(바닥의 등급 고리는 그대로).
+  // p는 1에서 시작해 0으로. 밀려났다 돌아오고, 그동안 좌우로 흔들리며, 맞는 순간 살짝 납작해집니다
+  const shakeCfg = CONFIG.goldChest.hitShake;
+  current.shake = Math.max(0, current.shake - rawDt);
+  const p = shakeCfg.time > 0 ? current.shake / shakeCfg.time : 0;
+  const wobble = Math.sin((1 - p) * Math.PI * 2 * shakeCfg.waves) * p;   // 흔들림(점점 잦아듭니다)
+  const lean = (p * p + wobble * 0.6) * shakeCfg.tilt;                   // 맞은 반대쪽으로 기울었다가 흔들리며 섭니다
+  const body = current.body;
+  body.position.copy(current.bodyPosition);
+  body.position.x += current.shakeX * shakeCfg.push * p * p;
+  body.position.z += current.shakeZ * shakeCfg.push * p * p;
+  // 밀리는 방향으로 넘어가듯 기웁니다(가로축과 세로축으로 나눠 돌립니다)
+  body.rotation.set(current.bodyRotation.x + current.shakeZ * lean, current.bodyRotation.y, current.bodyRotation.z - current.shakeX * lean);
+  body.scale.set(current.bodyScale.x * (1 + shakeCfg.squash * 0.5 * p * p), current.bodyScale.y * (1 - shakeCfg.squash * p * p), current.bodyScale.z * (1 + shakeCfg.squash * 0.5 * p * p));
   for (const material of current.materials) material.emissiveIntensity = current.glow + CONFIG.goldChest.flashGlow * t;
   if (current.opening && current.openTimer <= 0) openChest();   // 이 줄 뒤로는 current가 없습니다(상자가 치워짐)
 }
