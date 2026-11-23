@@ -9,12 +9,27 @@ import { game } from "./state.js";
 const rows = [];        // 방마다 한 줄
 let current = null;     // 지금 방의 줄
 let clock = 0;          // 이번 판의 파밍 시간(초)
+let endNote = "";       // 파밍이 어떻게 끝났는지(귀환한 층과 남은 시간. 조기 귀환, 2026-11-23). 표를 찍을 때 같이 찍습니다
 
 // 새 판을 시작할 때
 export function resetRunLog() {
   rows.length = 0;
   current = null;
   clock = 0;
+  endNote = "";
+}
+
+// 파밍이 끝났을 때(run.js의 endFarming): 귀환 계단으로 끝냈는지, 그때의 층과 남은 시간, 보스전으로 이월되는 시간을 적어 둡니다
+//   end { returned, floor, timeLeft } / carried 이월되는 시간(초)
+export function noteFarmEnd(end, carried) {
+  endNote = end.returned
+    ? "조기 귀환: " + end.floor + "층에서 남은 시간 " + end.timeLeft + "초 → 보스전으로 이월 " + carried + "초"
+    : "타이머 0으로 종료: " + end.floor + "층 · 이월 0초";
+}
+
+// 보스전이 시작될 때(run.js의 startBoss): 시작 시간을 콘솔에 찍습니다. total 제한 시간(기본 + 여유 + 이월), carried 그 가운데 이월된 시간
+export function noteBossStart(total, carried) {
+  console.log("[판 기록] 보스전 시작 시간 " + total + "초 (그 가운데 이월 " + carried + "초)");
 }
 
 // 매 프레임 호출(게임이 진행 중일 때만): 파밍 시간을 셉니다
@@ -61,6 +76,7 @@ export function printRunLog() {
   let lost = 0;
   for (const r of rows) lost += r.lost;
   console.log("[판 기록] 파밍 " + round(clock) + "초 · 방 " + rows.length + "개 · 맞아서 잃은 시간 합계 " + round(lost) + "초");
+  if (endNote) console.log("[판 기록] " + endNote);
   console.table(table);
   current = null;
 }

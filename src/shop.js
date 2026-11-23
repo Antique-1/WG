@@ -1,7 +1,7 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
-import { rollChoices, takePerk, perkById, getStat } from "./perk.js";
-import { getDamage, getAttackInterval, getRollCooldown, getWeaponStage } from "./progress.js";
+import { rollChoices, takePerk, perkById } from "./perk.js";
+import { getDamage, getAttackInterval, getRollCooldown, getWeaponStage, getBossTime } from "./progress.js";
 import { perkCardHtml, revealTimes, tierReachedBy, bindKeywordTips, hideKeywordTip } from "./ui/perkcard.js";
 
 // ─────────────────────────────────────────────
@@ -164,7 +164,7 @@ function stoneHtml() {
 }
 
 function render() {
-  const bossTime = CONFIG.boss.time + getStat("bossTime");
+  const bossTime = getBossTime();   // 기본 + 여유 퍼크 + 조기 귀환으로 이월된 시간
   const mode = introFor !== offerShownAt ? offerMode : "none";   // 이 선택지를 처음 그리는 것이면 등장 연출을 보여 줍니다(전체 또는 짧게)
   introFor = offerShownAt;
   hideKeywordTip();

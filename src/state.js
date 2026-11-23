@@ -59,6 +59,11 @@ function initialGame() {
     chestRoll: null,    // 지금 방(일반 전투)의 문을 만들 때 굴린 상자 방 굴림 { since, chance, roll, success }. 클리어할 때 콘솔에 찍습니다
     stones: 0,          // 무기 강화석의 수(CONFIG.stone). 파밍에서 줍고 로비의 상인 창에서 쓰거나 팝니다. 자동 환전에서는 팔리지 않고, 새 판에서 0이 됩니다
     stoneStages: 0,     // 강화석을 써서 올린 무기 단계의 합(progress.js의 getWeaponStage가 더합니다)
+
+    // 조기 귀환(2026-11-23. run.js의 endFarming이 파밍을 끝낼 때 적습니다)
+    carriedTime: 0,     // 보스전으로 이월되는 시간(초) = 귀환할 때 남은 시간(소수점 버림) × CONFIG.run.carryRatio. 타이머 0으로 끝났으면 0
+    farmEnd: null,      // 파밍이 어떻게 끝났는지 { returned 귀환 계단으로 끝냈는지, floor 그때의 층, timeLeft 그때 남은 시간(초. 소수점 버림) }. 아직 안 끝났으면 null
+    bossStartTime: 0,   // 보스전이 시작될 때의 제한 시간(초) = 기본 + 여유 퍼크 + 이월. 결과 화면과 기록에 남깁니다
     rerollTickets: 0,   // 리롤권 수. 엘리트를 잡으면 얻고 판이 끝날 때까지 남습니다. 기지에서 선택지 3개를 무료로 다시 뽑는 데 씁니다(shop.js)
 
     // 캐릭터의 강함(무기 단계, 레벨)은 따로 적어 두지 않습니다.
@@ -105,7 +110,8 @@ export function resetGame() {
 
 // 현재 방의 크기와 충돌용 정보 (room.js의 buildRoom이 채웁니다)
 //   seed  이 방을 만든 시드. 같은 시드로 다시 만들면 크기, 기둥, 바닥 타일 배치가 같습니다
-export const room = { halfW: 10, halfH: 7, pillars: [], doors: [], seed: 0 };
+//   stairs  탑의 방의 귀환 계단(room.js). 없는 방(보스 방, 로비)에서는 null
+export const room = { halfW: 10, halfH: 7, pillars: [], doors: [], stairs: null, seed: 0 };
 
 // 현재 방에 살아 있는 적 목록 (enemy.js가 넣고 뺍니다)
 export const enemies = [];

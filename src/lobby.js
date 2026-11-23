@@ -10,6 +10,7 @@ import { flameColor, setBraziers, igniteBraziers } from "./lighting.js";
 import { startIgnite, clearIgnites, scaleColor } from "./ui/ignite.js";
 import { buildRoomArt } from "./roomart.js";
 import { clearRoom, makeLabel, makeDoorLook } from "./room.js";
+import { makeStairsLook } from "./stairs.js";
 import { loadRecords } from "./record.js";
 import { getAttackInterval } from "./progress.js";
 import { player, applyCharacterLook } from "./player.js";
@@ -269,66 +270,24 @@ export function unsealBossGate(instant) {
 // 탑 입구: 홀 아래쪽(앞쪽 낮은 턱)의 가운데를 튼 내려가는 계단. 위에서 봐도 "아래로 내려간다"가 읽히게 단이 내려갈수록 어둡습니다.
 //   판 시작 전: 열림. 계단 양옆의 난간 안쪽 선과 계단 맨 아래가 탑의 첫 바이옴의 조명색으로 빛납니다(문 너머의 빛)
 //   파밍 후: 닫힘. 계단 위를 어두운 덮개 두 장이 덮고 자물쇠가 뜹니다
+// 계단의 모양은 stairs.js가 만듭니다(탑의 방의 귀환 계단과 같은 모양. 2026-11-23에 이 파일에서 꺼냈습니다)
 function buildTowerGate(L) {
   const gate = cfg.gates.tower;
-  const wall = CONFIG.env.wall;
   const open = game.lobbyStage !== "after";
-  const t = tokens();
-  const half = gate.w / 2;
-  const z0 = L.halfH;                              // 걸을 수 있는 범위의 앞쪽 끝 = 계단이 시작되는 선
   const run = gate.steps * gate.stepDepth;         // 계단 전체의 깊이
-  const bottom = -gate.steps * gate.stepDrop;      // 맨 아래 단의 높이
-  const flat = function (w, h, color) {
-    return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: color, side: THREE.DoubleSide }));
-  };
-  // 단: 디딤판(위를 보는 면)과 챌판(단과 단 사이의 세운 면. 카메라 쪽을 봅니다)
-  for (let i = 1; i <= gate.steps; i++) {
-    const k = cfg.art.stepShades[Math.min(i - 1, cfg.art.stepShades.length - 1)];
-    const tread = flat(gate.w, gate.stepDepth, shade(t.floor, k));
-    tread.rotation.x = -Math.PI / 2;
-    tread.position.set(0, -i * gate.stepDrop, z0 + (i - 0.5) * gate.stepDepth);
-    lobbyGroup.add(tread);
-    const riser = flat(gate.w, gate.stepDrop, shade(t.floor, k * 0.7));
-    riser.position.set(0, -(i - 0.5) * gate.stepDrop, z0 + (i - 1) * gate.stepDepth);
-    lobbyGroup.add(riser);
-  }
-  // 계단 양옆의 벽(바닥 아래로 파인 면)과 난간(앞쪽 턱과 같은 높이의 낮은 벽)
-  for (const sx of [-1, 1]) {
-    const cheek = flat(run, -bottom, shade(t.wall, wall.sideShade * 0.75));
-    cheek.rotation.y = Math.PI / 2;
-    cheek.position.set(sx * half, bottom / 2, z0 + run / 2);
-    lobbyGroup.add(cheek);
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.4, wall.frontHeight, run - wall.thickness), [
-      new THREE.MeshBasicMaterial({ color: shade(t.wall, wall.sideShade) }), new THREE.MeshBasicMaterial({ color: shade(t.wall, wall.sideShade) }),
-      new THREE.MeshBasicMaterial({ color: shade(t.wall, wall.topShade) }), new THREE.MeshBasicMaterial({ color: shade(t.wall, wall.sideShade) }),
-      new THREE.MeshBasicMaterial({ color: shade(t.wall, wall.sideShade) }), new THREE.MeshBasicMaterial({ color: shade(t.wall, wall.sideShade) }),
-    ]);
-    rail.position.set(sx * (half + 0.2), wall.frontHeight / 2, z0 + wall.thickness + (run - wall.thickness) / 2);
-    lobbyGroup.add(rail);
-  }
-  if (open) {
-    // 문 너머의 빛: 계단 맨 아래의 빛나는 면과 난간 안쪽 가장자리의 선
-    const light = new THREE.Color(gateColor("tower")).multiplyScalar(CONFIG.env.door.glow);
-    const end = flat(gate.w, gate.stepDrop * 1.5, light);
-    end.position.set(0, bottom + gate.stepDrop * 0.75, z0 + run);
-    markGlow(end);
-    lobbyGroup.add(end);
-    for (const sx of [-1, 1]) addFlat(lobbyGroup, sx * (half - 0.04), 0.02, z0 + run / 2, 0.08, 0.04, run, light.clone(), true);
-  } else {
-    // 닫힘: 계단 위를 덮은 어두운 덮개 두 장(가운데에 가는 틈) + 자물쇠
-    const lidColor = shade(t.wall, CONFIG.env.door.closedShade);
-    for (const sx of [-1, 1]) {
-      const lid = flat(half - 0.04, run, lidColor);
-      lid.rotation.x = -Math.PI / 2;
-      lid.position.set(sx * (half + 0.04) / 2, 0.01, z0 + run / 2);
-      lobbyGroup.add(lid);
-    }
-    const seam = flat(0.08, run, shade(t.wall, CONFIG.env.door.closedShade * 0.5));
-    seam.rotation.x = -Math.PI / 2;
-    seam.position.set(0, 0.008, z0 + run / 2);
-    lobbyGroup.add(seam);
+  const look = makeStairsLook({
+    x: 0, z0: L.halfH, w: gate.w, steps: gate.steps, stepDepth: gate.stepDepth, stepDrop: gate.stepDrop,
+    palette: tokens(), stepShades: cfg.art.stepShades,
+    light: new THREE.Color(gateColor("tower")).multiplyScalar(CONFIG.env.door.glow),   // 문 너머의 빛
+  });
+  lobbyGroup.add(look.base);
+  // 지금 상태의 모습만 남기고 다른 쪽은 버립니다
+  const keep = open ? look.open : look.closed;
+  disposeObject(open ? look.closed : look.open);
+  lobbyGroup.add(keep);
+  if (!open) {
     const icon = makeLockIcon(cfg.colors.labelLocked);
-    icon.position.set(0, 0.6, z0 + run / 2);
+    icon.position.set(0, 0.6, L.halfH + run / 2);
     lobbyGroup.add(icon);
   }
 }

@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.js";
 import { game, enemies } from "./state.js";
-import { getDamage, getCharacter, getWeaponStage, getLevel } from "./progress.js";
+import { getDamage, getCharacter, getWeaponStage, getLevel, getBossTime } from "./progress.js";
 import { hudShown } from "./hudlayout.js";
 
 // ─────────────────────────────────────────────
@@ -65,7 +65,8 @@ export function updateHud(rawDt) {
   // 다음 목적지(로비에서만): 시계가 있던 위쪽 가운데에 "1층부터" 또는 "다음: 보스"
   // 로비의 창(상인, 캐릭터 교체, 출구 확인)이 열려 있는 동안에는 창의 제목과 겹치므로 숨깁니다
   const showGoal = hudShown("goal") && !game.paused;
-  if (showGoal) setText(el.goal, CONFIG.lobby.goalTexts[game.lobbyStage]);
+  // 파밍 후에는 보스전 제한 시간을 같이 적습니다(기본 + 여유 + 이월. 퍼크를 고르면 바뀝니다. 디렉터, 2026-11-23)
+  if (showGoal) setText(el.goal, CONFIG.lobby.goalTexts[game.lobbyStage].replace("{t}", getBossTime()));
   el.goal.classList.toggle("show", showGoal);
 
   // 캐릭터의 강함: 파밍 중에는 보여 주지 않습니다(디렉터, 2026-11-20). 탑에서는 변하지 않는 값이라 "여기서도 오르나?" 하는 혼동을 줍니다.
@@ -101,6 +102,10 @@ export function showResult(result, saved) {
   }
   lines.push(character.name + " · " + result.floor + "층 도달 · Lv." + result.level + " · 무기 " + result.weaponStage + "단계 · 공격력 " + result.damage);
   lines.push("상인에게서 고른 선택지 " + result.perkCount + "개 · 무적 구르기로 피한 횟수 " + result.dodges + "번");
+  // 조기 귀환(2026-11-23): 어느 층에서 시간을 얼마나 남기고 돌아왔는지와 보스전을 몇 초로 시작했는지
+  lines.push((result.returned
+    ? "조기 귀환: " + result.returnFloor + "층에서 남은 시간 " + result.returnTime + "초"
+    : "귀환하지 않음(타이머 0)") + " · 보스전 " + result.bossStartTime + "초로 시작");
   // 이번 판으로 새로 해금된 캐릭터가 있으면 알려 줍니다
   for (const id of saved.unlockedNow) {
     lines.push('<span class="unlock">새 캐릭터 해금: ' + CONFIG.characters[id].name + "</span>");

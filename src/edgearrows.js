@@ -11,6 +11,7 @@ import { roomInfo } from "./reward.js";
 // 카메라가 방의 일부만 비추기 때문에(방 폭의 75%쯤) 화면 밖의 몹과 문을 놓치지 않게 하려는 것입니다.
 //   몹       화면 밖에 있는 몹마다 화살표 하나. 색은 위험색(보라)
 //   열린 문  방을 다 깨서 문이 열렸는데 그 문이 화면 밖이면 화살표 하나. 색은 그 문의 방 종류 색. 몹의 화살표보다 큽니다
+//   귀환 계단  문과 같이 열리는 방 아래쪽의 계단(room.js)이 화면 밖이면 화살표 하나. 색은 무채색. 크기는 문과 같습니다
 // 화살표는 3D 장면이 아니라 HTML 요소입니다(index.html의 #edgeArrows 안에 만들어 넣습니다). 크기와 여백은 CONFIG.edgeArrows(화면 높이에 대한 비율)
 // 금지 구역(2026-11-20): 위쪽 가운데의 시계 + 층수 자리(hudlayout.js의 hudRects.clock)에 들어오는 화살표는 그 구역의 왼쪽이나 오른쪽 바깥으로 밀어서 놓습니다
 // ─────────────────────────────────────────────
@@ -84,6 +85,11 @@ export function updateEdgeArrows() {
       if (!door.look.open.visible) continue;   // 닫힌 문은 알리지 않습니다
       const color = hexToCss(roomInfo(door.kind).color);
       if (show(used, door.x, CONFIG.env.door.frameHeight / 2, -room.halfH, color, cfg.doorSize)) used++;
+    }
+    // 열린 귀환 계단도 문과 같은 규칙으로 알립니다(색은 계단의 무채색. 2026-11-23)
+    const stairs = room.stairs;
+    if (stairs && stairs.open && used < cfg.maxArrows) {
+      if (show(used, stairs.x, 0, stairs.z, hexToCss(CONFIG.run.returnStairs.color), cfg.doorSize)) used++;
     }
   }
   for (let i = used; i < pool.length; i++) pool[i].style.display = "none";

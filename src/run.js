@@ -1,9 +1,8 @@
 import { CONFIG } from "./config.js";
 import { game, room, enemies, resetGame, initialPerkState } from "./state.js";
 import { onTimeUp } from "./timer.js";
-import { resetRunLog, printRunLog } from "./runlog.js";
-import { getStat } from "./perk.js";
-import { getDamage, getRollCharges, getWeaponStage, getLevel } from "./progress.js";
+import { resetRunLog, printRunLog, noteFarmEnd, noteBossStart } from "./runlog.js";
+import { getDamage, getRollCharges, getWeaponStage, getLevel, getCarryTime, getBossTime } from "./progress.js";
 import { showResult, hideResult } from "./hud.js";
 import { buildRoom } from "./room.js";
 import { player, applyCharacterLook } from "./player.js";
@@ -11,7 +10,7 @@ import { spawnBoss, clearEnemies } from "./enemy.js";
 import { collectAllDrops } from "./drop.js";
 import { clearCenterObject, finishChest } from "./chest.js";
 import { closeAltar } from "./altar.js";
-import { startFloor } from "./floor.js";
+import { startFloor, canReturn } from "./floor.js";
 import { resetShop } from "./shop.js";
 import { loadRecords, saveRun } from "./record.js";
 import { openLobby, closeLobby } from "./lobby.js";
@@ -23,7 +22,9 @@ import { openLobby, closeLobby } from "./lobby.js";
 //
 //   newRun()            새 판: 로비(phase = "lobby", lobbyStage = "start"). 게임을 켰을 때와 결과 화면에서 R을 눌렀을 때
 //   로비의 출구         → (화면이 어두워짐) → startFarming()  탑 1층부터 파밍(phase = "farming") → 밝아지며 "탑 1층"
-//   타이머 0            → beginEnding()   짧은 연출(phase = "ending": 게임 속도 1 → 0 → 화면이 어두워짐)
+//   타이머 0 또는 귀환 계단 → endFarming()  짧은 연출(phase = "ending": 게임 속도 1 → 0 → 화면이 어두워짐)
+//                         파밍을 끝내는 길은 이 함수 하나입니다. 귀환 계단(조기 귀환. 디렉터, 2026-11-23)으로 끝내면
+//                         그 순간의 남은 시간이 보스전 제한 시간으로 이월됩니다(game.carriedTime). 타이머 0이면 이월 0초
 //                       → enterLobby("after")  로비(phase = "lobby", lobbyStage = "after"). 자동 환전(밝아진 뒤 결산 연출. tally.js) → 상인 → 보스 문
 //   로비의 출구         → (화면이 어두워짐) → startBoss()     보스전(phase = "boss") → 밝아지며 "보스"
 //   보스 처치 또는 타이머 0 → finishRun()  결과(phase = "result")
@@ -151,10 +152,20 @@ export function startRun(characterId) {
   startFarming();
 }
 
-// 파밍 종료(타이머 0): 번 것을 확정하고 로비로 넘어가는 연출을 시작합니다.
+// 파밍 종료: 번 것을 확정하고 로비로 넘어가는 연출을 시작합니다. **파밍을 끝내는 길은 이 함수 하나입니다**(디렉터, 2026-11-23).
+//   byReturn = false  타이머 0(과 개발자 모드의 파밍 건너뛰기). 이월 0초
+//   byReturn = true   귀환 계단(조기 귀환). 이 순간의 남은 시간이 보스전 제한 시간으로 이월됩니다
+// 단계가 "ending"이 되면 타이머는 더 흐르지 않습니다(timer.js는 파밍과 보스전에서만 시간을 줄입니다).
+// 그 뒤의 연출(느려짐 → 어두워짐 → 로비)과 로비의 흐름(자동 결산, 상인, 보스 문)은 두 경우가 같습니다.
 // 재화는 여기서 돈으로 바꾸지 않습니다. 로비에 들어설 때 자동으로 바뀝니다(lobby.js의 autoExchange)
-function beginEnding() {
+function endFarming(byReturn) {
+  if (game.phase !== "farming") return;
+  // 이월: 남은 시간을 그대로 옮깁니다(되돌려 받는 것이 아닙니다). 계산은 계단의 팻말과 같은 함수(progress.js의 getCarryTime)
+  game.carriedTime = byReturn ? getCarryTime() : 0;
+  game.farmEnd = { returned: byReturn, floor: game.floor, timeLeft: Math.floor(Math.max(0, game.time)) };
+  noteFarmEnd(game.farmEnd, game.carriedTime);   // 확인용 판 기록에 귀환한 층과 남은 시간을 남깁니다
   printRunLog();       // 확인용: 층별 방 클리어 시간과 맞아서 잃은 시간을 콘솔에 찍습니다(runlog.js)
+  // (효과음 자리) 귀환 계단으로 내려갈 때(byReturn)
   game.phase = "ending";
   game.timeScale = 1;
   finishChest();       // 다 때린 상자가 열리기를 기다리는 중에 시간이 끝났다면, 그 보상도 번 것이므로 지금 엽니다
@@ -165,13 +176,21 @@ function beginEnding() {
   }, null, false);
 }
 
+// 귀환 계단 앞에서 E를 눌렀을 때(main.js): 귀환할 수 있으면(방을 끝냈고 계단 앞에 서 있음. floor.js의 canReturn) 파밍을 끝냅니다.
+// 확인 창은 없습니다. 귀환했으면 true
+export function tryReturn() {
+  if (transition.step || !canReturn()) return false;
+  endFarming(true);
+  return true;
+}
+
 // 개발자 모드(devmode.js)의 "파밍 건너뛰기": 바로 파밍 후 로비로 갑니다. 건너뛰었으면 true.
-//   파밍 중이면 타이머가 끝났을 때와 똑같이 끝냅니다(그때까지 번 재화는 그대로 돈이 됩니다)
+//   파밍 중이면 타이머가 끝났을 때와 똑같이 끝냅니다(그때까지 번 재화는 그대로 돈이 됩니다. 이월은 0초)
 //   판 시작 전의 로비면 탑에 들어가지 않고 화면만 어두워졌다가 파밍 후 로비가 됩니다(번 것은 없습니다. 돈은 개발자 모드에서 정합니다)
 export function skipFarming() {
   if (transition.step) return false;   // 이미 장소를 옮기는 중
   if (game.phase === "farming") {
-    beginEnding();
+    endFarming(false);
     return true;
   }
   if (game.phase === "lobby" && game.lobbyStage === "start") {
@@ -188,7 +207,9 @@ export function startBoss() {
   closeLobby();
   clearFight();
   game.phase = "boss";
-  game.time = CONFIG.boss.time + getStat("bossTime");   // 선택지 "여유"만큼 길어짐
+  game.time = getBossTime();                            // 기본 + 선택지 "여유" + 조기 귀환으로 이월된 시간(progress.js)
+  game.bossStartTime = game.time;                       // 결과 화면과 기록에 남깁니다
+  noteBossStart(game.time, game.carriedTime);           // 확인용 판 기록
   game.perkState = initialPerkState();                  // 공격 횟수, 누적, 시간제 효과를 처음 상태로
   game.timeMax = game.time;
   game.bossHpRatio = 1;
@@ -212,6 +233,12 @@ function finishRun(win) {
     weaponStage: getWeaponStage(),
     damage: getDamage(),
     timeLeft: game.time,
+    // 조기 귀환(2026-11-23): 파밍을 귀환 계단으로 끝냈는지, 그때의 층과 남은 시간, 보스전으로 이월된 시간, 보스전이 시작될 때의 제한 시간
+    returned: !!(game.farmEnd && game.farmEnd.returned),
+    returnFloor: game.farmEnd ? game.farmEnd.floor : game.floor,
+    returnTime: game.farmEnd ? game.farmEnd.timeLeft : 0,
+    carriedTime: game.carriedTime,
+    bossStartTime: game.bossStartTime,
     bossDamagePct: Math.round((1 - game.bossHpRatio) * 100),   // 보스 체력을 몇 % 깎았는지
   };
   showResult(result, saveRun(result));
@@ -219,7 +246,7 @@ function finishRun(win) {
 
 // 타이머가 0이 됐을 때: 파밍 중이면 로비로 넘어가는 연출을, 보스전이면 실패로 끝냅니다
 onTimeUp(function () {
-  if (game.phase === "farming") beginEnding();
+  if (game.phase === "farming") endFarming(false);
   else if (game.phase === "boss") finishRun(false);
 });
 

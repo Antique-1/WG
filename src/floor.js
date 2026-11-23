@@ -1,7 +1,7 @@
 import { game, room, enemies } from "./state.js";
 import { CONFIG } from "./config.js";
 import { roomInfo, noteCombatRoomCleared, noteChestRoomEntered } from "./reward.js";
-import { buildRoom, openDoors } from "./room.js";
+import { buildRoom, openDoors, updateReturnStairs } from "./room.js";
 import { player } from "./player.js";
 import { spawnRoomEnemies, clearEnemies, getDangerTier } from "./enemy.js";
 import { startRoomLog, markRoomCleared } from "./runlog.js";
@@ -9,6 +9,7 @@ import { collectAllDrops } from "./drop.js";
 import { placeCenterObject, clearCenterObject, centerObjectKind, touchedAltar, blockByChest, finishChest } from "./chest.js";
 import { openAltar } from "./altar.js";
 import { showToast } from "./toast.js";
+import { getCarryTime } from "./progress.js";
 
 // ─────────────────────────────────────────────
 // 층 진행(탑 파밍): 새 층 시작, 방 클리어, 문으로 다음 층 이동
@@ -19,7 +20,17 @@ import { showToast } from "./toast.js";
 //   gold     황금 상자: 몹이 없고 처음부터 가운데에 황금 상자. 공격해서 엽니다(combat.js → chest.js)
 //   altar    침식 제단: 몹이 없고 처음부터 가운데에 제단. 닿으면 침식 시간을 바칠지 고르는 창이 열림
 // 어느 방이든 몹이 없어지면 문 2개가 열립니다
+//
+// 조기 귀환(디렉터, 2026-11-23): 문이 열릴 때 방 아래쪽의 귀환 계단도 같이 열립니다(room.js). 그 앞에서 E를 누르면
+// 파밍을 끝내고 로비로 돌아가며, 남은 시간이 보스전으로 이월됩니다(run.js의 tryReturn). 전투 중(방을 끝내기 전)에는 쓸 수 없습니다
 // ─────────────────────────────────────────────
+
+let nearStairs = false;   // 캐릭터가 열린 귀환 계단을 쓸 수 있는 거리에 있는지(매 프레임 updateFloor가 정합니다)
+
+// 지금 귀환할 수 있는지: 파밍 중이고, 방을 끝냈고(계단이 열림), 계단 앞에 서 있을 때. E 키를 받는 쪽(run.js의 tryReturn)이 묻습니다
+export function canReturn() {
+  return game.phase === "farming" && game.cleared && nearStairs;
+}
 
 // floor층의 바이옴 번호(0부터): CONFIG.env.floorsPerBiome층마다 하나씩 오릅니다
 export function biomeIndexAt(floor) {
@@ -31,6 +42,7 @@ export function startFloor(kind) {
   game.roomKind = kind;
   game.cleared = false;
   game.eliteDown = false;
+  nearStairs = false;
   if (kind === "gold") noteChestRoomEntered();   // 상자 방 출현 확률표의 수를 0으로(콘솔에 간격 기록)
   // 바이옴과 위험도 단계: 층 번호로 정합니다. 마지막 바이옴을 지나면 마지막 바이옴이 이어집니다.
   // 방을 만들기 전에 정해야 방의 색이 맞게 나옵니다. 방 안에서는 바뀌지 않습니다(엘리트를 잡아 층이 올라도 다음 방부터)
@@ -84,7 +96,10 @@ export function updateFloor() {
 
   // (문 뒤의 방 종류를 화면 가운데의 글로 알리던 안내는 2026-11-22에 없앴습니다. 문의 팻말이 아이콘과 색으로 알립니다. room.js)
 
-  // 3) 열린 문에 닿으면 다음 층으로
+  // 3) 방을 끝낸 뒤: 귀환 계단의 팻말을 지금 남은 시간으로 맞추고, 쓸 수 있는 거리인지 봅니다(E로만 발동합니다. 걸어 들어가서는 귀환하지 않습니다)
+  nearStairs = game.cleared && updateReturnStairs(player.position, getCarryTime());
+
+  // 4) 열린 문에 닿으면 다음 층으로
   if (!game.cleared) return;
   for (const door of room.doors) {
     const d = Math.hypot(player.position.x - door.x, player.position.z - door.z);

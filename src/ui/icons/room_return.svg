@@ -1,0 +1,5 @@
+<!-- 귀환 계단의 아이콘: 오른쪽으로 내려가는 계단과 그 위의 아래 화살표. 귀환 계단의 팻말에 그립니다. 24 x 24, 선 굵기 2, 색은 쓰는 쪽의 색 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M2 6 H8 V12 H14 V18 H22"/>
+  <path d="M18 2 V11 M14.5 7.5 L18 11 L21.5 7.5"/>
+</svg>

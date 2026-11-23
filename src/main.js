@@ -27,7 +27,7 @@ import { updateChest } from "./chest.js";
 import { attack, resolveDodgeAreas, updateAreaFx } from "./combat.js";
 import { updateFloor } from "./floor.js";
 import { updateLobby, interactLobby } from "./lobby.js";
-import { newRun, updateRun, updateTransition } from "./run.js";
+import { newRun, updateRun, updateTransition, tryReturn } from "./run.js";
 import { initDevMode } from "./devmode.js";
 import { updateTally } from "./tally.js";
 import { updateIgnite } from "./ui/ignite.js";
@@ -59,7 +59,8 @@ import { updateIgnite } from "./ui/ignite.js";
 //   tempart.js  임시 그림 (타일 무늬, 가운데 문양. 모델·그림 파일이 없을 때 대신 씀)
 //   patterns.js 코드로 그리는 무늬 (방 가장자리 장식 띠의 마름모·점 무늬와 귀퉁이 사각 장식)
 //   roomart.js  방 환경 아트 (바닥 타일, 테두리, 번지는 빛, 문양, 기둥)
-//   room.js     방 생성, 문, 벽·기둥 충돌
+//   stairs.js   내려가는 계단의 겉모습(로비의 탑 입구와 탑의 방의 귀환 계단이 같이 씁니다)
+//   room.js     방 생성, 문, 귀환 계단, 벽·기둥 충돌
 //   input.js    키보드·마우스 상태
 //   player.js   플레이어 이동·조준·구르기·피격
 //   enemy.js    적 생성과 행동
@@ -85,6 +86,8 @@ window.addEventListener("keydown", function (e) {
   if (e.code === "KeyR" && game.phase === "result") newRun();
   // 로비: E 키로 가까이 있는 시설을 엽니다(창이 열려 있는 동안에는 받지 않습니다)
   if (e.code === "KeyE" && !e.repeat && game.phase === "lobby" && !game.paused) interactLobby();
+  // 탑: 방을 끝내 열린 귀환 계단 앞에서 E를 누르면 파밍을 끝내고 로비로 돌아갑니다(조기 귀환. 쓸 수 있는지는 run.js가 봅니다)
+  if (e.code === "KeyE" && !e.repeat && game.phase === "farming" && !game.paused) tryReturn();
   // 디버그: T 키로 타일별 조명의 "타일 단위로 끊어지는 정도"(tileStep)를 차례로 바꿔 봅니다
   if (e.code === "KeyT" && !e.repeat && isPlaying()) showToast("타일 끊어짐(tileStep): " + cycleTileStep());
   // 디버그: B 키로 바이옴(구간의 색 묶음)을 차례로 바꿔 지금 방을 그 색으로 다시 그립니다
