@@ -5,15 +5,15 @@
 //   node tools/capture-return.mjs
 // 장면
 //   return_closed   방에 들어선 순간: 몹이 남아 있어 문과 귀환 계단이 닫혀 있습니다(덮개)
-//   return_open     방을 끝낸 뒤: 계단이 열리고 팻말에 "보스전 +N초"
+//   return_open     방을 끝낸 뒤: 계단이 열리고 팻말에 "보스전 N초"(N = 시계에 지금 남은 시간)
 //   return_prompt   계단 앞에 섰을 때: 팻말에 "[E] 귀환"이 붙습니다
 //   return_arrow    문 쪽(방 위쪽)에 있을 때: 화면 밖의 계단을 화면 아래쪽의 화살표가 가리킵니다
 //   return_teal     다른 바이옴(청록)에서의 계단
-//   return_tally    귀환한 뒤 로비의 결산 연출: "남긴 시간 N초 → 보스전 +N초"
-//   return_tally_stone  그 아래에 강화석 안내가 이어질 때(두 줄)
-//   return_goal     로비 위쪽의 다음 목적지: "다음: 보스 · 제한 시간 N초"
-//   return_only     재화 없이 귀환했을 때: 결산은 생략되고 남긴 시간 안내만 나옵니다
-//   return_result   결과 화면의 귀환 기록 줄
+//   return_goal_start  판 시작 전 로비 위쪽의 다음 목적지: "1층부터 · 240초"
+//   return_goal     귀환한 뒤 로비 위쪽의 다음 목적지: "다음: 보스 · 남은 시간 N초"
+//   return_boss     보스 방에 들어선 순간: 시계가 귀환할 때 남긴 시간에서 이어집니다(가득 차 있지 않습니다)
+//   return_result   보스전에서 시계가 0이 된 결과 화면(귀환 기록 줄)
+//   return_eroded   파밍 중에 시계가 0이 된 결과 화면("침식됨". 보스 도전 못 함)
 // 방법은 tools/capture-hud.mjs와 같습니다: Vite 개발 서버를 이 안에서 띄우고, 설치돼 있는 크롬을 화면 없이 실행해
 // 페이지 안에서 게임의 모듈을 직접 불러 장면을 맞춥니다. 귀환은 실제로 E 키를 눌러서 합니다
 // ─────────────────────────────────────────────
@@ -89,15 +89,6 @@ try {
   const pause = function (on) {
     return page.evaluate(async function (value) { const { game } = await import("/src/state.js"); game.paused = value; }, on);
   };
-  // 결산 연출이 그 구간에 들어설 때까지 기다립니다
-  const waitStage = async function (name, extra) {
-    for (let i = 0; i < 200; i++) {
-      const stage = await page.evaluate(async function () { const { tallyStage } = await import("/src/tally.js"); return tallyStage(); });
-      if (stage === name) break;
-      await page.waitForTimeout(25);
-    }
-    await page.waitForTimeout(extra || 0);
-  };
   const waitTallyEnd = async function () {
     for (let i = 0; i < 400; i++) {
       const active = await page.evaluate(async function () { const { tallyActive } = await import("/src/tally.js"); return tallyActive(); });
@@ -106,15 +97,19 @@ try {
     }
   };
 
+  // 0) 판 시작 전 로비의 다음 목적지
+  await page.waitForTimeout(600);
+  await shoot("goal_start");
+
   // 1) 닫힌 계단: 방에 들어선 순간(몹이 남아 있음)
-  await farm({ first: true, floor: 1, clear: false, time: 172, back: 5 });
+  await farm({ first: true, floor: 1, clear: false, time: 232, back: 5 });
   await pause(true);
   await page.waitForTimeout(500);
   await shoot("closed");
   await pause(false);
 
   // 2) 열린 계단과 팻말(조금 떨어진 자리) → 3) 계단 앞("[E] 귀환")
-  await farm({ floor: 1, clear: true, time: 142.6, back: 5, loot: true, stones: 2 });
+  await farm({ floor: 1, clear: true, time: 202.6, back: 5, loot: true, stones: 2 });
   await page.waitForTimeout(3200);   // 문과 계단이 다 켜지고, 가방으로 날아가는 아이콘이 다 들어갈 때까지
   await shoot("open");
   await page.evaluate(async function () {
@@ -139,7 +134,7 @@ try {
   await page.waitForTimeout(2200);
   await shoot("teal");
 
-  // 6) 실제로 E를 눌러 귀환합니다 → 로비의 결산 연출(남긴 시간 안내, 강화석 안내)과 다음 목적지
+  // 6) 실제로 E를 눌러 귀환합니다 → 로비의 다음 목적지(결산 연출이 끝난 뒤)
   await page.evaluate(async function () {
     const { game, room } = await import("/src/state.js");
     const { player } = await import("/src/player.js");
@@ -148,35 +143,42 @@ try {
   });
   await page.waitForTimeout(300);
   await page.keyboard.press("KeyE");
-  await waitStage("carry", 330);
-  await shoot("tally");
-  await waitStage("stone", 330);
-  await shoot("tally_stone");
+  await page.waitForTimeout(1500);
   await waitTallyEnd();
   await page.waitForTimeout(1600);   // 보스 문의 봉인이 풀릴 때까지
   await shoot("goal");
-  const carried = await page.evaluate(async function () {
+  const kept = await page.evaluate(async function () {
     const { game } = await import("/src/state.js");
-    return { carried: game.carriedTime, farmEnd: game.farmEnd, goal: document.getElementById("lobbyGoal").textContent };
+    return { time: game.time, farmEnd: game.farmEnd, goal: document.getElementById("lobbyGoal").textContent };
   });
-  console.log("귀환 결과:", JSON.stringify(carried));
+  console.log("귀환 결과:", JSON.stringify(kept));
 
-  // 7) 결과 화면의 귀환 기록 줄: 보스전을 시작하고 바로 시간을 끝냅니다
+  // 7) 보스 방: 시계가 남긴 시간에서 이어집니다 → 시계가 0이 된 결과 화면(귀환 기록 줄)
   await page.evaluate(async function () {
     const { startBoss } = await import("/src/run.js");
-    const { loseTime } = await import("/src/timer.js");
+    const { game } = await import("/src/state.js");
     startBoss();
+    game.paused = true;
+  });
+  await page.waitForTimeout(1500);
+  await shoot("boss");
+  await page.evaluate(async function () {
+    const { game } = await import("/src/state.js");
+    const { loseTime } = await import("/src/timer.js");
+    game.paused = false;
     loseTime(9999);
   });
   await page.waitForTimeout(500);
   await shoot("result");
 
-  // 8) 재화 없이 귀환했을 때: 결산은 생략되고 남긴 시간 안내만
-  await farm({ first: true, floor: 1, clear: true, time: 150.4, back: 0.9 });
-  await page.waitForTimeout(600);
-  await page.keyboard.press("KeyE");
-  await waitStage("carry", 330);
-  await shoot("only");
+  // 8) 파밍 중에 시계가 0: 판 실패("침식됨"). 로비와 보스전 없이 바로 결과 화면
+  await farm({ first: true, floor: 9, clear: false, time: 3, back: 6, loot: true });
+  await page.evaluate(async function () {
+    const { loseTime } = await import("/src/timer.js");
+    loseTime(9999);
+  });
+  await page.waitForTimeout(1800);
+  await shoot("eroded");
 } finally {
   await browser.close();
   await server.close();

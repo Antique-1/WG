@@ -42,7 +42,7 @@ function num(value, digits) {
 // 수치 이름을 한글로
 const STAT_NAMES = {
   haste: "공격 간격 감소(%)", power: "공격력 증가(%)", damage: "피해 증가(%)", crit: "치명타 확률(%)",
-  rollHaste: "구르기 쿨타임 감소(%)", bossTime: "보스전 시간(초)", arc: "부채꼴 각도(도)", range: "공격 거리(칸)",
+  rollHaste: "구르기 쿨타임 감소(%)", arc: "부채꼴 각도(도)", range: "공격 거리(칸)",
   moveSpeed: "이동 속도(%)", guard: "잃는 시간 감소(%)", bossSlow: "보스 둔화(%)", slow: "공격 간격 증가(%)",
   weapon: "무기 단계", level: "레벨",
 };

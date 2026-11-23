@@ -1,7 +1,7 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
 import { rollChoices, takePerk, perkById } from "./perk.js";
-import { getDamage, getAttackInterval, getRollCooldown, getWeaponStage, getBossTime } from "./progress.js";
+import { getDamage, getAttackInterval, getRollCooldown, getWeaponStage } from "./progress.js";
 import { perkCardHtml, revealTimes, tierReachedBy, bindKeywordTips, hideKeywordTip } from "./ui/perkcard.js";
 
 // ─────────────────────────────────────────────
@@ -164,7 +164,7 @@ function stoneHtml() {
 }
 
 function render() {
-  const bossTime = getBossTime();   // 기본 + 여유 퍼크 + 조기 귀환으로 이월된 시간
+  const bossTime = Math.floor(game.time);   // 시계에 남은 시간 = 보스전을 시작하는 시간(시계는 로비에서 멈춰 있습니다)
   const mode = introFor !== offerShownAt ? offerMode : "none";   // 이 선택지를 처음 그리는 것이면 등장 연출을 보여 줍니다(전체 또는 짧게)
   introFor = offerShownAt;
   hideKeywordTip();
@@ -186,7 +186,7 @@ function render() {
   html += '<div class="shopReroll"><button id="shopReroll"' + (offer && game.rerollTickets > 0 ? "" : " disabled") + ">다시 뽑기</button><span>리롤권 " + game.rerollTickets + "장</span></div>";
   // 무기 강화석 줄(가진 것이 있을 때만)
   html += stoneHtml();
-  html += '<p class="summary">보스전: 제한 시간 ' + bossTime + "초 · 공격력 " + getDamage() +
+  html += '<p class="summary">보스전: 남은 시간 ' + bossTime + "초 · 공격력 " + getDamage() +
           " · 공격 간격 " + getAttackInterval().toFixed(2) + "초 · 구르기 쿨타임 " + getRollCooldown().toFixed(2) + "초" +
           " · 맞으면 -" + CONFIG.boss.hitPenalty + "초 · 보스 체력 " + CONFIG.boss.hp + "</p>";
   // 돈은 고를 때 쓰므로, 선택지가 나와 있어도 고르지 않고 닫을 수 있습니다

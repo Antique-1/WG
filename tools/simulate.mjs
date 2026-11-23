@@ -3,7 +3,10 @@
 // 몇 번 고르고, 보스 체력을 얼마나 깎는지"의 분포를 보여 줍니다
 //
 // 실행: npm run sim
-//       npm run sim -- return        조기 귀환 시점을 견주는 표(무기별·실력별. 아래 RETURN_AT). 판 수: npm run sim -- return 3000
+//       npm run sim -- return        귀환 시점을 견주는 표(무기별·실력별. 아래 RETURN_AT). 판 수: npm run sim -- return 3000
+//
+// 시계는 판에 하나입니다(디렉터, 2026-11-23 시계 통합. CONFIG.run.totalTime): 파밍에서 쓰고 남은 시간이 곧 보스전 시간이고,
+// 귀환하기 전에 시계가 0이 되면 판 실패입니다(보스에 도전하지 못합니다). 그래서 모든 계산에 "언제 귀환하는가"(귀환 시점 X)가 들어갑니다
 //
 // 실제 게임을 돌리는 것이 아니라 "어림 계산"입니다. 화면도 조작도 없고, 플레이어의 실력은
 // 아래 SKILLS의 숫자 몇 개(공격을 넣는 시간의 비율, 피하는 확률 등)로 가정합니다.
@@ -53,10 +56,12 @@ const ALTAR_KEEP = 25;    // 침식 제단: 바치고 나서도 이만큼(초)�
 const ALTAR_WALK_SHARE = 0.55;    // 침식 제단의 이동 속도 버프: 탑에서 걷는 데 드는 시간의 비율 어림값(다가가기, 문까지 걷기)
 const ALTAR_ROOM_SECONDS = 12;    // 침식 제단의 무적 버프: 전투 방 하나에 드는 시간 어림값(그동안 맞을 기회가 몹 수만큼 있다고 봅니다)
 
-// 조기 귀환(디렉터, 2026-11-23)의 전략 값: 방을 끝냈을 때 남은 시간이 X초 이하면 그 방에서 귀환합니다.
-//   0 = 귀환하지 않음(타이머 0까지 파밍. 그전의 계산과 같습니다) / 180 = 1층만 깨고 바로 귀환
-// 귀환하면 계단까지 걷는 시간(실력 가정의 doorTime과 같다고 봅니다)을 뺀 남은 시간이 보스전 제한 시간에 더해집니다(CONFIG.run.carryRatio)
-export const RETURN_AT = [0, 30, 60, 90, 120, 180];
+// 귀환 시점의 전략 값(디렉터, 2026-11-23): 방을 끝냈을 때 남은 시간이 X초 이하면 그 방에서 귀환합니다.
+// 귀환하면 계단까지 걷는 시간(실력 가정의 doorTime과 같다고 봅니다)을 뺀 남은 시간(소수점 버림)이 곧 보스전 시간입니다.
+// 방을 끝내기 전이나 계단까지 걷는 동안 시계가 0이 되면 판 실패입니다
+export const RETURN_AT = [30, 45, 60, 90, 120, 150];
+// 표가 아닌 요약(npm run sim)에서 쓰는 귀환 시점. 넷째 값으로 바꿀 수 있습니다: node tools/simulate.mjs 3000 sword use 90
+export const DEFAULT_RETURN_AT = 60;
 
 function rand(min, max) { return min + Math.random() * (max - min); }
 function randInt(min, max) { return Math.floor(rand(min, max + 1)); }
@@ -74,12 +79,12 @@ function pickDoor(withChest) {
 }
 
 // 한 판의 파밍을 계산합니다. { money 번 돈, floor 도달 층, kills 잡은 일반 몹 수, altars 침식 제단에 바친 횟수, stones 얻은 무기 강화석 수,
-//   returned 귀환 계단으로 끝냈는지, carried 보스전으로 이월된 시간(초) }
-//   returnAt  귀환 시점: 방을 끝냈을 때 남은 시간이 이 값(초) 이하면 귀환합니다. 적지 않거나 0이면 귀환하지 않습니다(타이머 0까지)
+//   returned 귀환했는지(false면 판 실패: 파밍 중에 시계가 0), bossTime 귀환할 때 남은 시간(초) = 보스전 시간 }
+//   returnAt  귀환 시점: 방을 끝냈을 때 남은 시간이 이 값(초) 이하면 귀환합니다
 export function simulateFarming(skill, charId, returnAt) {
   const char = CONFIG.characters[charId];
   const damage = Math.round(CONFIG.weapon.baseDamage * char.damageMult);
-  let time = CONFIG.timer.start;
+  let time = CONFIG.run.totalTime;   // 판의 시계(파밍과 보스전이 나눠 씁니다)
   let floor = 1;
   let money = 0;
   let kind = "normal";
@@ -88,8 +93,8 @@ export function simulateFarming(skill, charId, returnAt) {
   let stones = 0;     // 얻은 무기 강화석(일반 몹이 mobChance로 1개, 제단의 결과로 count개)
   let roomKills = 0;  // 이 방에서 잡는 일반 몹 수
   let sinceChest = 0;   // 마지막 상자 방 뒤로 클리어한 일반 전투 방 수(src/reward.js의 chestDoorIndex와 같은 규칙)
-  let returned = false; // 귀환 계단으로 끝냈는지
-  let carried = 0;      // 보스전으로 이월된 시간(초)
+  let returned = false; // 귀환 계단으로 끝냈는지(끝까지 false면 판 실패)
+  let bossTime = 0;     // 귀환할 때 남은 시간(초) = 보스전 시간
 
   while (time > 0) {
     // 그 층의 기준 값: 황금 상자와 침식 제단의 총액에 씁니다(동 / 은 / 금으로 바꿔 받아도 합계는 같으므로 값만 셉니다)
@@ -133,9 +138,10 @@ export function simulateFarming(skill, charId, returnAt) {
       cost = char.chestHits * char.attackCooldown + 3 + chest.openDelay;   // 다 때린 뒤 열릴 때까지 기다리는 시간 포함
       income = value * chest.grades[grade].rewardMult;
     } else {
-      // 침식 제단: 바치고 나서도 ALTAR_KEEP초 넘게 남으면 한 번 바칩니다
+      // 침식 제단: 바치고 나서도 ALTAR_KEEP초 넘게, 그리고 귀환 시점보다 많이 남으면 한 번 바칩니다
+      // (남은 시간이 보스전 시간이므로, 귀환하려던 시간 밑으로 내려가면서까지 바치지는 않는다고 봅니다)
       cost = 2;
-      if (time - CONFIG.altar.cost > ALTAR_KEEP) {
+      if (time - CONFIG.altar.cost > Math.max(ALTAR_KEEP, returnAt)) {
         cost += CONFIG.altar.cost;
         altars += 1;
         let point = Math.random();
@@ -155,7 +161,7 @@ export function simulateFarming(skill, charId, returnAt) {
       }
     }
 
-    // 방을 다 끝내기 전에 시간이 끝나면, 전투 방은 그때까지 잡은 만큼만 벌고 상자는 못 엽니다
+    // 방을 다 끝내기 전에 시간이 끝나면 판 실패입니다(아래에서 빠져나갑니다. 번 것은 사라지므로 돈은 뜻이 없지만 그전 계산을 그대로 둡니다)
     if (cost >= time) {
       if (kind === "normal" || kind === "elite") {
         money += income * (time / cost);
@@ -170,13 +176,13 @@ export function simulateFarming(skill, charId, returnAt) {
     if (cost >= time) break;
     money += income;
     if (kind === "elite") floor += CONFIG.rooms.eliteFloorBonus;   // 엘리트를 잡으면 층수 보너스
-    // 조기 귀환: 방을 끝냈을 때 남은 시간이 returnAt초 이하면 계단으로 갑니다(게임의 run.js와 같은 계산: 남은 시간의 소수점을 버리고 비율을 곱함).
-    // 계단까지 걷는 동안 시간이 끝나면 타이머 0으로 끝난 것이라 이월은 없습니다
-    if (returnAt > 0 && time - cost <= returnAt) {
-      const left = time - cost - skill.doorTime;
+    // 귀환: 방을 끝냈을 때 남은 시간이 returnAt초 이하면 계단으로 갑니다(게임의 run.js와 같은 계산: 남은 시간의 소수점을 버림).
+    // 계단까지 걷는 동안 시계가 0이 되면 판 실패입니다
+    if (time - cost <= returnAt) {
+      const left = Math.floor(time - cost - skill.doorTime);
       if (left > 0) {
         returned = true;
-        carried = Math.floor(Math.floor(left) * CONFIG.run.carryRatio);
+        bossTime = left;
       }
       break;
     }
@@ -192,7 +198,7 @@ export function simulateFarming(skill, charId, returnAt) {
     if (kind === "gold") sinceChest = 0;
     floor += 1;
   }
-  return { money: Math.round(money), floor: floor, kills: kills, altars: altars, stones: stones, returned: returned, carried: carried };
+  return { money: Math.round(money), floor: floor, kills: kills, altars: altars, stones: stones, returned: returned, bossTime: bossTime };
 }
 
 // ── 보스전 ──
@@ -201,10 +207,10 @@ export function simulateFarming(skill, charId, returnAt) {
 // 조건이 붙은 선택지는 "그 조건이 맞는 시간의 비율"만큼만 효과가 있는 것으로 칩니다.
 // 돌려주는 값: { hit 한 대의 평균 피해, interval 공격 간격, dps 쉬지 않고 때릴 때의 초당 피해, seconds 실제로 싸우는 시간, damage 보스에게 주는 피해 }
 //   stoneStages  무기 강화석으로 오른 무기 단계(적지 않으면 0)
-//   carried      조기 귀환으로 이월된 시간(초. 적지 않으면 0). 보스전 제한 시간 = 기본 + 여유 퍼크 + 이월(src/progress.js의 getBossTime과 같은 식)
-export function expectedFight(perks, charId, skill, stoneStages, carried) {
+//   bossTime     보스전 시간(초) = 귀환할 때 남은 시간. 보스전만의 제한 시간이나 더하는 값은 없습니다(시계는 판에 하나)
+export function expectedFight(perks, charId, skill, stoneStages, bossTime) {
   const char = CONFIG.characters[charId];
-  const baseTime = CONFIG.boss.time + (carried || 0);   // 퍼크를 빼고 본 제한 시간
+  const baseTime = bossTime;
 
   // 계열 개수
   const family = {};
@@ -263,7 +269,7 @@ export function expectedFight(perks, charId, skill, stoneStages, carried) {
     // 실제로 싸우는 시간: 맞을 때마다 시간이 깎이므로 제한 시간보다 짧습니다
     const penalty = CONFIG.boss.hitPenalty * (1 - (avg.guard || 0) / 100);
     const free = setOf("grit", "freeHits", 0) * penalty;   // 집념 세트: 시간을 잃지 않고 넘기는 피격(1단계 한 대, 2단계 세 대)
-    seconds = (baseTime + (avg.bossTime || 0) + free) / (1 + (1 - dodge) / cycle * penalty);
+    seconds = (baseTime + free) / (1 + (1 - dodge) / cycle * penalty);
   }
 
   // 공격력과 한 대의 평균 피해 (src/progress.js, src/combat.js와 같은 식)
@@ -282,8 +288,7 @@ export function expectedFight(perks, charId, skill, stoneStages, carried) {
   const uptime = Math.min(0.92, skill.uptime * (1 + 0.04 * ((avg.range || 0) + char.attackRange - BASE_RANGE) + 0.0015 * (avg.arc || 0) + 0.004 * (avg.moveSpeed || 0)));
   const dps = hit / interval;
   const damage = (dps * uptime + (dodge / cycle) * power * areaDodge / 100) * seconds;
-  // limit: 보스전이 시작될 때의 제한 시간(기본 + 여유 + 이월)
-  return { hit: hit, interval: interval, dps: dps, seconds: seconds, damage: damage, stage: stage, level: level, limit: baseTime + (avg.bossTime || 0) };
+  return { hit: hit, interval: interval, dps: dps, seconds: seconds, damage: damage, stage: stage, level: level };
 }
 
 // 선택지를 가집니다 (src/perk.js의 takePerk와 같은 규칙. 여기서는 game이 아닌 perks 객체에 넣습니다)
@@ -307,8 +312,8 @@ function rollStone() {
 
 // 기지: 강화석을 먼저 쓰고(무기가 끝 단계면 팔고), 돈이 떨어질 때까지 고릅니다. 가진 선택지와 강화석으로 오른 단계를 돌려줍니다
 //   stones  가진 무기 강화석 수(적지 않으면 0) / policy "use"(기본: 끝 단계가 아니면 쓴다) 또는 "sell"(전부 판다. 견줘 보는 용도)
-//   carried 조기 귀환으로 이월된 시간(초. 적지 않으면 0). 보스전이 길어지면 좋은 선택지가 달라지므로 고를 때의 계산에 넣습니다
-export function simulateBase(money, charId, skill, stones, policy, carried) {
+//   bossTime 보스전 시간(초) = 귀환할 때 남은 시간. 보스전의 길이에 따라 좋은 선택지가 달라지므로 고를 때의 계산에 넣습니다
+export function simulateBase(money, charId, skill, stones, policy, bossTime) {
   let perks = {};
   let picks = 0;
   let stoneStages = 0;
@@ -331,7 +336,7 @@ export function simulateBase(money, charId, skill, stones, policy, carried) {
       for (const c of choices) {
         const trial = Object.assign({}, perks);
         take(trial, c);
-        const d = expectedFight(trial, charId, skill, stoneStages, carried).damage;
+        const d = expectedFight(trial, charId, skill, stoneStages, bossTime).damage;
         if (d > best) { best = d; chosen = c; }
       }
     }
@@ -350,35 +355,41 @@ function percentile(sorted, p) {
 }
 
 // 한 판(파밍 → 기지 → 보스전)을 계산해 한 줄로 돌려줍니다
-//   returnAt  귀환 시점(초. simulateFarming). 적지 않으면 귀환하지 않습니다
+//   returnAt  귀환 시점(초. simulateFarming)
+// 귀환하지 못한 판(판 실패)은 보스에 도전하지 못하므로 failed만 true이고 나머지는 0입니다
 function runOnce(skill, charId, policy, returnAt) {
   const farm = simulateFarming(skill, charId, returnAt);
-  const b = simulateBase(farm.money, charId, skill, policy === "none" ? 0 : farm.stones, policy, farm.carried);
-  const fight = expectedFight(b.perks, charId, skill, b.stoneStages, farm.carried);
-  return { floor: farm.floor, money: farm.money, picks: b.picks, pct: Math.min(100, fight.damage / CONFIG.boss.hp * 100),
-    dps: fight.dps, stage: fight.stage, level: fight.level, kills: farm.kills, altars: farm.altars, stones: farm.stones,
-    returned: farm.returned, carried: farm.carried, limit: fight.limit };
+  if (!farm.returned) {
+    return { failed: true, floor: farm.floor, money: 0, picks: 0, pct: 0, dps: 0, stage: 1, level: 1, kills: farm.kills, altars: farm.altars, stones: farm.stones, bossTime: 0 };
+  }
+  const b = simulateBase(farm.money, charId, skill, policy === "none" ? 0 : farm.stones, policy, farm.bossTime);
+  const fight = expectedFight(b.perks, charId, skill, b.stoneStages, farm.bossTime);
+  return { failed: false, floor: farm.floor, money: farm.money, picks: b.picks, pct: Math.min(100, fight.damage / CONFIG.boss.hp * 100),
+    dps: fight.dps, stage: fight.stage, level: fight.level, kills: farm.kills, altars: farm.altars, stones: farm.stones, bossTime: farm.bossTime };
 }
 
-// 조기 귀환 시점을 견줍니다: RETURN_AT의 값마다 runs판을 돌려 한 줄씩 돌려줍니다(무기 하나, 실력 하나)
-//   returned 실제로 귀환한 판의 비율(%) / floor 끝낸 층(중간값) / money 번 돈(중간값) / picks 고른 퍼크 수(중간값) /
-//   limit 보스전 제한 시간(평균. 기본 + 여유 + 이월) / pct 보스 체력을 깎은 비율(중간값. %) / kill 보스 처치율(%)
+// 귀환 시점을 견줍니다: RETURN_AT의 값마다 runs판을 돌려 한 줄씩 돌려줍니다(무기 하나, 실력 하나)
+//   failed 판 실패율(%. 파밍 중에 시계가 0) / kill 보스 처치율(%. 실패한 판까지 넣은 전체 판 기준)
+//   아래 넷은 귀환한 판만의 값: floor 귀환한 층(중간값) / money 번 돈(중간값) / picks 고른 퍼크 수(중간값) / bossTime 보스전 시작 시간(평균)
+//   pct 보스 체력을 깎은 비율(전체 판의 중간값. %)
 export function simulateReturn(skillName, charId, runs, policy) {
   const skill = SKILLS[skillName];
   const table = [];
   for (const returnAt of RETURN_AT) {
     const rows = [];
     for (let i = 0; i < runs; i++) rows.push(runOnce(skill, charId, policy, returnAt));
-    const median = function (key) {
-      const sorted = rows.map(function (r) { return r[key]; }).sort(function (a, b) { return a - b; });
+    const back = rows.filter(function (r) { return !r.failed; });   // 귀환한 판
+    const median = function (list, key) {
+      if (list.length === 0) return 0;
+      const sorted = list.map(function (r) { return r[key]; }).sort(function (a, b) { return a - b; });
       return percentile(sorted, 0.5);
     };
-    const mean = function (key) { return rows.reduce(function (sum, r) { return sum + r[key]; }, 0) / runs; };
     table.push({
       returnAt: returnAt,
-      returned: rows.filter(function (r) { return r.returned; }).length / runs * 100,
-      floor: median("floor"), money: median("money"), picks: median("picks"),
-      limit: mean("limit"), pct: median("pct"),
+      failed: (runs - back.length) / runs * 100,
+      floor: median(back, "floor"), money: median(back, "money"), picks: median(back, "picks"),
+      bossTime: back.length > 0 ? back.reduce(function (sum, r) { return sum + r.bossTime; }, 0) / back.length : 0,
+      pct: median(rows, "pct"),
       kill: rows.filter(function (r) { return r.pct >= 100; }).length / runs * 100,
     });
   }
@@ -386,11 +397,12 @@ export function simulateReturn(skillName, charId, runs, policy) {
 }
 
 // runs판을 돌려 요약합니다
-//   policy  무기 강화석을 어떻게 하는지: "use"(기본) / "sell"(전부 판다) / "none"(강화석이 없는 것으로 친다. 넣기 전과 견줄 때)
-export function simulate(skillName, charId, runs, policy) {
+//   policy    무기 강화석을 어떻게 하는지: "use"(기본) / "sell"(전부 판다) / "none"(강화석이 없는 것으로 친다. 넣기 전과 견줄 때)
+//   returnAt  귀환 시점(초). 적지 않으면 DEFAULT_RETURN_AT. 귀환하지 못한 판(판 실패)은 돈과 보스 피해가 0으로 들어갑니다
+export function simulate(skillName, charId, runs, policy, returnAt) {
   const skill = SKILLS[skillName];
   const rows = [];
-  for (let i = 0; i < runs; i++) rows.push(runOnce(skill, charId, policy, 0));   // 귀환하지 않는 판(타이머 0까지)
+  for (let i = 0; i < runs; i++) rows.push(runOnce(skill, charId, policy, returnAt || DEFAULT_RETURN_AT));
   const mean = function (key) { return (rows.reduce(function (sum, r) { return sum + r[key]; }, 0) / runs); };
   // 강화석 개수의 분포: 0개, 1개, … 6개 이상인 판의 비율
   const share = [];
@@ -413,6 +425,8 @@ export function simulate(skillName, charId, runs, policy) {
     "쉬지 않고 때릴 때 초당 피해": three("dps"),
     "보스 체력을 깎은 비율(%)": three("pct"),
     "보스 처치율": rate(function (r) { return r.pct >= 100; }),
+    "판 실패율(파밍 중 시계 0)": rate(function (r) { return r.failed; }),
+    "보스전 시작 시간(초)": three("bossTime"),
     "잡은 일반 몹 (평균)": mean("kills").toFixed(1),
     "침식 제단에 바친 횟수 (평균)": mean("altars").toFixed(2),
     "무기 강화석 (평균 / 중간값)": mean("stones").toFixed(2) + " / " + percentile(col("stones"), 0.5),
@@ -429,12 +443,13 @@ function pad(text, width) {
   return String(text) + " ".repeat(Math.max(0, width - used));
 }
 
-// 조기 귀환 시점을 견주는 표를 찍습니다: npm run sim -- return [판 수] [캐릭터]
+// 귀환 시점을 견주는 표를 찍습니다: npm run sim -- return [판 수] [캐릭터]
 function printReturnTables(runs, charIds) {
-  console.log("조기 귀환 시점 비교: " + runs + "판씩 · 보스 체력 " + CONFIG.boss.hp + " · 보스전 기본 " + CONFIG.boss.time + "초 · 이월 비율 " + CONFIG.run.carryRatio);
-  console.log("X = 방을 끝냈을 때 남은 시간이 X초 이하면 그 방에서 귀환(0 = 귀환하지 않음, 180 = 1층만 깨고 바로 귀환)");
-  console.log("(어림 계산입니다. 번 돈, 고른 수, 깎은 체력은 중간값이고 보스전 시간은 평균입니다)\n");
-  const heads = [["X(초)", 7], ["귀환한 판", 11], ["끝낸 층", 9], ["번 돈", 8], ["고른 퍼크", 11], ["보스전 시간", 13], ["깎은 체력", 11], ["처치율", 8]];
+  console.log("귀환 시점 비교: " + runs + "판씩 · 판의 시계 " + CONFIG.run.totalTime + "초(파밍과 보스전이 나눠 씀) · 보스 체력 " + CONFIG.boss.hp);
+  console.log("X = 방을 끝냈을 때 남은 시간이 X초 이하면 그 방에서 귀환. 귀환하기 전에 시계가 0이 되면 판 실패(보스 도전 못 함)");
+  console.log("(어림 계산입니다. 귀환 층, 번 돈, 고른 퍼크, 보스전 시작 시간은 귀환한 판만의 값이고(앞 셋은 중간값, 시작 시간은 평균),");
+  console.log(" 판 실패율과 처치율은 전체 판 기준입니다)\n");
+  const heads = [["X(초)", 7], ["귀환 층", 9], ["번 돈", 8], ["고른 퍼크", 11], ["보스전 시작", 13], ["판 실패율", 11], ["깎은 체력", 11], ["처치율", 8]];
   for (const charId of charIds) {
     for (const skillName in SKILLS) {
       console.log("■ " + CONFIG.characters[charId].name + " · 실력 " + skillName);
@@ -443,7 +458,7 @@ function printReturnTables(runs, charIds) {
       let best = table[0];
       for (const row of table) if (row.kill > best.kill) best = row;
       for (const row of table) {
-        const cells = [row.returnAt, row.returned.toFixed(0) + "%", row.floor, row.money, row.picks, row.limit.toFixed(0) + "초", row.pct.toFixed(0) + "%", row.kill.toFixed(1) + "%"];
+        const cells = [row.returnAt, row.floor, row.money, row.picks, row.bossTime.toFixed(0) + "초", row.failed.toFixed(1) + "%", row.pct.toFixed(0) + "%", row.kill.toFixed(1) + "%"];
         console.log("  " + cells.map(function (c, i) { return pad(c, heads[i][1]); }).join("") + (row === best ? " ← 처치율 최고" : ""));
       }
       console.log();
@@ -456,15 +471,17 @@ if (typeof process !== "undefined" && process.argv[1] && process.argv[1].endsWit
   printReturnTables(Number(process.argv[3]) || 2000, process.argv[4] ? [process.argv[4]] : Object.keys(CONFIG.characters));
 } else if (typeof process !== "undefined" && process.argv[1] && process.argv[1].endsWith("simulate.mjs")) {
   const runs = Number(process.argv[2]) || 3000;
-  console.log("밸런스 시뮬레이션: " + runs + "판씩 · 보스 체력 " + CONFIG.boss.hp + " · 보스전 " + CONFIG.boss.time + "초 · 고를 때마다 돈 " + base.drawPrice);
-  console.log("(어림 계산입니다. 실력 가정은 tools/simulate.mjs의 SKILLS)\n");
   // 넷째 값: 무기 강화석을 어떻게 하는지(use 기본 / sell 전부 판다 / none 강화석이 없는 것으로). 예: node tools/simulate.mjs 4000 sword sell
+  // 다섯째 값: 귀환 시점(초. 적지 않으면 DEFAULT_RETURN_AT). 예: node tools/simulate.mjs 4000 sword use 90
   const policy = process.argv[4] || "use";
+  const returnAt = Number(process.argv[5]) || DEFAULT_RETURN_AT;
+  console.log("밸런스 시뮬레이션: " + runs + "판씩 · 판의 시계 " + CONFIG.run.totalTime + "초 · 귀환 시점 " + returnAt + "초 이하 · 보스 체력 " + CONFIG.boss.hp + " · 고를 때마다 돈 " + base.drawPrice);
+  console.log("(어림 계산입니다. 실력 가정은 tools/simulate.mjs의 SKILLS. 귀환하지 못한 판은 돈과 보스 피해가 0으로 들어갑니다)\n");
   if (policy !== "use") console.log("(무기 강화석: " + policy + ")\n");
   for (const charId of process.argv[3] ? [process.argv[3]] : ["sword"]) {
     for (const skillName in SKILLS) {
       console.log("■ " + CONFIG.characters[charId].name + " · 실력 " + skillName);
-      const result = simulate(skillName, charId, runs, policy);
+      const result = simulate(skillName, charId, runs, policy, returnAt);
       for (const key in result) console.log("  " + key.padEnd(28, " ") + result[key]);
       console.log();
     }

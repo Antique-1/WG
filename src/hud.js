@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.js";
 import { game, enemies } from "./state.js";
-import { getDamage, getCharacter, getWeaponStage, getLevel, getBossTime } from "./progress.js";
+import { getDamage, getCharacter, getWeaponStage, getLevel } from "./progress.js";
 import { hudShown } from "./hudlayout.js";
 
 // ─────────────────────────────────────────────
@@ -65,8 +65,9 @@ export function updateHud(rawDt) {
   // 다음 목적지(로비에서만): 시계가 있던 위쪽 가운데에 "1층부터" 또는 "다음: 보스"
   // 로비의 창(상인, 캐릭터 교체, 출구 확인)이 열려 있는 동안에는 창의 제목과 겹치므로 숨깁니다
   const showGoal = hudShown("goal") && !game.paused;
-  // 파밍 후에는 보스전 제한 시간을 같이 적습니다(기본 + 여유 + 이월. 퍼크를 고르면 바뀝니다. 디렉터, 2026-11-23)
-  if (showGoal) setText(el.goal, CONFIG.lobby.goalTexts[game.lobbyStage].replace("{t}", getBossTime()));
+  // 시계에 남은 시간을 같이 적습니다(디렉터, 2026-11-23 시계 통합): 판 시작 전 "1층부터 · 240초", 파밍 후 "다음: 보스 · 남은 시간 N초".
+  // 시계는 로비에서 멈춰 있으므로 이 숫자는 로비에 있는 동안 바뀌지 않습니다
+  if (showGoal) setText(el.goal, CONFIG.lobby.goalTexts[game.lobbyStage].replace("{t}", Math.floor(game.time)));
   el.goal.classList.toggle("show", showGoal);
 
   // 캐릭터의 강함: 파밍 중에는 보여 주지 않습니다(디렉터, 2026-11-20). 탑에서는 변하지 않는 값이라 "여기서도 오르나?" 하는 혼동을 줍니다.
@@ -87,7 +88,7 @@ export function updateHud(rawDt) {
   el.bossFill.style.width = game.bossHpRatio * 100 + "%";
 }
 
-// 결과 화면. result는 run.js의 finishRun이 만든 요약,
+// 결과 화면. result는 run.js의 showOutcome이 만든 요약(outcome: "win" 보스 처치 / "bossFail" 보스전에서 시계 0 / "eroded" 파밍 중에 시계 0),
 // saved는 record.js의 saveRun이 돌려준 것({ records 전체 기록, unlockedNow 이번에 해금된 캐릭터들 })입니다
 export function showResult(result, saved) {
   const character = CONFIG.characters[result.character];
@@ -95,17 +96,19 @@ export function showResult(result, saved) {
   el.resultTitle.classList.toggle("win", result.win);
 
   const lines = [];
-  if (result.win) {
+  if (result.outcome === "eroded") {
+    // 파밍 중에 시계가 0: 귀환하지 못해 보스에 도전하지 못했습니다(번 재화도 사라집니다)
+    lines.push('<span class="reason">침식됨</span> · 탑 ' + result.floor + "층에서 시간이 다 됐습니다");
+    lines.push("보스: 도전 못 함 · 번 재화는 사라졌습니다");
+  } else if (result.win) {
     lines.push("남은 시간 " + result.timeLeft.toFixed(1) + "초");
   } else {
     lines.push("보스 체력을 " + result.bossDamagePct + "% 깎았습니다");
   }
   lines.push(character.name + " · " + result.floor + "층 도달 · Lv." + result.level + " · 무기 " + result.weaponStage + "단계 · 공격력 " + result.damage);
   lines.push("상인에게서 고른 선택지 " + result.perkCount + "개 · 무적 구르기로 피한 횟수 " + result.dodges + "번");
-  // 조기 귀환(2026-11-23): 어느 층에서 시간을 얼마나 남기고 돌아왔는지와 보스전을 몇 초로 시작했는지
-  lines.push((result.returned
-    ? "조기 귀환: " + result.returnFloor + "층에서 남은 시간 " + result.returnTime + "초"
-    : "귀환하지 않음(타이머 0)") + " · 보스전 " + result.bossStartTime + "초로 시작");
+  // 귀환 기록(2026-11-23): 어느 층에서 시간을 얼마나 남기고 돌아왔는지. 그 남은 시간이 곧 보스전을 시작한 시간입니다(시계가 하나)
+  if (result.bossTried) lines.push(result.returnFloor + "층에서 귀환 · 남은 시간 " + result.returnTime + "초로 보스전 시작");
   // 이번 판으로 새로 해금된 캐릭터가 있으면 알려 줍니다
   for (const id of saved.unlockedNow) {
     lines.push('<span class="unlock">새 캐릭터 해금: ' + CONFIG.characters[id].name + "</span>");
@@ -117,7 +120,7 @@ export function showResult(result, saved) {
   const record = saved.records.characters[result.character];
   setText(
     el.resultRecords,
-    character.name + " 기록: " + record.runs + "판 중 " + record.clears + "번 처치 · 최고 " + record.bestFloor + "층 · 보스에게 준 최대 피해 " + record.bestBossDamagePct + "%"
+    character.name + " 기록: " + record.runs + "판 중 " + record.clears + "번 처치 · 침식 " + record.eroded + "번 · 최고 " + record.bestFloor + "층 · 보스에게 준 최대 피해 " + record.bestBossDamagePct + "%"
   );
   el.result.classList.add("show");
 }

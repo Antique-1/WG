@@ -7,15 +7,16 @@ import { CONFIG } from "./config.js";
 //
 // 저장하는 것 (캐릭터가 강해지는 것은 없습니다. 판 사이에 이어지는 성장은 두지 않습니다)
 //   characters  캐릭터별 기록. { sword: { runs 판 수, clears 보스 처치 수, bestFloor 최고 층, bestBossDamagePct 보스에게 준 최대 피해,
-//               returns 조기 귀환한 판 수, lastRun 마지막 판의 귀환 기록 { win, floor 도달 층, returned 귀환했는지, returnFloor 귀환한 층,
-//               returnTime 귀환할 때 남은 시간(초), bossStartTime 보스전 시작 시간(초) } }, ... }
+//               returns 귀환한 판 수(= 보스에 도전한 판 수), eroded 파밍 중에 시계가 0이 되어 보스에 도전하지 못한 판 수,
+//               lastRun 마지막 판 { boss 보스 도전 기록("win" 처치 / "fail" 실패 / "none" 도전 못 함), floor 도달 층, returned 귀환했는지,
+//               returnFloor 귀환한 층, returnTime 귀환할 때 남은 시간(초) = 보스전을 시작한 시간 } }, ... }
 //   unlocked    캐릭터별 해금 여부. { sword: true, spear: false, ... }
 //   selected    마지막으로 고른 캐릭터 (다음에 켰을 때 기본으로 가리킴)
 // ─────────────────────────────────────────────
 const KEY = "tower-test-records-v2";   // 저장 형식이 바뀌면 이름을 바꿔서 옛 기록과 섞이지 않게 합니다
 
 function emptyCharacterRecord() {
-  return { runs: 0, clears: 0, bestFloor: 0, bestBossDamagePct: 0, returns: 0, lastRun: null };
+  return { runs: 0, clears: 0, bestFloor: 0, bestBossDamagePct: 0, returns: 0, eroded: 0, lastRun: null };
 }
 
 // 저장된 기록을 읽습니다. 저장된 것이 없거나 일부가 빠져 있어도 빈 값으로 채워서 온전한 모양으로 돌려줍니다
@@ -69,11 +70,14 @@ export function saveRun(result) {
   if (result.win) mine.clears += 1;
   mine.bestFloor = Math.max(mine.bestFloor, result.floor);
   mine.bestBossDamagePct = Math.max(mine.bestBossDamagePct, result.bossDamagePct);
-  // 조기 귀환(2026-11-23): 귀환한 판 수와, 마지막 판이 어느 층에서 시간을 얼마나 남기고 돌아와 보스전을 몇 초로 시작했는지
+  // 귀환 기록(2026-11-23 시계 통합): 귀환한 판 수, 침식된 판 수(파밍 중에 시계가 0. 보스 도전 못 함),
+  // 그리고 마지막 판이 어느 층에서 시간을 얼마나 남기고 돌아왔는지(그 남은 시간이 곧 보스전을 시작한 시간입니다)
   if (result.returned) mine.returns += 1;
+  if (result.outcome === "eroded") mine.eroded += 1;
   mine.lastRun = {
-    win: result.win, floor: result.floor, returned: result.returned === true,
-    returnFloor: result.returnFloor, returnTime: result.returnTime, bossStartTime: result.bossStartTime,
+    boss: result.outcome === "eroded" ? "none" : result.win ? "win" : "fail",
+    floor: result.floor, returned: result.returned === true,
+    returnFloor: result.returnFloor, returnTime: result.returnTime,
   };
 
   // 해금 확인. 조건은 { stat, value }이고, 결과의 그 항목이 value 이상이면 해금입니다.

@@ -395,17 +395,17 @@ function buildStairs(open) {
 }
 
 // 매 프레임 호출(파밍 중, 방을 끝낸 뒤. floor.js): 팻말을 지금 남은 시간으로 맞추고, 캐릭터가 계단을 쓸 수 있는 거리에 있는지를 돌려줍니다.
-// 팻말: 문 팻말과 같은 스타일로 아이콘 + "보스전 +N초"(N = 지금 귀환하면 보스전에 더해지는 시간. 초가 바뀔 때만 새로 그립니다).
+// 팻말: 문 팻말과 같은 스타일로 아이콘 + "보스전 N초"(N = 지금 남은 시간 = 지금 귀환하면 보스전을 시작할 시간. 초가 바뀔 때만 새로 그립니다).
 // 쓸 수 있는 거리에 서면 글 앞에 "[E] 귀환"이 붙습니다
-//   position 캐릭터의 자리 / carry 지금 귀환하면 이월되는 시간(초. run.js와 같은 계산을 floor.js가 넘겨줍니다)
-export function updateReturnStairs(position, carry) {
+//   position 캐릭터의 자리 / seconds 지금 남은 시간(초. 소수점 버림. run.js와 같은 계산을 floor.js가 넘겨줍니다)
+export function updateReturnStairs(position, seconds) {
   const stairs = room.stairs;
   if (!stairs || !stairs.open) return false;
   const cfg = CONFIG.run.returnStairs;
   const dx = Math.max(stairs.rect.x0 - position.x, 0, position.x - stairs.rect.x1);
   const dz = Math.max(stairs.rect.z0 - position.z, 0, position.z - stairs.rect.z1);
   const near = Math.hypot(dx, dz) <= cfg.interactRadius;
-  const text = (near ? cfg.promptText : "") + cfg.labelText.replace("{n}", carry);
+  const text = (near ? cfg.promptText : "") + cfg.labelText.replace("{n}", seconds);
   if (text !== stairs.labelKey) {
     if (stairs.label) {
       roomGroup.remove(stairs.label);

@@ -143,7 +143,7 @@ function frame() {
     updateEnemies(dt);
     resolveDodgeAreas();   // 이번 프레임에 무적으로 피한 자리가 있으면 그 자리의 범위 피해(잔영)
     updateDrops(dt);
-    // 아래 세 줄은 도중에 단계가 바뀔 수 있습니다(예: 맞아서 타이머가 0이 되면 쇼핑으로).
+    // 아래 세 줄은 도중에 단계가 바뀔 수 있습니다(예: 맞아서 시계가 0이 되면 파밍 중에는 판 실패, 보스전에서는 패배).
     // 각 함수가 자기 단계가 아니면 아무것도 하지 않으므로 순서대로 불러도 안전합니다
     if (game.phase === "farming") updateFloor();
     updateRun();
@@ -151,7 +151,7 @@ function frame() {
     tickRunLog(dt);   // 확인용 판 기록의 시간
   } else if (game.phase === "ending") {
     // 파밍이 끝나 로비로 넘어가는 연출: 세계가 점점 느려지다 멈춥니다(게임 속도 = game.timeScale. run.js의 updateTransition이 줄입니다).
-    // 타이머는 이미 0이라 더 깎이지 않고, 공격과 층 진행은 하지 않습니다
+    // (귀환했을 때와 파밍 중에 시계가 0이 됐을 때 둘 다 이 연출을 씁니다.) 시계는 이 단계에서 흐르지 않고(timer.js), 공격과 층 진행은 하지 않습니다
     const slow = dt * game.timeScale;
     if (slow > 0) {
       updatePlayer(slow);

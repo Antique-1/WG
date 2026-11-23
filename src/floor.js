@@ -9,7 +9,7 @@ import { collectAllDrops } from "./drop.js";
 import { placeCenterObject, clearCenterObject, centerObjectKind, touchedAltar, blockByChest, finishChest } from "./chest.js";
 import { openAltar } from "./altar.js";
 import { showToast } from "./toast.js";
-import { getCarryTime } from "./progress.js";
+import { getReturnTime } from "./progress.js";
 
 // ─────────────────────────────────────────────
 // 층 진행(탑 파밍): 새 층 시작, 방 클리어, 문으로 다음 층 이동
@@ -22,7 +22,7 @@ import { getCarryTime } from "./progress.js";
 // 어느 방이든 몹이 없어지면 문 2개가 열립니다
 //
 // 조기 귀환(디렉터, 2026-11-23): 문이 열릴 때 방 아래쪽의 귀환 계단도 같이 열립니다(room.js). 그 앞에서 E를 누르면
-// 파밍을 끝내고 로비로 돌아가며, 남은 시간이 보스전으로 이월됩니다(run.js의 tryReturn). 전투 중(방을 끝내기 전)에는 쓸 수 없습니다
+// 파밍을 끝내고 로비로 돌아가며, 시계에 남은 시간이 곧 보스전 시간이 됩니다(run.js의 tryReturn). 전투 중(방을 끝내기 전)에는 쓸 수 없습니다
 // ─────────────────────────────────────────────
 
 let nearStairs = false;   // 캐릭터가 열린 귀환 계단을 쓸 수 있는 거리에 있는지(매 프레임 updateFloor가 정합니다)
@@ -97,7 +97,7 @@ export function updateFloor() {
   // (문 뒤의 방 종류를 화면 가운데의 글로 알리던 안내는 2026-11-22에 없앴습니다. 문의 팻말이 아이콘과 색으로 알립니다. room.js)
 
   // 3) 방을 끝낸 뒤: 귀환 계단의 팻말을 지금 남은 시간으로 맞추고, 쓸 수 있는 거리인지 봅니다(E로만 발동합니다. 걸어 들어가서는 귀환하지 않습니다)
-  nearStairs = game.cleared && updateReturnStairs(player.position, getCarryTime());
+  nearStairs = game.cleared && updateReturnStairs(player.position, getReturnTime());
 
   // 4) 열린 문에 닿으면 다음 층으로
   if (!game.cleared) return;

@@ -372,11 +372,6 @@
       position: absolute; left: 0; top: 0; transform: translate(-50%, 0.8vh); white-space: nowrap; opacity: 0;
       font-size: 1.6vh; font-weight: 700; color: var(--ink); text-shadow: var(--outline);
     }
-    /* 남긴 시간 안내(조기 귀환. tally.js): 강화석 안내의 바로 위 줄. 색은 로비 팔레트의 글자색(금색이 아닙니다) */
-    #tallyCarry {
-      position: absolute; left: 0; top: 0; transform: translate(-50%, 0.8vh); white-space: nowrap; opacity: 0;
-      font-size: 1.6vh; font-weight: 700; color: var(--ui-ink); text-shadow: var(--outline);
-    }
     .tallyGain {
       position: absolute; left: 0; top: 0; display: none; white-space: nowrap; will-change: transform, opacity;
       font-size: 2.8vh; font-weight: 900; color: var(--gold); text-shadow: var(--outline); font-variant-numeric: tabular-nums;
@@ -430,6 +425,7 @@
     .shopbox .card.character.selected { background: rgba(255,255,255,0.16); }
     .shopbox .card .own.lock { color: var(--gold); }
     #resultBody .unlock { color: var(--gold); font-weight: 800; }
+    #resultBody .reason { color: var(--ui-danger); font-weight: 800; }   /* 실패 사유 "침식됨"(신호색 보라 = 침식) */
   </style>
 </head>
 <body>

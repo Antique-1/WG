@@ -51,7 +51,7 @@ try {
     game.rerollTickets = 2;
     game.stones = 2;
     openLobby({ onExit: function () {} });
-    for (const pick of [["nimble", 0], ["lightFoot", 1], ["rollCounter", 0], ["leeway", 1], ["callus", 0], ["quickHands", 1], ["chainCut", 2], ["shockwave", 0], ["wideCut", 0], ["flurry", 1]]) takePerk(perkById(pick[0]), pick[1]);
+    for (const pick of [["nimble", 0], ["lightFoot", 1], ["rollCounter", 0], ["endure", 1], ["callus", 0], ["quickHands", 1], ["chainCut", 2], ["shockwave", 0], ["wideCut", 0], ["flurry", 1]]) takePerk(perkById(pick[0]), pick[1]);
     game.paused = true;
     openShop(function () {});
   });

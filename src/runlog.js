@@ -2,7 +2,7 @@ import { game } from "./state.js";
 
 // ─────────────────────────────────────────────
 // 판 기록(확인용, 디렉터 2026-11-18): 탑 파밍 동안 방마다 걸린 시간과 맞아서 잃은 시간을 모아 두었다가,
-// 파밍이 끝나면(침식 타이머 0) 브라우저 콘솔(F12 → Console)에 표로 찍습니다. 난이도 곡선을 확인하는 데 씁니다.
+// 파밍이 끝나면(귀환하거나 시계가 0) 브라우저 콘솔(F12 → Console)에 표로 찍습니다. 난이도 곡선을 확인하는 데 씁니다.
 // 시간은 게임 안의 시간입니다(일시 정지, 침식 상점 창, 히트 스톱 동안은 흐르지 않습니다)
 // ─────────────────────────────────────────────
 
@@ -19,17 +19,13 @@ export function resetRunLog() {
   endNote = "";
 }
 
-// 파밍이 끝났을 때(run.js의 endFarming): 귀환 계단으로 끝냈는지, 그때의 층과 남은 시간, 보스전으로 이월되는 시간을 적어 둡니다
-//   end { returned, floor, timeLeft } / carried 이월되는 시간(초)
-export function noteFarmEnd(end, carried) {
+// 파밍이 끝났을 때(run.js): 귀환 계단으로 끝냈는지, 그때의 층과 남은 시간을 적어 둡니다.
+// 시계가 하나라서 귀환할 때 남은 시간이 곧 보스전을 시작하는 시간입니다(2026-11-23 시계 통합)
+//   end { returned, floor, timeLeft }
+export function noteFarmEnd(end) {
   endNote = end.returned
-    ? "조기 귀환: " + end.floor + "층에서 남은 시간 " + end.timeLeft + "초 → 보스전으로 이월 " + carried + "초"
-    : "타이머 0으로 종료: " + end.floor + "층 · 이월 0초";
-}
-
-// 보스전이 시작될 때(run.js의 startBoss): 시작 시간을 콘솔에 찍습니다. total 제한 시간(기본 + 여유 + 이월), carried 그 가운데 이월된 시간
-export function noteBossStart(total, carried) {
-  console.log("[판 기록] 보스전 시작 시간 " + total + "초 (그 가운데 이월 " + carried + "초)");
+    ? "귀환: " + end.floor + "층에서 남은 시간 " + end.timeLeft + "초(보스전은 이 시간에서 시작)"
+    : "침식됨: " + end.floor + "층에서 시계가 0(판 실패. 보스 도전 못 함)";
 }
 
 // 매 프레임 호출(게임이 진행 중일 때만): 파밍 시간을 셉니다

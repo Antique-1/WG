@@ -89,19 +89,13 @@ export function getChestHits() {
   return getCharacter().chestHits;
 }
 
-// ── 시간(조기 귀환과 보스전. 디렉터, 2026-11-23) ──
+// ── 시간(디렉터, 2026-11-23 시계 통합) ──
 
-// 지금 귀환하면 보스전으로 이월되는 시간(초) = 남은 시간(소수점 버림) × CONFIG.run.carryRatio(곱한 뒤에도 소수점은 버립니다).
-// 귀환 계단의 팻말("보스전 +N초")과 실제 이월(run.js의 endFarming)이 같은 이 함수를 씁니다. 남은 시간이 0이면 0입니다
-export function getCarryTime() {
-  return Math.floor(Math.floor(Math.max(0, game.time)) * CONFIG.run.carryRatio);
-}
-
-// 보스전 제한 시간(초) = 기본값 + 여유 퍼크 + 이월된 시간(game.carriedTime).
-// 보스전을 시작할 때의 시계(run.js), 로비 위쪽의 다음 목적지(hud.js), 상인 창의 요약(shop.js)이 같은 이 함수를 씁니다
-// (바꾸면 tools/simulate.mjs의 expectedFight도 같이 고칩니다)
-export function getBossTime() {
-  return CONFIG.boss.time + getStat("bossTime") + game.carriedTime;
+// 지금 귀환하면 보스전을 시작하게 될 시간(초) = 시계에 남은 시간의 소수점을 버린 값.
+// 귀환 계단의 팻말("보스전 N초")과 실제 귀환(run.js의 returnToLobby)이 같은 이 함수를 씁니다.
+// 보스전만의 제한 시간이나 더하는 값은 없습니다(시계는 판에 하나. 바꾸면 tools/simulate.mjs도 같이 고칩니다)
+export function getReturnTime() {
+  return Math.floor(Math.max(0, game.time));
 }
 
 // ── 환금 아이템 ──

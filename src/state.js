@@ -36,8 +36,9 @@ function initialGame() {
     dodges: 0,         // 이번 판에 무적 구르기로 공격을 피한 횟수 (캐릭터 해금 조건에 씀)
 
     // 침식 타이머
-    time: CONFIG.timer.start,     // 남은 시간(초). 0이 되면 파밍 또는 보스전이 끝남
-    timeMax: CONFIG.timer.start,  // 막대 길이의 기준이 되는 시간
+    // 시계는 판에 하나입니다(2026-11-23 시계 통합): 파밍에서 흐르고, 로비에서 멈추고, 보스전에서 이어서 흐릅니다
+    time: CONFIG.run.totalTime,     // 남은 시간(초). 파밍 중에 0이 되면 판 실패, 보스전에서 0이 되면 패배
+    timeMax: CONFIG.run.totalTime,  // 시계의 고리가 가득 찬 때의 시간(판 내내 같습니다)
 
     // 현재 방
     paused: false,      // 창이 열려 있는 동안 true(탑의 침식 제단 창, 로비의 상인·캐릭터 교체·출구 확인 창). 게임과 타이머, 캐릭터가 멈춥니다
@@ -60,10 +61,10 @@ function initialGame() {
     stones: 0,          // 무기 강화석의 수(CONFIG.stone). 파밍에서 줍고 로비의 상인 창에서 쓰거나 팝니다. 자동 환전에서는 팔리지 않고, 새 판에서 0이 됩니다
     stoneStages: 0,     // 강화석을 써서 올린 무기 단계의 합(progress.js의 getWeaponStage가 더합니다)
 
-    // 조기 귀환(2026-11-23. run.js의 endFarming이 파밍을 끝낼 때 적습니다)
-    carriedTime: 0,     // 보스전으로 이월되는 시간(초) = 귀환할 때 남은 시간(소수점 버림) × CONFIG.run.carryRatio. 타이머 0으로 끝났으면 0
-    farmEnd: null,      // 파밍이 어떻게 끝났는지 { returned 귀환 계단으로 끝냈는지, floor 그때의 층, timeLeft 그때 남은 시간(초. 소수점 버림) }. 아직 안 끝났으면 null
-    bossStartTime: 0,   // 보스전이 시작될 때의 제한 시간(초) = 기본 + 여유 퍼크 + 이월. 결과 화면과 기록에 남깁니다
+    // 파밍이 어떻게 끝났는지(2026-11-23. run.js가 파밍을 끝낼 때 적습니다). 아직 안 끝났으면 null
+    //   { returned 귀환 계단으로 끝냈는지(false면 파밍 중에 시계가 0 = 판 실패), floor 그때의 층,
+    //     timeLeft 그때 남은 시간(초. 소수점 버림) = 보스전을 시작하는 시간 }
+    farmEnd: null,
     rerollTickets: 0,   // 리롤권 수. 엘리트를 잡으면 얻고 판이 끝날 때까지 남습니다. 기지에서 선택지 3개를 무료로 다시 뽑는 데 씁니다(shop.js)
 
     // 캐릭터의 강함(무기 단계, 레벨)은 따로 적어 두지 않습니다.

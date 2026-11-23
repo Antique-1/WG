@@ -100,7 +100,7 @@ async function main() {
     check("로비의 크기: 가로 30, 세로는 홀 24 + 통로 8", s.roomW === 30 && s.roomH === 32, [s.roomW, s.roomH]);
     const spawnStart = await position();
     check("판 시작 전: 캐릭터는 홀 아래쪽 가운데에 나타남", Math.abs(spawnStart.x) < 0.5 && spawnStart.z > 10 && spawnStart.z < 14.5, spawnStart);
-    check("시계는 숨고 다음 목적지가 보임", !s.clock && s.goal === "1층부터", { clock: s.clock, goal: s.goal });
+    check("시계는 숨고 다음 목적지가 보임(판의 시계 240초)", !s.clock && s.goal === "1층부터 · 240초", { clock: s.clock, goal: s.goal });
     check("가방은 숨고 선택지 목록이 보임", !s.bag && s.perkList && !s.hints, { bag: s.bag, perkList: s.perkList, hints: s.hints });
     await shoot("start");
 
@@ -213,12 +213,12 @@ async function main() {
     await page.waitForTimeout(280);
     s = await state();
     const towerTitle = (await page.locator("#stageTitle").innerText()).split("\n").join(" / ");
-    check("어두워진 사이에 탑으로 바뀌고 장소의 이름이 뜸(밝아질 때까지 타이머는 멈춤)", s.phase === "farming" && s.paused && s.time === 180 && towerTitle.indexOf("탑 1층") === 0,
+    check("어두워진 사이에 탑으로 바뀌고 장소의 이름이 뜸(밝아질 때까지 타이머는 멈춤)", s.phase === "farming" && s.paused && s.time === 240 && towerTitle.indexOf("탑 1층") === 0,
       { phase: s.phase, paused: s.paused, time: s.time, title: towerTitle });
     await shoot("enter_tower");
     await page.waitForTimeout(700);
     s = await state();
-    check("탑 입구(판 시작 전) → 탑 1층 파밍", s.phase === "farming" && s.floor === 1 && s.time >= 178, { phase: s.phase, floor: s.floor, time: s.time });
+    check("탑 입구(판 시작 전) → 탑 1층 파밍(시계 240초에서 시작)", s.phase === "farming" && s.floor === 1 && s.time >= 238 && s.time <= 240, { phase: s.phase, floor: s.floor, time: s.time });
     check("파밍 HUD: 시계와 조작 안내, 가방이 보이고 목적지는 숨음", s.clock && s.hints && s.bag && s.goal === null && !s.perkList, { clock: s.clock, hints: s.hints, bag: s.bag, goal: s.goal });
 
     // 탑의 문: 몹을 다 치우면 문이 열리고, 열린 문에 들어가면 다음 층이 됩니다
@@ -309,8 +309,8 @@ async function main() {
     });
     check("귀환 계단: 전투 중에는 닫혀 있고 쓸 수 없음", stairs.closedInFight && stairs.blockedInFight, stairs);
     check("귀환 계단: 방을 끝내면 문과 같이 열림(걸어 들어가서는 발동하지 않음)", stairs.openAfterClear && stairs.noWalkIn, stairs);
-    check("귀환 계단의 팻말: '보스전 +N초', 계단 앞에서는 '[E] 귀환'이 붙음(멀면 E가 듣지 않음)",
-      /^보스전 \+\d+초$/.test(stairs.labelFar) && /^\[E\] 귀환 · 보스전 \+\d+초$/.test(stairs.labelNear) && stairs.blockedWhenFar,
+    check("귀환 계단의 팻말: '보스전 N초', 계단 앞에서는 '[E] 귀환'이 붙음(멀면 E가 듣지 않음)",
+      /^보스전 \d+초$/.test(stairs.labelFar) && /^\[E\] 귀환 · 보스전 \d+초$/.test(stairs.labelNear) && stairs.blockedWhenFar,
       { near: stairs.labelNear, far: stairs.labelFar });
 
     // ── 2) 파밍이 끝나고 로비로(귀환 계단으로 끝냅니다: 12층에서 62.8초를 남기고) ──
@@ -334,10 +334,10 @@ async function main() {
     s = await state();
     const ended = await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
-      return { carried: game.carriedTime, end: game.farmEnd, time: game.time };
+      return { end: game.farmEnd, time: game.time };
     });
-    check("계단 앞에서 E → 타이머가 멈추고 넘어가는 연출(ending). 남은 시간 62초가 이월됨",
-      s.phase === "ending" && ended.carried === 62 && ended.end.returned && ended.end.floor === 12 && ended.end.timeLeft === 62 && ended.time > 62, ended);
+    check("계단 앞에서 E → 시계가 멈추고 넘어가는 연출(ending). 남은 시간은 소수점을 버린 62초로 보존됨",
+      s.phase === "ending" && ended.end.returned && ended.end.floor === 12 && ended.end.timeLeft === 62 && ended.time === 62, ended);
     await page.waitForTimeout(1500);
     s = await state();
     check("연출이 끝나면 로비(파밍 후)이고 화면이 다시 밝음", s.phase === "lobby" && s.stage === "after" && s.fade === 0, { phase: s.phase, stage: s.stage, fade: s.fade });
@@ -366,14 +366,6 @@ async function main() {
     let t = await waitTally(function (now) { return now.stage === "sell" || now.stage === "gap"; }, 6000);
     check("결산 연출: 판매 중에는 조작이 잠기고 가진 돈 표시는 아직 예전 값(실제 돈은 이미 최종값)", t.active && t.paused && t.layer && t.wallet === "돈 0" && t.money === 530 && t.hidden === 530, t);
     await shoot("tally");
-    t = await waitTally(function (now) { return now.stage === "carry"; }, 8000);
-    await page.waitForTimeout(350);
-    const carryLine = await page.evaluate(function () {
-      const el = document.getElementById("tallyCarry");
-      return { text: el.textContent, opacity: Number(el.style.opacity) };
-    });
-    check("결산 연출: 남긴 시간 안내 한 줄", t.stage === "carry" && carryLine.text === "남긴 시간 62초 → 보스전 +62초" && carryLine.opacity > 0.9, carryLine);
-    await shoot("tally_carry");
     t = await waitTally(function (now) { return !now.active; }, 12000);
     check("결산 연출이 끝나면 조작이 풀리고 가진 돈 표시가 최종값", !t.active && !t.paused && !t.layer && t.wallet === "돈 530" && t.hidden === 0, t);
     // 건너뛰기: 스페이스 두 번이면 바로 끝난 상태이고 금액은 같습니다(연출만 다시 틀어 봅니다: 돈 75를 미리 주고 그만큼의 연출을 시작)
@@ -394,7 +386,7 @@ async function main() {
     check("결산 연출 건너뛰기: 한 번은 빨리 감기, 두 번이면 바로 끝(금액은 같고 캐릭터가 구르지 않음)", afterOne && !t.active && !t.paused && t.wallet === "돈 605" && t.money === 605 && !rolled, { afterOne: afterOne, t: t, rolled: rolled });
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.money -= 75; });
     s = await state();   // 연출이 끝난 뒤의 상태로 다시 읽습니다(연출 중에는 멈춤 상태라 다음 목적지가 숨어 있습니다)
-    check("시계는 숨고 다음 목적지는 보스 + 제한 시간(기본 60 + 이월 62)", !s.clock && s.goal === "다음: 보스 · 제한 시간 122초", { clock: s.clock, goal: s.goal });
+    check("시계는 숨고 다음 목적지는 보스 + 남은 시간(귀환할 때 남긴 62초. 로비에서는 흐르지 않음)", !s.clock && s.goal === "다음: 보스 · 남은 시간 62초" && s.time === 62, { clock: s.clock, goal: s.goal, time: s.time });
     const spawnAfter = await position();
     check("파밍 후: 캐릭터는 탑 입구(계단 위)에 나타남", Math.abs(spawnAfter.x) < 0.5 && spawnAfter.z > 14.5, spawnAfter);
     await page.waitForTimeout(600);
@@ -468,11 +460,11 @@ async function main() {
     await page.waitForTimeout(420);
     const bossTitle = (await page.locator("#stageTitle").innerText()).split("\n").join(" / ");
     s = await state();
-    check("보스 방에 들어갈 때도 장소의 이름이 뜸(제한 시간에 이월이 더해짐)", s.phase === "boss" && bossTitle.indexOf("보스") === 0 && bossTitle.indexOf("제한 시간 122초") > 0, { title: bossTitle });
+    check("보스 방에 들어갈 때도 장소의 이름이 뜸(남은 시간 62초)", s.phase === "boss" && bossTitle.indexOf("보스") === 0 && bossTitle.indexOf("남은 시간 62초") > 0, { title: bossTitle });
     await shoot("enter_boss");
     await page.waitForTimeout(600);
     s = await state();
-    check("보스 문(파밍 후) → 보스전. 시계는 기본 60 + 이월 62 = 122초에서 시작", s.phase === "boss" && s.enemies === 1 && s.time >= 120 && s.time <= 122, { phase: s.phase, enemies: s.enemies, time: s.time });
+    check("보스 문(파밍 후) → 보스전. 시계는 귀환할 때 남긴 62초에서 이어서 흐름(더하는 값 없음)", s.phase === "boss" && s.enemies === 1 && s.time >= 60 && s.time <= 62, { phase: s.phase, enemies: s.enemies, time: s.time });
     check("보스전 HUD: 시계와 조작 안내가 보이고 목적지와 가방은 숨음", s.clock && s.hints && s.goal === null && !s.bag, { clock: s.clock, hints: s.hints, goal: s.goal, bag: s.bag });
 
     // ── 3) 결과와 새 판 ──
@@ -489,42 +481,55 @@ async function main() {
       const { game } = await import("/src/state.js");
       return { body: document.getElementById("resultBody").innerText, last: loadRecords().characters[game.character].lastRun, returns: loadRecords().characters[game.character].returns };
     });
-    check("결과 화면과 기록에 귀환한 층, 남은 시간, 보스전 시작 시간이 남음",
-      resultInfo.body.indexOf("조기 귀환: 12층에서 남은 시간 62초 · 보스전 122초로 시작") >= 0 &&
-      resultInfo.last && resultInfo.last.returned && resultInfo.last.returnFloor === 12 && resultInfo.last.returnTime === 62 && resultInfo.last.bossStartTime === 122 && resultInfo.returns === 1,
+    check("결과 화면과 기록에 귀환한 층과 그때 남은 시간(= 보스전 시작 시간)이 남음",
+      resultInfo.body.indexOf("12층에서 귀환 · 남은 시간 62초로 보스전 시작") >= 0 &&
+      resultInfo.last && resultInfo.last.boss === "fail" && resultInfo.last.returned && resultInfo.last.returnFloor === 12 && resultInfo.last.returnTime === 62 && resultInfo.returns === 1,
       { last: resultInfo.last, returns: resultInfo.returns });
     await shoot("result");
     await page.keyboard.press("KeyR");
     await page.waitForTimeout(500);
     s = await state();
-    check("R → 새 판은 다시 첫 로비(돈, 선택지, 재화가 처음 상태)", s.phase === "lobby" && s.stage === "start" && s.money === 0 && s.perks === 0 && s.loot === 0 && !s.result && s.goal === "1층부터",
+    check("R → 새 판은 다시 첫 로비(돈, 선택지, 재화가 처음 상태)", s.phase === "lobby" && s.stage === "start" && s.money === 0 && s.perks === 0 && s.loot === 0 && !s.result && s.goal === "1층부터 · 240초" && s.time === 240,
       { phase: s.phase, stage: s.stage, money: s.money, perks: s.perks, loot: s.loot });
 
-    // ── 3-2) 타이머 0으로 끝나는 판: 이월 0초(그전과 같은 흐름) ──
-    console.log("3-2) 타이머 0 → 로비(이월 없음)");
+    // ── 3-2) 파밍 중에 시계가 0: 판 실패("침식됨"). 로비와 보스전 없이 바로 결과 화면 ──
+    console.log("3-2) 파밍 중 시계 0 → 판 실패");
     await page.evaluate(async function () {
       const { startRun } = await import("/src/run.js");
+      const { game } = await import("/src/state.js");
       const { clearEnemies } = await import("/src/enemy.js");
+      const { addLoot } = await import("/src/progress.js");
       const { loseTime } = await import("/src/timer.js");
       startRun("sword");
       clearEnemies();
+      game.floor = 7;
+      for (let i = 0; i < 12; i++) addLoot(10, "silver", null);   // 번 재화(값 120)는 사라져야 합니다
       loseTime(9999);
     });
     await page.waitForTimeout(120);
     s = await state();
-    check("타이머 0 → 넘어가는 연출(ending)", s.phase === "ending", s.phase);
+    check("파밍 중 시계 0 → 넘어가는 연출(ending)", s.phase === "ending" && s.time === 0, { phase: s.phase, time: s.time });
     await page.waitForTimeout(1700);
     s = await state();
-    const zero = await page.evaluate(async function () {
+    const eroded = await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
-      const { tallyActive } = await import("/src/tally.js");
-      return { carried: game.carriedTime, end: game.farmEnd, tally: tallyActive(), carryOpacity: Number(document.getElementById("tallyCarry").style.opacity || 0) };
+      const { loadRecords } = await import("/src/record.js");
+      const mine = loadRecords().characters[game.character];
+      return { end: game.farmEnd, body: document.getElementById("resultBody").innerText, title: document.getElementById("resultTitle").innerText,
+        last: mine.lastRun, erodedCount: mine.eroded, records: document.getElementById("resultRecords").innerText };
     });
-    check("타이머 0으로 끝나면 이월 0초: 남긴 시간 안내가 없고 제한 시간은 기본값",
-      s.phase === "lobby" && s.stage === "after" && zero.carried === 0 && zero.end && !zero.end.returned && !zero.tally && zero.carryOpacity === 0 && s.goal === "다음: 보스 · 제한 시간 60초",
-      { zero: zero, goal: s.goal });
-    await page.evaluate(async function () { const { newRun } = await import("/src/run.js"); newRun(); });
+    check("판 실패: 로비와 보스전 없이 바로 결과 화면(사유 '침식됨', 도달한 층). 번 재화는 돈이 되지 않음",
+      s.phase === "result" && s.result && s.fade === 0 && s.money === 0 && !s.exchanged && eroded.title === "실패" &&
+      eroded.body.indexOf("침식됨") >= 0 && eroded.body.indexOf("7층") >= 0 && eroded.end && !eroded.end.returned,
+      { phase: s.phase, money: s.money, body: eroded.body.split("\n").slice(0, 2) });
+    check("기록: 보스 도전은 '도전 못 함'으로 구분되고 침식된 판으로 셈",
+      eroded.last && eroded.last.boss === "none" && !eroded.last.returned && eroded.erodedCount === 1 && eroded.body.indexOf("도전 못 함") >= 0,
+      { last: eroded.last, eroded: eroded.erodedCount, records: eroded.records });
+    await shoot("eroded");
+    await page.keyboard.press("KeyR");
     await page.waitForTimeout(500);
+    s = await state();
+    check("R → 다시 첫 로비(시계가 240초로 돌아옴)", s.phase === "lobby" && s.stage === "start" && s.time === 240 && !s.result, { phase: s.phase, time: s.time });
 
     // ── 4) 개발자 모드(devmode.js): 파밍 건너뛰기, 돈과 강화석 바꾸기 ──
     console.log("4) 개발자 모드");
@@ -533,7 +538,7 @@ async function main() {
     await page.locator("#devSkip").click();
     await page.waitForTimeout(1800);
     s = await state();
-    check("개발자 모드: 판 시작 전 로비에서 파밍 건너뛰기 → 파밍 후 로비", s.phase === "lobby" && s.stage === "after" && !s.paused, { phase: s.phase, stage: s.stage, paused: s.paused });
+    check("개발자 모드: 판 시작 전 로비에서 파밍 건너뛰기 → 파밍 후 로비(시계는 가득 찬 그대로)", s.phase === "lobby" && s.stage === "after" && !s.paused && s.goal === "다음: 보스 · 남은 시간 240초", { phase: s.phase, stage: s.stage, paused: s.paused, goal: s.goal });
     await page.locator("#devMoney").fill("300");
     await page.locator("#devStones").fill("4");
     await page.locator("#devTickets").fill("2");
