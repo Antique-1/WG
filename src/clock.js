@@ -6,7 +6,7 @@ import { hudShown } from "./hudlayout.js";
 // 원형 시계(디렉터, 2026-11-20): 침식 타이머를 화면 위쪽 가운데에 원으로 보여 줍니다(그전에는 왼쪽 위의 막대와 글자).
 // 맞으면 시간이 깎이는 게임이라 타이머가 체력 막대 구실을 합니다. 그래서 가장 잘 보이는 자리에 크게 둡니다.
 //
-//   남은 시간의 고리  12시에서부터 시계 방향으로 깎여 나갑니다(래디얼 타이머). 가운데에 남은 시간 "2:14", 아래에 층수 "12F"
+//   남은 시간의 고리  12시에서부터 시계 방향으로 깎여 나갑니다(래디얼 타이머). 가운데에 남은 시간 "2:14", 아래에 층수 "12 / 20"(지금 층 / 탑의 마지막 층. 디렉터, 2026-11-24. 그전 "12F")
 //   맞았을 때         시계 전체가 잠깐 번쩍이고, 깎인 만큼의 고리 조각이 떨어져 나가며 사라지고, 옆에 "-4s"가 떠오릅니다
 //   위기 상태         남은 시간이 CONFIG.hud.timerDangerSeconds 이하면 테두리가 위험색으로 바뀌어 맥동합니다(스타일은 index.html의 #clock.danger)
 //
@@ -128,10 +128,12 @@ function startHit(before, after, lost) {
 
 // 매 프레임 호출(rawDt: 히트 스톱 중에도 흐르는 실제 시간)
 export function updateClock(rawDt) {
-  // 로비에는 타이머가 없으므로 시계를 통째로 숨깁니다(어느 단계에 보이는지는 hudlayout.js의 표). 그 자리에는 다음 목적지가 나옵니다(hud.js)
+  // 로비 맵(시작 로비, 정비소)에서는 시계가 멈춰 있으므로 통째로 숨깁니다(어느 단계에 보이는지는 hudlayout.js의 표). 그 자리에는 장소의 이름과 다음 목적지가 나옵니다(hud.js)
   areaEl.classList.toggle("hide", !hudShown("clock"));
   const inBoss = game.phase === "boss";
-  const playing = game.phase === "farming" || inBoss;
+  const playing = game.phase === "farming" || inBoss || game.phase === "ending";
+  // 보스 방에서 실패하는 연출 동안에도 배지는 "보스"로 둡니다(game.failedIn. 단계가 "ending"으로 바뀌어 있습니다)
+  const bossBadge = inBoss || (game.phase === "ending" && game.failedIn === "boss");
   const ratio = Math.max(0, Math.min(1, game.time / game.timeMax));
 
   if (ratio !== shownRatio) {
@@ -139,7 +141,7 @@ export function updateClock(rawDt) {
     setWedge(wedgeArc, 1 - ratio, 1);
   }
   setText(numberEl, formatTime(game.time));
-  setText(floorEl, inBoss ? "보스" : game.floor + "F");
+  setText(floorEl, bossBadge ? "보스" : game.floor + " / " + CONFIG.run.maxFloor);
   clockEl.classList.toggle("danger", playing && game.time <= CONFIG.hud.timerDangerSeconds);
 
   // 맞았는지: 횟수가 늘었으면 연출을 시작합니다(새 판을 시작해 0으로 돌아간 것은 연출 없이 따라갑니다)

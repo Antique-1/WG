@@ -6,7 +6,7 @@ import { CONFIG } from "./config.js";
 // 이렇게 하면 "지금 게임이 어떤 상태인지"를 이 파일 하나에서 볼 수 있습니다
 // ─────────────────────────────────────────────
 
-// 기지 선택지의 조건 상태(perk.js가 읽고 씁니다). 보스전을 시작할 때 이 처음 상태로 되돌립니다
+// 퍼크의 조건 상태(perk.js가 읽고 씁니다). 판을 시작할 때와 보스전을 시작할 때 이 처음 상태로 되돌립니다
 export function initialPerkState() {
   return {
     attackCount: 0,     // 지금까지 공격한 횟수 ("세 번째 공격마다"를 세는 데 씀)
@@ -23,11 +23,15 @@ export function initialPerkState() {
 // 한 판을 시작할 때의 상태. 함수로 만들어 두면 다시 시작할 때 같은 값을 새로 얻을 수 있습니다
 function initialGame() {
   return {
-    // 지금 어느 단계인지(run.js가 바꿉니다):
-    //   "lobby"(로비) → "farming"(탑 파밍) → "ending"(파밍이 끝나 로비로 넘어가는 짧은 연출) → "lobby" → "boss"(보스전) → "result"(결과)
+    // 지금 어느 단계인지(run.js가 바꿉니다. 디렉터, 2026-11-24의 구조):
+    //   "lobby"(시작 로비) → "farming"(탑 1 ~ 20층) → "lobby"(정비소) → "boss"(보스전) → "result"(결과)
+    //   "ending"은 시계가 0이 되어 판이 실패했을 때의 짧은 연출(느려짐 → 어두워짐)입니다. 탑에서든 보스 방에서든 거칩니다
+    //   (단계의 이름 "farming"은 그전 구조의 "파밍"에서 온 것입니다. 지금은 "탑을 오르는 중"을 뜻합니다)
     phase: "lobby",
-    lobbyStage: "start", // 로비가 판의 어느 쪽인지: "start"(판 시작 전. 캐릭터 교체 가능) / "after"(파밍 후. 상인을 쓰고 보스 문으로 나감)
-    exchanged: false,   // 이번 판의 재화를 돈으로 바꿨는지. 파밍 후 로비에 들어설 때 자동으로 바뀝니다(lobby.js). 그 뒤로는 가방이 보이지 않습니다
+    lobbyStage: "start", // 로비 맵이 판의 어느 쪽인지: "start"(시작 로비. 캐릭터 교체, 대문 → 탑 1층) / "after"(정비소. 탑 20층 뒤. 상인, 허수아비, 대문 → 보스)
+    exchanged: false,   // 이번 판의 재화를 돈으로 바꿨는지. 정비소에 들어설 때 자동으로 바뀝니다(lobby.js). 그 뒤로는 가방이 보이지 않습니다
+    picking: false,     // 탑에서 전투 방을 깨고 퍼크 3택 창이 떠 있는 동안 true(floor.js가 적습니다). 그동안 game.paused라 시계와 조작이 멈춥니다
+    failedIn: null,     // 판이 실패했을 때 시계가 0이 된 곳: "tower" / "boss". 아직 실패하지 않았으면 null(run.js)
     timeScale: 1,       // "ending" 동안의 게임 속도(1 → 0). 다른 단계에서는 쓰지 않습니다
     inTransition: false, // 장소를 옮기는 연출(어두워짐 → 밝아짐)이 도는 중인지. run.js가 적고, 결산 연출(tally.js)이 화면이 다 밝아지기를 기다릴 때 읽습니다
     character: "sword", // 이번 판의 캐릭터 (CONFIG.characters의 이름). 판을 시작할 때 run.js가 고른 것으로 바꿉니다
@@ -36,51 +40,44 @@ function initialGame() {
     dodges: 0,         // 이번 판에 무적 구르기로 공격을 피한 횟수 (캐릭터 해금 조건에 씀)
 
     // 침식 타이머
-    // 시계는 판에 하나입니다(2026-11-23 시계 통합): 파밍에서 흐르고, 로비에서 멈추고, 보스전에서 이어서 흐릅니다
-    time: CONFIG.run.totalTime,     // 남은 시간(초). 파밍 중에 0이 되면 판 실패, 보스전에서 0이 되면 패배
+    // 시계는 판에 하나입니다: 탑의 방과 보스 방에서 흐르고, 로비·정비소·퍼크를 고르는 동안·장소를 옮기는 연출 동안에는 멈춥니다
+    time: CONFIG.run.totalTime,     // 남은 시간(초). 탑에서든 보스 방에서든 0이 되면 판 실패("침식됨")
     timeMax: CONFIG.run.totalTime,  // 시계의 고리가 가득 찬 때의 시간(판 내내 같습니다)
 
     // 현재 방
-    paused: false,      // 창이 열려 있는 동안 true(탑의 침식 제단 창, 로비의 상인·캐릭터 교체·출구 확인 창). 게임과 타이머, 캐릭터가 멈춥니다
+    paused: false,      // 창이 열려 있는 동안 true(탑의 퍼크 3택 창과 침식 제단 창, 로비의 상인·캐릭터 교체·안내판 창). 게임과 타이머, 캐릭터가 멈춥니다
     cleared: false,     // 현재 방의 적을 다 잡았는지
     roomKind: "normal", // 현재 방의 종류: "normal", "elite", "altar", "gold"
     dangerTier: 0,      // 현재 방의 위험도 단계(바이옴 번호). 방에 들어갈 때 정해집니다(floor.js)
-    eliteDown: false,   // 현재 방의 엘리트를 잡아서 층수 보너스를 받았는지
+    eliteDown: false,   // 현재 방의 엘리트를 잡아서 층을 건너뛰었는지(CONFIG.run.eliteSkip. 한 방에 한 번)
     toast: "",          // 보상을 받았을 때 잠깐 띄우는 문구
     toastTime: 0,
 
-    // 탑에서 번 것. 탑에서는 돈(환금 아이템)만 법니다
+    // 탑에서 번 재화(동 / 은 / 금). 탑에서는 쓰지 못하고 정비소에 들어설 때 돈이 됩니다
     lootCount: 0,       // 모은 환금 아이템 개수
-    lootValue: 0,       // 모은 환금 아이템의 값 합계 (로비에 들어설 때 이만큼의 돈이 됨)
+    lootValue: 0,       // 모은 환금 아이템의 값 합계 (정비소에 들어설 때 이만큼의 돈이 됨)
     lootKinds: {},      // 재화별로 모은 개수. 예: { copper: 120, silver: 14, gold: 2 }. 가방(HUD)의 칸에 보여 줍니다(재화는 CONFIG.loot.coins). 돈은 lootValue로 셉니다
     lootPickups: [],    // 방금 주운 것들의 알림 { kind, value, x, y, z }. progress.js의 addLoot가 적고, lootbag.js가 읽어서 날아가는 연출을 만든 뒤 비웁니다
     hitLossSeq: 0,      // 맞아서 시간을 잃은 횟수. 값이 바뀌면 시계(clock.js)가 피격 연출을 냅니다(player.js의 hitPlayer가 올림)
     hitLossAmount: 0,   // 그때 잃은 시간(초)
     combatRoomsSinceChest: 0,   // 마지막 상자 방 뒤로 클리어한 일반 전투 방 수(상자 방 출현 확률표에 씀. reward.js)
     chestRoll: null,    // 지금 방(일반 전투)의 문을 만들 때 굴린 상자 방 굴림 { since, chance, roll, success }. 클리어할 때 콘솔에 찍습니다
-    stones: 0,          // 무기 강화석의 수(CONFIG.stone). 파밍에서 줍고 로비의 상인 창에서 쓰거나 팝니다. 자동 환전에서는 팔리지 않고, 새 판에서 0이 됩니다
-    stoneStages: 0,     // 강화석을 써서 올린 무기 단계의 합(progress.js의 getWeaponStage가 더합니다)
+    towerClear: null,   // 탑을 끝냈을 때의 기록 { floor 그때의 층, timeLeft 그때 남은 시간(초) = 보스전을 시작하는 시간 }. 아직 탑 안이면 null(run.js)
+    rerollTickets: 0,   // 리롤권 수. 엘리트를 잡으면 얻고 판이 끝날 때까지 남습니다. 퍼크 3택(탑의 전투 방 보상, 정비소의 상인)에서 3개를 무료로 다시 뽑는 데 씁니다(perkpick.js)
 
-    // 파밍이 어떻게 끝났는지(2026-11-23. run.js가 파밍을 끝낼 때 적습니다). 아직 안 끝났으면 null
-    //   { returned 귀환 계단으로 끝냈는지(false면 파밍 중에 시계가 0 = 판 실패), floor 그때의 층,
-    //     timeLeft 그때 남은 시간(초. 소수점 버림) = 보스전을 시작하는 시간 }
-    farmEnd: null,
-    rerollTickets: 0,   // 리롤권 수. 엘리트를 잡으면 얻고 판이 끝날 때까지 남습니다. 기지에서 선택지 3개를 무료로 다시 뽑는 데 씁니다(shop.js)
+    // 캐릭터의 강함은 퍼크 하나로만 정해집니다(레벨, 무기 단계, 무기 강화석은 2026-11-24에 없앴습니다). 계산은 progress.js가 아래 perks에서 합니다
 
-    // 캐릭터의 강함(무기 단계, 레벨)은 따로 적어 두지 않습니다.
-    // 기지에서 고른 "무기 강화"·"레벨 업" 카드가 아래 perks에 들어 있고, progress.js가 거기서 계산합니다
-
-    // 기지(쇼핑)
-    money: 0,
+    money: 0,           // 정비소에서 쓰는 돈(탑에서 번 재화가 정비소에 들어설 때 바뀐 것)
     moneyHidden: 0,     // 결산 연출(tally.js) 동안 화면의 "가진 돈"에 아직 올리지 않은 돈. 화면에는 money - moneyHidden이 보입니다(hud.js). 실제 돈은 money 그대로
-    perks: {},          // 기지에서 뽑아 가진 선택지. 예: { sharpen: { rarity: 1, total: 21, picks: 2 } }
+    perks: {},          // 가진 퍼크(탑의 전투 방 보상과 정비소의 상인에게서 얻은 것). 예: { sharpen: { rarity: 1, total: 21, picks: 2 } }
                         //   rarity 가장 높은 등급 / total 수치의 합 / picks 고른 횟수
+    perkPicks: 0,       // 탑의 전투 방 보상으로 고른 횟수(결과 화면과 확인용)
     perkState: initialPerkState(),
 
     // 보스전
     bossHpRatio: 1,     // 보스의 남은 체력 비율 (1 = 가득)
 
-    // 침식 제단에서 받은 버프의 남은 시간(초). 탑(파밍) 안에서만 갑니다(run.js가 파밍이 끝날 때 지웁니다)
+    // 침식 제단에서 받은 버프의 남은 시간(초). 탑 안에서만 갑니다(run.js가 탑을 나갈 때 지웁니다)
     //   speed 이동 속도 버프의 남은 시간, speedAmount 그 크기(%) / invuln 무적 버프의 남은 시간
     buffs: { speed: 0, speedAmount: 0, invuln: 0 },
 
@@ -111,8 +108,8 @@ export function resetGame() {
 
 // 현재 방의 크기와 충돌용 정보 (room.js의 buildRoom이 채웁니다)
 //   seed  이 방을 만든 시드. 같은 시드로 다시 만들면 크기, 기둥, 바닥 타일 배치가 같습니다
-//   stairs  탑의 방의 귀환 계단(room.js). 없는 방(보스 방, 로비)에서는 null
-export const room = { halfW: 10, halfH: 7, pillars: [], doors: [], stairs: null, seed: 0 };
+//   doors  문 목록 [{ x, z, kind, look, label }]. kind는 문 뒤의 방 종류이고, 탑의 마지막 층의 문 하나는 "exit"(정비소로)입니다
+export const room = { halfW: 10, halfH: 7, pillars: [], doors: [], seed: 0 };
 
 // 현재 방에 살아 있는 적 목록 (enemy.js가 넣고 뺍니다)
 export const enemies = [];

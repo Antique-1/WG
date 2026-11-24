@@ -7,7 +7,7 @@ import { getStat, ownedAreas, setValue, onAttackStart, onAttackEnd } from "./per
 import { getDamage, getAttackInterval, getAttackRange, getAttackArc, getCritMult, getCritChance, getKnockback, getCharacter } from "./progress.js";
 import { player, showSwing } from "./player.js";
 import { removeEnemy } from "./enemy.js";
-import { spawnDrops, spawnTickets, spawnStones } from "./drop.js";
+import { spawnDrops, spawnTickets } from "./drop.js";
 import { spawnDamageText } from "./damagetext.js";
 import { getChestTarget, hitChest } from "./chest.js";
 
@@ -16,8 +16,10 @@ import { getChestTarget, hitChest } from "./chest.js";
 // (플레이어와 적 양쪽을 다 알아야 하는 규칙이라 따로 둡니다)
 // 공격이 맞는 대상은 적과 황금 상자 두 가지입니다
 //
-// 한 대의 피해 = 공격력(getDamage) × (1 + 선택지의 "피해 증가") × 치명타
-// 기지 선택지의 효과는 perk.js에 물어서 얻습니다(getStat). 이 파일은 선택지를 하나하나 알지 못합니다
+// 한 대의 피해 = 공격력(getDamage) × (1 + 퍼크의 "피해 증가") × 치명타
+// 퍼크의 효과는 perk.js에 물어서 얻습니다(getStat). 이 파일은 퍼크를 하나하나 알지 못합니다.
+// 퍼크는 탑의 몹, 엘리트, 보스, 허수아비에게 똑같이 발동합니다(2026-11-24). "피해 증가"는 맞은 적마다 따로 묻습니다:
+// "빈틈인 적에게 피해 +N%"가 한 번의 휘두르기에 맞은 적들 가운데 빈틈인 적에게만 붙어야 하기 때문입니다(getStat("damage", 적))
 // ─────────────────────────────────────────────
 
 // 플레이어 앞의 부채꼴 안에, (x, z)에 있는 반지름 radius짜리 대상이 들어오는지 판정합니다.
@@ -79,9 +81,7 @@ export function damageEnemy(e, damage, crit) {
     // (보스처럼 drops가 없는 종류는 떨어뜨리지 않습니다)
     const drops = e.type.drops;
     if (drops) spawnDrops(e.group.position, randInt(drops[0], drops[1]));
-    // 일반 몹(근접, 돌진)은 낮은 확률로 무기 강화석 1개를 떨어뜨립니다(CONFIG.stone. 엘리트, 보스, 허수아비는 떨어뜨리지 않습니다)
-    if (CONFIG.stone.mobKinds.includes(e.kind) && Math.random() < CONFIG.stone.mobChance) spawnStones(e.group.position, 1);
-    // 엘리트는 리롤권을 확정으로 떨어뜨립니다(기지에서 선택지를 무료로 다시 뽑는 데 씀)
+    // 엘리트는 리롤권을 확정으로 떨어뜨립니다(퍼크 3택에서 3개를 무료로 다시 뽑는 데 씀)
     if (e.kind === "elite" && CONFIG.rooms.eliteRerollTickets > 0) spawnTickets(e.group.position, CONFIG.rooms.eliteRerollTickets);
     // (효과음 자리) 적이 죽었을 때
     removeEnemy(e);
@@ -170,12 +170,14 @@ export function attack() {
   // 몇 번째 공격인지 셉니다. 이 호출 뒤부터 "세 번째 공격마다" 조건의 선택지가 켜진 상태로 계산됩니다
   const third = onAttackStart();
 
-  // 이번 공격의 피해를 정합니다. 조건이 맞는 선택지의 효과는 getStat이 알아서 합쳐 줍니다
-  const power = getDamage();                                   // 공격력 (무기·레벨·공격력 증가)
-  let damage = power * (1 + getStat("damage") / 100);          // 이 공격의 피해 증가
-  const crit = Math.random() * 100 < getCritChance();          // 치명타가 났는지(선택지의 확률 + 강타 세트 2단계)
-  if (crit) damage *= getCritMult();
-  damage = Math.round(damage);
+  // 이번 공격의 피해를 정합니다. 조건이 맞는 퍼크의 효과는 getStat이 알아서 합쳐 줍니다
+  const power = getDamage();                                   // 공격력 (무기 × 캐릭터 × 퍼크의 공격력 증가)
+  const crit = Math.random() * 100 < getCritChance();          // 치명타가 났는지(퍼크의 확률 + 강타 세트 2단계). 한 번 휘두를 때 한 번 굴립니다
+  const critMult = crit ? getCritMult() : 1;
+  // 적 하나에게 들어가는 피해: 그 적을 넘겨 "피해 증가"를 묻습니다(빈틈인 적에게만 붙는 퍼크가 있어서 적마다 다를 수 있습니다)
+  const damageTo = function (e) {
+    return Math.round(power * (1 + getStat("damage", e) / 100) * critMult);
+  };
 
   // 연타 세트: 이번 공격이 한 번 더 들어갑니다(맞은 적마다 같은 피해를 한 번 더).
   //   1단계(3개) 일정 확률로 / 2단계(6개) 세 번째 공격은 반드시(나머지 공격은 1단계의 확률 그대로)
@@ -188,6 +190,7 @@ export function attack() {
   for (const e of enemies.slice()) {
     if (swingDistance(e.group.position.x, e.group.position.z, e.radius) < 0) continue;
     hitAny = true;
+    const damage = damageTo(e);
     damageEnemy(e, damage, crit);
     if (twice && e.hp > 0) damageEnemy(e, damage, crit);
   }

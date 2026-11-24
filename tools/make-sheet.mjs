@@ -43,8 +43,7 @@ function num(value, digits) {
 const STAT_NAMES = {
   haste: "공격 간격 감소(%)", power: "공격력 증가(%)", damage: "피해 증가(%)", crit: "치명타 확률(%)",
   rollHaste: "구르기 쿨타임 감소(%)", arc: "부채꼴 각도(도)", range: "공격 거리(칸)",
-  moveSpeed: "이동 속도(%)", guard: "잃는 시간 감소(%)", bossSlow: "보스 둔화(%)", slow: "공격 간격 증가(%)",
-  weapon: "무기 단계", level: "레벨",
+  moveSpeed: "이동 속도(%)", guard: "잃는 시간 감소(%)", enemySlow: "적 둔화(%)", slow: "공격 간격 증가(%)",
 };
 
 // 선택지의 가중치(없으면 1)와, 아무것도 안 가진 상태에서 한 칸에 나올 확률
@@ -105,12 +104,13 @@ add("- 맨 아래 \"메모\" 칸에 적은 내용은 다시 만들어도 남는�
 add("- 전부 임시값이다. 밸런스는 아직 맞추지 않았다");
 add();
 
-add("## 1. 기지 뽑기 기본값");
+add("## 1. 퍼크 3택 기본값");
 add();
-add("고칠 곳: `src/config.js`의 `base`");
+add("고칠 곳: `src/config.js`의 `base`. 퍼크는 두 곳에서 얻는다: 탑의 전투 방(일반, 엘리트)을 깰 때마다 3개 가운데 하나를 무료로, 정비소의 상인에게서 3개 가운데 하나를 돈으로");
 add();
 table(["항목", "값", "config.js의 이름"], [
-  ["선택지 하나를 고를 때 쓰는 돈", base.drawPrice, "`base.drawPrice`"],
+  ["정비소의 상인에게서 하나를 고를 때 쓰는 돈", base.drawPrice, "`base.drawPrice`"],
+  ["탑의 전투 방 보상", "무료(반드시 하나)", ""],
   ["한 번에 나오는 선택지 수", base.choices, "`base.choices`"],
   ["세트 보너스가 열리는 개수", SET_COUNTS, "`base.families`의 `tiers`의 `count`"],
   ["치명타 피해 배수", base.critMult, "`base.critMult`"],
@@ -142,7 +142,7 @@ add();
 add("- 수치 칸은 `values`의 [" + GRADE_NAMES.join(", ") + "] 순서다");
 add("- 역할 칸은 `roles`(" + Object.keys(base.roles).map(function (key) { return base.roles[key].name + " `" + key + "`"; }).join(", ") + "). 첫 번째가 주 역할이다");
 add("- \"한 칸에 나올 확률\"은 아무것도 가지지 않았을 때, 선택지 3칸 가운데 한 칸에 그 선택지가 나올 확률이다(`weight`로 정해진다. 적지 않으면 1)");
-add("- 선택지는 기지에서만 얻으므로 효과가 나는 곳은 보스전이다");
+add("- 퍼크는 탑을 오르며 얻으므로 탑의 몹, 엘리트, 보스에게 똑같이 효과가 난다(예외: 집념 세트의 보호막은 보스전에서만)");
 add();
 const perkHeader = ["이름", "조건", "효과"].concat(GRADE_NAMES, ["역할", "한 칸에 나올 확률", "비고", "id"]);
 for (const key in base.families) {
@@ -151,12 +151,6 @@ for (const key in base.families) {
   add();
   table(perkHeader, base.perks.filter(function (p) { return p.family === key; }).map(perkRow));
 }
-add("### 강화 (계열 없음)");
-add();
-add("무기와 레벨은 이 카드로만 오른다. 계열 개수에는 들어가지 않는다");
-add();
-table(perkHeader, base.perks.filter(function (p) { return !p.family; }).map(perkRow));
-
 add("## 3. 세트 보너스 (계열 보너스)");
 add();
 add("고칠 곳: `base.families`의 `tiers`. 같은 계열의 선택지를 " + SET_COUNTS + " 모으면 단계가 하나씩 열린다(등급과 상관없이 고른 횟수로 센다). 높은 단계는 낮은 단계에 더해지고, 마지막 단계에서 멈춘다(더 모아도 늘지 않는다)");
@@ -174,25 +168,21 @@ for (const key in base.families) {
 }
 table(["계열", "단계", "보너스", "값", "선택지 수"], setRows);
 
-add("## 4. 무기 단계와 레벨");
+add("## 4. 공격력");
 add();
-add("고칠 곳: `src/config.js`의 `weapon`, `level`. 오르는 폭은 2번 표의 \"무기 강화\", \"레벨 업\" 줄이다");
+add("고칠 곳: `src/config.js`의 `weapon.baseDamage`와 `characters`의 `damageMult`. **무기 단계, 무기 강화석, 레벨은 없앴다(2026-11-24). 성장 통로는 퍼크 하나다**");
 add();
-add("- 공격력 = 무기 공격력 × 캐릭터의 피해 배수 × 레벨 보정 × 선택지의 공격력 증가");
-add("- 무기 공격력 = " + CONFIG.weapon.baseDamage + " × " + num(1 + CONFIG.weapon.damagePerStage) + "^(단계 - 1). 끝은 " + CONFIG.weapon.maxStage + "단계");
-add("- 레벨 보정 = 1 + " + CONFIG.level.damagePerLevel + " × (레벨 - 1). 레벨은 상한이 없다");
+add("- 공격력 = 무기 공격력(" + CONFIG.weapon.baseDamage + ") × 캐릭터의 피해 배수 × 퍼크의 공격력 증가");
+add("- 한 대의 피해 = 공격력 × (1 + 퍼크의 피해 증가) × 치명타");
 add();
-add("아래는 레벨 1, 다른 선택지가 없을 때 캐릭터별 한 대의 피해다");
+add("아래는 퍼크가 없을 때 캐릭터별 한 대의 피해다");
 add();
 const charIds = Object.keys(CONFIG.characters);
-const stageRows = [];
-for (let stage = 1; stage <= CONFIG.weapon.maxStage; stage++) {
-  const mult = Math.pow(1 + CONFIG.weapon.damagePerStage, stage - 1);
-  const row = [stage, num(mult) + "배"];
-  for (const id of charIds) row.push(Math.round(CONFIG.weapon.baseDamage * mult * CONFIG.characters[id].damageMult));
-  stageRows.push(row);
-}
-table(["단계", "1단계 대비"].concat(charIds.map(function (id) { return CONFIG.characters[id].name; })), stageRows);
+table(["캐릭터", "피해 배수", "한 대의 피해", "공격 간격(초)", "쉬지 않고 때릴 때 초당 피해"], charIds.map(function (id) {
+  const c = CONFIG.characters[id];
+  const hit = Math.round(CONFIG.weapon.baseDamage * c.damageMult);
+  return [c.name, c.damageMult, hit, c.attackCooldown, num(hit / c.attackCooldown, 1)];
+}));
 
 add("## 5. 침식 제단 (탑 안, 침식 시간을 한 번 바치고 무작위 보상)");
 add();
@@ -206,28 +196,13 @@ table(["받는 것", "확률"], CONFIG.altar.outcomes.map(function (o) {
   let what = "재화: 그 층 기준 값의 " + o.mult + "배";
   if (o.kind === "speed") what = "버프: 이동 속도 +" + o.amount + "%, " + o.seconds + "초";
   if (o.kind === "invuln") what = "버프: 무적 " + o.seconds + "초(맞아도 시간을 잃지 않음)";
-  if (o.kind === "stone") what = CONFIG.stone.name + " " + o.count + "개";
   return [what, num(o.chance * 100, 1) + "%"];
 }));
-const altarStoneChance = CONFIG.altar.outcomes.filter(function (o) { return o.kind === "stone"; }).reduce(function (sum, o) { return sum + o.chance; }, 0);
-add("- 재화가 나올 확률 " + num(altarCoinChance * 100, 0) + "%, " + CONFIG.stone.name + "이 나올 확률 " + num(altarStoneChance * 100, 0) + "%, 버프가 나올 확률 " + num((1 - altarCoinChance - altarStoneChance) * 100, 0) + "%. 버프는 탑 안에서만 가고 파밍이 끝나면 사라진다");
+add("- 재화가 나올 확률 " + num(altarCoinChance * 100, 0) + "%, 버프가 나올 확률 " + num((1 - altarCoinChance) * 100, 0) + "%. 버프는 탑 안에서만 가고 탑을 나가면 사라진다");
 add("- 한 번 바칠 때의 재화 평균: 그 층 기준 값의 약 " + num(altarAvg, 1) + "배(재화가 나왔을 때만 보면 약 " + num(altarAvg / altarCoinChance, 1) + "배)");
 add("- 받는 값은 동 / 은 / 금으로 바뀌어 쏟아진다(아래 6번의 \"총액을 재화로 바꾸기\")");
 add();
 
-add("### 무기 강화석 (탑에서 줍고, 로비의 상인 창에서 쓰거나 판다)");
-add();
-add("고칠 곳: `src/config.js`의 `stone`. 환금 재화가 아니다: 가방의 \"값\" 합계에 들어가지 않고 자동 환전에서도 팔리지 않는다. 판이 끝나면 0개");
-add();
-table(["쓰면 오르는 무기 단계", "확률"], CONFIG.stone.gains.map(function (g) { return ["+" + g.stages, num(g.chance * 100, 0) + "%"]; }));
-const stoneAvg = CONFIG.stone.gains.reduce(function (sum, g) { return sum + g.stages * g.chance; }, 0);
-const stoneAltar = CONFIG.altar.outcomes.filter(function (o) { return o.kind === "stone"; });
-add("- 평균 +" + num(stoneAvg, 2) + "단계(공격력 약 " + num((Math.pow(1 + CONFIG.weapon.damagePerStage, stoneAvg) - 1) * 100, 0) + "% 증가). 무기의 끝 단계(" + CONFIG.weapon.maxStage + ")를 넘는 만큼은 버려진다");
-add("- 얻는 곳: 일반 몹(근접, 돌진)이 죽을 때 " + num(CONFIG.stone.mobChance * 100, 1) + "% 확률로 1개" +
-    stoneAltar.map(function (o) { return ", 침식 제단의 결과로 " + o.count + "개(" + num(o.chance * 100, 0) + "%)"; }).join("") + ". 엘리트, 보스, 허수아비는 떨어뜨리지 않는다");
-add("- 팔 때: 돈 +" + CONFIG.stone.sellPrice + "(선택지 한 번의 가격은 " + CONFIG.base.drawPrice + ")");
-add("- 한 판에 얻는 개수(시뮬레이터, 2026-11-22): 보통 실력 평균 약 3.1개, 잘하는 실력 평균 약 3.8개. 한 판에 잡는 일반 몹은 약 30 ~ 37마리, 침식 제단에 바치는 횟수는 약 1.4 ~ 1.8번(숫자를 바꾸면 `npm run sim`으로 다시 잰다)");
-add();
 add("## 6. 환금 재화와 드랍 테이블");
 add();
 add("탑에서 얻는 환금 아이템은 전부 아래 세 가지다(이름은 임시). 한 개의 값은 어느 층에서나 같고, 번 돈 = 개수 × 값의 합이다. 고칠 곳: `loot.coins`");

@@ -20,37 +20,37 @@ import { openCharacterSelect, closeCharacterSelect } from "./character.js";
 import { startTally, cancelTally } from "./tally.js";
 
 // ─────────────────────────────────────────────
-// 로비(디렉터, 2026-11-22): 판을 시작할 때와 파밍이 끝난 뒤에 들르는 걸어 다니는 공간. 그전의 기지 화면(방 위에 뜨는 창)을 대신합니다.
-// 탑 안이 아닌 고정 공간입니다. 겉모습(2026-11-22 로비 아트): "따뜻한 쉼터". 형태, 재질, 빛의 규칙은 탑과 같고 색만 다릅니다.
+// 로비 맵(디렉터, 2026-11-22. 2026-11-24에 쓰임새가 바뀜): 걸어 다니는 고정 공간 하나를 판의 두 곳에서 씁니다.
+// 탑 안이 아닌 공간입니다. 겉모습(2026-11-22 로비 아트): "따뜻한 쉼터". 형태, 재질, 빛의 규칙은 탑과 같고 색만 다릅니다.
 //   바닥, 벽, 외곽 띠, 문틀, 타일별 조명은 탑의 방과 같은 코드(roomart.js)가 로비 팔레트(CONFIG.env.biomes.lobby)로 그립니다.
-//   이 파일은 시설의 형태와 시설의 빛만 그립니다. 빛은 시설에 모읍니다(상인의 등이 가장 밝은 곳. 환전소의 그릇은 환전소와 같이 없앴습니다)
-//   로비에 있는 동안에는 CONFIG.env.biome이 "lobby"이고, 로비를 닫을 때 탑의 바이옴으로 되돌립니다(보스 방이 로비 색으로 나오지 않게)
+//   이 파일은 시설의 형태와 시설의 빛만 그립니다. 빛은 시설에 모읍니다
+//   이 맵에 있는 동안에는 CONFIG.env.biome이 "lobby"이고, 닫을 때 탑의 바이옴으로 되돌립니다(보스 방이 로비 색으로 나오지 않게)
 //
-// 판의 흐름: 로비(판 시작 전) → 탑 파밍 → 로비(파밍 후) → 보스 → 결과. 로비가 어느 쪽인지는 game.lobbyStage에 있습니다
-//   "start"  판 시작 전: 캐릭터 교체를 쓸 수 있고, 상인은 비활성(돈이 없음). 탑 입구가 열려 있고 보스 문은 봉인
-//   "after"  파밍 후:    들어서는 순간 가방의 재화가 자동으로 돈이 됩니다(환전소는 없앴습니다. 디렉터, 2026-11-22).
-//                        상인 → 보스 문 순서로 씁니다. 캐릭터 교체는 잠기고 탑 입구는 닫힙니다
+// 판의 흐름(디렉터, 2026-11-24. 11단계): 시작 로비 → 대문 → 탑 1 ~ 20층 → 정비소 → 대문 → 보스 → 결과. 어느 쪽인지는 game.lobbyStage에 있습니다
+//   "start"  시작 로비: 캐릭터 교체와 안내판만 있습니다(상인과 허수아비는 숨깁니다). 대문은 열려 있고 들어가면 탑 1층입니다
+//   "after"  정비소(임시: 지금은 그전의 "파밍 후 로비"를 그대로 씁니다. 새 기능은 다음 단계):
+//            들어서는 순간 가방의 재화가 자동으로 돈이 됩니다(결산 연출. tally.js). 상인과 허수아비가 있고, 캐릭터 교체는 잠깁니다.
+//            대문은 결산 연출이 끝나면 봉인이 풀리고(점등), 들어가면 보스 방입니다
 //
-// 배치(디렉터, 2026-11-22 세로 축): 아래 = 탑 입구(내려가는 계단), 위 = 보스 문(홀 위쪽 가운데의 좁은 통로 끝).
-//   시설은 2 × 2: 아래 줄 = 캐릭터 교체(왼쪽), 안내판(오른쪽) / 위 줄 = 상인(왼쪽), 허수아비(오른쪽).
-//   좌표: 방 전체(홀 + 통로)의 한가운데가 (0, 0), -z가 위(보스 문), +z가 아래(탑 입구). CONFIG의 자리는 홀의 좌표라 layout().hallZ를 더합니다
+// 배치(디렉터, 2026-11-22 세로 축): 위 = 대문(홀 위쪽 가운데의 좁은 통로 끝), 아래 = 닫힌 계단(장식).
+//   시설은 2 × 2: 아래 줄 = 캐릭터 교체(왼쪽), 안내판(오른쪽) / 위 줄 = 상인(왼쪽), 허수아비(오른쪽. 위 줄은 정비소에서만).
+//   좌표: 방 전체(홀 + 통로)의 한가운데가 (0, 0), -z가 위(대문), +z가 아래(계단). CONFIG의 자리는 홀의 좌표라 layout().hallZ를 더합니다
 //
-// 시설(자리와 크기는 CONFIG.lobby.facilities)과 문 둘(gates). interactRadius 안에 서면 꼬리표가 "[E] 이름"으로 바뀌고 E로 엽니다
-//   상인(merchant)          선택지 3개 중 하나를 돈으로 고르는 창을 엽니다(shop.js의 화면과 규칙을 그대로 씁니다)
-//   캐릭터 교체(character)  해금된 캐릭터 가운데 고르는 창을 엽니다(character.js)
+// 시설(자리와 크기는 CONFIG.lobby.facilities)과 대문(gates.main). interactRadius 안에 서면 꼬리표가 "[E] 이름"으로 바뀌고 E로 엽니다
+//   상인(merchant)          선택지 3개 중 하나를 돈으로 고르는 창을 엽니다(shop.js). 정비소에만 있습니다
+//   캐릭터 교체(character)  캐릭터를 고르는 창을 엽니다(character.js). 시작 로비에서만 쓸 수 있습니다
 //   안내판(guide)           게임 설명 창을 엽니다(글은 CONFIG.lobby.guideText. 언제나 쓸 수 있습니다)
-//   탑 입구(towerGate)      판 시작 전에 열려 있습니다(탑 1층으로). 파밍 후에는 닫힙니다
-//   보스 문(bossGate)       파밍 후에 열립니다(보스 방으로). 판 시작 전에는 봉인
+//   대문(mainGate)          시작 로비: 탑 1층으로 / 정비소: 보스 방으로. 겉모습과 색(자홍)은 그전의 "보스 문" 그대로입니다(아트 단계에서 다시 정합니다)
+//   아래쪽의 계단           그전의 "탑 입구". 지금은 언제나 닫힌 모습(덮개와 자물쇠)의 장식이고 상호작용이 없습니다
 //   나가는 일은 run.js가 합니다(openLobby에 넘겨받은 함수 하나. 어디로 가는지는 run.js가 game.lobbyStage로 정합니다)
 //
-// 허수아비(dummy): 때려 보며 초당 피해를 확인하는 표적. 로비에서는 공격과 구르기를 탑과 똑같이 할 수 있습니다(메인 루프).
+// 허수아비(dummy. 정비소에만): 때려 보며 초당 피해를 확인하는 표적. 이 맵에서는 공격과 구르기를 탑과 똑같이 할 수 있습니다(메인 루프).
 //   적 목록에 들어 있는 "죽지 않는 적"이라 공격의 계산이 탑과 같고(enemy.js의 spawnDummy), 깎인 체력을 이 파일이 매 프레임 읽어
 //   초당 피해를 꼬리표에 적은 뒤 체력을 도로 채웁니다.
-//   보스 판정 표적입니다(2026-11-22): 적 항목에 bossJudge를 켜 두어 선택지의 조건이 보스전과 같게 발동하고(perk.js의 bossFoe),
-//   보스의 빈틈을 흉내 내 gap 상태를 주기로 켜고 끕니다
+//   보스의 빈틈을 흉내 내 gap 상태를 주기로 켜고 끕니다("적이 빈틈일 때" 조건의 퍼크를 시험해 볼 수 있게. perk.js)
 //
 // 창이 열려 있는 동안에는 game.paused가 true라서 캐릭터가 멈춥니다(메인 루프가 봅니다).
-// 로비에는 타이머, 몹, 피격이 없습니다. 이 파일은 공간과 시설만 맡고, 단계를 바꾸는 일은 run.js가 합니다
+// 이 맵에는 타이머, 몹, 피격이 없습니다(시계는 멈춰 있습니다). 이 파일은 공간과 시설만 맡고, 단계를 바꾸는 일은 run.js가 합니다
 // ─────────────────────────────────────────────
 const cfg = CONFIG.lobby;
 const lobbyGroup = new THREE.Group();
@@ -65,14 +65,14 @@ let towerBiome = null;    // 로비에 들어오기 전의 바이옴 이름(로�
 let rackGroup = null;     // 캐릭터 거치대(캐릭터를 바꾸면 이것만 다시 그립니다)
 let walls = [];           // 몸이 막히는 벽 덩어리(통로 양옆)의 바닥 범위 [{ x0, x1, z0, z1 }]
 let gapMark = null;       // 허수아비가 빈틈일 때 켜지는 바닥의 네모 테두리
-// 보스 문의 봉인 해제(디렉터, 2026-11-23. 점등 문법): 파밍 후 로비에 막 들어섰을 때는 문이 아직 봉인된 모습이고, 조금 뒤에 깜빡이며 열립니다
-let gatePending = false;  // 봉인이 풀리기를 기다리는 중인지(파밍 후 로비에 방금 들어온 때)
+// 대문의 봉인 해제(디렉터, 2026-11-23. 점등 문법): 정비소에 막 들어섰을 때는 문이 아직 봉인된 모습이고, 조금 뒤에 깜빡이며 열립니다(시작 로비에서는 처음부터 열려 있습니다)
+let gatePending = false;  // 봉인이 풀리기를 기다리는 중인지(정비소에 방금 들어온 때)
 let gateTimer = -1;       // 봉인이 풀릴 때까지 남은 시간(초). 음수면 세지 않습니다(결산 연출이 끝나기를 기다리는 중이거나 기다릴 것이 없음)
 let gateLook = null;      // 그동안 들고 있는 문의 두 모습 { closed, open, glows }
 let gateSeals = [];       // 봉인된 문짝의 틈에서 새는 빛(봉인이 풀리면 숨깁니다)
 
 // 허수아비와 초당 피해 측정
-let dummy = null;         // 허수아비(적 목록에 들어 있는 항목. enemy.js)
+let dummy = null;         // 허수아비(적 목록에 들어 있는 항목. enemy.js). 정비소에만 있습니다(시작 로비에서는 null)
 let dummyLabel = null;    // 허수아비 위의 꼬리표
 let dummyText = "";       // 꼬리표에 지금 적혀 있는 글
 // clock 로비에서 흐른 게임 시간 / active 지금 재는 중인지 / total 이번 측정의 피해 합 / first, last 첫 타격과 마지막 타격의 시각 / wait 꼬리표를 다시 쓸 때까지 남은 시간
@@ -146,13 +146,14 @@ function layout() {
   return { halfW: halfW, halfH: halfH, hallTop: hallTop, hallZ: (hallTop + halfH) / 2, neckHalf: cfg.corridor.w / 2 };
 }
 
-// 보스 문의 크기(대문). 탑의 문(env.door)과 다른 값만 CONFIG.lobby.gates.boss에 있습니다
-function bossDoor() {
-  const gate = cfg.gates.boss;
+// 대문의 크기. 탑의 문(env.door)과 다른 값만 CONFIG.lobby.gates.main에 있습니다
+function mainDoor() {
+  const gate = cfg.gates.main;
   return Object.assign({}, CONFIG.env.door, { width: gate.width, frameWidth: gate.frameWidth, frameHeight: gate.frameHeight });
 }
 
-// 문에 비치는 빛의 색: 문 너머의 장소를 알립니다. 탑 입구 = 탑의 첫 바이옴의 조명색, 보스 문 = 보스 방의 색(값은 CONFIG에서 읽기만 합니다)
+// 문에 비치는 빛의 색. 대문("boss") = 보스 방의 자홍: 시작 로비에서 탑으로 통할 때도 같은 색입니다(디렉터, 2026-11-24: 대문의 겉모습과 색은 그대로 두고 아트 단계에서 다시 정합니다).
+// 그 밖("tower") = 탑의 첫 바이옴의 조명색: 아래쪽 계단의 열린 모습에 쓰던 색이고, 계단이 닫힌 장식이 된 지금은 화면에 나오지 않습니다
 function gateColor(which) {
   if (which === "boss") return CONFIG.colors.roomType.boss;
   return CONFIG.env.biomes[CONFIG.env.biomeOrder[0]].lightColor;
@@ -164,14 +165,15 @@ function footprint(f) {
   return { x0: f.x - f.w / 2, x1: f.x + f.w / 2, z0: z - f.d / 2, z1: z + f.d / 2 };
 }
 
-// 시설이 바닥에 비추는 빛의 자리(타일별 조명의 광원). 상인의 등 둘, (판 시작 전에만) 캐릭터 거치대
+// 시설이 바닥에 비추는 빛의 자리(타일별 조명의 광원). 정비소: 상인의 등 둘 / 시작 로비: 캐릭터 거치대(그 시설이 있을 때만 빛도 있습니다)
 function facilityLights() {
   const power = cfg.art.lights;
   const lights = [];
-  const me = cfg.facilities.merchant;
-  const meRect = footprint(me);
-  for (const x of lanternXs(me)) lights.push({ x: x, z: meRect.z1 - 0.45, power: power.merchant.power, range: power.merchant.range });
-  if (game.lobbyStage !== "after") {
+  if (game.lobbyStage === "after") {
+    const me = cfg.facilities.merchant;
+    const meRect = footprint(me);
+    for (const x of lanternXs(me)) lights.push({ x: x, z: meRect.z1 - 0.45, power: power.merchant.power, range: power.merchant.range });
+  } else {
     const ch = cfg.facilities.character;
     const chRect = footprint(ch);
     lights.push({ x: ch.x, z: chRect.z1, power: power.rack.power, range: power.rack.range });
@@ -184,7 +186,7 @@ function lanternXs(me) {
   return [me.x - me.w / 2 + 0.13, me.x + me.w / 2 - 0.13];
 }
 
-// 바닥등의 자리: 홀의 좌우 벽과 앞쪽 턱(탑 입구의 좌우 토막)에만 둡니다. 통로 양옆의 벽, 홀 위쪽 벽, 보스 문 앞은 비웁니다
+// 바닥등의 자리: 홀의 좌우 벽과 앞쪽 턱(아래쪽 계단의 좌우 토막)에만 둡니다. 통로 양옆의 벽, 홀 위쪽 벽, 대문 앞은 비웁니다
 function lampList(L) {
   const lamps = [];
   const counts = cfg.lampCounts;
@@ -193,7 +195,7 @@ function lampList(L) {
     lamps.push({ x: -L.halfW, z: z, fx: 1, fz: 0 });
     lamps.push({ x: L.halfW, z: z, fx: -1, fz: 0 });
   }
-  const gateHalf = cfg.gates.tower.w / 2;
+  const gateHalf = cfg.gates.stairs.w / 2;
   for (let i = 0; i < counts.frontEach; i++) {
     const x = gateHalf + (L.halfW - gateHalf) * (i + 0.5) / counts.frontEach;
     lamps.push({ x: -x, z: L.halfH, fx: 0, fz: -1 });
@@ -202,17 +204,17 @@ function lampList(L) {
   return lamps;
 }
 
-// 보스 문: 통로 끝의 뒤쪽 벽. 탑의 문과 같은 모습입니다(room.js의 makeDoorLook). 문틀과 양옆의 화로는 roomart.js가 만듭니다.
-//   파밍 후: 열린 문(어두운 통로 + 문틀 안쪽의 빛나는 테두리 + 문 앞 바닥의 빛)
-//   판 시작 전: 봉인. 닫힌 문짝이고, 문짝 사이의 틈과 문 밑으로 보스 방의 빛만 샙니다
-function buildBossGate(L) {
+// 대문: 통로 끝의 뒤쪽 벽. 탑의 문과 같은 모습입니다(room.js의 makeDoorLook). 문틀과 양옆의 화로는 roomart.js가 만듭니다.
+//   열림: 어두운 통로 + 문틀 안쪽의 빛나는 테두리 + 문 앞 바닥의 빛(시작 로비에서는 처음부터, 정비소에서는 봉인이 풀린 뒤)
+//   봉인(정비소에 막 들어선 때): 닫힌 문짝이고, 문짝 사이의 틈과 문 밑으로 빛만 샙니다
+function buildMainGate(L) {
   const open = gateOpen();
   const color = gateColor("boss");
-  const look = makeDoorLook(0, -L.halfH, color, bossDoor());
+  const look = makeDoorLook(0, -L.halfH, color, mainDoor());
   gateLook = null;
   gateSeals = [];
   if (gatePending) {
-    // 봉인이 곧 풀립니다: 닫힌 모습을 보여 주되 열린 모습도 들고 있다가 unsealBossGate에서 바꿉니다
+    // 봉인이 곧 풀립니다: 닫힌 모습을 보여 주되 열린 모습도 들고 있다가 unsealMainGate에서 바꿉니다
     look.closed.visible = true;
     look.open.visible = false;
     lobbyGroup.add(look.closed);
@@ -227,7 +229,7 @@ function buildBossGate(L) {
     lobbyGroup.add(keep);   // 로비의 그룹으로 옮겨 로비를 닫을 때 같이 치웁니다
   }
   if (!open) {
-    const door = bossDoor();
+    const door = mainDoor();
     const top = door.frameHeight - door.frameWidth;
     const light = new THREE.Color(color).multiplyScalar(door.glow);
     const z = -L.halfH - 0.09;   // 문짝(벽 면에서 0.1 들어간 자리)의 바로 앞
@@ -236,16 +238,16 @@ function buildBossGate(L) {
   }
 }
 
-// 보스 문이 지금 열린 모습인지: 파밍 후이고 봉인 해제를 기다리는 중이 아닐 때
+// 대문이 지금 열린 모습인지: 봉인 해제를 기다리는 중(정비소에 막 들어선 때)만 아니면 열려 있습니다
 function gateOpen() {
-  return game.lobbyStage === "after" && !gatePending;
+  return !gatePending;
 }
 
-// 보스 문의 봉인을 풉니다(파밍 후 로비. 디렉터, 2026-11-23): 문짝이 사라지고 대문의 테두리, 문 앞의 빛, 양옆의 화로가
+// 대문의 봉인을 풉니다(정비소. 디렉터, 2026-11-23): 문짝이 사라지고 대문의 테두리, 문 앞의 빛, 양옆의 화로가
 // 보스 방의 색(자홍)으로 깜빡이며 켜집니다(점등 문법. 탑의 문이 열릴 때와 같은 박자). 빛이 안정되면(약 0.3초) 방의 겉모습을 한 번 다시 그립니다(화로의 빛이 바닥에 닿음).
-// 부르는 때: 결산 연출이 끝났을 때(tally.js가 알림), 결산할 것이 없으면 화면이 다 밝아진 뒤 gates.boss.unsealDelay초(updateLobby).
+// 부르는 때: 결산 연출이 끝났을 때(tally.js가 알림), 결산할 것이 없으면 화면이 다 밝아진 뒤 gates.main.unsealDelay초(updateLobby).
 // instant: 연출 없이 바로 열린 상태로(화면을 찍는 도구용)
-export function unsealBossGate(instant) {
+export function unsealMainGate(instant) {
   if (!built || !gatePending) return;
   gatePending = false;
   gateTimer = -1;
@@ -264,55 +266,50 @@ export function unsealBossGate(instant) {
   }
   startIgnite(look.glows.map(function (mesh) { return scaleColor(mesh.material); }), { onStable: relight });   // 빛이 안정된 때(약 0.3초)에 바닥의 빛을 다시 그립니다
   igniteBraziers(colors, [0, 0]);
-  // (효과음 자리) 점등 시작: 보스 문의 봉인이 풀렸을 때
+  // (효과음 자리) 점등 시작: 대문의 봉인이 풀렸을 때
 }
 
-// 탑 입구: 홀 아래쪽(앞쪽 낮은 턱)의 가운데를 튼 내려가는 계단. 위에서 봐도 "아래로 내려간다"가 읽히게 단이 내려갈수록 어둡습니다.
-//   판 시작 전: 열림. 계단 양옆의 난간 안쪽 선과 계단 맨 아래가 탑의 첫 바이옴의 조명색으로 빛납니다(문 너머의 빛)
-//   파밍 후: 닫힘. 계단 위를 어두운 덮개 두 장이 덮고 자물쇠가 뜹니다
-// 계단의 모양은 stairs.js가 만듭니다(탑의 방의 귀환 계단과 같은 모양. 2026-11-23에 이 파일에서 꺼냈습니다)
-function buildTowerGate(L) {
-  const gate = cfg.gates.tower;
-  const open = game.lobbyStage !== "after";
+// 아래쪽의 계단(장식. 디렉터, 2026-11-24): 홀 아래쪽(앞쪽 낮은 턱)의 가운데를 튼 내려가는 계단. 언제나 닫힌 모습입니다:
+// 계단 위를 어두운 덮개 두 장이 덮고 자물쇠가 떠 있습니다. 상호작용이 없습니다(시설 목록에 넣지 않습니다. 탑에는 위쪽의 대문으로 들어갑니다).
+// (그전에는 "탑 입구"였습니다: 판 시작 전에 열려 있고 E로 탑 1층에 들어갔습니다)
+// 계단의 모양은 stairs.js가 만듭니다
+function buildStairsDecor(L) {
+  const gate = cfg.gates.stairs;
   const run = gate.steps * gate.stepDepth;         // 계단 전체의 깊이
   const look = makeStairsLook({
     x: 0, z0: L.halfH, w: gate.w, steps: gate.steps, stepDepth: gate.stepDepth, stepDrop: gate.stepDrop,
     palette: tokens(), stepShades: cfg.art.stepShades,
-    light: new THREE.Color(gateColor("tower")).multiplyScalar(CONFIG.env.door.glow),   // 문 너머의 빛
+    light: new THREE.Color(gateColor("tower")).multiplyScalar(CONFIG.env.door.glow),
   });
   lobbyGroup.add(look.base);
-  // 지금 상태의 모습만 남기고 다른 쪽은 버립니다
-  const keep = open ? look.open : look.closed;
-  disposeObject(open ? look.closed : look.open);
-  lobbyGroup.add(keep);
-  if (!open) {
-    const icon = makeLockIcon(cfg.colors.labelLocked);
-    icon.position.set(0, 0.6, L.halfH + run / 2);
-    lobbyGroup.add(icon);
-  }
+  disposeObject(look.open);      // 열린 모습은 쓰지 않습니다
+  lobbyGroup.add(look.closed);
+  const icon = makeLockIcon(cfg.colors.labelLocked);
+  icon.position.set(0, 0.6, L.halfH + run / 2);
+  lobbyGroup.add(icon);
 }
 
-// 바닥, 벽, 외곽 띠, 문틀(탑의 방과 같은 코드)과 문 둘
+// 바닥, 벽, 외곽 띠, 문틀(탑의 방과 같은 코드)과 대문, 아래쪽 계단
 function spaceArt(L) {
-  const gate = cfg.gates.tower;
+  const gate = cfg.gates.stairs;
   return {
     w: L.halfW * 2, h: L.halfH * 2, kind: "lobby", seed: cfg.tileSeed, pillars: [], doorXs: [0],
     lights: facilityLights(), lamps: lampList(L), baseLight: cfg.art.baseLight, emblem: false,
     neck: { halfW: L.neckHalf, depth: cfg.corridor.d },            // 홀 위쪽 가운데의 통로(양옆은 벽 덩어리)
-    door: bossDoor(),                                              // 보스 문은 대문 크기
-    frontGap: { x0: -gate.w / 2, x1: gate.w / 2 },                 // 앞쪽 턱의 트인 곳(탑 입구)
+    door: mainDoor(),                                              // 대문의 크기
+    frontGap: { x0: -gate.w / 2, x1: gate.w / 2 },                 // 앞쪽 턱의 트인 곳(아래쪽 계단)
     bandLines: [{ z: L.hallZ + cfg.divider.z }],                   // 홀을 가로지르는 구획 띠
   };
 }
 
 function buildSpace() {
   const L = layout();
-  // 보스 문 양옆의 화로: 탑의 문과 같은 규칙입니다. 봉인돼 있는 동안에는 꺼져 있고, 문이 열리면 보스 방의 색으로 켜집니다
-  // (파밍 후 로비에 막 들어선 때는 아직 봉인된 모습입니다. unsealBossGate가 깜빡이며 엽니다)
+  // 대문 양옆의 화로: 탑의 문과 같은 규칙입니다. 봉인돼 있는 동안에는 꺼져 있고, 문이 열려 있으면 대문의 색으로 켜져 있습니다
+  // (정비소에 막 들어선 때는 아직 봉인된 모습입니다. unsealMainGate가 깜빡이며 엽니다)
   setBraziers(gateOpen(), [gateColor("boss"), gateColor("boss")]);
   buildRoomArt(spaceArt(L));
-  buildBossGate(L);
-  buildTowerGate(L);
+  buildMainGate(L);
+  buildStairsDecor(L);
   // 통로 양옆의 벽 덩어리는 몸이 막힙니다(겉모습은 roomart.js가 만들었습니다)
   walls = [
     { x0: -L.halfW - 1, x1: -L.neckHalf, z0: -L.halfH - 1, z1: L.hallTop },
@@ -452,16 +449,14 @@ function buildGuide() {
 
 function buildFacilities() {
   const L = layout();
-  buildMerchant();
+  if (game.lobbyStage === "after") buildMerchant();   // 상인은 정비소에만 있습니다(시작 로비에서는 숨깁니다. 디렉터, 2026-11-24)
   buildGuide();
   const rack = buildRack();
   addFacility("character", rack.rect, { x: cfg.facilities.character.x, y: cfg.labelHeight, z: rack.z });
-  // 문 둘(겉모습은 buildSpace가 만들었습니다). 쓸 수 있는 범위는 문이 난 벽의 그 자리입니다
-  const door = bossDoor();
+  // 대문(겉모습은 buildSpace가 만들었습니다). 쓸 수 있는 범위는 문이 난 벽의 그 자리입니다. 아래쪽의 계단은 장식이라 시설이 아닙니다
+  const door = mainDoor();
   const t = CONFIG.env.wall.thickness;
-  addFacility("bossGate", { x0: -door.width / 2, x1: door.width / 2, z0: -L.halfH - t, z1: -L.halfH }, { x: 0, y: door.frameHeight - door.frameWidth / 2, z: -L.halfH + 0.05 }, true);   // 꼬리표는 윗틀에 현판처럼
-  const half = cfg.gates.tower.w / 2;
-  addFacility("towerGate", { x0: -half, x1: half, z0: L.halfH, z1: L.halfH + t }, { x: 0, y: 0.4, z: L.halfH + cfg.gates.tower.steps * cfg.gates.tower.stepDepth + 1.1 }, true);
+  addFacility("mainGate", { x0: -door.width / 2, x1: door.width / 2, z0: -L.halfH - t, z1: -L.halfH }, { x: 0, y: door.frameHeight - door.frameWidth / 2, z: -L.halfH + 0.05 }, true);   // 꼬리표는 윗틀에 현판처럼
 }
 
 // ── 시설의 상태와 꼬리표 ──
@@ -469,25 +464,16 @@ function buildFacilities() {
 // 시설을 지금 쓸 수 있는지와 꼬리표에 적을 글. { ok 쓸 수 있는지, text 평소의 글, why 쓸 수 없을 때 E를 누르면 띄울 안내 }
 function facilityState(id) {
   const after = game.lobbyStage === "after";
-  // 문 둘: 꼬리표에 상태(1층 / 잠김, 봉인 / 보스)를 같이 적습니다
-  if (id === "towerGate") {
-    const gate = cfg.gates.tower;
-    if (after) return { ok: false, text: gate.name + " (" + gate.labels.after + ")", why: "탑에는 한 판에 한 번만 들어갑니다. 위쪽의 보스 문으로 가세요" };
-    return { ok: true, text: gate.name + " · " + gate.labels.start };
-  }
-  if (id === "bossGate") {
-    const gate = cfg.gates.boss;
-    if (!after) return { ok: false, text: gate.name + " (" + gate.labels.start + ")", why: "아직 봉인되어 있습니다. 탑에 다녀오면 열립니다" };
-    return { ok: true, text: gate.name + " · " + gate.labels.after };
+  // 대문: 꼬리표에 문 너머의 장소를 같이 적습니다(시작 로비 "대문 · 탑 1층" / 정비소 "대문 · 보스")
+  if (id === "mainGate") {
+    const gate = cfg.gates.main;
+    return { ok: true, text: gate.name + " · " + gate.labels[after ? "after" : "start"] };
   }
   const name = cfg.facilities[id].name;
-  if (id === "merchant") {
-    if (!after) return { ok: false, text: name + " (비활성)", why: "아직 돈이 없습니다. 탑에 다녀오면 열립니다" };
-    return { ok: true, text: name };
-  }
-  if (id === "guide") return { ok: true, text: name };   // 안내판은 언제나 읽을 수 있습니다
-  // 캐릭터 교체
-  if (after) return { ok: false, text: name + " (잠김)", why: "캐릭터 교체는 판을 시작하기 전에만 할 수 있습니다" };
+  if (id === "merchant") return { ok: true, text: name };   // 상인은 정비소에만 놓입니다
+  if (id === "guide") return { ok: true, text: name };      // 안내판은 언제나 읽을 수 있습니다
+  // 캐릭터 교체: 시작 로비에서만
+  if (after) return { ok: false, text: name + " (잠김)", why: "캐릭터 교체는 탑에 들어가기 전에만 할 수 있습니다" };
   return { ok: true, text: name };
 }
 
@@ -554,19 +540,18 @@ function resume() {
   refreshLabels();
 }
 
-// 자동 환전(디렉터, 2026-11-22: 환전소를 없앰): 파밍이 끝나 로비에 들어서는 순간 가방의 재화가 전부 돈이 됩니다. 돈은 여기서 처음 생깁니다.
-// openLobby가 파밍 후의 로비를 열 때 한 번 부릅니다(그전에는 환전소 앞에서 E를 눌러야 했습니다).
-// 돈은 여기서 한 번에 다 줍니다. 그 뒤의 결산 연출(tally.js. 2026-11-23)은 보여 주기만 해서, 연출을 건너뛰거나 끊겨도 금액은 같습니다.
-// 무기 강화석은 팔리지 않습니다(상인 창에서 쓰거나 팝니다)
+// 자동 환전(디렉터, 2026-11-22: 환전소를 없앰): 탑을 끝내고 정비소에 들어서는 순간 가방의 재화가 전부 돈이 됩니다. 돈은 여기서 처음 생깁니다.
+// openLobby가 정비소를 열 때 한 번 부릅니다(그전에는 환전소 앞에서 E를 눌러야 했습니다).
+// 돈은 여기서 한 번에 다 줍니다. 그 뒤의 결산 연출(tally.js. 2026-11-23)은 보여 주기만 해서, 연출을 건너뛰거나 끊겨도 금액은 같습니다
 function autoExchange() {
   if (game.lobbyStage !== "after" || game.exchanged) return;
   const sold = { counts: Object.assign({}, game.lootKinds), value: game.lootValue };
   if (game.lootValue > 0) game.money += game.lootValue;
   game.exchanged = true;
-  // 화면이 다 밝아지면 결산 연출이 시작됩니다(팔 것도 강화석도 없으면 아무 일도 없습니다).
-  // 보스 문의 봉인은 결산 연출이 끝난 뒤에 풀립니다. 조작을 잠그는 연출이 없으면 화면이 밝아진 뒤 unsealDelay초에 풀립니다(updateLobby)
+  // 화면이 다 밝아지면 결산 연출이 시작됩니다(팔 것이 없으면 아무 일도 없습니다).
+  // 대문의 봉인은 결산 연출이 끝난 뒤에 풀립니다. 조작을 잠그는 연출이 없으면 화면이 밝아진 뒤 unsealDelay초에 풀립니다(updateLobby)
   const tallying = startTally(sold, function () { gateTimer = 0; });
-  if (gatePending && !tallying) gateTimer = cfg.gates.boss.unsealDelay;
+  if (gatePending && !tallying) gateTimer = cfg.gates.main.unsealDelay;
 }
 
 function useMerchant() {
@@ -622,8 +607,7 @@ export function interactLobby() {
   if (nearId === "merchant") useMerchant();
   else if (nearId === "character") useCharacter();
   else if (nearId === "guide") useGuide();
-  else if (nearId === "towerGate") leave();      // 판 시작 전에만 열려 있습니다(탑 1층으로)
-  else if (nearId === "bossGate") leave();       // 파밍 후에만 열려 있습니다(보스 방으로)
+  else if (nearId === "mainGate") leave();       // 대문: 시작 로비에서는 탑 1층으로, 정비소에서는 보스 방으로(어디로 가는지는 run.js가 정합니다)
 }
 
 // ── 허수아비 ──
@@ -742,7 +726,8 @@ function updateDummy(dt) {
   }
 }
 
-// 도구(tools/capture-lobby.mjs)용: 시설과 문 앞에서 E가 닿는 자리, 허수아비를 때리는 자리(방의 좌표)
+// 도구(tools/capture-lobby.mjs)용: 시설과 대문 앞에서 E가 닿는 자리, 허수아비를 때리는 자리(방의 좌표).
+// 자리만 알려 줍니다(상인과 허수아비는 정비소에만 놓이고, stairs는 장식인 아래쪽 계단의 앞입니다)
 export function lobbySpots() {
   const L = layout();
   const spots = {};
@@ -750,8 +735,8 @@ export function lobbySpots() {
     const r = footprint(cfg.facilities[id]);
     spots[id] = { x: (r.x0 + r.x1) / 2, z: r.z1 + 0.9 };
   }
-  spots.bossGate = { x: 0, z: -L.halfH + 1.0 };
-  spots.towerGate = { x: 0, z: L.halfH - 1.0 };
+  spots.mainGate = { x: 0, z: -L.halfH + 1.0 };
+  spots.stairs = { x: 0, z: L.halfH - 1.0 };
   const at = dummyAt();
   spots.dummy = { x: at.x - 1.6, z: at.z + 0.4, targetX: at.x, targetZ: at.z };
   return spots;
@@ -759,7 +744,7 @@ export function lobbySpots() {
 
 // ── 만들기와 치우기 ──
 
-// 로비를 장면에 놓고 캐릭터를 입구에 세웁니다. game.lobbyStage는 부르는 쪽(run.js)이 먼저 정해 둡니다.
+// 로비 맵을 장면에 놓고 캐릭터를 세웁니다(시작 로비 또는 정비소). game.lobbyStage는 부르는 쪽(run.js)이 먼저 정해 둡니다.
 //   handlers.onExit  출구로 나갈 때 부를 함수
 export function openLobby(handlers) {
   exitHandler = handlers.onExit;
@@ -775,23 +760,19 @@ export function openLobby(handlers) {
   // 로비의 팔레트로 바꿉니다. 탑의 바이옴은 적어 두었다가 로비를 닫을 때 되돌립니다(탑과 보스 방의 색은 그대로여야 합니다)
   towerBiome = CONFIG.env.biome;
   CONFIG.env.biome = cfg.biome;
-  // 카메라는 파밍과 같습니다(같은 각도와 확대, 캐릭터를 따라가고 가장자리에서 멈춤). 화면 위쪽으로는 보스 문의 문틀까지 담습니다
-  frameRoom({ halfW: L.halfW, halfH: L.halfH, topHeight: bossDoor().frameHeight, backEdge: cfg.gates.boss.viewBack });
+  // 카메라는 탑과 같습니다(같은 각도와 확대, 캐릭터를 따라가고 가장자리에서 멈춤). 화면 위쪽으로는 대문의 문틀까지 담습니다
+  frameRoom({ halfW: L.halfW, halfH: L.halfH, topHeight: mainDoor().frameHeight, backEdge: cfg.gates.main.viewBack });
 
-  // 파밍 후 로비에 방금 들어온 때(아직 환전 전)라면 보스 문은 봉인된 모습으로 시작하고 조금 뒤에 깜빡이며 열립니다.
-  // 이미 환전을 마친 로비를 다시 여는 때(도구)는 처음부터 열려 있습니다
+  // 정비소에 방금 들어온 때(아직 환전 전)라면 대문은 봉인된 모습으로 시작하고 조금 뒤에 깜빡이며 열립니다.
+  // 시작 로비, 그리고 이미 환전을 마친 정비소를 다시 여는 때(도구)는 처음부터 열려 있습니다
   gatePending = game.lobbyStage === "after" && !game.exchanged;
   gateTimer = -1;
-  buildSpace();        // 바닥, 벽, 외곽 띠, 통로, 문 둘
+  buildSpace();        // 바닥, 벽, 외곽 띠, 통로, 대문, 아래쪽 계단
   buildFacilities();
 
-  // 허수아비: 적 목록에 넣고(공격이 닿게), 몸으로 뚫지 못하게 방의 기둥 목록에도 넣습니다(room.js의 collide가 봅니다)
-  const at = dummyAt();
-  dummy = spawnDummy(at.x, at.z, cfg.dummy);
-  dummy.bossJudge = cfg.dummy.bossJudge === true;   // 보스 판정 표적(perk.js의 bossFoe가 봅니다)
-  dummy.gap = false;
-  room.pillars.push({ x: at.x, z: at.z, r: cfg.dummy.radius });
-  buildGapMark();
+  // 허수아비(정비소에만. 디렉터, 2026-11-24: 시작 로비에서는 숨깁니다): 적 목록에 넣고(공격이 닿게), 몸으로 뚫지 못하게 방의 기둥 목록에도 넣습니다(room.js의 collide가 봅니다)
+  dummy = null;
+  dummyText = "";
   meter.clock = 0;
   meter.active = false;
   meter.total = 0;
@@ -802,16 +783,22 @@ export function openLobby(handlers) {
     each.time = 0;
     each.hits = 0;
   }
-  dummyText = "";
-  setDummyLabel(dummyLabelText());
+  if (game.lobbyStage === "after") {
+    const at = dummyAt();
+    dummy = spawnDummy(at.x, at.z, cfg.dummy);
+    dummy.gap = false;
+    room.pillars.push({ x: at.x, z: at.z, r: cfg.dummy.radius });
+    buildGapMark();
+    setDummyLabel(dummyLabelText());
+  }
 
-  // 캐릭터: 판 시작 전에는 홀 아래쪽 가운데, 파밍 후에는 탑 입구(계단 위)
+  // 캐릭터: 시작 로비에서는 홀 아래쪽 가운데, 정비소에서는 아래쪽 계단 앞
   const spawn = cfg.spawn[game.lobbyStage] || cfg.spawn.start;
   player.position.set(spawn.x, 0, L.hallZ + spawn.z);
   player.visible = true;
   nearId = null;
   built = true;
-  autoExchange();      // 파밍 후라면 가방의 재화를 돈으로 바꿉니다
+  autoExchange();      // 정비소라면 가방의 재화를 돈으로 바꿉니다
   refreshLabels();
 }
 
@@ -846,10 +833,10 @@ export function closeLobby() {
 // 시설을 뚫지 못하게 막고, 쓸 수 있는 거리에 있는 시설을 찾아 꼬리표에 "[E]"를 붙이고, 허수아비의 초당 피해를 잽니다
 export function updateLobby(dt) {
   if (!built) return;
-  // 보스 문의 봉인 해제를 기다리는 중이면 시간을 셉니다(화면이 다 밝아진 뒤부터)
+  // 대문의 봉인 해제를 기다리는 중이면 시간을 셉니다(화면이 다 밝아진 뒤부터)
   if (gateTimer >= 0 && !game.inTransition) {
     gateTimer -= dt;
-    if (gateTimer <= 0 && dt > 0) unsealBossGate(false);
+    if (gateTimer <= 0 && dt > 0) unsealMainGate(false);
   }
   updateDummy(dt);
   blockByFacilities(player.position, CONFIG.player.radius);

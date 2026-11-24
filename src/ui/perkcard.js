@@ -1,7 +1,6 @@
 import { CONFIG } from "../config.js";
 import { game } from "../state.js";
 import { perkEffect, effectHtml, familyCount } from "../perk.js";
-import { getWeaponStage, getLevel } from "../progress.js";
 import { familyIconHtml, roleIconSvg } from "./icons.js";
 import { igniteKeyframes, igniteStableAt } from "./ignite.js";
 import "./perkcard.css";
@@ -182,11 +181,9 @@ export function perkCardHtml(choice, index, mode) {
   }
   body += '<span class="pcName pcBlk" style="--i:1">' + perk.name + "</span>";
   body += '<span class="pcDesc pcBlk" style="--i:2">' + effectHtml(perkEffect(perk, perk.values[choice.rarity])) + "</span>";
-  // 고르면 어떻게 되는지(강화 카드의 전후 단계, 이미 가진 선택지의 합산과 교체)
+  // 고르면 어떻게 되는지(이미 가진 선택지의 합산과 교체). 강화 카드(무기 단계, 레벨)의 전후 단계 표시는 그 카드들과 같이 없앴습니다(2026-11-24)
   let note = "";
-  if (perk.stat === "weapon") note = "무기 " + getWeaponStage() + "단계 → " + Math.min(CONFIG.weapon.maxStage, getWeaponStage() + perk.values[choice.rarity]) + "단계";
-  else if (perk.stat === "level") note = "Lv." + getLevel() + " → Lv." + (getLevel() + perk.values[choice.rarity]);
-  else if (owned && perk.when === "always") note = "가진 것에 더해집니다 (지금 " + owned.picks + "개)";
+  if (owned && perk.when === "always") note = "가진 것에 더해집니다 (지금 " + owned.picks + "개)";
   else if (owned) note = "가진 것을 바꿉니다 (" + CONFIG.grades[owned.rarity].name + " → " + grade.name + ")";
   if (note) body += '<span class="pcNote pcBlk" style="--i:2">' + note + "</span>";   // 효과문과 같은 블록
   if (perk.family) body += setBoxHtml(perk.family, familyCount(perk.family), reached);
@@ -207,7 +204,7 @@ export function perkCardHtml(choice, index, mode) {
   return html + "</div></div>";
 }
 
-// 이 선택지를 고르면 세트 단계가 달성되는지(달성되는 단계의 개수 3 또는 6, 아니면 0). shop.js가 고르는 순간의 연출에 씁니다
+// 이 선택지를 고르면 세트 단계가 달성되는지(달성되는 단계의 개수 3 또는 6, 아니면 0). perkpick.js가 고르는 순간의 연출에 씁니다
 export function tierReachedBy(choice) {
   const perk = choice.perk;
   if (!perk.family) return 0;

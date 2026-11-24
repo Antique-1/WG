@@ -60,7 +60,7 @@ try {
       const { startRun } = await import("/src/run.js");
       const { startFloor } = await import("/src/floor.js");
       const { clearEnemies } = await import("/src/enemy.js");
-      const { addLoot, addStone } = await import("/src/progress.js");
+      const { addLoot } = await import("/src/progress.js");
       const { setDoorKinds } = await import("/src/room.js");
       const { player } = await import("/src/player.js");
       const { mouse } = await import("/src/input.js");
@@ -79,7 +79,6 @@ try {
         for (let i = 0; i < 12; i++) addLoot(1, "copper", at);
         for (let i = 0; i < 3; i++) addLoot(10, "silver", at);
         addLoot(50, "gold", at);
-        if (addStone) { addStone(at); addStone(at); }
       }
     }, { floor: floor, first: floor === 1, keepEnemies: keepEnemies === true });
     await page.waitForTimeout(keepEnemies ? 500 : 3200);   // 문이 열리고, 가방으로 날아가는 아이콘이 다 들어갈 때까지
@@ -129,7 +128,7 @@ try {
     const { perkById, takePerk } = await import("/src/perk.js");
     const { player } = await import("/src/player.js");
     newRun();
-    for (const pick of [["quickHands", 1], ["chainCut", 2], ["shockwave", 0], ["sharpen", 3], ["nimble", 1], ["levelUp", 2]]) takePerk(perkById(pick[0]), pick[1]);
+    for (const pick of [["quickHands", 1], ["chainCut", 2], ["shockwave", 0], ["sharpen", 3], ["nimble", 1], ["callus", 2]]) takePerk(perkById(pick[0]), pick[1]);
     player.position.set(-3, 0, 6);
   });
   await page.waitForTimeout(1500);

@@ -1,15 +1,15 @@
 import { game } from "./state.js";
 
 // ─────────────────────────────────────────────
-// 판 기록(확인용, 디렉터 2026-11-18): 탑 파밍 동안 방마다 걸린 시간과 맞아서 잃은 시간을 모아 두었다가,
-// 파밍이 끝나면(귀환하거나 시계가 0) 브라우저 콘솔(F12 → Console)에 표로 찍습니다. 난이도 곡선을 확인하는 데 씁니다.
-// 시간은 게임 안의 시간입니다(일시 정지, 침식 상점 창, 히트 스톱 동안은 흐르지 않습니다)
+// 판 기록(확인용, 디렉터 2026-11-18): 탑을 오르는 동안 방마다 걸린 시간과 맞아서 잃은 시간을 모아 두었다가,
+// 탑이 끝나면(20층을 끝내 정비소로 가거나, 탑에서 시계가 0) 브라우저 콘솔(F12 → Console)에 표로 찍습니다. 난이도 곡선과 방 하나에 드는 시간을 확인하는 데 씁니다.
+// 시간은 게임 안의 시간입니다(퍼크를 고르는 동안, 침식 제단 창, 히트 스톱 동안은 흐르지 않습니다)
 // ─────────────────────────────────────────────
 
 const rows = [];        // 방마다 한 줄
 let current = null;     // 지금 방의 줄
-let clock = 0;          // 이번 판의 파밍 시간(초)
-let endNote = "";       // 파밍이 어떻게 끝났는지(귀환한 층과 남은 시간. 조기 귀환, 2026-11-23). 표를 찍을 때 같이 찍습니다
+let clock = 0;          // 이번 판에 탑에서 흐른 시간(초)
+let endNote = "";       // 탑이 어떻게 끝났는지(끝낸 층과 남은 시간, 또는 침식된 층). 표를 찍을 때 같이 찍습니다
 
 // 새 판을 시작할 때
 export function resetRunLog() {
@@ -19,16 +19,16 @@ export function resetRunLog() {
   endNote = "";
 }
 
-// 파밍이 끝났을 때(run.js): 귀환 계단으로 끝냈는지, 그때의 층과 남은 시간을 적어 둡니다.
-// 시계가 하나라서 귀환할 때 남은 시간이 곧 보스전을 시작하는 시간입니다(2026-11-23 시계 통합)
-//   end { returned, floor, timeLeft }
-export function noteFarmEnd(end) {
-  endNote = end.returned
-    ? "귀환: " + end.floor + "층에서 남은 시간 " + end.timeLeft + "초(보스전은 이 시간에서 시작)"
-    : "침식됨: " + end.floor + "층에서 시계가 0(판 실패. 보스 도전 못 함)";
+// 탑이 끝났을 때(run.js): 마지막 층을 끝내 정비소로 갔는지, 그때의 층과 남은 시간을 적어 둡니다.
+// 시계가 하나라서 탑을 끝냈을 때 남은 시간이 곧 보스전을 시작하는 시간입니다
+//   end { cleared 탑을 끝냈는지(false면 탑에서 시계가 0), floor, timeLeft }
+export function noteTowerEnd(end) {
+  endNote = end.cleared
+    ? "탑 완료: " + end.floor + "층을 끝내고 남은 시간 " + end.timeLeft + "초(보스전은 이 시간에서 시작)"
+    : "침식됨: " + end.floor + "층에서 시계가 0(판 실패)";
 }
 
-// 매 프레임 호출(게임이 진행 중일 때만): 파밍 시간을 셉니다
+// 매 프레임 호출(게임이 진행 중일 때만): 탑에서 흐른 시간을 셉니다
 export function tickRunLog(dt) {
   if (game.phase === "farming") clock += dt;
 }
@@ -45,7 +45,7 @@ export function markRoomCleared() {
   if (current && current.clear === null) current.clear = clock - current.start;
 }
 
-// 맞아서 시간을 잃었을 때(파밍 중에만 셉니다)
+// 맞아서 시간을 잃었을 때(탑 안에서만 셉니다)
 export function addHitLoss(seconds) {
   if (game.phase !== "farming" || !current) return;
   current.lost += seconds;
@@ -54,7 +54,7 @@ export function addHitLoss(seconds) {
 
 const ROOM_NAMES = { normal: "일반 전투", elite: "엘리트 전투", gold: "황금 상자", altar: "침식 제단" };
 
-// 파밍이 끝났을 때: 콘솔에 표로 찍고 기록을 닫습니다
+// 탑이 끝났을 때: 콘솔에 표로 찍고 기록을 닫습니다. 방 하나에 든 시간의 평균도 같이 찍습니다(전투 방만. 구조 변경 뒤의 밸런스를 볼 때 씁니다)
 export function printRunLog() {
   if (current) current.stay = clock - current.start;
   const round = function (v) { return v === null ? "-" : Math.round(v * 10) / 10; };
@@ -71,7 +71,11 @@ export function printRunLog() {
   });
   let lost = 0;
   for (const r of rows) lost += r.lost;
-  console.log("[판 기록] 파밍 " + round(clock) + "초 · 방 " + rows.length + "개 · 맞아서 잃은 시간 합계 " + round(lost) + "초");
+  const fights = rows.filter(function (r) { return (r.kind === "normal" || r.kind === "elite") && r.clear !== null; });
+  let fightTime = 0;
+  for (const r of fights) fightTime += r.clear;
+  console.log("[판 기록] 탑 " + round(clock) + "초 · 방 " + rows.length + "개 · 맞아서 잃은 시간 합계 " + round(lost) + "초" +
+    (fights.length > 0 ? " · 전투 방 " + fights.length + "개의 클리어 시간 평균 " + round(fightTime / fights.length) + "초" : ""));
   if (endNote) console.log("[판 기록] " + endNote);
   console.table(table);
   current = null;

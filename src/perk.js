@@ -3,7 +3,9 @@ import { pickWeighted } from "./utils.js";
 import { game, enemies } from "./state.js";
 
 // ─────────────────────────────────────────────
-// 기지 선택지(퍽): 기지에서 뽑아 가진 선택지가 지금 얼마만큼의 효과를 내는지 계산합니다
+// 퍼크(선택지): 가진 퍼크가 지금 얼마만큼의 효과를 내는지 계산합니다.
+// 퍼크는 탑의 전투 방을 깰 때마다 하나씩(무료 3택), 그리고 정비소의 상인에게서 돈으로 얻습니다(디렉터, 2026-11-24. 그전에는 파밍이 끝난 뒤의 기지에서만).
+// 효과는 탑의 몹, 엘리트, 보스, 허수아비에게 똑같이 발동합니다. 보스전에서만 동작하는 것은 집념 세트의 보호막(useFreeHit) 하나입니다
 //
 // 선택지 하나는 "조건(when) × 효과(stat 또는 area)"입니다. 목록은 CONFIG.base.perks에 한 줄씩 있습니다.
 //   예) 배수진 = 조건 "남은 시간 20초 이하" × 효과 "공격력 +25%"
@@ -33,7 +35,7 @@ export function conditionText(perk) {
   if (perk.when === "afterRoll") return d ? "구르기 직후 " + d + "초간" : "구르기 직후 첫 공격";
   if (perk.when === "onDodge") return d ? "무적으로 피하면 " + d + "초간" : "무적으로 피한 자리에";
   if (perk.when === "lowTime") return "남은 시간 " + cfg.lowTime + "초 이하일 때";
-  if (perk.when === "bossGap") return "보스가 빈틈일 때";
+  if (perk.when === "bossGap") return "적이 빈틈일 때";
   if (perk.when === "onHurt") return "맞으면 " + d + "초간";
   return "";
 }
@@ -65,7 +67,7 @@ export function effectHtml(marked) {
     .replace(//g, "</b>");
 }
 
-// 선택지의 rarity 등급의 효과문(보통 글). 예: "보스가 빈틈일 때 피해 +20%"
+// 선택지의 rarity 등급의 효과문(보통 글). 예: "빈틈인 적에게 피해 +20%"
 export function describePerk(perk, rarity) {
   return plainEffect(perkEffect(perk, perk.values[rarity]));
 }
@@ -74,16 +76,14 @@ export function describePerk(perk, rarity) {
 
 // 이 선택지가 rarity 등급으로 뽑기에 나올 수 있는지.
 //   "항상" 선택지: 몇 번이든 나옵니다. 다만 합친 값이 상한(statCaps)에 닿았으면 골라도 소용없으므로 나오지 않습니다
-//                  (예: 무기가 이미 20단계면 "무기 강화"는 더 나오지 않음)
+//                  (예: 공격 간격 감소가 이미 70%면 "빠른 손"은 더 나오지 않음)
 //   조건이 붙은 선택지: 하나만 가지므로, 가진 것보다 높은 등급일 때만 나옵니다
 function canOffer(perk, rarity) {
   const owned = game.perks[perk.id];
-  if (!owned) return !(perk.stat === "weapon" && game.stoneStages >= cfg.statCaps.weapon);   // 강화석만으로 끝 단계면 무기 강화 카드는 나오지 않습니다
+  if (!owned) return true;
   if (perk.when === "always") {
     const cap = cfg.statCaps[perk.stat];
-    // 무기 단계는 강화석으로도 오르므로 그만큼 뺀 자리까지만 카드로 올릴 수 있습니다(끝 단계인데 카드가 나오지 않게)
-    const used = perk.stat === "weapon" ? game.stoneStages : 0;
-    return cap === undefined || owned.total + used < cap;
+    return cap === undefined || owned.total < cap;
   }
   return rarity > owned.rarity;
 }
@@ -176,6 +176,7 @@ export function familyProgress(family) {
 }
 
 // 집념 세트: 보스전에서 처음 맞는 몇 대는 시간을 잃지 않습니다(1단계 한 대, 2단계 세 대).
+// **보스전에서만 동작합니다.** 탑에서도 퍼크가 발동하게 바꾼 뒤(2026-11-24)에도 이것은 정의를 그대로 두었습니다(디렉터: 보스전 전용 효과는 그대로 두고 목록만 보고)
 // 맞았을 때 호출합니다. 이번 피격을 시간 손실 없이 넘길 수 있으면 true를 돌려주고 한 번 쓴 것으로 셉니다
 export function useFreeHit() {
   if (game.phase !== "boss") return false;
@@ -186,18 +187,20 @@ export function useFreeHit() {
 
 // ── 조건 ──
 
-// 지금 보스 판정으로 상대하고 있는 적(없으면 null). "지금 보스 판정인가"는 이 함수 하나로 묻습니다(디렉터, 2026-11-22).
-//   보스전: 보스 / 로비: 보스 판정 표적으로 놓인 허수아비(lobby.js가 적 항목에 bossJudge를 켜 둡니다)
-// 로비에서 허수아비를 때릴 때 "보스가 빈틈일 때" 같은 조건이 보스전과 같게 발동하게 하려는 것입니다. game.phase는 바꾸지 않습니다
-export function bossFoe() {
-  if (game.phase === "boss") return enemies[0] || null;
-  if (game.phase === "lobby") return enemies.find(function (e) { return e.bossJudge === true; }) || null;
-  return null;
+// "적이 빈틈일 때"(when: "bossGap". 디렉터, 2026-11-24: 보스만이 아니라 모든 적). 빈틈 = 그 적이 공격을 끝낸 직후의 상태(적 항목의 gap. enemy.js가 켜고 끕니다.
+// 정비소의 허수아비는 lobby.js가 보스의 빈틈을 흉내 내 켜고 끕니다).
+//   target을 주면 그 적이 빈틈인지: 한 대의 피해처럼 맞은 적마다 따지는 수치("빈틈 노리기". combat.js가 맞은 적을 넘깁니다)
+//   target이 없으면 방 안의 적 가운데 하나라도 빈틈인지: 공격 간격처럼 상대를 가릴 수 없는 수치("몰아치기")
+// (그전에는 bossFoe()라는 함수가 "보스전의 보스나 로비의 허수아비" 하나만 돌려줬고, 탑의 몹에게는 발동하지 않았습니다)
+function gapActive(target) {
+  if (target) return target.gap === true;
+  return enemies.some(function (e) { return e.gap === true; });
 }
 
 // 지금 이 선택지의 조건이 맞는지. 맞으면 1, 아니면 0을 돌려줍니다.
 // 누적되는 선택지(onHit)는 지금 쌓인 횟수를 돌려줍니다. 그래서 "수치 × 이 값"이 지금의 효과입니다
-function activeAmount(perk) {
+//   target  이 수치를 적용할 적(없으면 null). 빈틈 조건만 이 값을 봅니다
+function activeAmount(perk, target) {
   const ps = game.perkState;
   const buffOn = ps.buffs[perk.id] > 0 ? 1 : 0;   // 시간제 효과가 켜져 있는지
   const fighting = game.phase === "farming" || game.phase === "boss";
@@ -209,10 +212,7 @@ function activeAmount(perk) {
   if (perk.when === "onDodge") return buffOn;
   if (perk.when === "onHurt") return buffOn;
   if (perk.when === "lowTime") return fighting && game.time <= cfg.lowTime ? 1 : 0;
-  if (perk.when === "bossGap") {
-    const foe = bossFoe();   // 보스(보스전)나 허수아비(로비). 그 상대가 지금 빈틈 상태인지 봅니다
-    return foe && foe.gap ? 1 : 0;
-  }
+  if (perk.when === "bossGap") return gapActive(target) ? 1 : 0;
   return 0;
 }
 
@@ -220,12 +220,13 @@ function activeAmount(perk) {
 
 // 가진 선택지 가운데 지금 조건이 맞는 것들이 stat 수치를 얼마나 바꾸는지 합쳐서 돌려줍니다.
 // 예: getStat("haste")가 25면 "공격 간격 -25%". CONFIG.base.statCaps에 상한이 있으면 그 값을 넘지 않습니다
-export function getStat(stat) {
+//   target  그 수치를 적용할 적(선택). 한 대의 피해를 맞은 적마다 계산할 때 넘깁니다: getStat("damage", 적). "빈틈인 적에게"가 그 적에게만 붙습니다
+export function getStat(stat, target) {
   let sum = 0;
   for (const id in game.perks) {
     const perk = perkById(id);
     const owned = game.perks[id];
-    const amount = activeAmount(perk);
+    const amount = activeAmount(perk, target || null);
     if (perk.stat === stat) sum += owned.total * amount;
     // 대가로 붙는 수치(also)는 등급과 관계없이 고른 횟수만큼 더해집니다
     if (perk.also && perk.also.stat === stat) sum += perk.also.value * owned.picks * amount;

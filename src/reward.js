@@ -69,7 +69,12 @@ export function noteChestRoomEntered() {
   game.combatRoomsSinceChest = 0;
 }
 
-// 방 종류의 표시 정보(이름, 색). 이름은 CONFIG.rooms.kinds, 색은 CONFIG.colors.roomType에 있습니다
+// 방 종류의 표시 정보(이름, 색). 이름은 CONFIG.rooms.kinds, 색은 CONFIG.colors.roomType에 있습니다.
+// "exit"은 방 종류가 아니라 탑의 마지막 층의 문(정비소로)입니다: 이름과 색은 CONFIG.run.exitDoor(색 = 문 너머의 장소인 정비소의 조명색)
 export function roomInfo(kind) {
+  if (kind === "exit") {
+    const exit = CONFIG.run.exitDoor;
+    return { label: exit.label, color: CONFIG.env.biomes[exit.colorBiome].lightColor };
+  }
   return { label: CONFIG.rooms.kinds[kind].label, color: CONFIG.colors.roomType[kind] };
 }

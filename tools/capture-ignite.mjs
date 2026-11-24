@@ -5,7 +5,6 @@
 //
 // "깜빡이며 켜지는 네온"(CONFIG.ui.ignite. src/ui/ignite.js)이 쓰이는 곳마다 0.1초 간격의 장면을 한 장에 모읍니다
 //   ignite_door.png          탑의 문이 열릴 때: 문 테두리, 문 앞 빛, 양옆 화로(문 둘이 동시에). 빛이 안정된 때(약 0.3초) 바닥의 빛이 다시 그려지는 것까지
-//   ignite_stairs.png        귀환 계단이 문과 같이 열릴 때(무채색)
 //   ignite_bossgate.png      로비 보스 문의 봉인이 풀릴 때(자홍)
 //   ignite_set.png           세트 단계를 달성했을 때: 로비 목록의 그 계열 줄의 금색 테두리
 // 기다렸다 찍지 않습니다(찍는 데 걸리는 시간 때문에 박자가 밀립니다): 3D는 점등의 시계를 멈추고 0.1초씩 옮겨 가며(freezeIgnite, stepIgnite),
@@ -106,30 +105,9 @@ try {
   let center = await screenOf(0, 2, -roomInfo.halfH);
   await sheet("ignite_door", "문 열림 · 문 둘이 동시에 · 빛이 안정된 때(0.3초) 바닥의 빛을 다시 그림", await stepShots(steps(0, 1.2), clipAround(center, 1100, 520)), 400);
 
-  // ── 1-2) 귀환 계단(2026-11-23): 문과 같이 열리며 같은 박자로 켜집니다 ──
-  const stairsInfo = await page.evaluate(async function () {
-    const { startRun } = await import("/src/run.js");
-    const { game, room } = await import("/src/state.js");
-    const { clearEnemies } = await import("/src/enemy.js");
-    const { player } = await import("/src/player.js");
-    const { mouse } = await import("/src/input.js");
-    startRun("sword");
-    clearEnemies();
-    game.cleared = true;   // 게임이 문과 계단을 스스로 열지 않게(여기서 직접 엽니다)
-    game.time = 999;
-    player.position.set(-4, 0, room.halfH - 4);
-    mouse.ndc.set(0, 0);
-    return { halfH: room.halfH };
-  });
-  await page.waitForTimeout(1200);
-  await page.evaluate(async function () {
-    const { openDoors } = await import("/src/room.js");
-    openDoors();
-  });
-  center = await screenOf(0, 0, stairsInfo.halfH + 1);
-  await sheet("ignite_stairs", "귀환 계단 · 문과 같이 열림(덮개가 사라지고 계단 아래의 빛과 난간의 선이 켜짐)", await stepShots(steps(0, 1.2), clipAround(center, 760, 380)), 400);
+  // (1-2: 귀환 계단이 열리는 장면은 2026-11-24에 귀환 계단과 같이 없앴습니다)
 
-  // ── 2) 로비 보스 문의 봉인 해제 ──
+  // ── 2) 정비소의 대문의 봉인 해제(그전 이름: 로비 보스 문) ──
   await page.evaluate(async function () {
     const { game } = await import("/src/state.js");
     const { clearEnemies } = await import("/src/enemy.js");
@@ -141,17 +119,16 @@ try {
     game.exchanged = false;      // 방금 들어온 파밍 후 로비: 보스 문이 봉인된 모습으로 시작합니다
     game.lootValue = 0;
     game.lootKinds = {};
-    game.stones = 0;
     game.paused = true;          // 봉인이 스스로 풀리지 않게(여기서 직접 풉니다)
     openLobby({ onExit: function () {} });
-    const spot = lobbySpots().bossGate;
+    const spot = lobbySpots().mainGate;
     player.position.set(spot.x, 0, spot.z + 4);
   });
   await page.waitForTimeout(1500);
   const gateZ = await page.evaluate(async function () { const { room } = await import("/src/state.js"); return -room.halfH; });
   await page.evaluate(async function () {
-    const { unsealBossGate } = await import("/src/lobby.js");
-    unsealBossGate(false);
+    const { unsealMainGate } = await import("/src/lobby.js");
+    unsealMainGate(false);
   });
   center = await screenOf(0, 3, gateZ);
   await sheet("ignite_bossgate", "로비 보스 문의 봉인이 풀릴 때 · 대문의 테두리와 화로(자홍)", await stepShots(steps(0, 1.3), clipAround(center, 1000, 600)), 400);

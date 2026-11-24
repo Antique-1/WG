@@ -5,7 +5,7 @@ import { scene } from "./scene.js";
 import { game } from "./state.js";
 import { showToast } from "./toast.js";
 import { COINS, coinById, rollMobCoins, makeChange } from "./coins.js";
-import { addLoot, addStone } from "./progress.js";
+import { addLoot } from "./progress.js";
 import { collide } from "./room.js";
 import { player } from "./player.js";
 
@@ -20,7 +20,7 @@ import { player } from "./player.js";
 // 걸어가서 줍는 과정이 없습니다. 탑에서는 시간이 목숨이라 줍는 데 시간을 쓰게 하지 않기 위해서입니다.
 //
 // 무슨 재화인지는 조각을 만드는 순간에 정해 두고, 플레이어에게 닿는 순간에 그 재화의 값을 더합니다.
-// 방을 떠나거나 파밍이 끝날 때 아직 날아오는 중인 조각은 collectAllDrops가 그 자리에서 전부 줍니다
+// 방을 떠나거나 탑을 끝낼 때 아직 날아오는 중인 조각은 collectAllDrops가 그 자리에서 전부 줍니다
 // ─────────────────────────────────────────────
 
 // 조각은 모양이 전부 같아서(임시 도형: 팔면체) 도형은 하나, 재질은 재화마다 하나씩만 만들어 같이 씁니다.
@@ -42,53 +42,16 @@ const ticketMat = new THREE.MeshStandardMaterial({
   color: CONFIG.colors.reward, emissive: CONFIG.colors.reward, emissiveIntensity: 0.9, roughness: 0.3,
 });
 
-// 무기 강화석(CONFIG.stone): 일반 몹이 가끔 떨어뜨리고 침식 제단의 결과로도 나옵니다. 재화(팔면체)나 리롤권(납작한 금색 표)과 구분되는 제 모양입니다.
-// 겉모습은 CONFIG.stone.look에 적힌 후보(looks)에서 읽습니다. 모양마다 도형과 재질을 한 번 만들어 두고 같이 씁니다
-const stoneParts = {};   // 겉모습의 이름 → { geometries: [도형, 자리 y] 목록, material }
-function stonePartsFor(lookName) {
-  if (stoneParts[lookName]) return stoneParts[lookName];
-  const look = CONFIG.stone.looks[lookName] || CONFIG.stone.looks[CONFIG.stone.look];
-  const k = cfg.size * look.scale;
-  const boxes = [];   // [가로, 높이, 세로, 가운데의 높이]
-  if (look.shape === "anvil") {
-    boxes.push([k * 2.0, k * 0.6, k * 1.0, k * 0.35]);    // 위의 넓은 단
-    boxes.push([k * 1.0, k * 0.7, k * 0.7, -k * 0.3]);    // 아래의 좁은 단
-  } else if (look.shape === "pillar") {
-    boxes.push([k * 0.8, k * 2.0, k * 0.8, 0]);           // 세로로 긴 사각 기둥
-  } else {
-    boxes.push([k * 2.0, k * 0.8, k * 1.1, 0]);           // 납작한 직육면체(숫돌)
-  }
-  stoneParts[lookName] = {
-    boxes: boxes.map(function (b) { return { geometry: new THREE.BoxGeometry(b[0], b[1], b[2]), y: b[3] }; }),
-    material: new THREE.MeshStandardMaterial({ color: look.color, emissive: look.color, emissiveIntensity: look.glow, roughness: 0.45 }),
-  };
-  return stoneParts[lookName];
-}
-
-// 강화석 하나의 겉모습(그룹). lookName을 적지 않으면 지금 정해진 겉모습(CONFIG.stone.look).
-// 도형과 재질은 같이 쓰는 것이라 치울 때 해제하지 않습니다(장면에서 빼기만 합니다)
-export function makeStoneMesh(lookName) {
-  const parts = stonePartsFor(lookName || CONFIG.stone.look);
-  const group = new THREE.Group();
-  for (const box of parts.boxes) {
-    const mesh = new THREE.Mesh(box.geometry, parts.material);
-    mesh.position.y = box.y;
-    group.add(mesh);
-  }
-  return group;
-}
-
-// 지금 떠 있는 조각 목록. { mesh, vx, vz, age, coin, ticket, stone, delay, toast }
+// 지금 떠 있는 조각 목록. { mesh, vx, vz, age, coin, ticket, delay, toast }
+// (무기 강화석 조각은 2026-11-24에 강화석과 같이 없앴습니다)
 const pieces = [];
 
 // 조각 하나를 position 자리에서 튀어나오게 합니다. coinId는 재화의 id("copper", "silver", "gold"), null이면 리롤권(값 없음)입니다.
 // delay: 흩어진 뒤 빨려 오기 시작할 때까지 더 기다리는 시간(한 몹이 떨어뜨린 것을 차례로 들어오게)
 // toast: 주울 때 띄울 알림 문구(없으면 null)
-// kind: 재화가 아닌 조각의 종류. "stone"이면 무기 강화석, 적지 않으면(coinId도 없으면) 리롤권
-function addPiece(position, coinId, delay, toast, kind) {
+function addPiece(position, coinId, delay, toast) {
   const coin = coinId ? coinById(coinId) : null;
-  const stone = !coin && kind === "stone";
-  const mesh = coin ? new THREE.Mesh(geometry, coinMats[coin.id]) : stone ? makeStoneMesh() : new THREE.Mesh(ticketGeometry, ticketMat);
+  const mesh = coin ? new THREE.Mesh(geometry, coinMats[coin.id]) : new THREE.Mesh(ticketGeometry, ticketMat);
   if (coin) mesh.scale.setScalar(coin.scale);
   mesh.position.set(position.x, cfg.height, position.z);
   scene.add(mesh);
@@ -102,8 +65,7 @@ function addPiece(position, coinId, delay, toast, kind) {
     vz: Math.cos(angle) * speed,
     age: 0,          // 만들어진 뒤 흐른 시간
     coin: coin,          // 재화의 정보(CONFIG.loot.coins의 한 항목). 리롤권이면 null
-    ticket: !coin && !stone,
-    stone: stone,
+    ticket: !coin,
     delay: delay || 0,
     toast: toast || null,
   });
@@ -144,12 +106,6 @@ export function spawnTickets(position, count) {
   for (let i = 0; i < count; i++) addPiece(position, null);
 }
 
-// 무기 강화석 count개를 position 자리에서 튀어나오게 합니다(일반 몹이 죽었을 때 확률로 1개, 침식 제단의 결과로 여러 개).
-// 드물게 나오는 것이라 주울 때 알림을 띄웁니다
-export function spawnStones(position, count) {
-  for (let i = 0; i < count; i++) addPiece(position, null, 0, CONFIG.stone.name + "!", "stone");
-}
-
 // 황금 상자가 열렸을 때, 침식 제단에 바쳤을 때: 정해진 값(total)을 동/은/금으로 바꿔서 한꺼번에 쏟습니다.
 // 재화의 값을 전부 더하면 정확히 total입니다(바꾸는 규칙은 coins.js의 makeChange). 쏟은 개수 묶음을 돌려줍니다(알림 문구용)
 export function spawnCoins(position, total) {
@@ -163,7 +119,6 @@ export function spawnCoins(position, total) {
 // 조각 하나를 줍습니다: 그 재화의 값을 환금 아이템에 더하고(리롤권이면 리롤권 수를 늘리고) 화면에서 지웁니다
 function collect(piece) {
   if (piece.ticket) game.rerollTickets += 1;
-  else if (piece.stone) addStone(piece.mesh.position);   // 무기 강화석: 개수만 늘고 값은 없습니다
   else addLoot(piece.coin.value, piece.coin.id, piece.mesh.position);   // 주운 자리는 가방으로 날아가는 연출의 출발점입니다
   if (piece.toast) showToast(piece.toast);
   // (효과음 자리) 재화를 주웠을 때. 동 / 은 / 금마다 다른 소리

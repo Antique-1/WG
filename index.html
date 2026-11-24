@@ -151,15 +151,18 @@
     #bossTrack { height: 1.4vh; box-sizing: border-box; background: var(--ui-gap); border: 0.14vh solid var(--ui-line); overflow: hidden; }
     #bossFill { height: 100%; width: 100%; background: var(--boss); transition: width 0.12s linear; }
 
-    /* 왼쪽 아래: 게임 단계에 따라 나눠 쓰는 자리. 싸우는 동안에는 조작 안내(#hintList), 기지 화면에서는 선택지 목록(#perkList).
-       둘 다 왼쪽 아래 모서리에 붙어서 위로 쌓입니다. 기지 화면(전체 화면 창) 위에 보여야 해서 마크업은 창들보다 뒤에 있습니다 */
-    #lowerLeft { position: absolute; left: var(--safe); bottom: var(--safe); width: 0; height: 0; }
+    /* 왼쪽 아래(2026-11-24): 퍼크 목록(#perkList)이 로비, 탑, 보스전 어디서나 보이고, 탑 1층에서만 그 위에 조작 안내(#hintList)가 쌓입니다.
+       왼쪽 아래 모서리에 붙은 세로 줄입니다(아래에서 위로 쌓임). 퍼크 3택 창과 상인 창 위에 보여야 해서 마크업은 창들보다 뒤에 있습니다 */
+    #lowerLeft {
+      position: absolute; left: var(--safe); bottom: var(--safe);
+      display: flex; flex-direction: column; align-items: flex-start; gap: 1.6vh; pointer-events: none;
+    }
 
     /* 조작 안내(hints.js): 한 줄 = 키캡 + 동사. 키캡 열과 글자 열을 각각 왼쪽으로 맞춥니다. 늘 떠 있으므로 작고 차분하게 */
     #hintList {
-      position: absolute; left: 0; bottom: 0; opacity: 0;
-      display: grid; grid-template-columns: auto auto; column-gap: 1.2vh; row-gap: var(--hintGap);
-      align-items: center; justify-items: start;
+      opacity: 0;
+      display: none; grid-template-columns: auto auto; column-gap: 1.2vh; row-gap: var(--hintGap);
+      grid-template-rows: auto; align-items: center; justify-items: start;
       font-size: var(--hintText); font-weight: 600; line-height: 1; white-space: nowrap; text-shadow: var(--outline);
     }
     .hintCaps { display: flex; gap: 0.4vh; }
@@ -185,7 +188,7 @@
 
     /* 선택지 목록(perklist.js): 계열별로 한 줄. 계열 이름 + 세트 진행도 + 가진 선택지의 아이콘 */
     #perkList {
-      position: absolute; left: 0; bottom: 0; opacity: 0; display: none;
+      opacity: 0; display: none;
       flex-direction: column; align-items: flex-start; gap: 0.5vh;
       font-size: var(--perkText); white-space: nowrap; pointer-events: auto;
     }
@@ -200,11 +203,10 @@
     #perkTip .tipTier { display: block; color: var(--dim); }             /* 설명 상자의 세트 단계 한 줄. 아직 못 연 단계는 흐리게 */
     #perkTip .tipTier.got { color: var(--ink); }
     .perkRow.empty { opacity: 0.55; }                       /* 아직 하나도 없는 계열 */
-    .perkFamily { font-weight: 800; min-width: 3.6em; }     /* 계열 아이콘 + 두 글자 이름의 폭. 아이콘이 없는 강화 줄도 같은 폭이라 진행도가 한 줄로 맞습니다 */
+    .perkFamily { font-weight: 800; min-width: 3.6em; }     /* 계열 아이콘 + 두 글자 이름의 폭(줄마다 같아서 진행도가 한 줄로 맞습니다) */
     /* 계열 아이콘(src/ui/icons.js): 글자 사이에 끼우는 무채색 선 그림. 크기와 색은 놓인 자리의 글자를 따라갑니다 */
     .famIcon { display: inline-block; width: 1.15em; height: 1.15em; margin-right: 0.3em; vertical-align: -0.22em; }
     .famIcon svg { display: block; width: 100%; height: 100%; }
-    .perkFamily.upgrade { color: var(--gold); }
     .perkProgress { display: inline-block; min-width: 2em; font-weight: 800; font-variant-numeric: tabular-nums; transform-origin: 0 50%; }
     .perkIcons { display: flex; gap: 0.5vh; }
     .perkIcons.text { color: var(--dim); }
@@ -337,12 +339,13 @@
 
     /* 상점 창 두 가지(판이 끝난 뒤의 쇼핑, 탑 안의 침식 상점)가 같은 모양을 씁니다 */
     .shopbox { pointer-events: auto; }   /* 버튼을 눌러야 하므로 클릭을 받습니다 */
-    /* 상인 창(2026-11-22): 퍼크 카드가 뜨면 뒤 화면을 약 60% 어둡게 덮습니다. 글은 로비의 UI 토큰 */
+    /* 퍼크 3택 창(perkpick.js. 정비소의 상인과 탑의 전투 방 보상이 같이 씁니다. 2026-11-24): 퍼크 카드가 뜨면 뒤 화면을 약 60% 어둡게 덮습니다.
+       글과 버튼은 그때의 UI 토큰(정비소 = 로비 팔레트, 탑 = 지금 바이옴. 패널과 선의 색만 쓰고 조명색은 쓰지 않습니다) */
     #shop { background: rgba(6, 4, 4, 0.6); gap: 0.8vh; color: var(--ui-ink); }
     #shop h1 { font-size: 3.4vh; }
     #shop p { font-size: 1.5vh; color: var(--ui-dim); }
     #shop .money { font-size: 2vh; margin-top: 0; color: var(--gold); }
-    /* 상인 창의 버튼: UI 키트의 버튼 처방(직각, 로비 토큰. 호버는 색을 바꾸지 않고 밝게만) */
+    /* 그 창의 버튼: UI 키트의 버튼 처방(직각. 호버는 색을 바꾸지 않고 밝게만) */
     #shop button {
       color: var(--ui-ink); background: var(--ui-panel-solid); border: 0.14vh solid var(--ui-line); border-radius: 0;
       font-size: 1.5vh; font-weight: 700; padding: 0.5vh 1.2vh;
@@ -350,7 +353,10 @@
     #shop button:hover:not(:disabled) { background: var(--ui-panel-solid); filter: brightness(1.35); }
     #shop .primary { font-size: 1.9vh; padding: 1vh 3.2vh; margin-top: 0.6vh; border-color: var(--ui-trim); }
     .shopReroll { display: flex; align-items: center; gap: 1.2vh; font-size: 1.5vh; color: var(--ui-dim); }
-    /* 로비의 지갑(오른쪽 아래. hud.js): 가진 돈, 리롤권, 무기 강화석. UI 키트의 작은 패널 */
+    /* 탑의 전투 방 보상으로 뜰 때(perkpick.js가 .reward를 붙입니다): 위쪽 가운데의 시계와 층수 배지가 제목에 가리지 않게 그 아래에서 시작합니다.
+       (멈춘 시계가 어두운 막 너머로 그대로 보입니다. 정비소에는 시계가 없어서 위에서부터 쌓습니다) */
+    #shop.reward { padding-top: calc(var(--safe) + 19vh); }
+    /* 로비 맵의 지갑(오른쪽 아래. hud.js): 가진 돈, 리롤권. UI 키트의 작은 패널 */
     #lobbyWallet {
       position: absolute; right: var(--safe); bottom: var(--safe); display: none; white-space: nowrap;
       border-style: solid; border-width: 0.9vh; border-image: var(--ui-panel-image) 32 fill / 0.9vh stretch; padding: 0.3vh 0.9vh;
@@ -358,7 +364,7 @@
     }
     #lobbyWallet.show { display: block; }
     #lobbyWallet { transform-origin: 100% 100%; }   /* 결산 연출에서 커졌다 돌아올 때의 기준점(화면 밖으로 나가지 않게 오른쪽 아래) */
-    /* 자동 결산 연출(tally.js. 파밍 후 로비에 들어설 때): 가장자리를 어둡게 하는 막, 커지는 가방, "+금액" 글자, 강화석 안내, 금색 번쩍임.
+    /* 자동 결산 연출(tally.js. 정비소에 들어설 때): 가장자리를 어둡게 하는 막, 커지는 가방, "+금액" 글자, 금색 번쩍임.
        강조색은 보상의 금색뿐입니다. 직각이고 새 그림자는 없습니다(글자의 테두리는 HUD가 쓰던 --outline) */
     #tallyDim {
       position: absolute; inset: 0; pointer-events: none; opacity: 0;
@@ -368,10 +374,6 @@
     #tallyLayer.show { display: block; }
     #tallyBag { position: absolute; right: var(--safe); bottom: 0; transform-origin: 50% 50%; will-change: transform; }
     #tallyBag .bag { display: block; }
-    #tallyNote {
-      position: absolute; left: 0; top: 0; transform: translate(-50%, 0.8vh); white-space: nowrap; opacity: 0;
-      font-size: 1.6vh; font-weight: 700; color: var(--ink); text-shadow: var(--outline);
-    }
     .tallyGain {
       position: absolute; left: 0; top: 0; display: none; white-space: nowrap; will-change: transform, opacity;
       font-size: 2.8vh; font-weight: 900; color: var(--gold); text-shadow: var(--outline); font-variant-numeric: tabular-nums;
@@ -409,12 +411,6 @@
     .shopbox .card .desc { font-size: 14px; line-height: 1.45; }
     .shopbox .card .own { font-size: 12px; color: var(--dim); margin-top: auto; }
     /* 가진 선택지 목록 */
-    /* 무기 강화석 줄(상인 창): 이름과 개수, [사용] [판매] 버튼, 방금 쓴 결과. 카드 스타일은 뒤 단계에서 입힙니다 */
-    .shopbox .stoneRow { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 15px; }
-    .shopbox .stoneRow b { color: var(--ink); }
-    .shopbox .stoneRow .stoneResult { color: var(--dim); }
-    .shopbox .stoneRow .stoneGain { display: inline-block; font-size: 22px; font-weight: 800; margin-right: 6px; animation: stoneGainPop 0.5s ease-out; }
-    @keyframes stoneGainPop { 0% { transform: scale(0.6); } 40% { transform: scale(1.7); } 100% { transform: scale(1); } }
     .shopbox .owned { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--dim); max-width: 900px; }
     .shopbox .owned b { margin-right: 8px; }
     .shopbox .owned .familyName { color: var(--ink); }   /* 계열 이름: 색 없이 밝은 글자 + 무채색 아이콘 */
@@ -430,13 +426,12 @@
 </head>
 <body>
   <div id="hud">
-    <!-- 왼쪽 위: 남은 적. 캐릭터의 강함은 보스전에서만(파밍 중에는 숨김) -->
+    <!-- 왼쪽 위: 남은 적(디버그), 제단의 버프, 캐릭터 이름과 공격력 -->
     <div id="topLeft">
       <div id="status">
         <div id="enemyLine">남은 적 0</div>
         <div id="buffLine" class="hide"></div>
-        <div id="statLevel">Lv.1</div>
-        <div id="statWeapon">무기 1/20단계</div>
+        <div id="statLine"></div>
       </div>
     </div>
     <!-- 위쪽 가운데: 원형 시계(침식 타이머)와 층수. 시계 그림은 clock.js가 그립니다 -->
@@ -447,9 +442,9 @@
         <div id="clockFlash"></div>
         <div id="clockLoss"></div>
       </div>
-      <div id="clockFloor">1F</div>
+      <div id="clockFloor">1 / 20</div>
     </div>
-    <!-- 로비: 다음 목적지(시계가 숨는 자리. hud.js) -->
+    <!-- 로비 맵(시작 로비, 정비소): 장소의 이름과 다음 목적지(시계가 숨는 자리. hud.js) -->
     <div id="lobbyGoal"></div>
     <div id="damageText"></div>
     <div id="edgeArrows"></div>
@@ -468,10 +463,10 @@
     <!-- 캐릭터 교체 창(로비의 시설): 내용은 character.js가 채웁니다 -->
     <div id="select" class="overlay shopbox"></div>
 
-    <!-- 상인 창(로비의 시설. 그전의 기지 화면): 내용은 shop.js가 채웁니다 -->
+    <!-- 퍼크 3택 창(정비소의 상인, 탑의 전투 방 보상): 내용은 perkpick.js가 채웁니다 -->
     <div id="shop" class="overlay shopbox"></div>
 
-    <!-- 로비의 출구 확인 창("환전하지 않은 재화가 있습니다"): 내용은 lobby.js가 채웁니다 -->
+    <!-- 안내판의 설명 창: 내용은 lobby.js가 채웁니다 -->
     <div id="lobbyConfirm" class="overlay shopbox"></div>
 
     <!-- 침식 제단 창: 내용은 altar.js가 채웁니다 -->
@@ -482,29 +477,30 @@
       <h1 id="resultTitle">결과</h1>
       <div id="resultBody"></div>
       <p id="resultRecords"></p>
-      <p>R 키를 누르면 로비에서 새 판을 시작합니다</p>
+      <p>R 키를 누르면 시작 로비에서 새 판을 시작합니다</p>
     </div>
 
-    <!-- 왼쪽 아래: 싸우는 동안에는 조작 안내(hints.js), 기지 화면에서는 선택지 목록(perklist.js).
-         기지 화면 위에 보여야 해서 전체 화면 창들보다 뒤에 둡니다(뒤에 있는 요소가 위에 그려집니다) -->
+    <!-- 왼쪽 아래: 퍼크 목록(perklist.js. 로비, 탑, 보스전 어디서나)과 그 위의 조작 안내(hints.js. 탑 1층에서만).
+         퍼크 3택 창 위에 보여야 해서 전체 화면 창들보다 뒤에 둡니다(뒤에 있는 요소가 위에 그려집니다) -->
     <div id="lowerLeft">
       <div id="hintList"></div>
       <div id="perkList"></div>
     </div>
     <div id="perkTip"></div>
-    <!-- 화면을 덮는 검은 막(파밍 → 로비로 넘어갈 때). 모든 것 위에 그려지게 맨 뒤에 둡니다 -->
+    <!-- 화면을 덮는 검은 막(장소를 옮길 때, 판이 실패했을 때). 모든 것 위에 그려지게 맨 뒤에 둡니다 -->
     <div id="fade"></div>
-    <!-- 장소의 이름(탑·보스 방에 들어갈 때). 검은 막 위에 보이게 그 뒤에 둡니다 -->
+    <!-- 장소의 이름(탑, 정비소, 보스 방에 들어갈 때). 검은 막 위에 보이게 그 뒤에 둡니다 -->
     <div id="stageTitle"></div>
     <!-- 개발자 모드(devmode.js): 버튼과 패널. 어느 화면 위에서나 눌리게 맨 뒤에 둡니다 -->
     <button id="devToggle">개발자 모드 [`]</button>
     <div id="devPanel">
       <h2>개발자 모드</h2>
       <label>돈 <input id="devMoney" type="number" min="0" step="50"></label>
-      <label>무기 강화석 <input id="devStones" type="number" min="0" step="1"></label>
       <label>리롤권 <input id="devTickets" type="number" min="0" step="1"></label>
-      <button id="devSkip">파밍 건너뛰기</button>
-      <p>숫자를 적으면 바로 바뀝니다. 상인 창이 열려 있어도 됩니다.<br>끄기: config.js의 devMode</p>
+      <label>층 이동 <input id="devFloor" type="number" min="1" step="1"></label>
+      <button id="devJump">그 층으로 이동</button>
+      <button id="devSkip">탑 건너뛰기</button>
+      <p>돈과 리롤권은 숫자를 적으면 바로 바뀝니다. 상인 창이 열려 있어도 됩니다.<br>층 이동은 탑 안에서만(그 층의 일반 전투 방으로).<br>끄기: config.js의 devMode</p>
     </div>
   </div>
   <script type="module" src="/src/main.js"></script>

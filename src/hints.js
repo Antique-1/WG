@@ -4,8 +4,9 @@ import { hudRects, hudShown, actorsOver, stepToward } from "./hudlayout.js";
 import { keys, mouse } from "./input.js";
 
 // ─────────────────────────────────────────────
-// 조작 안내 목록(디렉터, 2026-11-20): 화면 왼쪽 아래. 싸우는 동안 "어느 키가 무엇인지"를 한 줄에 하나씩 보여 줍니다
-// (그전에는 왼쪽 위에 글자 한 줄이었습니다). 같은 자리를 기지 화면에서는 선택지 목록(perklist.js)이 씁니다.
+// 조작 안내 목록(디렉터, 2026-11-20): 화면 왼쪽 아래. "어느 키가 무엇인지"를 한 줄에 하나씩 보여 줍니다.
+// **탑 1층에서만 나옵니다**(디렉터, 2026-11-24. 그전에는 싸우는 내내). 왼쪽 아래에는 퍼크 목록(perklist.js)이 늘 있어서, 그 목록 바로 위에 쌓입니다
+// (자리는 index.html의 #lowerLeft: 아래에서 위로 쌓는 세로 줄)
 //
 //   한 줄 = 키캡(또는 마우스 그림) + 짧은 동사 하나. 줄의 순서와 문구는 CONFIG.hud.controlHints
 //   그 키를 누르면 그 키캡이 잠깐 눌린 모습이 됩니다(입력은 input.js의 지금 상태를 읽습니다. 따로 키를 듣지 않습니다)
@@ -63,7 +64,7 @@ let shownOpacity = -1;
 
 // 매 프레임 호출(rawDt: 실제로 흐른 시간. playerPosition: 캐릭터의 자리)
 export function updateHints(rawDt, playerPosition) {
-  // 제단 창이 열려 있는 동안(game.paused)에는 조작할 수 없으므로 같이 숨깁니다
+  // 창이 열려 있는 동안(game.paused. 퍼크 3택, 제단)에는 조작할 수 없으므로 같이 숨깁니다
   const shown = hudShown("hints") && !game.paused;
   phaseAlpha = stepToward(phaseAlpha, shown ? 1 : 0, rawDt / CONFIG.hud.phaseFadeTime);
 
@@ -76,6 +77,7 @@ export function updateHints(rawDt, playerPosition) {
   if (opacity !== shownOpacity) {
     shownOpacity = opacity;
     listEl.style.opacity = String(opacity);
+    listEl.style.display = opacity > 0 ? "grid" : "none";   // 다 사라지면 자리도 비웁니다(퍼크 목록 위에 빈칸이 남지 않게)
   }
 
   // 눌림: 키(또는 마우스 왼쪽 버튼)가 눌린 순간부터 pressTime초 동안 그 키캡을 눌린 모습으로

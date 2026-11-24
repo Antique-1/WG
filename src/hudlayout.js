@@ -15,6 +15,7 @@ import { applyUiTokens } from "./ui/tokens.js";
 //      hudRects.clock  시계 + 층수. 화면 밖 화살표의 금지 구역(edgearrows.js)
 //      hudRects.bag    가방. 날아가는 아이콘의 도착점과 가림 페이드의 감지 영역(lootbag.js)
 //      hudRects.hints  왼쪽 아래의 조작 안내. 가림 페이드의 감지 영역(hints.js)
+//      hudRects.perks  왼쪽 아래의 퍼크 목록. 싸우는 동안의 가림 페이드의 감지 영역(perklist.js)
 // 3) 단계: 어느 게임 단계에 무엇이 보이는지를 표 하나(SHOWN_IN)에 모았습니다. HUD 파일들은 hudShown("이름")으로 묻습니다.
 //    단계는 run.js가 바꾸는 game.phase를 그대로 읽습니다. HUD가 단계를 따로 짐작하지 않습니다
 // 4) 디버그: CONFIG.debugHudBounds를 켜면 요소마다의 영역, 금지 구역, 가림 감지 영역을 선으로 그립니다
@@ -52,18 +53,18 @@ function applyVars() {
 applyVars();
 
 // 다른 파일이 읽는 HUD의 영역(화면의 픽셀 좌표 { left, top, right, bottom }). 화면에 없으면 null
-export const hudRects = { clock: null, bag: null, bagFade: null, hints: null, hintsFade: null };
+export const hudRects = { clock: null, bag: null, bagFade: null, hints: null, hintsFade: null, perks: null, perksFade: null };
 
 // 어느 단계(game.phase)에 무엇이 보이는지. 단계가 바뀔 때의 나타남·사라짐은 각 파일이 CONFIG.hud.phaseFadeTime초에 걸쳐 처리합니다
-//   hints     조작 안내: 싸우는 동안(파밍, 보스전)
-//   perkList  선택지 목록: 로비에서만(판 시작 전과 파밍 후 모두). 파밍 중에는 보여 주지 않습니다
-//   bag       가방: 파밍 중(과 로비로 넘어가는 연출 동안). 로비에 들어서면 재화가 자동으로 돈이 되므로 로비에서는 보이지 않습니다(game.exchanged)
-//   clock     시계(침식 타이머): 싸우는 동안. 로비에는 타이머가 없어서 숨깁니다
-//   goal      다음 목적지("1층부터" / "다음: 보스"): 로비에서만. 시계가 있던 위쪽 가운데에 나옵니다
-// "ending"은 파밍이 끝나 로비로 넘어가는 짧은 연출 동안의 단계입니다(run.js)
+//   hints     조작 안내: 탑 1층에서만(디렉터, 2026-11-24. 그전에는 싸우는 내내). 퍼크 목록 바로 위에 쌓입니다
+//   perkList  퍼크 목록: 로비, 탑, 보스전 어디서나(디렉터, 2026-11-24: 탑을 오르며 퍼크를 얻으므로 등반 중에도 항상. 그전에는 로비에서만)
+//   bag       가방: 탑 안(과 판 실패의 연출 동안), 그리고 정비소에서 재화가 돈이 되기 전까지(game.exchanged. 결산 연출이 따로 가방을 보여 줍니다)
+//   clock     시계(침식 타이머): 싸우는 동안. 로비 맵에서는 시계가 멈춰 있어서 숨깁니다
+//   goal      장소의 이름과 다음 목적지("로비 · 탑 1층부터" / "정비소 · 다음: 보스"): 로비 맵에서만. 시계가 있던 위쪽 가운데에 나옵니다
+// "ending"은 시계가 0이 되어 판이 실패했을 때의 짧은 연출 동안의 단계입니다(run.js)
 const SHOWN_IN = {
-  hints: function () { return game.phase === "farming" || game.phase === "boss"; },
-  perkList: function () { return game.phase === "lobby"; },
+  hints: function () { return game.phase === "farming" && game.floor === 1; },
+  perkList: function () { return game.phase === "lobby" || game.phase === "farming" || game.phase === "boss" || game.phase === "ending"; },
   bag: function () {
     return game.phase === "farming" || game.phase === "ending" ||
       (game.phase === "lobby" && game.lobbyStage === "after" && !game.exchanged);
@@ -116,6 +117,7 @@ function rectOf(element) {
 const clockArea = document.getElementById("clockArea");
 const bagArea = document.getElementById("bagArea");
 const hintList = document.getElementById("hintList");
+const perkList = document.getElementById("perkList");
 
 // ── 디버그: 영역 그리기 ──
 // [요소의 id, 이름표]. 화면에 없는 요소(display: none)는 건너뜁니다
@@ -162,7 +164,7 @@ function drawBounds() {
 }
 
 // 매 프레임 호출(메인 루프가 화살표와 가방보다 먼저 부릅니다): HUD의 영역을 다시 재고, 디버그 선을 그립니다
-// UI 토큰(src/ui/tokens.js)을 화면에 넣습니다: 싸우는 동안은 farm(지금 바이옴. 바이옴이 바뀌면 따라갑니다), 로비에서는 lobby(로비 팔레트).
+// UI 토큰(src/ui/tokens.js)을 화면에 넣습니다: 싸우는 동안은 farm(지금 바이옴. 바이옴이 바뀌면 따라갑니다), 로비 맵(시작 로비, 정비소)에서는 lobby(로비 팔레트).
 // 단계나 바이옴이 바뀔 때만 다시 넣습니다. HUD의 스타일(index.html)은 이 변수(--ui-…)만 씁니다
 let tokenKey = "";
 function refreshUiTokens() {
@@ -181,5 +183,7 @@ export function refreshHudLayout() {
   // 가림 감지 영역: 그 요소보다 가로·세로로 fadeMargin 비율만큼씩 넓습니다
   hudRects.bagFade = grow(hudRects.bag, cfg.bag.fadeMargin);
   hudRects.hintsFade = grow(hudRects.hints, cfg.hints.fadeMargin);
+  hudRects.perks = rectOf(perkList);
+  hudRects.perksFade = grow(hudRects.perks, cfg.perkList.fadeMargin);
   drawBounds();
 }

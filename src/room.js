@@ -10,7 +10,6 @@ import { buildRoomArt, refreshFloorLight, clearRoomArt } from "./roomart.js";
 import { igniteBraziers, clearLights, setBraziers, braziersLit } from "./lighting.js";
 import { uiTokens } from "./ui/tokens.js";
 import { roomIconPaths } from "./ui/icons.js";
-import { makeStairsLook } from "./stairs.js";
 
 // ─────────────────────────────────────────────
 // 방: 생성, 문, 벽·기둥 충돌
@@ -173,7 +172,6 @@ export function collide(pos, radius) {
 // wide: 팻말의 가로 배수(적지 않으면 1 = 가로 4칸). 글이 긴 팻말은 1.5처럼 넓힙니다(로비의 시설 꼬리표가 씁니다. lobby.js)
 // icon: 방 종류의 이름("normal", "elite", "gold", "altar"). 주면 글 왼쪽에 그 방 종류의 아이콘을 같은 색으로 그립니다.
 //       글이 비어 있으면("") 아이콘만 있는 정사각형 팻말이 됩니다(탑의 문 팻말. 디렉터, 2026-11-22: 방 종류는 아이콘으로만 알립니다)
-//       "return"을 주면 귀환 계단의 아이콘입니다(내려가는 계단과 아래 화살표)
 // 겉모습은 UI 키트의 꼬리표(문 팻말형)입니다: 어두운 판(UI 토큰의 panel. 지금 바이옴의 색) + 색 테두리 + 같은 색 글자, 직각
 export function makeLabel(text, cssColor, wide = 1, icon = null) {
   if (icon && text === "") return makeIconLabel(cssColor, icon);
@@ -262,7 +260,6 @@ export function clearRoom() {
   roomGroup.clear();
   room.pillars = [];
   room.doors = [];
-  room.stairs = null;
   lastArt = null;
   clearRoomArt();
   clearLights();
@@ -277,6 +274,7 @@ function snapToTile(length) {
 // 방 생성. 크기와 기둥 배치가 방마다 달라집니다.
 //   options.kind  방 종류(가운데 문양을 고르는 데 씁니다). 적지 않으면 "normal"
 //   options.boss  true면 보스 방: 크기가 정해져 있고 기둥과 문이 없습니다
+//   options.exit  true면 탑의 마지막 층의 방: 문 둘 대신 정비소로 가는 문 하나(종류 "exit")
 //   options.seed  방 시드(정수). 적지 않으면 이번 판의 시드와 층 번호로 만듭니다
 // 방의 크기, 기둥, 바닥 타일 배치는 전부 방 시드에서 나옵니다. 시드가 같으면 같은 방이 만들어집니다
 // (문 뒤의 방 종류와 적의 배치는 시드와 관계없이 매번 무작위입니다)
@@ -294,7 +292,6 @@ export function buildRoom(options = {}) {
   roomGroup.clear();
   room.pillars = [];
   room.doors = [];
-  room.stairs = null;
   room.seed = seed;
 
   const w = snapToTile(isBoss ? CONFIG.boss.roomW : rand(CONFIG.room.minW, CONFIG.room.maxW, rng));
@@ -320,8 +317,9 @@ export function buildRoom(options = {}) {
     }
   }
 
-  // 문 2개의 가로 위치(뒤쪽 벽). 보스 방에는 문이 없습니다
-  const doorXs = isBoss ? [] : [-w / 4, w / 4];
+  // 문의 가로 위치(뒤쪽 벽): 보통 둘, 탑의 마지막 층은 하나(정비소로. 자리는 CONFIG.run.exitDoor.xRatio), 보스 방에는 없습니다
+  const isExit = !isBoss && options.exit === true;
+  const doorXs = isBoss ? [] : isExit ? [w * CONFIG.run.exitDoor.xRatio] : [-w / 4, w / 4];
 
   // 겉모습: 바닥, 벽(문 자리는 뚫고 문틀을 세움), 기둥
   // 카메라에 방의 크기를 알립니다("방에 맞춤"일 때 이 크기에 맞춰 화면을 잡습니다).
@@ -331,11 +329,6 @@ export function buildRoom(options = {}) {
     topHeight: doorXs.length > 0 ? CONFIG.env.door.frameHeight : CONFIG.env.lightTypes.brazier.height + 1.6,
   });
   lastArt = { w: w, h: h, kind: kind, seed: seed, pillars: room.pillars, doorXs: doorXs };
-  // 탑의 방은 앞쪽 턱의 가운데를 터서 귀환 계단을 놓습니다(보스 방에는 없습니다. 아래 buildStairs)
-  if (!isBoss) {
-    const stairs = CONFIG.run.returnStairs;
-    lastArt.frontGap = { x0: stairs.x - stairs.w / 2, x1: stairs.x + stairs.w / 2 };
-  }
   // 문 옆의 화로는 꺼진 채로 시작합니다. 방을 끝내 문이 열리면 그 문 뒤 방의 종류 색으로 켜집니다(openDoors. 디렉터, 2026-11-22).
   // 문이 없는 보스 방의 화로는 처음부터 바이옴의 조명색으로 켜져 있습니다
   setBraziers(doorXs.length === 0, null);
@@ -346,15 +339,16 @@ export function buildRoom(options = {}) {
   // 처음에는 닫혀 있고(어두운 문짝), 방을 클리어하면 열립니다(openDoors)
   // 문 하나는 상자 방 출현 확률표에 따라 황금 상자 방이 될 수 있습니다(reward.js의 chestDoorIndex. 일반·엘리트 전투 방에서만)
   const doorCfg = CONFIG.env.door;
-  const chestIndex = chestDoorIndex(kind, doorXs.length);
-  const doorKinds = rollDoorKinds(doorXs.length, chestIndex);
+  // 마지막 층의 문은 뽑지 않습니다: 정비소로 가는 문 하나(상자 방 굴림도 하지 않습니다. 문 수 0을 넘겨 굴림 기록만 비웁니다)
+  const chestIndex = chestDoorIndex(kind, isExit ? 0 : doorXs.length);
+  const doorKinds = isExit ? ["exit"] : rollDoorKinds(doorXs.length, chestIndex);
   for (const [index, x] of doorXs.entries()) {
     const doorKind = doorKinds[index];
     const info = roomInfo(doorKind);
 
     const look = makeDoorLook(x, -room.halfH, info.color);
 
-    const label = makeLabel("", hexToCss(info.color), 1, doorKind);   // 글 없이 방 종류의 아이콘만(색은 방 종류 색)
+    const label = makeDoorLabel(doorKind);
     label.visible = false;   // 문이 닫혀 있는 동안에는 숨깁니다. 방을 끝내 문이 열릴 때 같이 나타납니다(디렉터, 2026-11-22. openDoors)
     placeLabel(label, x);
     roomGroup.add(label);
@@ -362,61 +356,14 @@ export function buildRoom(options = {}) {
     room.doors.push({ x: x, z: -room.halfH + 0.6, kind: doorKind, look: look, label: label });
   }
   setBraziers(braziersLit(), brazierColors());   // 화로가 켜질 때의 색을 정해 둡니다(문 뒤 방의 종류 색)
-  if (!isBoss) buildStairs(false);               // 귀환 계단. 문과 같이 닫힌 채로 시작합니다
 }
 
-// ── 귀환 계단(디렉터, 2026-11-23. 조기 귀환) ──
-// 방 아래쪽(앞쪽 턱) 가운데의 내려가는 계단. 방을 끝내 문이 열릴 때 같이 열리고(openDoors), 그 앞에서 E를 누르면 파밍을 끝내고 로비로 돌아갑니다.
-// 문 둘은 위쪽에 있어서 동선이 겹치지 않습니다. 모양은 로비의 탑 입구와 같은 계단입니다(stairs.js).
-// 색은 무채색입니다(run.returnStairs.color): 금(보상), 보라(위험), 방 종류 색을 쓰지 않습니다.
-// 이 파일은 겉모습, 팻말, "쓸 수 있는 거리인가"만 맡습니다. E를 받는 것은 main.js, 파밍을 끝내는 것은 run.js입니다
-//   room.stairs = { x, z 계단의 한가운데(화면 밖 화살표가 가리키는 자리), rect 쓸 수 있는 범위의 기준 네모, look 겉모습, open 열렸는지, label 팻말, labelKey 팻말에 적힌 글 }
-
-// 계단을 만들어 방에 놓습니다. open: 열린 모습으로 놓을지(겉모습만 다시 그릴 때 그전의 상태를 넘겨줍니다)
-function buildStairs(open) {
-  const cfg = CONFIG.run.returnStairs;
-  const look = makeStairsLook({
-    x: cfg.x, z0: room.halfH, w: cfg.w, steps: cfg.steps, stepDepth: cfg.stepDepth, stepDrop: cfg.stepDrop,
-    palette: CONFIG.env.biomes[CONFIG.env.biome],
-    stepShades: CONFIG.lobby.art.stepShades,   // 단마다의 어두워지는 정도는 로비의 탑 입구와 같은 값을 씁니다
-    light: new THREE.Color(cfg.color).multiplyScalar(CONFIG.env.door.glow),
-  });
-  look.closed.visible = !open;
-  look.open.visible = open;
-  roomGroup.add(look.base);
-  roomGroup.add(look.closed);
-  roomGroup.add(look.open);
-  const half = cfg.w / 2;
-  room.stairs = {
-    x: cfg.x, z: room.halfH + look.run / 2,
-    rect: { x0: cfg.x - half, x1: cfg.x + half, z0: room.halfH, z1: room.halfH + CONFIG.env.wall.thickness },
-    look: look, open: open, label: null, labelKey: "",
-  };
-}
-
-// 매 프레임 호출(파밍 중, 방을 끝낸 뒤. floor.js): 팻말을 지금 남은 시간으로 맞추고, 캐릭터가 계단을 쓸 수 있는 거리에 있는지를 돌려줍니다.
-// 팻말: 문 팻말과 같은 스타일로 아이콘 + "보스전 N초"(N = 지금 남은 시간 = 지금 귀환하면 보스전을 시작할 시간. 초가 바뀔 때만 새로 그립니다).
-// 쓸 수 있는 거리에 서면 글 앞에 "[E] 귀환"이 붙습니다
-//   position 캐릭터의 자리 / seconds 지금 남은 시간(초. 소수점 버림. run.js와 같은 계산을 floor.js가 넘겨줍니다)
-export function updateReturnStairs(position, seconds) {
-  const stairs = room.stairs;
-  if (!stairs || !stairs.open) return false;
-  const cfg = CONFIG.run.returnStairs;
-  const dx = Math.max(stairs.rect.x0 - position.x, 0, position.x - stairs.rect.x1);
-  const dz = Math.max(stairs.rect.z0 - position.z, 0, position.z - stairs.rect.z1);
-  const near = Math.hypot(dx, dz) <= cfg.interactRadius;
-  const text = (near ? cfg.promptText : "") + cfg.labelText.replace("{n}", seconds);
-  if (text !== stairs.labelKey) {
-    if (stairs.label) {
-      roomGroup.remove(stairs.label);
-      disposeObject(stairs.label);
-    }
-    stairs.label = makeLabel(text, hexToCss(cfg.color), near ? 2.3 : 1.5, "return");
-    stairs.label.position.set(stairs.x, cfg.labelY, room.halfH + stairs.look.run + cfg.labelGap);
-    roomGroup.add(stairs.label);
-    stairs.labelKey = text;
-  }
-  return near;
+// 문의 팻말: 방 종류의 문은 글 없이 그 종류의 아이콘만(색은 방 종류 색), 정비소로 가는 문(종류 "exit")은 아이콘 없이 글("정비소")입니다
+// (그전에 이 자리에 있던 귀환 계단(buildStairs, updateReturnStairs)은 2026-11-24에 없앴습니다. 탑을 나가는 길은 마지막 층의 이 문 하나입니다)
+function makeDoorLabel(kind) {
+  const info = roomInfo(kind);
+  if (kind === "exit") return makeLabel(info.label, hexToCss(info.color), 1);
+  return makeLabel("", hexToCss(info.color), 1, kind);
 }
 
 // 화로마다의 색: 문마다 양옆에 하나씩 있으므로 문의 방 종류 색을 두 번씩 적습니다(순서는 lighting.js의 brazierSpots: 문 1의 왼쪽, 오른쪽, 문 2의 왼쪽, 오른쪽)
@@ -459,10 +406,9 @@ export function setDoorKinds(kinds) {
   room.doors.forEach(function (door, index) {
     if (!kinds[index]) return;
     door.kind = kinds[index];
-    const info = roomInfo(door.kind);
     roomGroup.remove(door.label);
     disposeObject(door.label);
-    door.label = makeLabel("", hexToCss(info.color), 1, door.kind);
+    door.label = makeDoorLabel(door.kind);
     door.label.visible = door.look.open.visible;   // 팻말은 문이 열려 있을 때만 보입니다
     roomGroup.add(door.label);
   });
@@ -486,16 +432,6 @@ export function repaintRoom() {
     door.look.open.visible = wasOpen;
     placeLabel(door.label, door.x);   // 카메라 설정이 바뀌었을 수 있으므로 팻말의 자리도 다시 잡습니다
   }
-  // 귀환 계단도 지금 바이옴의 색으로 다시 만듭니다(팻말은 다음 프레임에 updateReturnStairs가 다시 그립니다)
-  if (room.stairs) {
-    const old = room.stairs;
-    for (const part of [old.look.base, old.look.closed, old.look.open, old.label]) {
-      if (!part) continue;
-      roomGroup.remove(part);
-      disposeObject(part);
-    }
-    buildStairs(old.open);
-  }
 }
 
 // 디버그: 바이옴을 CONFIG.env.biomes에 적힌 다음 것으로 바꾸고 지금 방을 그 색으로 다시 그립니다. 바뀐 바이옴의 이름을 돌려줍니다.
@@ -510,7 +446,7 @@ export function cycleBiome() {
   return CONFIG.env.biome;
 }
 
-// 문을 엽니다(방 아래쪽의 귀환 계단도 같이 열립니다). 문짝이 사라지고 어두운 통로가 보이며, 문틀 안쪽 테두리와 문 앞 바닥, 양옆의 화로가 방 종류의 색으로 켜집니다.
+// 문을 엽니다. 문짝이 사라지고 어두운 통로가 보이며, 문틀 안쪽 테두리와 문 앞 바닥, 양옆의 화로가 방 종류의 색으로 켜집니다.
 // 켜질 때는 점등 문법대로 깜빡이며 켜집니다(디렉터, 2026-11-23. ui/ignite.js. "열렸다"의 신호). 문이 둘이어도 동시에 켜집니다(ui.ignite.doorStagger = 0).
 // 화로는 바닥 타일과 벽 밑동, 외곽 띠를 비추는 광원이기도 해서 방의 겉모습을 통째로 다시 그려야 하는데, 그 무거운 계산은
 // 깜빡임이 끝나 빛이 안정된 때(약 0.3초)에 한 번만 합니다. 깜빡이는 동안에는 문 테두리, 문 앞 빛, 화로의 불꽃과 빛 번짐처럼 가벼운 것만 바꿉니다.
@@ -521,13 +457,6 @@ export function openDoors(instant) {
     door.look.closed.visible = false;
     door.look.open.visible = true;
     door.label.visible = true;   // 문 뒤의 방 종류를 알리는 아이콘은 문이 열릴 때 나타납니다
-  }
-  // 귀환 계단도 같이 열립니다(덮개가 사라지고 계단 아래의 빛이 켜집니다. 팻말은 updateReturnStairs가 그립니다)
-  const stairs = room.stairs;
-  if (stairs) {
-    stairs.open = true;
-    stairs.look.closed.visible = false;
-    stairs.look.open.visible = true;
   }
   const relight = function () {
     if (lastArt) buildRoomArt(lastArt);
@@ -547,7 +476,5 @@ export function openDoors(instant) {
     startIgnite(door.look.glows.map(function (mesh) { return scaleColor(mesh.material); }), { delay: delay, onStable: index === room.doors.length - 1 ? relight : null });
   });
   igniteBraziers(brazierColors(), delays);
-  // 귀환 계단의 빛도 문과 같은 박자로 깜빡이며 켜집니다(열림의 문법)
-  if (stairs) startIgnite(stairs.look.glows.map(function (mesh) { return scaleColor(mesh.material); }), {});
   // (효과음 자리) 점등 시작: 문이 열렸을 때
 }

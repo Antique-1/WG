@@ -238,7 +238,7 @@ async function main() {
         const { CONFIG } = await import("/src/config.js");
         const { game } = await import("/src/state.js");
         const { clearEnemies } = await import("/src/enemy.js");
-        const { openLobby, unsealBossGate } = await import("/src/lobby.js");
+        const { openLobby, unsealMainGate } = await import("/src/lobby.js");
         const { player } = await import("/src/player.js");
         const { mouse } = await import("/src/input.js");
         clearEnemies();
@@ -248,7 +248,7 @@ async function main() {
         game.exchanged = false;
         game.paused = true;
         openLobby({ onExit: function () {} });
-        unsealBossGate(true);   // 파밍 후의 로비: 보스 문의 봉인 해제를 연출 없이 바로(판 시작 전이면 아무 일도 없습니다)
+        unsealMainGate(true);   // 정비소: 대문의 봉인 해제를 연출 없이 바로(시작 로비면 아무 일도 없습니다)
         player.position.set(args.at.x, 0, args.at.z);
         player.rotation.y = 0;
         mouse.ndc.set(0, 0);
@@ -256,7 +256,8 @@ async function main() {
       }, { stage: stage, pattern: pattern || null, at: SCENE.lobbyPlayer });
       await page.waitForTimeout(SCENE.settle);
     };
-    // 로비는 화면보다 커서(2026-11-22 세로 축 배치) 상태마다 세 장을 찍습니다: 홀의 가운데 / 보스 문 앞(통로) / 탑 입구 앞
+    // 로비 맵은 화면보다 커서(2026-11-22 세로 축 배치) 상태마다 세 장을 찍습니다: 홀의 가운데 / 대문 앞(통로) / 아래쪽 계단 앞
+    // (파일 이름의 _bossgate, _towergate는 그전 이름 그대로입니다: 대문 = 그전의 보스 문, 아래쪽 계단 = 그전의 탑 입구. start = 시작 로비, after = 정비소)
     const moveTo = async function (x, z) {
       await page.evaluate(async function (at) {
         const { player } = await import("/src/player.js");
@@ -273,9 +274,9 @@ async function main() {
         const { lobbySpots } = await import("/src/lobby.js");
         return lobbySpots();
       });
-      await moveTo(spots.bossGate.x, spots.bossGate.z + 2.5);
+      await moveTo(spots.mainGate.x, spots.mainGate.z + 2.5);
       await shoot("frame_lobby_" + VERSION + tail + "_bossgate.png");
-      await moveTo(spots.towerGate.x, spots.towerGate.z - 1.5);
+      await moveTo(spots.stairs.x, spots.stairs.z - 1.5);
       await shoot("frame_lobby_" + VERSION + tail + "_towergate.png");
     }
     if (PATTERNS && !BOSS_ONLY) {

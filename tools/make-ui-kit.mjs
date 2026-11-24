@@ -104,8 +104,7 @@ body += "<section class='half'><h2>슬롯 (틈은 가장 어두운 색, 빈 칸�
   "<div class='uk-slot'>" + coinSvg("--ui-coin-copper") + "<span class='uk-count'>12</span></div>" +
   "<div class='uk-slot'>" + coinSvg("--ui-coin-silver") + "<span class='uk-count'>3</span></div>" +
   "<div class='uk-slot is-glow'>" + coinSvg("--ui-coin-gold") + "<span class='uk-count'>1</span></div>" +
-  "<div class='uk-slot'>" + coinSvg("--ui-coin-stone") + "<span class='uk-count'>2</span></div>" +
-  "<div class='uk-slot empty'></div><div class='uk-slot empty'></div></div>" +
+  "<div class='uk-slot empty'></div><div class='uk-slot empty'></div><div class='uk-slot empty'></div></div>" +
   "<span class='uk-text dim'>셋째 칸: 획득한 순간(테두리에 발광선)</span></div></section>";
 // 꼬리표
 body += "<section class='half'><h2>꼬리표 (문 팻말형: 어두운 판 + 색 테두리 + 같은 색 글자)</h2><div class='row'>" +

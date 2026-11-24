@@ -27,7 +27,7 @@ import { updateChest } from "./chest.js";
 import { attack, resolveDodgeAreas, updateAreaFx } from "./combat.js";
 import { updateFloor } from "./floor.js";
 import { updateLobby, interactLobby } from "./lobby.js";
-import { newRun, updateRun, updateTransition, tryReturn } from "./run.js";
+import { newRun, updateRun, updateTransition } from "./run.js";
 import { initDevMode } from "./devmode.js";
 import { updateTally } from "./tally.js";
 import { updateIgnite } from "./ui/ignite.js";
@@ -46,7 +46,7 @@ import { updateIgnite } from "./ui/ignite.js";
 //   state.js    게임 상태 데이터 (game, room, enemies)
 //   toast.js    알림 문구 띄우기
 //   timer.js    침식 타이머 (시간 감소, 0이 되면 알림)
-//   perk.js     기지 선택지 (조건 × 효과 계산, 뽑기)
+//   perk.js     퍼크 (조건 × 효과 계산, 뽑기)
 //   progress.js 캐릭터의 지금 수치(공격력, 공격 간격 등), 환금 아이템
 //   reward.js   방 종류 뽑기
 //   hud.js      화면 글자 표시, 결과 화면
@@ -54,13 +54,13 @@ import { updateIgnite } from "./ui/ignite.js";
 //   clock.js    위쪽 가운데의 원형 시계(침식 타이머, 층수, 맞았을 때의 연출)
 //   bag.js      가방 위젯(칸이 격자로 놓인 가방 그림. 여러 화면에서 다시 쓰는 부품)
 //   lootbag.js  파밍 HUD의 가방(종류별 개수, 주운 것이 가방으로 날아가는 연출, 가림 페이드)
-//   perklist.js 기지 화면 왼쪽 아래의 선택지 목록(계열별 세트 진행도, 아이콘 설명)
-//   hints.js    싸우는 동안 왼쪽 아래의 조작 안내 목록(키캡 + 동사, 누르면 눌림 연출). input.js 다음에 옵니다
+//   perklist.js 왼쪽 아래의 퍼크 목록(계열별 세트 진행도, 아이콘 설명). 로비, 탑, 보스전 어디서나 보입니다
+//   hints.js    탑 1층에서만 나오는 왼쪽 아래의 조작 안내 목록(키캡 + 동사, 누르면 눌림 연출). input.js 다음에 옵니다
 //   tempart.js  임시 그림 (타일 무늬, 가운데 문양. 모델·그림 파일이 없을 때 대신 씀)
 //   patterns.js 코드로 그리는 무늬 (방 가장자리 장식 띠의 마름모·점 무늬와 귀퉁이 사각 장식)
 //   roomart.js  방 환경 아트 (바닥 타일, 테두리, 번지는 빛, 문양, 기둥)
-//   stairs.js   내려가는 계단의 겉모습(로비의 탑 입구와 탑의 방의 귀환 계단이 같이 씁니다)
-//   room.js     방 생성, 문, 귀환 계단, 벽·기둥 충돌
+//   stairs.js   내려가는 계단의 겉모습(로비 아래쪽의 닫힌 계단)
+//   room.js     방 생성, 문, 벽·기둥 충돌
 //   input.js    키보드·마우스 상태
 //   player.js   플레이어 이동·조준·구르기·피격
 //   enemy.js    적 생성과 행동
@@ -68,15 +68,17 @@ import { updateIgnite } from "./ui/ignite.js";
 //   chest.js    방 가운데의 황금 상자(공격해서 엶)·침식 상점 물체
 //   combat.js   플레이어 공격 판정 (적, 황금 상자)
 //   altar.js    침식 제단 창 (침식 시간을 한 번 바치고 무작위 보상)
-//   floor.js    층 시작·클리어·다음 층
-//   shop.js     로비의 상인 창 (선택지 3개 중 하나를 돈을 내고 고르기)
+//   perkpick.js 퍼크 3택 창 (카드 3장 가운데 하나. 탑의 전투 방 보상과 정비소의 상인이 같이 씁니다)
+//   floor.js    층 시작·클리어·퍼크 보상·다음 층
+//   shop.js     정비소의 상인 창 (선택지 3개 중 하나를 돈을 내고 고르기)
 //   record.js   기록과 캐릭터 해금 저장 (localStorage)
 //   character.js 캐릭터 교체 창
-//   lobby.js    로비 (걸어 다니는 공간. 시설: 캐릭터 교체, 안내판, 상인, 허수아비. 문 둘: 탑 입구, 보스 문)
-//   run.js      한 판의 흐름 (로비 → 파밍 → 로비 → 보스 → 결과)
+//   lobby.js    로비 맵 (걸어 다니는 공간. 시작 로비: 캐릭터 교체, 안내판 / 정비소: 상인, 허수아비. 위쪽의 대문으로 드나듭니다)
+//   run.js      한 판의 흐름 (시작 로비 → 탑 1 ~ 20층 → 정비소 → 보스 → 결과)
 // ─────────────────────────────────────────────
 
-// 게임이 흘러가는 중인지(싸우는 동안). 로비·결과 화면, 그리고 침식 제단 창이 열려 있는 동안에는 멈춰 있습니다
+// 게임이 흘러가는 중인지(싸우는 동안). 로비·정비소·결과 화면, 그리고 창(퍼크 3택, 침식 제단)이 열려 있는 동안에는 멈춰 있습니다.
+// 시계도 이 동안에만 흐릅니다(아래 frame의 updateTimer). 그래서 퍼크를 고르는 동안에는 시계가 멈춥니다
 function isPlaying() {
   return (game.phase === "farming" || game.phase === "boss") && !game.paused;
 }
@@ -86,8 +88,6 @@ window.addEventListener("keydown", function (e) {
   if (e.code === "KeyR" && game.phase === "result") newRun();
   // 로비: E 키로 가까이 있는 시설을 엽니다(창이 열려 있는 동안에는 받지 않습니다)
   if (e.code === "KeyE" && !e.repeat && game.phase === "lobby" && !game.paused) interactLobby();
-  // 탑: 방을 끝내 열린 귀환 계단 앞에서 E를 누르면 파밍을 끝내고 로비로 돌아갑니다(조기 귀환. 쓸 수 있는지는 run.js가 봅니다)
-  if (e.code === "KeyE" && !e.repeat && game.phase === "farming" && !game.paused) tryReturn();
   // 디버그: T 키로 타일별 조명의 "타일 단위로 끊어지는 정도"(tileStep)를 차례로 바꿔 봅니다
   if (e.code === "KeyT" && !e.repeat && isPlaying()) showToast("타일 끊어짐(tileStep): " + cycleTileStep());
   // 디버그: B 키로 바이옴(구간의 색 묶음)을 차례로 바꿔 지금 방을 그 색으로 다시 그립니다
@@ -143,15 +143,15 @@ function frame() {
     updateEnemies(dt);
     resolveDodgeAreas();   // 이번 프레임에 무적으로 피한 자리가 있으면 그 자리의 범위 피해(잔영)
     updateDrops(dt);
-    // 아래 세 줄은 도중에 단계가 바뀔 수 있습니다(예: 맞아서 시계가 0이 되면 파밍 중에는 판 실패, 보스전에서는 패배).
+    // 아래 세 줄은 도중에 단계가 바뀔 수 있습니다(예: 맞아서 시계가 0이 되면 판 실패, 마지막 층의 문에 닿으면 정비소로).
     // 각 함수가 자기 단계가 아니면 아무것도 하지 않으므로 순서대로 불러도 안전합니다
     if (game.phase === "farming") updateFloor();
     updateRun();
     updateTimer(dt);
     tickRunLog(dt);   // 확인용 판 기록의 시간
   } else if (game.phase === "ending") {
-    // 파밍이 끝나 로비로 넘어가는 연출: 세계가 점점 느려지다 멈춥니다(게임 속도 = game.timeScale. run.js의 updateTransition이 줄입니다).
-    // (귀환했을 때와 파밍 중에 시계가 0이 됐을 때 둘 다 이 연출을 씁니다.) 시계는 이 단계에서 흐르지 않고(timer.js), 공격과 층 진행은 하지 않습니다
+    // 판 실패(시계 0)의 연출: 세계가 점점 느려지다 멈춥니다(게임 속도 = game.timeScale. run.js의 updateTransition이 줄입니다).
+    // 탑에서든 보스 방에서든 같습니다. 시계는 이 단계에서 흐르지 않고(timer.js), 공격과 층 진행은 하지 않습니다
     const slow = dt * game.timeScale;
     if (slow > 0) {
       updatePlayer(slow);
@@ -159,7 +159,7 @@ function frame() {
       updateDrops(slow);
     }
   } else if (game.phase === "lobby") {
-    // 로비: 타이머, 몹, 피격은 없고 걷기·공격·구르기는 탑과 같습니다(허수아비를 때려 볼 수 있습니다).
+    // 로비 맵(시작 로비, 정비소): 타이머, 몹, 피격은 없고 걷기·공격·구르기는 탑과 같습니다(정비소에서는 허수아비를 때려 볼 수 있습니다).
     // 창이 열려 있거나 장소를 옮기는 중(game.paused)에는 캐릭터가 멈춥니다
     if (!game.paused && dt > 0) {
       updatePerks(dt);
@@ -168,7 +168,7 @@ function frame() {
     }
     updateLobby(game.paused ? 0 : dt);
   }
-  updateTransition(rawDt);   // 장소를 옮길 때의 연출(어두워짐 → 장소 바꿈 → 밝아짐. 파밍 → 로비는 그 앞에 느려짐)
+  updateTransition(rawDt);   // 장소를 옮길 때의 연출(어두워짐 → 장소 바꿈 → 밝아짐. 판 실패는 그 앞에 느려짐)
 
   // 연출은 히트 스톱 중에도 계속 흘러가야 하므로 실제 시간(rawDt)으로 갱신
   updateIgnite(rawDt);   // 점등의 시계(문, 화로, 황금 상자가 이 시계로 깜빡입니다. 그것들을 갱신하기 전에 올립니다)
@@ -185,15 +185,15 @@ function frame() {
   updateEdgeArrows();        // 화면 밖의 몹과 열린 문의 방향 화살표(카메라가 자리를 잡은 뒤에 계산합니다)
   updateDamageText(rawDt);   // 데미지 숫자(히트 스톱 중에도 떠오르게 실제 시간으로)
 
-  updateTally(rawDt);        // 파밍 후 로비의 결산 연출(가방의 재화가 돈으로. 화면의 "가진 돈"을 정하므로 HUD보다 먼저)
+  updateTally(rawDt);        // 정비소에 들어설 때의 결산 연출(가방의 재화가 돈으로. 화면의 "가진 돈"을 정하므로 HUD보다 먼저)
   updateHud(rawDt);
   updateClock(rawDt);        // 위쪽 가운데의 원형 시계(침식 타이머)
   updateLootBag(rawDt, player.position);   // 오른쪽 아래의 가방: 주운 것이 날아가는 연출, 캐릭터나 몹이 뒤에 오면 흐리게
-  updateHints(rawDt, player.position);     // 왼쪽 아래: 싸우는 동안에는 조작 안내
-  updatePerkList(rawDt);                   // 왼쪽 아래: 로비에서는 선택지 목록
+  updateHints(rawDt, player.position);     // 왼쪽 아래: 탑 1층에서만 조작 안내(퍼크 목록 위에 쌓입니다)
+  updatePerkList(rawDt, player.position);  // 왼쪽 아래: 퍼크 목록(로비, 탑, 보스전 어디서나)
   renderFrame();   // 장면을 그리고 블룸·비네트를 입혀 화면에 내보냅니다(postfx.js)
 }
 
-newRun();   // 로비에서 시작합니다. 출구로 나가면 탑 1층입니다
+newRun();   // 시작 로비에서 시작합니다. 위쪽의 대문으로 나가면 탑 1층입니다
 initDevMode();   // 개발자 모드(CONFIG.devMode가 켜져 있을 때만 버튼과 패널이 생깁니다)
 frame();

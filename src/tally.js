@@ -6,7 +6,7 @@ import { flightPoint } from "./lootbag.js";
 import { mouse } from "./input.js";
 
 // ─────────────────────────────────────────────
-// 자동 결산 연출(디렉터, 2026-11-23. 8단계): 파밍 후 로비에 들어서면 가방의 동 / 은 / 금이 돈으로 바뀌는 것을 보여 줍니다.
+// 자동 결산 연출(디렉터, 2026-11-23. 8단계): 탑을 끝내고 정비소에 들어서면 가방의 동 / 은 / 금이 돈으로 바뀌는 것을 보여 줍니다.
 // 환전소를 없앤 뒤(2026-11-22) 알림 한 줄("환전: … → 돈 N")이던 것을, 로비 입장을 "보상을 받는 순간"으로 만들려고 연출로 바꿨습니다.
 //
 // 로직과 연출을 나눕니다: 돈은 연출이 시작되기 전에 lobby.js의 autoExchange가 한 번에 다 줍니다(game.money는 이미 최종값).
@@ -18,13 +18,13 @@ import { mouse } from "./input.js";
 //   2) 가방 확대   오른쪽 아래의 가방이 화면 한가운데로 오며 2배(CONFIG.exchangeTally.scale. 끝에서 살짝 넘쳤다 돌아오는 ease-out-back)
 //   3) 칸별 판매   동 → 은 → 금 가운데 가진 칸만 차례로: 아이콘이 커졌다 돌아오고, 개수가 0까지 줄고, 코인 몇 개가 가진 돈 표시로 날아가고, 칸 위에 "+금액"
 //   4) 총액 확정   가진 돈의 숫자가 최종값까지 올라가고, 다 오르면 커졌다 돌아오며 금색으로 번쩍
-//   5) 강화석     팔리지 않고 남습니다. 있으면 그 칸이 한 번 빛나고 가방 아래에 "강화석 N개: 상인에게서 사용·판매"
-//   6) 복귀       가방이 제자리로 돌아가 사라지고 조작이 풀립니다
+//   5) 복귀       가방이 제자리로 돌아가 사라지고 조작이 풀립니다
+//   (그전의 5번 "강화석 안내"는 2026-11-24에 무기 강화석과 같이 없앴습니다)
 // 연출 동안에는 위쪽의 다음 목적지 표시가 숨습니다(game.paused일 때 숨는 규칙 그대로. 디렉터 확정, 2026-11-23)
 // 건너뛰기: 클릭이나 스페이스 한 번 = 남은 연출을 4배속, 두 번 = 바로 끝난 상태
-// 동 / 은 / 금이 하나도 없으면 연출 없이 바로 움직일 수 있습니다(강화석만 있으면 조작을 잠그지 않고 5번만 가방 자리에서 보여 줍니다)
+// 동 / 은 / 금이 하나도 없으면 연출 없이 바로 움직일 수 있습니다
 //
-// 가방은 bag.js의 부품을 하나 더 만들어 씁니다(파밍 HUD의 가방은 건드리지 않습니다). 로비에서는 오른쪽 아래에 지갑이 있어서,
+// 가방은 bag.js의 부품을 하나 더 만들어 씁니다(탑의 HUD의 가방은 건드리지 않습니다). 로비에서는 오른쪽 아래에 지갑이 있어서,
 // 이 가방의 제자리는 지갑 바로 위입니다. 코인이 날아가는 길은 lootbag.js와 같은 곡선입니다(flightPoint)
 // ─────────────────────────────────────────────
 
@@ -46,9 +46,6 @@ const bagWrap = document.createElement("div");
 bagWrap.id = "tallyBag";
 layerEl.appendChild(bagWrap);
 const bag = createBag(bagWrap);
-const noteEl = document.createElement("div");
-noteEl.id = "tallyNote";
-layerEl.appendChild(noteEl);
 const flashEl = document.createElement("div");
 flashEl.id = "tallyFlash";
 layerEl.appendChild(flashEl);
@@ -60,7 +57,7 @@ const coinPool = [];   // 날아가는 코인의 요소 { element, kind, busy }
 const gainPool = [];   // "+금액" 글자의 요소 { element, busy }
 
 // 지금 돌고 있는 연출. 없으면 null
-//   counts 판 재화의 개수, value 그 합계(돈), stones 강화석 수, lock 조작을 잠갔는지(동 / 은 / 금이 있을 때)
+//   counts 판 재화의 개수, value 그 합계(돈), lock 조작을 잠갔는지(연출이 돌면 언제나 잠급니다. 가방이 제자리로 돌아오면 풉니다)
 //   stages 차례로 지나갈 구간들 [{ name, dur, kind }], index 지금 구간, time 그 구간에서 흐른 시간
 //   speed 빠르기(건너뛰기 한 번이면 skipSpeed), skips 건너뛰기를 누른 횟수, started 화면이 밝아져 실제로 시작했는지
 //   coins 날아가는 코인들, gains 떠 있는 "+금액" 글자들, home / move 가방의 제자리와 한가운데까지의 거리
@@ -80,44 +77,35 @@ function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2)
 export function startTally(sold, onDone) {
   cancelTally();
   const kinds = COINS.filter(function (coin) { return (sold.counts[coin.id] || 0) > 0; });
-  const stones = game.stones;
-  if (kinds.length === 0 && stones <= 0) return false;   // 보여 줄 것이 없으면 연출 없이 바로 움직일 수 있습니다
+  if (kinds.length === 0) return false;   // 보여 줄 것이 없으면 연출 없이 바로 움직일 수 있습니다
 
   const stages = [];
-  const lock = kinds.length > 0;
-  if (lock) {
-    stages.push({ name: "prepare", dur: cfg.prepare });
-    stages.push({ name: "grow", dur: cfg.grow });
-    // 칸별 판매: 칸당 slot초, 칸 사이 slotGap초. 판매 구간이 maxSell초를 넘으면 칸당 시간을 줄여 맞춥니다
-    let slot = cfg.slot;
-    const gaps = (kinds.length - 1) * cfg.slotGap;
-    if (kinds.length * slot + gaps > cfg.maxSell) slot = Math.max(cfg.slotMin, (cfg.maxSell - gaps) / kinds.length);
-    kinds.forEach(function (coin, i) {
-      if (i > 0) stages.push({ name: "gap", dur: cfg.slotGap });
-      stages.push({ name: "sell", dur: slot, kind: coin.id, order: i });
-    });
-    stages.push({ name: "total", dur: cfg.total });
-    if (stones > 0) stages.push({ name: "stone", dur: cfg.stoneNote });
-    stages.push({ name: "back", dur: cfg.back });
-    stages.push({ name: "fade", dur: cfg.fade });
-    game.paused = true;                 // 조작 잠금(로비에서는 창이 열려 있을 때와 같은 멈춤)
-    game.moneyHidden = sold.value;      // 가진 돈 표시는 4번(총액 확정)에서 오릅니다
-  } else {
-    // 강화석만 있을 때: 조작을 잠그지 않고 가방 자리에서 5번만 보여 줍니다
-    stages.push({ name: "appear", dur: cfg.fade });
-    stages.push({ name: "stone", dur: cfg.stoneNote });
-    stages.push({ name: "fade", dur: cfg.fade });
-  }
+  const lock = true;
+  stages.push({ name: "prepare", dur: cfg.prepare });
+  stages.push({ name: "grow", dur: cfg.grow });
+  // 칸별 판매: 칸당 slot초, 칸 사이 slotGap초. 판매 구간이 maxSell초를 넘으면 칸당 시간을 줄여 맞춥니다
+  let slot = cfg.slot;
+  const gaps = (kinds.length - 1) * cfg.slotGap;
+  if (kinds.length * slot + gaps > cfg.maxSell) slot = Math.max(cfg.slotMin, (cfg.maxSell - gaps) / kinds.length);
+  kinds.forEach(function (coin, i) {
+    if (i > 0) stages.push({ name: "gap", dur: cfg.slotGap });
+    stages.push({ name: "sell", dur: slot, kind: coin.id, order: i });
+  });
+  stages.push({ name: "total", dur: cfg.total });
+  stages.push({ name: "back", dur: cfg.back });
+  stages.push({ name: "fade", dur: cfg.fade });
+  game.paused = true;                 // 조작 잠금(로비 맵에서는 창이 열려 있을 때와 같은 멈춤)
+  game.moneyHidden = sold.value;      // 가진 돈 표시는 4번(총액 확정)에서 오릅니다
   run = {
-    counts: Object.assign({}, sold.counts), value: sold.value, stones: stones, lock: lock,
+    counts: Object.assign({}, sold.counts), value: sold.value, lock: lock,
     stages: stages, index: 0, time: 0, speed: 1, skips: 0, started: false,
     coins: [], gains: [], home: null, move: { x: 0, y: 0 },
-    onDone: lock ? onDone || null : null,
+    onDone: onDone || null,
   };
   return lock;
 }
 
-// 연출이 끝났음을 한 번만 알립니다(로비가 이때 보스 문의 봉인을 풉니다)
+// 연출이 끝났음을 한 번만 알립니다(정비소가 이때 대문의 봉인을 풉니다)
 function notifyDone() {
   if (!run || !run.onDone) return;
   const done = run.onDone;
@@ -133,7 +121,6 @@ export function cancelTally() {
   layerEl.classList.remove("show");
   layerEl.style.opacity = "1";
   dimEl.style.opacity = "0";
-  noteEl.style.opacity = "0";
   bagWrap.style.transform = "none";
   game.moneyHidden = 0;
   if (run.lock) game.paused = false;
@@ -214,10 +201,8 @@ function walletCenter() {
 function begin() {
   run.started = true;
   for (const coin of COINS) bag.setCount(coin.id, run.counts[coin.id] || 0);
-  bag.setCount("stone", run.stones);
   layerEl.classList.add("show");
   layerEl.style.opacity = "0";
-  noteEl.style.opacity = "0";
   bagWrap.style.transform = "none";
   const wallet = walletEl.getBoundingClientRect();
   const h = window.innerHeight;
@@ -250,9 +235,6 @@ function enter(stage) {
     gain.element.textContent = "+" + count * coin.value;
     run.gains.push({ slot: gain, kind: stage.kind, age: 0 });
     // (효과음 자리) 칸 하나가 팔릴 때. 칸마다 음높이를 조금씩 올립니다(stage.order = 0, 1, 2 …)
-  } else if (stage.name === "stone") {
-    bag.arrive("stone");   // 강화석 칸이 한 번 빛납니다(팔리지 않고 남는다는 표시)
-    noteEl.textContent = cfg.stoneText.replace("{n}", run.stones);
   } else if (stage.name === "total") {
     // (효과음 자리) 총액이 올라가기 시작할 때
   }
@@ -275,8 +257,7 @@ function leave(stage) {
     walletEl.animate([{ transform: "scale(1)" }, { transform: "scale(" + cfg.totalPunch + ")" }, { transform: "scale(1)" }],
       { duration: cfg.totalPunchTime * 1000 / run.speed, easing: "ease-out" });
     // (효과음 자리) 총액이 확정됐을 때
-  } else if (stage.name === "stone") noteEl.style.opacity = "0";
-  else if (stage.name === "back") {
+  } else if (stage.name === "back") {
     placeBag(0);
     dimEl.style.opacity = "0";
     // 가방이 제자리로 돌아왔으면 조작을 풉니다(가방이 사라지는 동안에는 이미 움직일 수 있습니다)
@@ -293,8 +274,6 @@ function apply(stage, p) {
   if (stage.name === "prepare") {
     layerEl.style.opacity = String(p);
     dimEl.style.opacity = String(p);
-  } else if (stage.name === "appear") {
-    layerEl.style.opacity = String(p);
   } else if (stage.name === "grow") {
     layerEl.style.opacity = "1";
     placeBag(easeOutBack(p));
@@ -303,13 +282,6 @@ function apply(stage, p) {
     bag.setCount(stage.kind, Math.round(count * (1 - p)));
   } else if (stage.name === "total") {
     game.moneyHidden = Math.round(run.value * (1 - easeOutCubic(p)));
-  } else if (stage.name === "stone") {
-    // 글자는 처음과 끝에 짧게 나타나고 사라집니다
-    const edge = cfg.noteFade / stage.dur;
-    noteEl.style.opacity = String(Math.max(0, Math.min(1, p / edge, (1 - p) / edge)));
-    const r = bagWrap.getBoundingClientRect();
-    noteEl.style.left = (r.left + r.right) / 2 + "px";
-    noteEl.style.top = r.bottom + "px";
   } else if (stage.name === "back") {
     const k = 1 - easeInOut(p);
     placeBag(k);

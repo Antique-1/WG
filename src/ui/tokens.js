@@ -120,7 +120,6 @@ export function fixedTokens() {
   CONFIG.grades.forEach(function (grade, index) { result["grade" + index] = grade.css; });        // 등급색 넷(일반, 레어, 전설, 신화)
   for (const kind in colors.roomType) result["door-" + kind] = hex(colors.roomType[kind]);       // 정보색: 문의 방 종류
   for (const coin of CONFIG.loot.coins) result["coin-" + coin.id] = hex(coin.color);              // 정보색: 재화(동, 은, 금)
-  result["coin-stone"] = hex(CONFIG.stone.looks[CONFIG.stone.look].color);                        // 정보색: 무기 강화석
   return result;
 }
 

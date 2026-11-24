@@ -16,8 +16,8 @@ half_w = hall_w / 2
 half_h = (hall_h + neck_d) / 2
 hall_top = -half_h + neck_d
 hall_z = (hall_top + half_h) / 2
-gate = lobby["gates"]["tower"]
-boss = lobby["gates"]["boss"]
+gate = lobby["gates"]["stairs"]   # 아래쪽의 닫힌 계단(장식. 그전의 탑 입구)
+boss = lobby["gates"]["main"]     # 대문(그전의 보스 문)
 run = gate["steps"] * gate["stepDepth"]
 MX, MT, MB = 170, 110, 150               # 여백
 W = int(hall_w * S + MX * 2)
@@ -64,14 +64,14 @@ d.line([px(-half_w + 0.6, dz), px(half_w - 0.6, dz)], fill=LINE, width=5)
 text(half_w - 4.2, dz - 0.6, "구획 띠", f=FS, fill=DIM)
 # 보스 문
 rect(-boss["width"] / 2, -half_h - 0.6, boss["width"] / 2, -half_h, fill=(229, 72, 77))
-text(0, -half_h - 1.5, "보스 문 (폭 %g칸, 높이 %g칸)" % (boss["width"], boss["frameHeight"]), f=FB)
+text(0, -half_h - 1.5, "대문 (폭 %g칸, 높이 %g칸. 시작 로비: 탑 1층으로 / 정비소: 보스로)" % (boss["width"], boss["frameHeight"]), f=FB)
 text(0, -half_h + 1.0, "화로 ●          ● 화로", f=FS, fill=LIGHT)
 # 탑 입구
 rect(-gate["w"] / 2, half_h, gate["w"] / 2, half_h + run, fill=(112, 196, 255))
 for i in range(1, gate["steps"]):
     z = half_h + i * gate["stepDepth"]
     d.line([px(-gate["w"] / 2, z), px(gate["w"] / 2, z)], fill=(40, 70, 100), width=2)
-text(0, half_h + run + 1.0, "탑 입구 (내려가는 계단 %d단, 폭 %g칸)" % (gate["steps"], gate["w"]), f=FB)
+text(0, half_h + run + 1.0, "닫힌 계단 (장식. %d단, 폭 %g칸)" % (gate["steps"], gate["w"]), f=FB)
 # 시설
 for key, f in lobby["facilities"].items():
     z = hall_z + f["z"]
@@ -84,7 +84,7 @@ rect(dm["x"] - 0.45, z - 0.45, dm["x"] + 0.45, z + 0.45, fill=(138, 144, 153), o
 text(dm["x"], z - 1.2, "허수아비", f=FB)
 text(dm["x"], z + 1.15, "보스 판정", f=FS, fill=DIM)
 # 나타나는 자리
-for stage, label in [("start", "판 시작 전에 나타나는 자리"), ("after", "파밍 후에 나타나는 자리")]:
+for stage, label in [("start", "시작 로비에서 나타나는 자리"), ("after", "정비소에서 나타나는 자리")]:
     sp = lobby["spawn"][stage]
     c = px(sp["x"], hall_z + sp["z"])
     d.ellipse([c[0] - 7, c[1] - 7, c[0] + 7, c[1] + 7], fill=(255, 216, 77))
@@ -113,7 +113,7 @@ aisle1 = min(f["x"] - f["w"] / 2 for f in right)
 dim_h(aisle0, aisle1, half_h - 2.0, "좌우 시설 사이 %g칸" % (aisle1 - aisle0), off=0)
 dim_v(hall_top, dz, half_w, "위 줄 %g칸" % (dz - hall_top), off=24, anchor="lm")
 dim_v(dz, half_h, half_w, "아래 줄 %g칸" % (half_h - dz), off=24, anchor="lm")
-d.text((W / 2, 26), "로비 배치도 (위 = 보스 문, 아래 = 탑 입구. 눈금 한 칸 = 타일 한 장 = 2칸)", font=FB, fill=(241, 226, 200), anchor="mm")
+d.text((W / 2, 26), "로비 맵 배치도 (위 = 대문, 아래 = 닫힌 계단. 상인과 허수아비는 정비소에만. 눈금 한 칸 = 타일 한 장 = 2칸)", font=FB, fill=(241, 226, 200), anchor="mm")
 out = os.path.join(ROOT, "docs", "lobby", "lobby_plan.png")
 img.save(out)
 print("저장:", os.path.relpath(out, ROOT))

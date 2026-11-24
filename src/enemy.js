@@ -440,12 +440,12 @@ function continueWindup(e, attack, dir, windup) {
 
 // frameDt: 이번 프레임에 흐른 시간
 export function updateEnemies(frameDt) {
-  // 기지 선택지의 보스 둔화: 보스에게만 시간이 느리게 흐르게 합니다.
-  // 이동뿐 아니라 예고, 돌진, 빈틈까지 전부 같은 비율로 느려집니다
-  const bossDt = frameDt * (1 - getStat("bossSlow") / 100);
+  // 퍼크의 적 둔화("압박", "버티기"): 모든 적에게 시간이 느리게 흐르게 합니다(디렉터, 2026-11-24. 그전에는 보스에게만 = bossSlow).
+  // 이동뿐 아니라 예고, 돌진, 빈틈까지 전부 같은 비율로 느려집니다. 투사체는 느려지지 않습니다(이미 쏜 것)
+  const slowDt = frameDt * (1 - getStat("enemySlow") / 100);
 
   for (const e of enemies) {
-    const dt = e.kind === "boss" ? bossDt : frameDt;
+    const dt = slowDt;
     const type = e.type;
     const pos = e.group.position;
     const tier = tierFor(e);
