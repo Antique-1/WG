@@ -1258,11 +1258,25 @@ export const CONFIG = {
       // 더 노랑 쪽으로 가면 보상의 금색(0xf2b632)과 전설 노랑(0xffd23f)에 가까워져서 색상만으로는 벌릴 수 없습니다.
       // 그래서 조명색은 황록(80도. 초록과의 ΔE 32)까지만 가고, 공간의 어두운 면을 따뜻한 톤으로 틀어 방 전체의 인상을 다르게 합니다.
       // 휘도는 토큰마다 다른 바이옴과 같습니다(색상과 채도만 바꿨습니다).
-      // **어두운 면(void, floor, wall, trim, shadowColor, litColor, fogColor)의 값은 여기에 없습니다.** 세 안이 아래 biomeVariants.lime에 있고
-      // biomeVariantPick.lime에 적힌 안의 값이 켜질 때 여기로 들어옵니다(파일 맨 아래의 useBiomeVariant). 디렉터가 안을 고르면 그 값을 여기에 적고 후보를 지웁니다
+      // 어두운 면은 황갈입니다(디렉터, 2026-11-26: 세 안 A 올리브 65도 / B 황갈 50도 / C 갈색 35도 가운데 B).
+      //   A는 빛 받은 바닥이 초록과 ΔE 12.8로 11-2단계의 연두와 다르지 않았고, C는 31.5까지 벌어지지만 동 재화가 바닥에 묻혔습니다(ΔE 24).
+      //   B: 초록과의 ΔE는 바닥 14.0 / 빛 받은 바닥 21.3(하늘색 → 청록은 15.6 / 23.9), 빛 받은 바닥 위의 동 재화 32, 엘리트 주황 43, 근접 몹 54
+      //   세 안의 값과 측정은 docs/DEVLOG.md의 2026-11-26 항목, 화면은 docs/style/compare/limetone_sheet_v2.png
+      // 만드는 방법: 채도와 상대 휘도는 토큰마다 초록과 같게 두고 색상만 정한 뒤, 그 휘도가 되게 명도를 풀었습니다.
+      // 색상: 50도를 가운데에 두고 그늘은 붉은 쪽으로 25도, 벽은 12도, 바닥은 5도, 빛 받은 바닥은 조명색 쪽으로 5도(그늘 25 → 바닥 45 → 빛 받은 바닥 55도).
+      //   그늘에서 빛 받은 곳까지 30도 움직입니다(다른 바이옴은 45 ~ 55도). 더 넓히면 그늘이 붉은 보라로 가거나 빛 받은 바닥이 초록으로 돌아갑니다
+      // 알고 두는 것(값은 고치지 않았습니다): 따뜻한 색의 신호(동 재화, 엘리트 주황, 근접 몹)가 다른 바이옴보다 바닥에 가깝고,
+      //   금색·전설 노랑·임시 캐릭터의 노랑이 조명색과 가깝습니다(ΔE 54 / 47 / 45. 초록에서는 84 / 76 / 74). 캐릭터를 갈색·주황 계열로 정하면 이 바닥에 붙습니다
       lime: {
+        void: 0x15100d,          // hsl(25, 25%, 6.7%). 휘도 0.006
+        floor: 0x413a27,         // hsl(45, 25%, 20.4%). 휘도 0.043
+        wall: 0x2d271d,          // hsl(38, 22%, 14.5%). 휘도 0.021
+        trim: 0x87805e,          // hsl(50, 18%, 44.9%). 휘도 0.214
+        shadowColor: 0x221b17,   // hsl(25, 20%, 11.2%). 휘도 0.012
+        litColor: 0x7a7434,      // hsl(55, 40%, 34.1%). 휘도 0.169
         lightColor: 0x8fce11,    // hsl(80, 85%, 43.7%). 휘도 0.50. 채도는 초록·청록과 같은 85%(HSV 채도 92%. 거의 가장 선명한 색)
-        flameCore: 0xe0eaab,     // hsl(70, 60%, 79.4%). 휘도 0.776. 불꽃의 심지. 조명색보다 10도 노란 쪽(11-2단계의 연두와 같은 간격)
+        flameCore: 0xe0eaab,     // hsl(70, 60%, 79.4%). 휘도 0.776. 불꽃의 심지. 조명색보다 10도 노란 쪽
+        fogColor: 0x221b17,      // shadowColor와 같은 값
         lights: ["brazier"],
         edgePattern: "meander",
       },
@@ -1308,50 +1322,6 @@ export const CONFIG = {
         edgePattern: "meander",  // 외곽 띠의 무늬. 탑과 구분하려면 "diamond"(디렉터가 비교 화면을 보고 정함)
         flameSaturation: 0.2,    // 빛나는 물체의 채도 올리기(env.lighting.flameSaturation 대신 쓰는 값). 탑은 0.6인데 로비는 낮게 둡니다
         edgeSaturation: 0.2,     // 외곽 띠 무늬의 채도 올리기(env.lighting.edgeSaturation 대신 쓰는 값)
-      },
-    },
-
-    // 바이옴의 후보 값(디렉터, 2026-11-26. 11-3단계. **고르는 동안만 있는 항목입니다. 고르면 그 값을 biomes에 적고 이 둘을 지웁니다**).
-    //   넷째 바이옴(lime)의 어두운 면을 따뜻한 톤으로 트는 세 안입니다. 게임 중 V 키로 차례로 바꿔 봅니다(room.js의 cycleBiomeVariant).
-    //   만드는 방법: 채도와 상대 휘도는 11-2단계의 연두(= 초록)와 토큰마다 같게 두고 색상만 정한 뒤, 그 휘도가 되게 명도를 풀었습니다
-    //     채도: void 25 / shadowColor 20 / wall 22 / floor 25 / litColor 40 / trim 18%
-    //     휘도: void 0.006 / shadowColor 0.012 / wall 0.021 / floor 0.043 / litColor 0.169 / trim 0.215
-    //   색상: 안의 색상(A 65 / B 50 / C 35도)을 가운데에 두고, 그늘은 붉은 쪽으로 25도, 벽은 12도, 바닥은 5도, 빛 받은 바닥은 조명색 쪽으로 5도.
-    //     그늘에서 빛 받은 곳까지 30도 움직입니다(다른 바이옴은 45 ~ 55도). 더 넓히면 그늘이 붉은 보라로 가거나 빛 받은 바닥이 초록으로 돌아갑니다
-    //   name은 화면의 알림에 쓰는 이름입니다
-    biomeVariantPick: { lime: "A" },   // 지금 쓰는 안(기본값 A)
-    biomeVariants: {
-      lime: {
-        A: {
-          name: "올리브",
-          void: 0x13110c,          // hsl(40, 25%, 6.1%)
-          shadowColor: 0x201c15,   // hsl(40, 20%, 10.4%)
-          wall: 0x2a281b,          // hsl(53, 22%, 13.5%)
-          floor: 0x3c3c24,         // hsl(60, 25%, 18.8%)
-          litColor: 0x6c7833,      // hsl(70, 40%, 33.5%)
-          trim: 0x80835b,          // hsl(65, 18%, 43.5%)
-          fogColor: 0x201c15,      // shadowColor와 같은 값
-        },
-        B: {
-          name: "황갈",
-          void: 0x15100d,          // hsl(25, 25%, 6.7%)
-          shadowColor: 0x221b17,   // hsl(25, 20%, 11.2%)
-          wall: 0x2d271d,          // hsl(38, 22%, 14.5%)
-          floor: 0x413a27,         // hsl(45, 25%, 20.4%)
-          litColor: 0x7a7434,      // hsl(55, 40%, 34.1%)
-          trim: 0x87805e,          // hsl(50, 18%, 44.9%)
-          fogColor: 0x221b17,
-        },
-        C: {
-          name: "갈색",
-          void: 0x170f0e,          // hsl(10, 25%, 7.3%)
-          shadowColor: 0x241a18,   // hsl(10, 20%, 11.8%)
-          wall: 0x31261f,          // hsl(23, 22%, 15.7%)
-          floor: 0x46382a,         // hsl(30, 25%, 22.0%)
-          litColor: 0x896f3b,      // hsl(40, 40%, 38.4%)
-          trim: 0x8f7d64,          // hsl(35, 18%, 47.6%)
-          fogColor: 0x241a18,
-        },
       },
     },
 
@@ -1617,15 +1587,3 @@ export const CONFIG = {
     },
   },
 };
-
-// 바이옴의 후보 값을 그 바이옴의 값으로 넣습니다(11-3단계. 고르는 동안만 있는 코드입니다. 위 env.biomeVariants의 설명).
-// 켜질 때 biomeVariantPick에 적힌 안을 넣고, 게임 중에는 V 키(room.js의 cycleBiomeVariant)가 다음 안으로 바꿉니다.
-// 화면을 다시 그리는 일은 부르는 쪽이 합니다
-export function useBiomeVariant(biome, key) {
-  const variant = CONFIG.env.biomeVariants[biome][key];
-  for (const token of Object.keys(variant)) {
-    if (token !== "name") CONFIG.env.biomes[biome][token] = variant[token];
-  }
-  CONFIG.env.biomeVariantPick[biome] = key;
-}
-for (const biome of Object.keys(CONFIG.env.biomeVariantPick)) useBiomeVariant(biome, CONFIG.env.biomeVariantPick[biome]);

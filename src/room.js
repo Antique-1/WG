@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CONFIG, useBiomeVariant } from "./config.js";
+import { CONFIG } from "./config.js";
 import { startIgnite, clearIgnites, scaleColor } from "./ui/ignite.js";
 import { rand, randInt, makeRng, hash01, disposeObject, hexToCss } from "./utils.js";
 import { scene, camera, frameRoom, isRoomFraming } from "./scene.js";
@@ -444,18 +444,6 @@ export function cycleBiome() {
   CONFIG.env.biome = names[(names.indexOf(CONFIG.env.biome) + 1) % names.length];
   repaintRoom();
   return CONFIG.env.biome;
-}
-
-// 디버그(11-3단계. 고르는 동안만 있는 함수입니다): 지금 바이옴의 후보 값(CONFIG.env.biomeVariants)을 다음 안으로 바꾸고 지금 방을 다시 그립니다.
-// 바뀐 안의 이름("B 황갈")을 돌려주고, 지금 바이옴에 후보가 없으면 null을 돌려줍니다. main.js가 V 키에 걸어 둡니다
-export function cycleBiomeVariant() {
-  const variants = CONFIG.env.biomeVariants[CONFIG.env.biome];
-  if (!variants) return null;
-  const keys = Object.keys(variants);
-  const key = keys[(keys.indexOf(CONFIG.env.biomeVariantPick[CONFIG.env.biome]) + 1) % keys.length];
-  useBiomeVariant(CONFIG.env.biome, key);
-  repaintRoom();
-  return key + " " + variants[key].name;
 }
 
 // 문을 엽니다. 문짝이 사라지고 어두운 통로가 보이며, 문틀 안쪽 테두리와 문 앞 바닥, 양옆의 화로가 방 종류의 색으로 켜집니다.

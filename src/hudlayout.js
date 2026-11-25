@@ -169,8 +169,7 @@ function drawBounds() {
 let tokenKey = "";
 function refreshUiTokens() {
   const set = game.phase === "lobby" ? "lobby" : "farm";
-  // 끝의 값은 바이옴의 후보(11-3단계. V 키로 바닥 톤을 바꾸면 패널의 색도 따라가게. 후보를 지울 때 같이 지웁니다)
-  const key = set + ":" + CONFIG.env.biome + ":" + (CONFIG.env.biomeVariantPick[CONFIG.env.biome] || "");
+  const key = set + ":" + CONFIG.env.biome;
   if (key === tokenKey) return;
   tokenKey = key;
   applyUiTokens(document.body, set);
