@@ -314,8 +314,8 @@ async function main() {
       s = await state();
       biomes.push(floor + ":" + s.biome + ":" + s.tier + ":" + s.tierUsed);
     }
-    check("바이옴은 5층마다(하늘색 → 청록 → 초록 → 자홍), 넷째 구간의 위험도는 셋째 단계의 것",
-      biomes.join(" ") === "1:blue:0:0 5:blue:0:0 6:teal:1:1 10:teal:1:1 11:green:2:2 15:green:2:2 16:magenta:3:2 20:magenta:3:2", biomes);
+    check("바이옴은 5층마다(하늘색 → 청록 → 초록 → 연두), 넷째 구간의 위험도는 셋째 단계의 것",
+      biomes.join(" ") === "1:blue:0:0 5:blue:0:0 6:teal:1:1 10:teal:1:1 11:green:2:2 15:green:2:2 16:lime:3:2 20:lime:3:2", biomes);
 
     // 개발자 모드의 층 이동으로 넷째 구간에 갑니다
     const jumped = await page.evaluate(async function () {
@@ -324,10 +324,10 @@ async function main() {
     });
     await page.waitForTimeout(600);
     s = await state();
-    check("개발자 모드의 층 이동(17층, 자홍 구간)", jumped && s.floor === 17 && s.biome === "magenta" && s.roomKind === "normal", { floor: s.floor, biome: s.biome });
+    check("개발자 모드의 층 이동(17층, 연두 구간)", jumped && s.floor === 17 && s.biome === "lime" && s.roomKind === "normal", { floor: s.floor, biome: s.biome });
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.paused = true; });   // 몹이 움직이지 않게 멈춰 두고 찍습니다
     await page.waitForTimeout(300);
-    await shoot("tower_magenta");
+    await shoot("tower_lime");
     await page.evaluate(async function () {
       const { openDoors, setDoorKinds } = await import("/src/room.js");
       const { clearEnemies } = await import("/src/enemy.js");
@@ -339,7 +339,7 @@ async function main() {
       player.position.set(0, 0, -room.halfH + 6);
     });
     await page.waitForTimeout(900);
-    await shoot("tower_magenta_doors");
+    await shoot("tower_lime_doors");
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.paused = false; });
 
     // ── 6) 20층: 정비소로 가는 문 하나 ──

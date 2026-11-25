@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { followTarget, cycleCamera, changeViewTiles } from "./scene.js";
 import { renderFrame } from "./postfx.js";
 import { cycleTileStep } from "./roomart.js";
-import { cycleBiome, repaintRoom } from "./room.js";
+import { cycleBiome, cycleBiomeVariant, repaintRoom } from "./room.js";
 import { showToast } from "./toast.js";
 import { toggleReadability, updateDebugView } from "./debugview.js";
 import { refreshHudLayout } from "./hudlayout.js";
@@ -92,6 +92,11 @@ window.addEventListener("keydown", function (e) {
   if (e.code === "KeyT" && !e.repeat && isPlaying()) showToast("타일 끊어짐(tileStep): " + cycleTileStep());
   // 디버그: B 키로 바이옴(구간의 색 묶음)을 차례로 바꿔 지금 방을 그 색으로 다시 그립니다
   if (e.code === "KeyB" && !e.repeat && isPlaying()) showToast("바이옴: " + cycleBiome());
+  // 디버그(11-3단계. 고르는 동안만): V 키로 지금 바이옴의 후보 값을 차례로 바꿉니다(넷째 바이옴 lime의 바닥 톤 A 올리브 → B 황갈 → C 갈색)
+  if (e.code === "KeyV" && !e.repeat && isPlaying()) {
+    const variant = cycleBiomeVariant();
+    showToast(variant ? "바닥 톤: " + variant : "이 바이옴에는 후보가 없습니다 (16층 이상이나 B 키로 넷째 바이옴에서)");
+  }
   // 디버그: 카메라를 바꿔 봅니다. C 눕힌 각도, P 투영 방식(직교/원근), F 화면에 담는 방식(캐릭터를 따라감/방에 맞춤).
   // 빛무리와 팻말처럼 카메라에 맞춰 놓는 것들이 있어서 방의 겉모습을 다시 그립니다
   const cameraKeys = { KeyC: "angle", KeyP: "projection", KeyF: "framing" };
