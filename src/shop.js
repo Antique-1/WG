@@ -23,7 +23,8 @@ import "./ui/store.css";
 //   가진 퍼크 관리   가진 퍼크를 계열별로 보여 주고(이름, 등급 색, 세트 진행도), 하나를 고르면 셋 가운데 하나를 합니다
 //                      등급 올리기(upgrade초)  그 하나의 등급을 한 단계(신화가 끝). 카드가 새 등급의 색으로 점등합니다
 //                      교체(swap초)            그 하나를 버리고 같은 계열의 다른 퍼크 3택(그 퍼크 자신은 나오지 않음. 반드시 하나. 리롤 가능)
-//                      버리기(무료)            그 하나를 없앱니다. 세트 진행도도 그만큼 줄어듭니다
+//                      버리기(무료)            그 하나를 없앱니다. 세트 진행도도 그만큼 줄어듭니다.
+//                                              무료이고 되돌릴 수 없어서 한 번 더 묻습니다(디렉터, 2026-11-27): 버튼이 "버립니다 / 취소"로 바뀝니다
 //                    "항상" 퍼크를 여러 번 골랐으면 고른 한 번 한 번이 목록에 따로따로 있고, 고른 그 하나만 바뀝니다(perk.js의 each)
 //   유물             정비소에 들어올 때 가지지 않은 유물 가운데 무작위 relicSlots개를 진열합니다. 산 칸은 비고, 다시 뽑는 기능은 없습니다
 // 살 수 없는 버튼은 흐리게 하고 이유를 꼬리표로 붙입니다("시간이 모자랍니다" 등).
@@ -39,6 +40,7 @@ bindKeywordTips(storeEl);   // 효과문의 키워드에 마우스를 올리면 
 let onDone = null;        // 창을 닫았을 때 부를 함수(lobby.js가 캐릭터를 다시 움직이게 합니다)
 let selected = null;      // 관리 칸에서 고른 것 { id 퍼크, index 그 퍼크의 몇 번째 것 }. 없으면 null
 let cardMode = "none";    // 고른 퍼크의 카드를 다음에 그릴 때의 등장 연출("full" = 방금 등급이 올라 점등 / "none")
+let confirming = false;   // 버리기를 한 번 눌러 "정말 버릴까요?"를 묻는 중인지(다른 퍼크를 고르거나 다른 일을 하면 풀립니다)
 
 // 시간을 씁니다. kind: 무엇에 썼는지("draw" / "upgrade" / "swap" / "reroll" / "relic". 결과 화면과 기록에 종류별로 남깁니다). 썼으면 true
 function pay(kind, seconds) {
@@ -127,8 +129,14 @@ function managePanelHtml() {
   const swapWhy = !canReplace(entry.perk.id) ? "바꿀 퍼크가 없습니다" : timeWhy(prices.swap);
   html += '<p class="stText">같은 계열(' + CONFIG.base.families[entry.perk.family].name + ")의 다른 퍼크 3장 가운데 하나로 바꿉니다</p>";
   html += buttonHtml("stSwap", "교체", prices.swap, swapWhy);
-  html += '<p class="stText">이 퍼크를 없앱니다. 세트 진행도가 하나 줄어듭니다</p>';
-  html += buttonHtml("stDiscard", "버리기", prices.discard, "");
+  // 버리기: 무료이고 되돌릴 수 없어서 한 번 더 묻습니다. 새 창을 띄우지 않고 그 자리의 버튼이 "버립니다 / 취소"로 바뀝니다
+  if (confirming) {
+    html += '<p class="stText"><b>정말 버릴까요?</b> 버릴 퍼크: ' + entry.perk.name + " · 되돌릴 수 없고 세트 진행도가 하나 줄어듭니다</p>";
+    html += '<div class="stBuy"><button class="uk-btn" id="stDiscardYes">버립니다</button><button class="uk-btn" id="stDiscardNo">취소</button></div>';
+  } else {
+    html += '<p class="stText">이 퍼크를 없앱니다. 세트 진행도가 하나 줄어듭니다</p>';
+    html += buttonHtml("stDiscard", "버리기", prices.discard, "");
+  }
   return html + "</div></div></section>";
 }
 
@@ -170,11 +178,14 @@ function render() {
   on("stDraw", drawPerks);
   on("stUpgrade", upgrade);
   on("stSwap", swap);
-  on("stDiscard", discard);
+  on("stDiscard", function () { confirming = true; render(); });   // 첫 클릭은 묻기만 합니다
+  on("stDiscardYes", discard);
+  on("stDiscardNo", function () { confirming = false; render(); });
   on("stClose", finish);
   for (const tag of storeEl.querySelectorAll(".stPerk")) {
     tag.addEventListener("click", function () {
       selected = { id: tag.dataset.id, index: Number(tag.dataset.index) };
+      confirming = false;
       render();
     });
   }
@@ -218,16 +229,18 @@ function upgrade() {
   const entry = selectedEntry();
   if (!entry || upgradeBlock(entry.perk.id, entry.index) !== "" || !pay("upgrade", prices.upgrade)) return;
   upgradeEntry(entry.perk.id, entry.index);
+  confirming = false;
   cardMode = "full";
   // (효과음 자리) 퍼크의 등급이 올랐을 때
   render();
 }
 
-// 버리기: 고른 그 하나를 없앱니다(무료). 세트 진행도도 그만큼 줄어듭니다
+// 버리기: 고른 그 하나를 없앱니다(무료). 세트 진행도도 그만큼 줄어듭니다. "버립니다"를 눌렀을 때만 옵니다(확인 단계를 거친 뒤)
 function discard() {
   const entry = selectedEntry();
-  if (!entry) return;
+  if (!entry || !confirming) return;
   discardEntry(entry.perk.id, entry.index);
+  confirming = false;
   selected = null;
   // (효과음 자리) 퍼크를 버렸을 때
   render();
@@ -240,6 +253,7 @@ function swap() {
   if (!entry || !canReplace(entry.perk.id) || !pay("swap", prices.swap)) return;
   const perk = entry.perk;
   discardEntry(perk.id, entry.index);
+  confirming = false;
   selected = null;
   hide();
   const opened = openPicker({
@@ -282,6 +296,7 @@ function finish() {
 export function openShop(done) {
   onDone = done;
   selected = null;
+  confirming = false;
   cardMode = "none";
   stockRelics();
   show();
@@ -324,5 +339,6 @@ export { debugOffer } from "./perkpick.js";
 // 도구용: 관리 칸에서 퍼크 하나를 고른 상태로 만듭니다(화면을 찍을 때)
 export function debugSelect(perkId, index) {
   selected = { id: perkId, index: index || 0 };
+  confirming = false;
   if (storeEl.classList.contains("show")) render();
 }

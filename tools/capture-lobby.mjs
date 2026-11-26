@@ -527,6 +527,7 @@ async function main() {
     const dropSpots = await page.evaluate(async function () { const { relicDropSpots } = await import("/src/drop.js"); return relicDropSpots(); });
     s = await state();
     check("엘리트를 잡으면 유물이 바닥에 떨어짐(구슬처럼 빨려 오지 않고 그 자리에 있음)", dropSpots.length === 1 && s.relics.length === 1 && s.relics.indexOf(dropSpots[0].id) === -1, { spots: dropSpots, relics: s.relics });
+    check("엘리트를 잡은 순간의 알림에 유물이 떨어졌다고 나옴", s.toast.indexOf("유물이 떨어졌습니다") !== -1, s.toast);
     await killAll();
     await waitSettle();
     s = await state();
@@ -536,6 +537,21 @@ async function main() {
     await page.waitForTimeout(1500);
     s = await state();
     check("다가가면 자동으로 얻음(알림, 유물 줄 2칸)", s.relics.length === 2 && s.relics.indexOf(dropSpots[0].id) !== -1 && s.toast.indexOf("유물 획득: ") === 0 && s.relicSlots === 2, { relics: s.relics, toast: s.toast, slots: s.relicSlots });
+    // 줍지 않고 방을 나가면 놓칩니다(디렉터, 2026-11-27): 유물 하나를 바닥에 놓고 다음 방으로 갑니다
+    const leftBehind = await page.evaluate(async function () {
+      const { spawnRelicDrop, relicsOnFloor } = await import("/src/drop.js");
+      const { availableRelics } = await import("/src/perk.js");
+      const id = spawnRelicDrop({ x: 6, z: 6 }, availableRelics()[0].id);
+      return { id: id, onFloor: relicsOnFloor() };
+    });
+    await goRoom(8, "normal");
+    const afterLeave = await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      const { relicsOnFloor } = await import("/src/drop.js");
+      return { relics: Object.keys(game.relics), onFloor: relicsOnFloor() };
+    });
+    check("바닥의 유물을 줍지 않고 방을 나가면 놓침(얻지 못하고 바닥에서도 사라짐)", leftBehind.onFloor === 1 && afterLeave.onFloor === 0 && afterLeave.relics.length === 2 && afterLeave.relics.indexOf(leftBehind.id) === -1,
+      { left: leftBehind, after: afterLeave });
     const chanceCheck = await page.evaluate(async function () {
       const { CONFIG } = await import("/src/config.js");
       return { elite: CONFIG.rooms.eliteRelicChance, altar: CONFIG.altar.outcomes.filter(function (o) { return o.kind === "relic"; })[0].chance,
@@ -758,6 +774,17 @@ async function main() {
     await page.waitForTimeout(300);
     const timeBeforeDiscard = (await state()).time;
     await page.locator("#stDiscard").click();
+    await page.waitForTimeout(300);
+    s = await state();
+    check("버리기를 누르면 바로 버리지 않고 한 번 더 물음(버립니다 / 취소)", s.storePerks.length === 5 && s.storeText.indexOf("정말 버릴까요?") !== -1 && s.storeText.indexOf("버립니다취소") !== -1, s.storePerks);
+    await shoot("store_discard_confirm");
+    await page.locator("#stDiscardNo").click();
+    await page.waitForTimeout(200);
+    s = await state();
+    check("취소를 누르면 그대로(버리기 버튼으로 돌아옴)", s.storePerks.length === 5 && s.storeText.indexOf("정말 버릴까요?") === -1 && s.storeText.indexOf("버리기무료") !== -1, s.storePerks);
+    await page.locator("#stDiscard").click();
+    await page.waitForTimeout(200);
+    await page.locator("#stDiscardYes").click();
     await page.waitForTimeout(300);
     s = await state();
     const afterDiscard = await page.evaluate(async function () { const { game } = await import("/src/state.js"); const { familyCount } = await import("/src/perk.js"); return { sharpen: JSON.parse(JSON.stringify(game.perks.sharpen)), heavy: familyCount("heavy") }; });

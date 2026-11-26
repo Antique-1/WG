@@ -37,7 +37,8 @@ for (const orb of ORBS) {
 
 // 바닥에 떨어진 유물(디렉터, 2026-11-27. B-2단계): 엘리트가 낮은 확률로 떨어뜨립니다(CONFIG.rooms.eliteRelicChance).
 // 구슬과 달리 빨려 오지 않습니다: 죽은 자리에서 튀어나와 멈춘 뒤 제자리에서 돌고, 플레이어가 다가가면 얻습니다(perk.js의 takeRelic).
-// 줍지 않고 방을 나가도 얻은 것으로 칩니다(collectAllDrops). 방을 끝내는 차례(floor.js의 구슬 받기)는 유물을 기다리지 않습니다.
+// **줍지 않고 방을 나가면 놓칩니다**(디렉터, 2026-11-27: 처음에는 방을 나갈 때 얻어 줬습니다). 방을 끝내는 차례(floor.js의 구슬 받기)는 유물을 기다리지 않습니다.
+// 떨어진 것을 모르고 지나치지 않게 floor.js가 엘리트를 잡은 순간의 알림에 적어 줍니다
 // 임시 도형: 금색 상자(보상의 신호색. 구슬과 구분되게 크고 네모납니다). 값은 CONFIG.relics.drop
 const relicCfg = CONFIG.relics.drop;
 const relicGeometry = new THREE.BoxGeometry(relicCfg.size, relicCfg.size, relicCfg.size);
@@ -163,10 +164,11 @@ export function dropsLeft() {
 }
 
 // 떠 있는 구슬을 지금 전부 줍습니다. 방을 떠날 때와 탑을 끝낼 때 호출합니다.
-// 날아오는 도중에 방이 바뀌어도(개발자 모드의 층 이동, 탑 건너뛰기) 얻은 것을 잃지 않게 하기 위해서입니다
+// 날아오는 도중에 방이 바뀌어도(개발자 모드의 층 이동, 탑 건너뛰기) 얻은 것을 잃지 않게 하기 위해서입니다.
+// **바닥의 유물은 줍지 않습니다**: 다가가서 줍지 않고 방을 나가면 놓칩니다(디렉터, 2026-11-27). 여기서는 치우기만 합니다
 export function collectAllDrops() {
   while (pieces.length > 0) collect(pieces[0]);
-  while (relicPieces.length > 0) collectRelic(relicPieces[0]);   // 줍지 않은 유물도 방을 나갈 때 얻습니다
+  while (relicPieces.length > 0) scene.remove(relicPieces.pop().mesh);
 }
 
 // 매 프레임 호출: 구슬을 움직이고, 플레이어에게 닿은 구슬을 줍습니다. 바닥의 유물은 다가오면 얻습니다

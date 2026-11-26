@@ -274,7 +274,7 @@ table(["사는 것", "값", "규칙", "config.js의 이름"], [
   ["등급 올리기", shopPrices.upgrade + "초", "가진 퍼크 하나를 한 단계. 신화가 끝", "`workshop.prices.upgrade`"],
   ["교체", shopPrices.swap + "초", "가진 퍼크 하나를 버리고 같은 계열의 다른 퍼크 3택(그 퍼크 자신은 나오지 않는다)", "`workshop.prices.swap`"],
   ["리롤", shopPrices.reroll + "초", "정비소의 3택(뽑기, 교체)에서 3장을 다시 뽑는다. 횟수 제한 없음", "`workshop.prices.reroll`"],
-  ["버리기", shopPrices.discard > 0 ? shopPrices.discard + "초" : "무료", "가진 퍼크 하나를 없앤다. 세트 진행도도 줄어든다", "`workshop.prices.discard`"],
+  ["버리기", shopPrices.discard > 0 ? shopPrices.discard + "초" : "무료", "가진 퍼크 하나를 없앤다. 세트 진행도도 줄어든다. 되돌릴 수 없어서 한 번 더 묻는다", "`workshop.prices.discard`"],
   ["유물", "유물마다(아래 표)", "가지지 않은 것 가운데 무작위 " + CONFIG.workshop.relicSlots + "개를 진열. 산 칸은 비고 진열을 다시 뽑지 않는다", "`workshop.relicSlots`, `relics.list`의 `price`"],
 ]);
 add();
@@ -287,7 +287,7 @@ table(["이름", "효과", "정비소의 값", "id"], CONFIG.relics.list.map(fun
 }));
 add();
 table(["얻는 곳", "확률 / 값", "config.js의 이름"], [
-  ["엘리트를 잡았을 때", num(CONFIG.rooms.eliteRelicChance * 100, 0) + "%(가지지 않은 것 가운데 무작위. 바닥에 떨어지고 다가가면 얻는다)", "`rooms.eliteRelicChance`"],
+  ["엘리트를 잡았을 때", num(CONFIG.rooms.eliteRelicChance * 100, 0) + "%(가지지 않은 것 가운데 무작위. 바닥에 떨어지고 다가가면 얻는다. 줍지 않고 방을 나가면 놓친다)", "`rooms.eliteRelicChance`"],
   ["침식 제단", num(altarRelicChance * 100, 0) + "%(5번의 표)", "`altar.outcomes`의 `kind: \"relic\"`"],
   ["정비소의 상점", "유물마다의 값(시간)", "`relics.list`의 `price`"],
 ]);

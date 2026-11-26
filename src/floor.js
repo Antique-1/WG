@@ -5,7 +5,7 @@ import { buildRoom, openDoors } from "./room.js";
 import { player } from "./player.js";
 import { spawnRoomEnemies, clearEnemies, getDangerTier } from "./enemy.js";
 import { startRoomLog, markRoomCleared, noteRoomPick } from "./runlog.js";
-import { collectAllDrops, dropsLeft } from "./drop.js";
+import { collectAllDrops, dropsLeft, relicsOnFloor } from "./drop.js";
 import { placeCenterObject, clearCenterObject, centerObjectKind, touchedAltar, blockByChest, finishChest } from "./chest.js";
 import { openAltar } from "./altar.js";
 import { openPerkReward } from "./perkpick.js";
@@ -137,7 +137,8 @@ export function updateFloor(dt) {
   // 0) 엘리트 전투 방에서 엘리트를 잡은 순간: 알림만 띄웁니다(한 방에 한 번). 보상(경험치, 엘리트 3택)은 따로 옵니다
   if (game.roomKind === "elite" && !game.eliteDown && !enemies.some(function (e) { return e.kind === "elite"; })) {
     game.eliteDown = true;
-    showToast("엘리트 처치!");
+    // 유물이 떨어졌으면 같이 알립니다: 유물은 빨려 오지 않고, 줍지 않고 방을 나가면 놓칩니다(디렉터, 2026-11-27)
+    showToast(relicsOnFloor() > 0 ? "엘리트 처치! 유물이 떨어졌습니다 · 방을 나가기 전에 주우세요" : "엘리트 처치!");
   }
 
   // 1) 방의 할 일을 끝낸 순간
