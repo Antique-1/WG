@@ -6,7 +6,7 @@
 //   node tools/capture-hud.mjs after    → hud_<장면>_after.png
 // 장면
 //   farm_start                        방에 들어선 순간: 문이 닫혀 있고 문 옆의 화로가 꺼져 있습니다
-//   farm_blue, farm_teal, farm_green  탑의 세 바이옴: 가방에 재화가 들어 있고 문이 열려 있습니다(문 안의 방 종류 아이콘, 문 뒤 방의 색으로 켜진 화로)
+//   farm_blue, farm_teal, farm_green  탑의 세 바이옴: 경험치 막대가 조금 차 있고 문이 열려 있습니다(문 안의 방 종류 아이콘, 문 뒤 방의 색으로 켜진 화로)
 //   danger                            남은 시간이 위기(30초 이하)이고 방금 맞은 순간(시계의 피격 연출)
 //   boss                              보스전(보스 체력 막대)
 //   lobby                             로비(왼쪽 아래의 선택지 목록과 툴팁, 위쪽의 다음 목적지)
@@ -53,14 +53,14 @@ try {
     console.log("저장:", path.relative(ROOT, file));
   };
 
-  // 탑의 방 하나를 그 층으로 열고, 가방에 재화를 넣고, 몹을 치워 문을 엽니다
+  // 탑의 방 하나를 그 층으로 열고, 경험치를 조금 넣고(레벨이 오르지 않을 만큼: 오르면 방이 끝날 때 3택 창이 떠서 HUD를 가립니다), 몹을 치워 문을 엽니다
   const farm = async function (floor, keepEnemies) {
     await page.evaluate(async function (args) {
       const { game, room } = await import("/src/state.js");
       const { startRun } = await import("/src/run.js");
       const { startFloor } = await import("/src/floor.js");
       const { clearEnemies } = await import("/src/enemy.js");
-      const { addLoot } = await import("/src/progress.js");
+      const { addXp } = await import("/src/progress.js");
       const { setDoorKinds } = await import("/src/room.js");
       const { player } = await import("/src/player.js");
       const { mouse } = await import("/src/input.js");
@@ -76,12 +76,11 @@ try {
       mouse.ndc.set(0, 0);
       if (args.first) {
         const at = player.position;
-        for (let i = 0; i < 12; i++) addLoot(1, "copper", at);
-        for (let i = 0; i < 3; i++) addLoot(10, "silver", at);
-        addLoot(50, "gold", at);
+        for (let i = 0; i < 12; i++) addXp(1, "small", at);
+        for (let i = 0; i < 3; i++) addXp(5, "mid", at);
       }
     }, { floor: floor, first: floor === 1, keepEnemies: keepEnemies === true });
-    await page.waitForTimeout(keepEnemies ? 500 : 3200);   // 문이 열리고, 가방으로 날아가는 아이콘이 다 들어갈 때까지
+    await page.waitForTimeout(keepEnemies ? 500 : 3200);   // 문이 열리고, 경험치 막대로 날아가는 아이콘이 다 들어갈 때까지
   };
   // 방에 들어선 순간: 몹이 남아 있어서 문이 닫혀 있고, 문 옆의 화로는 꺼져 있고, 방 종류 아이콘도 아직 없습니다
   await farm(1, true);

@@ -66,7 +66,7 @@ function clockHtml(share, text) {
     "</svg><div class='time'>" + text + "</div></div>";
 }
 
-// 재화의 임시 아이콘(슬롯에 넣어 볼 것). 정보색 토큰을 씁니다
+// 슬롯에 넣어 볼 임시 아이콘. 색은 토큰으로 줍니다(재화의 정보색 토큰은 2026-11-27에 재화와 같이 없앴습니다)
 function coinSvg(varName) {
   return "<svg viewBox='0 0 24 24'><rect x='4' y='4' width='16' height='16' fill='var(" + varName + ")'/><rect x='8' y='8' width='8' height='8' fill='none' stroke='#000' stroke-opacity='0.3' stroke-width='1.6'/></svg>";
 }
@@ -101,9 +101,9 @@ body += "<section class='half'><h2>버튼 (기본 / 호버 / 누름 / 비활성)
 // 슬롯, 키캡
 body += "<section class='half'><h2>슬롯 (틈은 가장 어두운 색, 빈 칸은 네모 안의 네모)</h2><div class='row'>" +
   "<div class='uk-slots' style='grid-template-columns:repeat(3, auto)'>" +
-  "<div class='uk-slot'>" + coinSvg("--ui-coin-copper") + "<span class='uk-count'>12</span></div>" +
-  "<div class='uk-slot'>" + coinSvg("--ui-coin-silver") + "<span class='uk-count'>3</span></div>" +
-  "<div class='uk-slot is-glow'>" + coinSvg("--ui-coin-gold") + "<span class='uk-count'>1</span></div>" +
+  "<div class='uk-slot'>" + coinSvg("--ui-dim") + "<span class='uk-count'>12</span></div>" +
+  "<div class='uk-slot'>" + coinSvg("--ui-ink") + "<span class='uk-count'>3</span></div>" +
+  "<div class='uk-slot is-glow'>" + coinSvg("--ui-reward") + "<span class='uk-count'>1</span></div>" +
   "<div class='uk-slot empty'></div><div class='uk-slot empty'></div><div class='uk-slot empty'></div></div>" +
   "<span class='uk-text dim'>셋째 칸: 획득한 순간(테두리에 발광선)</span></div></section>";
 // 꼬리표

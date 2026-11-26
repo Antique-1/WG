@@ -17,7 +17,7 @@ import { CONFIG } from "../config.js";
 //   gap        슬롯 사이의 틈 = shadowColor × 0.7(타일의 줄눈과 같은 색. 가장 어두운 색)
 //   hole       빈 슬롯의 네모 = panel보다 한 단계 어두운 색
 //   trim       시계의 판과 눈금 = 바이옴의 trim
-// 고정 항목(바이옴과 관계없음): 신호색, 등급색 넷, 정보색(문의 방 종류, 재화), 글자색, 글자의 외곽선.
+// 고정 항목(바이옴과 관계없음): 신호색, 등급색 넷, 정보색(문의 방 종류. 재화의 색은 2026-11-27에 재화와 같이 없앴습니다), 글자색, 글자의 외곽선.
 //   순백(#ffffff)은 피격 연출 전용이라 따로 둡니다(hit). 글자와 선에는 쓰지 않습니다
 //
 // 곱하는 방법은 맵과 같습니다: 돌의 색(panel, line 등)은 화면에 보이는 값(sRGB)에 곱하고(roomart.js의 shade),
@@ -119,7 +119,6 @@ export function fixedTokens() {
   };
   CONFIG.grades.forEach(function (grade, index) { result["grade" + index] = grade.css; });        // 등급색 넷(일반, 레어, 전설, 신화)
   for (const kind in colors.roomType) result["door-" + kind] = hex(colors.roomType[kind]);       // 정보색: 문의 방 종류
-  for (const coin of CONFIG.loot.coins) result["coin-" + coin.id] = hex(coin.color);              // 정보색: 재화(동, 은, 금)
   return result;
 }
 

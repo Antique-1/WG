@@ -1,11 +1,13 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
 import { getStat, setValue } from "./perk.js";
+import { xpToNext } from "./xp.js";
+import { noteRoomXp } from "./runlog.js";
 
 // ─────────────────────────────────────────────
-// 캐릭터의 지금 수치(공격력, 공격 간격·거리·각도, 이동 속도, 구르기)와 환금 아이템
+// 캐릭터의 지금 수치(공격력, 공격 간격·거리·각도, 이동 속도, 구르기)와 경험치 얻기
 // 캐릭터는 퍼크로만 강해집니다(디렉터, 2026-11-24: 레벨, 무기 단계, 무기 강화석을 없앴습니다. 성장 통로는 퍼크 하나).
-// 퍼크는 탑을 오르며 전투 방을 깰 때마다 하나씩, 그리고 정비소의 상인에게서 돈으로 얻습니다.
+// 퍼크는 탑을 오르며 레벨이 오를 때와 엘리트 방을 끝낼 때, 그리고 정비소의 상인에게서 시간으로 얻습니다. 레벨 자체는 능력치를 올리지 않습니다.
 //
 // 수치는 "기본값(CONFIG) × 퍼크의 효과(perk.js의 getStat)"로 그때그때 계산합니다.
 // 계산한 값을 따로 저장해 두지 않으므로, 퍼크가 늘거나 조건이 바뀌면 바로 반영됩니다
@@ -76,27 +78,21 @@ export function getChestHits() {
   return getCharacter().chestHits;
 }
 
-// ── 환금 아이템 ──
+// ── 경험치 ──
 
-// floor층의 기준 값. 황금 상자와 침식 제단이 "기준 값의 몇 배"로 받을 총액을 정할 때 씁니다(재화 한 개의 값이 아닙니다. 재화의 값은 coins.js).
-// 층이 오를수록 CONFIG.loot.growth배씩 커지고 조금씩 무작위로 흔들립니다
-export function lootValueAt(floor) {
-  const base = CONFIG.loot.baseValue * Math.pow(CONFIG.loot.growth, floor - 1);
-  const wobble = 1 + (Math.random() * 2 - 1) * CONFIG.loot.variance;
-  return Math.round(base * wobble);
-}
-
-// 환금 재화 하나를 얻습니다. 개수와 값은 이 순간에 바로 더합니다.
-//   value     그 재화 한 개의 값(CONFIG.loot.coins의 value)
-//   kind      재화의 id("copper", "silver", "gold"). 가방의 어느 칸에 셀지를 정합니다
-//   position  얻은 자리(세계 좌표 { x, y, z }). 가방으로 날아가는 연출의 출발점입니다
-// 연출은 여기서 만들지 않고 "주웠다"는 알림만 game.lootPickups에 적어 둡니다. 그리는 것은 lootbag.js가 합니다(로직과 연출을 나눔)
-export function addLoot(value, kind, position) {
-  game.lootCount += 1;
-  game.lootValue += value;
-  game.lootKinds[kind] = (game.lootKinds[kind] || 0) + 1;
-  game.lootPickups.push({
-    kind: kind, value: value,
-    x: position ? position.x : 0, y: position ? position.y : 0, z: position ? position.z : 0,
-  });
+// 경험치 구슬 하나를 얻습니다(디렉터, 2026-11-27. 그전의 addLoot 자리). 경험치와 레벨은 이 순간에 바로 오릅니다.
+//   value     그 구슬의 경험치(CONFIG.xp.orbs의 value)
+//   kind      구슬의 id("small", "mid", "big"). 날아가는 아이콘의 크기를 정합니다. 개발자 모드처럼 구슬 없이 더할 때는 null
+//   position  얻은 자리(세계 좌표 { x, y, z }). 경험치 막대로 날아가는 연출의 출발점입니다
+// 레벨이 올라도 여기서는 아무 일도 일어나지 않습니다: 방을 끝냈을 때 floor.js가 game.level - game.levelPaid만큼 퍼크 3택을 띄웁니다.
+// 연출은 여기서 만들지 않고 "주웠다"는 알림만 game.xpPickups에 적어 둡니다. 그리는 것은 xpbar.js가 합니다(로직과 연출을 나눔)
+export function addXp(value, kind, position) {
+  game.xpTotal += value;
+  game.xp += value;
+  while (game.xp >= xpToNext(game.level)) {
+    game.xp -= xpToNext(game.level);
+    game.level += 1;
+  }
+  noteRoomXp(value);   // 확인용 판 기록(방마다 얻은 경험치)
+  if (kind && position) game.xpPickups.push({ kind: kind, value: value, x: position.x, y: position.y, z: position.z });
 }

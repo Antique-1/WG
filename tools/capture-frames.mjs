@@ -245,7 +245,7 @@ async function main() {
         if (args.pattern) CONFIG.env.biomes[CONFIG.lobby.biome].edgePattern = args.pattern;
         game.phase = "lobby";
         game.lobbyStage = args.stage;
-        game.exchanged = false;
+        game.gateUnsealed = false;
         game.paused = true;
         openLobby({ onExit: function () {} });
         unsealMainGate(true);   // 정비소: 대문의 봉인 해제를 연출 없이 바로(시작 로비면 아무 일도 없습니다)

@@ -7,7 +7,7 @@ import { showToast } from "./toast.js";
 import { toggleReadability, updateDebugView } from "./debugview.js";
 import { refreshHudLayout } from "./hudlayout.js";
 import { updateClock } from "./clock.js";
-import { updateLootBag } from "./lootbag.js";
+import { updateXpBar } from "./xpbar.js";
 import { updateEdgeArrows } from "./edgearrows.js";
 import { updatePlayerGlow } from "./playerglow.js";
 import { tickRunLog } from "./runlog.js";
@@ -29,7 +29,6 @@ import { updateFloor } from "./floor.js";
 import { updateLobby, interactLobby } from "./lobby.js";
 import { newRun, updateRun, updateTransition } from "./run.js";
 import { initDevMode } from "./devmode.js";
-import { updateTally } from "./tally.js";
 import { updateIgnite } from "./ui/ignite.js";
 
 // ─────────────────────────────────────────────
@@ -46,14 +45,15 @@ import { updateIgnite } from "./ui/ignite.js";
 //   state.js    게임 상태 데이터 (game, room, enemies)
 //   toast.js    알림 문구 띄우기
 //   timer.js    침식 타이머 (시간 감소, 0이 되면 알림)
+//   xp.js       경험치와 레벨의 계산 (구슬 굴리기, 총량을 구슬로 바꾸기, 레벨 곡선)
+//   runlog.js   확인용 판 기록 (방마다의 시간, 얻은 경험치, 고른 퍼크)
 //   perk.js     퍼크 (조건 × 효과 계산, 뽑기)
-//   progress.js 캐릭터의 지금 수치(공격력, 공격 간격 등), 환금 아이템
+//   progress.js 캐릭터의 지금 수치(공격력, 공격 간격 등), 경험치 얻기
 //   reward.js   방 종류 뽑기
 //   hud.js      화면 글자 표시, 결과 화면
-//   hudlayout.js HUD 요소의 자리와 크기, 영역(시계 자리 = 화살표 금지 구역, 가방 자리), 디버그 선
+//   hudlayout.js HUD 요소의 자리와 크기, 영역(시계 자리 = 화살표 금지 구역, 경험치 막대 자리), 디버그 선
 //   clock.js    위쪽 가운데의 원형 시계(침식 타이머, 층수, 맞았을 때의 연출)
-//   bag.js      가방 위젯(칸이 격자로 놓인 가방 그림. 여러 화면에서 다시 쓰는 부품)
-//   lootbag.js  파밍 HUD의 가방(종류별 개수, 주운 것이 가방으로 날아가는 연출, 가림 페이드)
+//   xpbar.js    오른쪽 아래의 경험치 막대(레벨 숫자, 주운 구슬이 막대로 날아가는 연출, 레벨업 점등, 가림 페이드)
 //   perklist.js 왼쪽 아래의 퍼크 목록(계열별 세트 진행도, 아이콘 설명). 로비, 탑, 보스전 어디서나 보입니다
 //   hints.js    탑 1층에서만 나오는 왼쪽 아래의 조작 안내 목록(키캡 + 동사, 누르면 눌림 연출). input.js 다음에 옵니다
 //   tempart.js  임시 그림 (타일 무늬, 가운데 문양. 모델·그림 파일이 없을 때 대신 씀)
@@ -64,13 +64,13 @@ import { updateIgnite } from "./ui/ignite.js";
 //   input.js    키보드·마우스 상태
 //   player.js   플레이어 이동·조준·구르기·피격
 //   enemy.js    적 생성과 행동
-//   drop.js     환금 조각 (몹이 죽으면 튀어나와 플레이어에게 빨려 옴)
+//   drop.js     경험치 구슬 (몹이 죽으면 튀어나와 플레이어에게 빨려 옴)
 //   chest.js    방 가운데의 황금 상자(공격해서 엶)·침식 상점 물체
 //   combat.js   플레이어 공격 판정 (적, 황금 상자)
 //   altar.js    침식 제단 창 (침식 시간을 한 번 바치고 무작위 보상)
-//   perkpick.js 퍼크 3택 창 (카드 3장 가운데 하나. 탑의 전투 방 보상과 정비소의 상인이 같이 씁니다)
-//   floor.js    층 시작·클리어·퍼크 보상·다음 층
-//   shop.js     정비소의 상인 창 (선택지 3개 중 하나를 돈을 내고 고르기)
+//   perkpick.js 퍼크 3택 창 (카드 3장 가운데 하나. 탑의 레벨업·엘리트 3택과 정비소의 상인이 같이 씁니다)
+//   floor.js    층 시작·방의 할 일·구슬 받기·퍼크 3택·다음 층
+//   shop.js     정비소의 상인 창 (선택지 3개 중 하나를 시간을 내고 고르기)
 //   record.js   기록과 캐릭터 해금 저장 (localStorage)
 //   character.js 캐릭터 교체 창
 //   lobby.js    로비 맵 (걸어 다니는 공간. 시작 로비: 캐릭터 교체, 안내판 / 정비소: 상인, 허수아비. 위쪽의 대문으로 드나듭니다)
@@ -78,7 +78,8 @@ import { updateIgnite } from "./ui/ignite.js";
 // ─────────────────────────────────────────────
 
 // 게임이 흘러가는 중인지(싸우는 동안). 로비·정비소·결과 화면, 그리고 창(퍼크 3택, 침식 제단)이 열려 있는 동안에는 멈춰 있습니다.
-// 시계도 이 동안에만 흐릅니다(아래 frame의 updateTimer). 그래서 퍼크를 고르는 동안에는 시계가 멈춥니다
+// 시계도 이 동안에만 흐릅니다(아래 frame의 updateTimer). 그래서 퍼크를 고르는 동안에는 시계가 멈춥니다.
+// 방의 할 일을 끝내고 구슬이 들어오기를 기다리는 동안(game.settling)에도 시계는 멈춥니다(게임은 흘러갑니다. floor.js)
 function isPlaying() {
   return (game.phase === "farming" || game.phase === "boss") && !game.paused;
 }
@@ -112,7 +113,7 @@ window.addEventListener("keydown", function (e) {
     const fixed = cycleDangerTier();
     showToast("위험도 단계: " + (fixed === null ? "자동(지금 " + getDangerTier() + "단계)" : fixed + "단계로 고정"));
   }
-  // 디버그: G 키로 가독성 확인용 물체(몹 종류별 하나씩, 환금 조각, 황금 상자, 공격 범위 표시)를 가장 밝은 타일에 놓거나 치웁니다
+  // 디버그: G 키로 가독성 확인용 물체(몹 종류별 하나씩, 경험치 구슬, 황금 상자, 공격 범위 표시)를 가장 밝은 타일에 놓거나 치웁니다
   if (e.code === "KeyG" && !e.repeat && isPlaying()) {
     showToast(toggleReadability() ? "가독성 확인용 물체를 놓았습니다 (G: 치우기)" : "가독성 확인용 물체를 치웠습니다");
   }
@@ -145,10 +146,13 @@ function frame() {
     updateDrops(dt);
     // 아래 세 줄은 도중에 단계가 바뀔 수 있습니다(예: 맞아서 시계가 0이 되면 판 실패, 마지막 층의 문에 닿으면 정비소로).
     // 각 함수가 자기 단계가 아니면 아무것도 하지 않으므로 순서대로 불러도 안전합니다
-    if (game.phase === "farming") updateFloor();
+    if (game.phase === "farming") updateFloor(dt);
     updateRun();
-    updateTimer(dt);
-    tickRunLog(dt);   // 확인용 판 기록의 시간
+    // 방의 할 일을 끝내고 구슬이 들어오기를 기다리는 동안(game.settling)에는 시계를 멈춥니다: 구슬이 들어오는 연출 때문에 시간을 잃지 않게(floor.js)
+    if (!game.settling) {
+      updateTimer(dt);
+      tickRunLog(dt);   // 확인용 판 기록의 시간
+    }
   } else if (game.phase === "ending") {
     // 판 실패(시계 0)의 연출: 세계가 점점 느려지다 멈춥니다(게임 속도 = game.timeScale. run.js의 updateTransition이 줄입니다).
     // 탑에서든 보스 방에서든 같습니다. 시계는 이 단계에서 흐르지 않고(timer.js), 공격과 층 진행은 하지 않습니다
@@ -181,14 +185,13 @@ function frame() {
   game.shake = Math.max(0, game.shake - rawDt * 2.5);
   // 카메라: 캐릭터를 부드럽게 따라가고, 마우스가 가리키는 쪽으로 화면을 조금 밀어 줍니다
   followTarget(player.position, game.shake, rawDt, mouse.ndc);
-  refreshHudLayout();        // HUD의 영역을 다시 잽니다(시계 자리 = 화살표 금지 구역, 가방 자리). 아래 세 줄이 그 값을 씁니다
+  refreshHudLayout();        // HUD의 영역을 다시 잽니다(시계 자리 = 화살표 금지 구역, 경험치 막대 자리). 아래 줄들이 그 값을 씁니다
   updateEdgeArrows();        // 화면 밖의 몹과 열린 문의 방향 화살표(카메라가 자리를 잡은 뒤에 계산합니다)
   updateDamageText(rawDt);   // 데미지 숫자(히트 스톱 중에도 떠오르게 실제 시간으로)
 
-  updateTally(rawDt);        // 정비소에 들어설 때의 결산 연출(가방의 재화가 돈으로. 화면의 "가진 돈"을 정하므로 HUD보다 먼저)
   updateHud(rawDt);
   updateClock(rawDt);        // 위쪽 가운데의 원형 시계(침식 타이머)
-  updateLootBag(rawDt, player.position);   // 오른쪽 아래의 가방: 주운 것이 날아가는 연출, 캐릭터나 몹이 뒤에 오면 흐리게
+  updateXpBar(rawDt, player.position);     // 오른쪽 아래의 경험치 막대: 주운 구슬이 날아가는 연출, 레벨업 점등, 캐릭터나 몹이 뒤에 오면 흐리게
   updateHints(rawDt, player.position);     // 왼쪽 아래: 탑 1층에서만 조작 안내(퍼크 목록 위에 쌓입니다)
   updatePerkList(rawDt, player.position);  // 왼쪽 아래: 퍼크 목록(로비, 탑, 보스전 어디서나)
   renderFrame();   // 장면을 그리고 블룸·비네트를 입혀 화면에 내보냅니다(postfx.js)

@@ -8,17 +8,20 @@ import { CONFIG } from "./config.js";
 // 저장하는 것 (캐릭터가 강해지는 것은 없습니다. 판 사이에 이어지는 성장은 두지 않습니다)
 //   characters  캐릭터별 기록. { sword: { runs 판 수, clears 보스 처치 수, bestFloor 최고 층, bestBossDamagePct 보스에게 준 최대 피해,
 //               eroded 탑에서 시계가 0이 되어 실패한 판 수, bossFails 보스 방에서 시계가 0이 되어 실패한 판 수,
-//               bestTimeLeft 보스를 잡았을 때 남은 시간의 최고값(초),
-//               lastRun 마지막 판 { win 클리어 여부, floor 도달한 층, timeLeft 끝났을 때 남은 시간(초), failedIn 실패한 곳("tower" / "boss" / null) } }, ... }
+//               bestTimeLeft 보스를 잡았을 때 남은 시간의 최고값(초), bestLevel 한 판에 오른 최고 레벨(2026-11-27),
+//               lastRun 마지막 판 { win 클리어 여부, floor 도달한 층, timeLeft 끝났을 때 남은 시간(초), failedIn 실패한 곳("tower" / "boss" / null),
+//                                  level 레벨, perkPicks 고른 퍼크 수(레벨업 + 엘리트 + 상인) } }, ... }
 //   unlocked    캐릭터별 해금 여부. { sword: true, spear: false, ... }
 //   selected    마지막으로 고른 캐릭터 (다음에 켰을 때 기본으로 가리킴)
 // 2026-11-24(구조 변경): 귀환 계단이 없어져서 귀환 기록(returns, lastRun의 boss / returned / returnFloor / returnTime)을 뺐습니다.
 //   저장 이름(KEY)은 그대로 두었습니다: 옛 기록에 남아 있는 그 항목들은 읽지 않을 뿐이고, 판 수와 최고 기록은 이어집니다
+// 2026-11-27(B-1단계): 재화와 돈을 없애고 경험치와 레벨을 넣으면서 레벨(bestLevel, lastRun.level)과 고른 퍼크 수(lastRun.perkPicks)를 더했습니다.
+//   돈에 관한 항목은 원래 저장하지 않았습니다(판이 끝나면 사라지는 값이라). 옛 기록에는 새 항목이 없어서 0으로 읽힙니다
 // ─────────────────────────────────────────────
 const KEY = "tower-test-records-v2";   // 저장 형식이 바뀌면 이름을 바꿔서 옛 기록과 섞이지 않게 합니다
 
 function emptyCharacterRecord() {
-  return { runs: 0, clears: 0, bestFloor: 0, bestBossDamagePct: 0, eroded: 0, bossFails: 0, bestTimeLeft: 0, lastRun: null };
+  return { runs: 0, clears: 0, bestFloor: 0, bestBossDamagePct: 0, eroded: 0, bossFails: 0, bestTimeLeft: 0, bestLevel: 0, lastRun: null };
 }
 
 // 저장된 기록을 읽습니다. 저장된 것이 없거나 일부가 빠져 있어도 빈 값으로 채워서 온전한 모양으로 돌려줍니다
@@ -73,12 +76,16 @@ export function saveRun(result) {
   if (result.win) mine.clears += 1;
   mine.bestFloor = Math.max(mine.bestFloor, result.floor);
   mine.bestBossDamagePct = Math.max(mine.bestBossDamagePct, result.bossDamagePct);
+  mine.bestLevel = Math.max(mine.bestLevel, result.level || 0);
   // 실패한 판: 탑에서 침식된 판과 보스 방에서 침식된 판을 따로 셉니다. 보스를 잡은 판은 남은 시간의 최고값을 남깁니다
   if (!result.win && result.failedIn === "tower") mine.eroded += 1;
   if (!result.win && result.failedIn === "boss") mine.bossFails += 1;
   if (result.win) mine.bestTimeLeft = Math.max(mine.bestTimeLeft, Math.floor(result.timeLeft));
-  // 마지막 판: 클리어 여부, 도달한 층, 끝났을 때 남은 시간(디렉터, 2026-11-24)
-  mine.lastRun = { win: result.win === true, floor: result.floor, timeLeft: Math.floor(result.timeLeft), failedIn: result.failedIn || null };
+  // 마지막 판: 클리어 여부, 도달한 층, 끝났을 때 남은 시간(디렉터, 2026-11-24), 레벨과 고른 퍼크 수(2026-11-27)
+  mine.lastRun = {
+    win: result.win === true, floor: result.floor, timeLeft: Math.floor(result.timeLeft), failedIn: result.failedIn || null,
+    level: result.level || 0, perkPicks: result.perkPicks || 0,
+  };
 
   // 해금 확인. 조건은 { stat, value }이고, 결과의 그 항목이 value 이상이면 해금입니다.
   // 예: { stat: "floor", value: 10 } → 이번 판에 10층 이상 도달했으면 해금

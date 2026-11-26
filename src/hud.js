@@ -8,7 +8,7 @@ import { hudShown } from "./hudlayout.js";
 // updateHud는 메인 루프가 매 프레임 호출합니다. 게임 상태를 읽어서 그대로 그리기만 하므로,
 // 다른 파일은 값을 바꾼 뒤 "화면을 갱신하라"고 따로 알릴 필요가 없습니다.
 // (퍼크 3택 창과 상인 창은 버튼이 있어서 perkpick.js와 shop.js가 따로 맡습니다)
-// 층과 침식 타이머는 위쪽 가운데의 시계(clock.js), 환금 아이템은 오른쪽 아래의 가방(lootbag.js)이 맡습니다(2026-11-20).
+// 층과 침식 타이머는 위쪽 가운데의 시계(clock.js), 경험치와 레벨은 오른쪽 아래의 경험치 막대(xpbar.js)가 맡습니다.
 // 요소들의 자리와 크기는 hudlayout.js와 index.html의 스타일에 있습니다
 // ─────────────────────────────────────────────
 const el = {
@@ -37,17 +37,17 @@ let walletHtml = "";   // 지갑에 지금 적혀 있는 글(바뀔 때만 화�
 export function updateHud(rawDt) {
   const inBoss = game.phase === "boss";
 
-  // (결산 연출 동안에는 아직 올리지 않은 돈 game.moneyHidden을 빼고 보여 줍니다. tally.js)
-  // 로비 맵의 지갑(오른쪽 아래): 가진 돈, 리롤권. 탑에서 가방이 있던 자리입니다(재화는 정비소에 들어설 때 돈이 됩니다)
-  const inLobby = game.phase === "lobby";
-  if (inLobby) {
-    const wallet = "<b>돈 " + (game.money - game.moneyHidden) + "</b><br><span>리롤권 " + game.rerollTickets + "장</span>";
+  // 정비소의 지갑(오른쪽 아래. 탑에서 경험치 막대가 있던 자리): 남은 시간(초). 화폐는 시간 하나입니다(디렉터, 2026-11-27):
+  // 여기서 쓰고 남은 시간으로 보스와 싸웁니다. 시작 로비에서는 쓸 곳이 없어서 보이지 않습니다(위쪽 가운데에 300초가 적혀 있습니다)
+  const inWorkshop = game.phase === "lobby" && game.lobbyStage === "after";
+  if (inWorkshop) {
+    const wallet = "<span>남은 시간</span><br><b>" + Math.floor(game.time) + "초</b>";
     if (wallet !== walletHtml) {
       walletHtml = wallet;
       el.wallet.innerHTML = wallet;
     }
   }
-  el.wallet.classList.toggle("show", inLobby);
+  el.wallet.classList.toggle("show", inWorkshop);
 
   // 남은 적(탑 안에서만. 보스전과 로비 맵에서는 숨깁니다). 디버그 표시라서 CONFIG.debugHud가 꺼져 있으면 나오지 않습니다
   const hideEnemies = inBoss || game.phase === "lobby" || !CONFIG.debugHud;
@@ -62,7 +62,7 @@ export function updateHud(rawDt) {
   el.buffLine.classList.toggle("hide", buffs.length === 0);
 
   // 장소의 이름과 다음 목적지(로비 맵에서만): 시계가 있던 위쪽 가운데에 "로비 · 탑 1층부터 · 300초" 또는 "정비소 · 다음: 보스 · 남은 시간 N초".
-  // 창(상인, 캐릭터 교체, 안내판)이 열려 있는 동안과 결산 연출 동안에는 창의 제목과 겹치므로 숨깁니다.
+  // 창(상인, 캐릭터 교체, 안내판)이 열려 있는 동안에는 창의 제목과 겹치므로 숨깁니다.
   // 시계는 로비 맵에서 멈춰 있으므로 이 숫자는 그곳에 있는 동안 바뀌지 않습니다
   const showGoal = hudShown("goal") && !game.paused;
   if (showGoal) setText(el.goal, CONFIG.lobby.goalTexts[game.lobbyStage].replace("{t}", Math.floor(game.time)));
@@ -99,12 +99,14 @@ export function showResult(result, saved) {
     lines.push('<span class="reason">침식됨</span> · 보스 방에서 시간이 다 됐습니다 (탑 ' + result.floor + " / " + maxFloor + "층 완료)");
     lines.push("보스 체력을 " + result.bossDamagePct + "% 깎았습니다 · 보스전을 남은 시간 " + result.towerTimeLeft + "초로 시작했습니다");
   } else {
-    // 탑에서 시계가 0: 정비소에 가지 못해 번 재화도 사라집니다
+    // 탑에서 시계가 0
     lines.push('<span class="reason">침식됨</span> · 탑 ' + result.floor + " / " + maxFloor + "층에서 시간이 다 됐습니다");
-    lines.push("보스: 도전 못 함 · 번 재화는 사라졌습니다");
+    lines.push("보스: 도전 못 함");
   }
   lines.push(character.name + " · 도달한 층 " + result.floor + " / " + maxFloor + " · 남은 시간 " + Math.floor(result.timeLeft) + "초 · 공격력 " + result.damage);
-  lines.push("퍼크 " + result.perkCount + "종(탑에서 고른 횟수 " + result.perkPicks + "번) · 무적 구르기로 피한 횟수 " + result.dodges + "번");
+  // 레벨과 고른 퍼크(2026-11-27): 레벨은 탑에서 모은 경험치로 오른 것이고, 퍼크는 레벨업 3택, 엘리트 3택, 정비소의 상인(시간)에게서 고른 것입니다
+  lines.push("레벨 " + result.level + " · 고른 퍼크 " + result.perkPicks + "번(레벨업 " + result.levelPicks + " · 엘리트 " + result.elitePicks + " · 상인 " + result.shopPicks + ") · 가진 퍼크 " + result.perkCount + "종");
+  lines.push("무적 구르기로 피한 횟수 " + result.dodges + "번");
   // 이번 판으로 새로 해금된 캐릭터가 있으면 알려 줍니다
   for (const id of saved.unlockedNow) {
     lines.push('<span class="unlock">새 캐릭터 해금: ' + CONFIG.characters[id].name + "</span>");
@@ -116,7 +118,7 @@ export function showResult(result, saved) {
   const record = saved.records.characters[result.character];
   setText(
     el.resultRecords,
-    character.name + " 기록: " + record.runs + "판 중 " + record.clears + "번 클리어 · 침식 탑 " + record.eroded + "번 / 보스 방 " + record.bossFails + "번 · 최고 " + record.bestFloor + "층 · 보스에게 준 최대 피해 " + record.bestBossDamagePct + "%"
+    character.name + " 기록: " + record.runs + "판 중 " + record.clears + "번 클리어 · 침식 탑 " + record.eroded + "번 / 보스 방 " + record.bossFails + "번 · 최고 " + record.bestFloor + "층 · 최고 레벨 " + record.bestLevel + " · 보스에게 준 최대 피해 " + record.bestBossDamagePct + "%"
   );
   el.result.classList.add("show");
 }

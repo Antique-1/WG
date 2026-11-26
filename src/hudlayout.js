@@ -13,7 +13,7 @@ import { applyUiTokens } from "./ui/tokens.js";
 //    단위는 vh(화면 높이의 1%)와 vmin(화면 짧은 변의 1%)이라 창 크기가 바뀌어도 브라우저가 알아서 다시 계산합니다
 // 2) 영역: 다른 파일이 HUD의 자리를 알아야 할 때 쓰는 사각형(hudRects). 매 프레임 refreshHudLayout이 다시 잽니다
 //      hudRects.clock  시계 + 층수. 화면 밖 화살표의 금지 구역(edgearrows.js)
-//      hudRects.bag    가방. 날아가는 아이콘의 도착점과 가림 페이드의 감지 영역(lootbag.js)
+//      hudRects.xp     경험치 막대(레벨 숫자까지). 가림 페이드의 감지 영역 / hudRects.xpBar 막대만. 날아가는 구슬 아이콘의 도착점(xpbar.js)
 //      hudRects.hints  왼쪽 아래의 조작 안내. 가림 페이드의 감지 영역(hints.js)
 //      hudRects.perks  왼쪽 아래의 퍼크 목록. 싸우는 동안의 가림 페이드의 감지 영역(perklist.js)
 // 3) 단계: 어느 게임 단계에 무엇이 보이는지를 표 하나(SHOWN_IN)에 모았습니다. HUD 파일들은 hudShown("이름")으로 묻습니다.
@@ -42,7 +42,11 @@ function applyVars() {
   set("--hintGap", vh(cfg.hints.rowGap));
   set("--perkText", vh(cfg.perkList.textSize));
   set("--perkIcon", vh(cfg.perkList.iconSize));
-  set("--bagTotal", vh(cfg.bag.totalSize));
+  set("--xpW", vh(cfg.xpBar.width));
+  set("--xpH", vh(cfg.xpBar.height));
+  set("--xpLevel", vh(cfg.xpBar.levelSize));
+  set("--xpGain", vh(cfg.xpBar.gainSize));
+  set("--xpText", vh(cfg.xpBar.textSize));
   // 시계의 색은 UI 토큰을 가리킵니다(CONFIG.hud.clock에 토큰의 이름이 적혀 있습니다. 예: "glow" → var(--ui-glow))
   set("--hudFill", "var(--ui-" + cfg.clock.fillColor + ")");
   set("--hudDanger", "var(--ui-" + cfg.clock.dangerColor + ")");
@@ -53,22 +57,19 @@ function applyVars() {
 applyVars();
 
 // 다른 파일이 읽는 HUD의 영역(화면의 픽셀 좌표 { left, top, right, bottom }). 화면에 없으면 null
-export const hudRects = { clock: null, bag: null, bagFade: null, hints: null, hintsFade: null, perks: null, perksFade: null };
+export const hudRects = { clock: null, xp: null, xpBar: null, xpFade: null, hints: null, hintsFade: null, perks: null, perksFade: null };
 
 // 어느 단계(game.phase)에 무엇이 보이는지. 단계가 바뀔 때의 나타남·사라짐은 각 파일이 CONFIG.hud.phaseFadeTime초에 걸쳐 처리합니다
 //   hints     조작 안내: 탑 1층에서만(디렉터, 2026-11-24. 그전에는 싸우는 내내). 퍼크 목록 바로 위에 쌓입니다
 //   perkList  퍼크 목록: 로비, 탑, 보스전 어디서나(디렉터, 2026-11-24: 탑을 오르며 퍼크를 얻으므로 등반 중에도 항상. 그전에는 로비에서만)
-//   bag       가방: 탑 안(과 판 실패의 연출 동안), 그리고 정비소에서 재화가 돈이 되기 전까지(game.exchanged. 결산 연출이 따로 가방을 보여 줍니다)
+//   xp        경험치 막대: 탑 안(과 판 실패의 연출 동안). 정비소와 보스전에는 없습니다(경험치는 탑에서만 얻습니다. 2026-11-27. 그전에는 가방)
 //   clock     시계(침식 타이머): 싸우는 동안. 로비 맵에서는 시계가 멈춰 있어서 숨깁니다
 //   goal      장소의 이름과 다음 목적지("로비 · 탑 1층부터" / "정비소 · 다음: 보스"): 로비 맵에서만. 시계가 있던 위쪽 가운데에 나옵니다
 // "ending"은 시계가 0이 되어 판이 실패했을 때의 짧은 연출 동안의 단계입니다(run.js)
 const SHOWN_IN = {
   hints: function () { return game.phase === "farming" && game.floor === 1; },
   perkList: function () { return game.phase === "lobby" || game.phase === "farming" || game.phase === "boss" || game.phase === "ending"; },
-  bag: function () {
-    return game.phase === "farming" || game.phase === "ending" ||
-      (game.phase === "lobby" && game.lobbyStage === "after" && !game.exchanged);
-  },
+  xp: function () { return game.phase === "farming" || (game.phase === "ending" && game.failedIn === "tower"); },
   clock: function () { return game.phase === "farming" || game.phase === "ending" || game.phase === "boss"; },
   goal: function () { return game.phase === "lobby"; },
 };
@@ -115,7 +116,8 @@ function rectOf(element) {
 }
 
 const clockArea = document.getElementById("clockArea");
-const bagArea = document.getElementById("bagArea");
+const xpArea = document.getElementById("xpArea");
+const xpBar = document.getElementById("xpBar");
 const hintList = document.getElementById("hintList");
 const perkList = document.getElementById("perkList");
 
@@ -123,7 +125,7 @@ const perkList = document.getElementById("perkList");
 // [요소의 id, 이름표]. 화면에 없는 요소(display: none)는 건너뜁니다
 const BOUND_TARGETS = [
   ["status", "상태"], ["clockArea", "시계 + 층수"], ["message", "문 안내"], ["toast", "알림"],
-  ["bossBar", "보스 체력"], ["bagArea", "가방"], ["hintList", "조작 안내"], ["perkList", "선택지 목록"], ["debugInfo", "디버그 표시"],
+  ["bossBar", "보스 체력"], ["xpArea", "경험치 막대"], ["hintList", "조작 안내"], ["perkList", "선택지 목록"], ["debugInfo", "디버그 표시"],
 ];
 const boundPool = [];
 
@@ -157,13 +159,13 @@ function drawBounds() {
       if (rect) drawBound(used++, rect, target[1], "");
     }
     if (hudRects.clock) drawBound(used++, hudRects.clock, "화살표 금지 구역", "zone");
-    if (hudRects.bagFade) drawBound(used++, hudRects.bagFade, "가림 감지 영역", "fade");
+    if (hudRects.xpFade) drawBound(used++, hudRects.xpFade, "가림 감지 영역", "fade");
     if (hudRects.hintsFade && hudShown("hints")) drawBound(used++, hudRects.hintsFade, "가림 감지 영역", "fade");
   }
   for (let i = used; i < boundPool.length; i++) boundPool[i].style.display = "none";
 }
 
-// 매 프레임 호출(메인 루프가 화살표와 가방보다 먼저 부릅니다): HUD의 영역을 다시 재고, 디버그 선을 그립니다
+// 매 프레임 호출(메인 루프가 화살표와 경험치 막대보다 먼저 부릅니다): HUD의 영역을 다시 재고, 디버그 선을 그립니다
 // UI 토큰(src/ui/tokens.js)을 화면에 넣습니다: 싸우는 동안은 farm(지금 바이옴. 바이옴이 바뀌면 따라갑니다), 로비 맵(시작 로비, 정비소)에서는 lobby(로비 팔레트).
 // 단계나 바이옴이 바뀔 때만 다시 넣습니다. HUD의 스타일(index.html)은 이 변수(--ui-…)만 씁니다
 let tokenKey = "";
@@ -178,10 +180,11 @@ function refreshUiTokens() {
 export function refreshHudLayout() {
   refreshUiTokens();
   hudRects.clock = rectOf(clockArea);
-  hudRects.bag = rectOf(bagArea);
+  hudRects.xp = rectOf(xpArea);
+  hudRects.xpBar = rectOf(xpBar);
   hudRects.hints = rectOf(hintList);
   // 가림 감지 영역: 그 요소보다 가로·세로로 fadeMargin 비율만큼씩 넓습니다
-  hudRects.bagFade = grow(hudRects.bag, cfg.bag.fadeMargin);
+  hudRects.xpFade = grow(hudRects.xp, cfg.xpBar.fadeMargin);
   hudRects.hintsFade = grow(hudRects.hints, cfg.hints.fadeMargin);
   hudRects.perks = rectOf(perkList);
   hudRects.perksFade = grow(hudRects.perks, cfg.perkList.fadeMargin);

@@ -17,7 +17,6 @@ import { player, applyCharacterLook } from "./player.js";
 import { spawnDummy, flashEnemy, removeEnemy, makeGapMark } from "./enemy.js";
 import { openShop, closeShop } from "./shop.js";
 import { openCharacterSelect, closeCharacterSelect } from "./character.js";
-import { startTally, cancelTally } from "./tally.js";
 
 // ─────────────────────────────────────────────
 // 로비 맵(디렉터, 2026-11-22. 2026-11-24에 쓰임새가 바뀜): 걸어 다니는 고정 공간 하나를 판의 두 곳에서 씁니다.
@@ -29,15 +28,16 @@ import { startTally, cancelTally } from "./tally.js";
 // 판의 흐름(디렉터, 2026-11-24. 11단계): 시작 로비 → 대문 → 탑 1 ~ 20층 → 정비소 → 대문 → 보스 → 결과. 어느 쪽인지는 game.lobbyStage에 있습니다
 //   "start"  시작 로비: 캐릭터 교체와 안내판만 있습니다(상인과 허수아비는 숨깁니다). 대문은 열려 있고 들어가면 탑 1층입니다
 //   "after"  정비소(임시: 지금은 그전의 "파밍 후 로비"를 그대로 씁니다. 새 기능은 다음 단계):
-//            들어서는 순간 가방의 재화가 자동으로 돈이 됩니다(결산 연출. tally.js). 상인과 허수아비가 있고, 캐릭터 교체는 잠깁니다.
-//            대문은 결산 연출이 끝나면 봉인이 풀리고(점등), 들어가면 보스 방입니다
+//            상인(시계에 남은 시간으로 퍼크를 삽니다. 디렉터, 2026-11-27: 화폐는 시간 하나)과 허수아비가 있고, 캐릭터 교체는 잠깁니다.
+//            대문은 들어서고 조금 뒤에 봉인이 풀리고(점등), 들어가면 보스 방입니다. 남은 시간은 오른쪽 아래에 적혀 있습니다(hud.js)
+//            (그전에는 들어서는 순간 가방의 재화가 돈이 되는 결산 연출이 있었습니다. 재화와 돈은 2026-11-27에 없앴습니다)
 //
 // 배치(디렉터, 2026-11-22 세로 축): 위 = 대문(홀 위쪽 가운데의 좁은 통로 끝), 아래 = 닫힌 계단(장식).
 //   시설은 2 × 2: 아래 줄 = 캐릭터 교체(왼쪽), 안내판(오른쪽) / 위 줄 = 상인(왼쪽), 허수아비(오른쪽. 위 줄은 정비소에서만).
 //   좌표: 방 전체(홀 + 통로)의 한가운데가 (0, 0), -z가 위(대문), +z가 아래(계단). CONFIG의 자리는 홀의 좌표라 layout().hallZ를 더합니다
 //
 // 시설(자리와 크기는 CONFIG.lobby.facilities)과 대문(gates.main). interactRadius 안에 서면 꼬리표가 "[E] 이름"으로 바뀌고 E로 엽니다
-//   상인(merchant)          선택지 3개 중 하나를 돈으로 고르는 창을 엽니다(shop.js). 정비소에만 있습니다
+//   상인(merchant)          선택지 3개 중 하나를 시간으로 고르는 창을 엽니다(shop.js). 정비소에만 있습니다
 //   캐릭터 교체(character)  캐릭터를 고르는 창을 엽니다(character.js). 시작 로비에서만 쓸 수 있습니다
 //   안내판(guide)           게임 설명 창을 엽니다(글은 CONFIG.lobby.guideText. 언제나 쓸 수 있습니다)
 //   대문(mainGate)          시작 로비: 탑 1층으로 / 정비소: 보스 방으로. 겉모습과 색(자홍)은 그전의 "보스 문" 그대로입니다(아트 단계에서 다시 정합니다)
@@ -67,7 +67,7 @@ let walls = [];           // 몸이 막히는 벽 덩어리(통로 양옆)의 �
 let gapMark = null;       // 허수아비가 빈틈일 때 켜지는 바닥의 네모 테두리
 // 대문의 봉인 해제(디렉터, 2026-11-23. 점등 문법): 정비소에 막 들어섰을 때는 문이 아직 봉인된 모습이고, 조금 뒤에 깜빡이며 열립니다(시작 로비에서는 처음부터 열려 있습니다)
 let gatePending = false;  // 봉인이 풀리기를 기다리는 중인지(정비소에 방금 들어온 때)
-let gateTimer = -1;       // 봉인이 풀릴 때까지 남은 시간(초). 음수면 세지 않습니다(결산 연출이 끝나기를 기다리는 중이거나 기다릴 것이 없음)
+let gateTimer = -1;       // 봉인이 풀릴 때까지 남은 시간(초). 음수면 세지 않습니다(기다릴 것이 없음). 화면이 다 밝아진 뒤부터 줄어듭니다
 let gateLook = null;      // 그동안 들고 있는 문의 두 모습 { closed, open, glows }
 let gateSeals = [];       // 봉인된 문짝의 틈에서 새는 빛(봉인이 풀리면 숨깁니다)
 
@@ -245,12 +245,13 @@ function gateOpen() {
 
 // 대문의 봉인을 풉니다(정비소. 디렉터, 2026-11-23): 문짝이 사라지고 대문의 테두리, 문 앞의 빛, 양옆의 화로가
 // 보스 방의 색(자홍)으로 깜빡이며 켜집니다(점등 문법. 탑의 문이 열릴 때와 같은 박자). 빛이 안정되면(약 0.3초) 방의 겉모습을 한 번 다시 그립니다(화로의 빛이 바닥에 닿음).
-// 부르는 때: 결산 연출이 끝났을 때(tally.js가 알림), 결산할 것이 없으면 화면이 다 밝아진 뒤 gates.main.unsealDelay초(updateLobby).
+// 부르는 때: 정비소에 들어서서 화면이 다 밝아진 뒤 gates.main.unsealDelay초(updateLobby). 그전에는 결산 연출이 끝났을 때였습니다(2026-11-27에 없앰).
 // instant: 연출 없이 바로 열린 상태로(화면을 찍는 도구용)
 export function unsealMainGate(instant) {
   if (!built || !gatePending) return;
   gatePending = false;
   gateTimer = -1;
+  game.gateUnsealed = true;   // 이번 판에는 다시 봉인된 모습으로 시작하지 않습니다(도구가 정비소를 다시 열 때)
   const look = gateLook;
   look.closed.visible = false;
   look.open.visible = true;
@@ -540,20 +541,6 @@ function resume() {
   refreshLabels();
 }
 
-// 자동 환전(디렉터, 2026-11-22: 환전소를 없앰): 탑을 끝내고 정비소에 들어서는 순간 가방의 재화가 전부 돈이 됩니다. 돈은 여기서 처음 생깁니다.
-// openLobby가 정비소를 열 때 한 번 부릅니다(그전에는 환전소 앞에서 E를 눌러야 했습니다).
-// 돈은 여기서 한 번에 다 줍니다. 그 뒤의 결산 연출(tally.js. 2026-11-23)은 보여 주기만 해서, 연출을 건너뛰거나 끊겨도 금액은 같습니다
-function autoExchange() {
-  if (game.lobbyStage !== "after" || game.exchanged) return;
-  const sold = { counts: Object.assign({}, game.lootKinds), value: game.lootValue };
-  if (game.lootValue > 0) game.money += game.lootValue;
-  game.exchanged = true;
-  // 화면이 다 밝아지면 결산 연출이 시작됩니다(팔 것이 없으면 아무 일도 없습니다).
-  // 대문의 봉인은 결산 연출이 끝난 뒤에 풀립니다. 조작을 잠그는 연출이 없으면 화면이 밝아진 뒤 unsealDelay초에 풀립니다(updateLobby)
-  const tallying = startTally(sold, function () { gateTimer = 0; });
-  if (gatePending && !tallying) gateTimer = cfg.gates.main.unsealDelay;
-}
-
 function useMerchant() {
   game.paused = true;
   openShop(resume);
@@ -763,10 +750,10 @@ export function openLobby(handlers) {
   // 카메라는 탑과 같습니다(같은 각도와 확대, 캐릭터를 따라가고 가장자리에서 멈춤). 화면 위쪽으로는 대문의 문틀까지 담습니다
   frameRoom({ halfW: L.halfW, halfH: L.halfH, topHeight: mainDoor().frameHeight, backEdge: cfg.gates.main.viewBack });
 
-  // 정비소에 방금 들어온 때(아직 환전 전)라면 대문은 봉인된 모습으로 시작하고 조금 뒤에 깜빡이며 열립니다.
-  // 시작 로비, 그리고 이미 환전을 마친 정비소를 다시 여는 때(도구)는 처음부터 열려 있습니다
-  gatePending = game.lobbyStage === "after" && !game.exchanged;
-  gateTimer = -1;
+  // 정비소에 방금 들어온 때라면 대문은 봉인된 모습으로 시작하고, 화면이 다 밝아진 뒤 unsealDelay초에 깜빡이며 열립니다(updateLobby가 셉니다).
+  // 시작 로비, 그리고 봉인이 이미 풀린 정비소를 다시 여는 때(도구)는 처음부터 열려 있습니다
+  gatePending = game.lobbyStage === "after" && !game.gateUnsealed;
+  gateTimer = gatePending ? cfg.gates.main.unsealDelay : -1;
   buildSpace();        // 바닥, 벽, 외곽 띠, 통로, 대문, 아래쪽 계단
   buildFacilities();
 
@@ -798,16 +785,14 @@ export function openLobby(handlers) {
   player.visible = true;
   nearId = null;
   built = true;
-  autoExchange();      // 정비소라면 가방의 재화를 돈으로 바꿉니다
   refreshLabels();
 }
 
 // 로비를 장면에서 치웁니다(탑이나 보스 방으로 갈 때). 열려 있던 로비의 창도 닫습니다
 export function closeLobby() {
-  gatePending = false;   // 봉인 해제를 기다리던 것도 그만둡니다(아래의 cancelTally가 끝남을 알려도 문을 건드리지 않게)
+  gatePending = false;   // 봉인 해제를 기다리던 것도 그만둡니다
   gateTimer = -1;
   if (built) clearIgnites();
-  cancelTally();   // 결산 연출이 돌고 있었다면 끝난 상태로(돈은 이미 받았습니다)
   closeConfirm();
   closeShop();
   closeCharacterSelect();

@@ -25,7 +25,7 @@ import { CONFIG } from "../src/config.js";
 import { game } from "../src/state.js";
 import { rollChoices, perkById, setValueAt } from "../src/perk.js";
 import { rollDoorKinds } from "../src/reward.js";
-import { rollMobCoins, coinsValue } from "../src/coins.js";
+// import { rollMobCoins, coinsValue } from "../src/coins.js";   // 2026-11-27: 재화를 없애면서 coins.js가 없어졌습니다. 이 줄을 살려 두면 아래의 경고도 못 내고 멈춥니다(이 도구는 다시 씁니다)
 
 // 구조 변경 전 기준: 경고만 내고 끝냅니다(2026-11-24). 이 아래는 실행되지 않습니다
 console.warn("[시뮬레이터] 구조 변경 전 기준입니다(2026-11-24. 11단계).");

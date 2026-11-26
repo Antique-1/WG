@@ -11,7 +11,7 @@
 //   card_lobby_hud.png      로비의 HUD(왼쪽 아래 선택지 목록의 세트 진행도, 오른쪽 아래 지갑, 위쪽의 다음 목적지)
 //   card_reveal_common.png  등장 장면의 연속 사진(0.1초 간격): 일반 카드, 전체 연출(안쪽 면이 네온과 같이 깜빡이며 밝아진 뒤 내용이 위에서 아래로)
 //   card_reveal_mythic.png  등장 장면의 연속 사진: 신화 카드, 전체 연출(균열 → 흔들림 → 섬광 → 점등 → 내용)
-//   card_reveal_quick.png   등장 장면의 연속 사진: 일반 카드, 짧은 연출(고른 뒤와 리롤 뒤의 3장. 밝아지기만)
+//   card_reveal_quick.png   등장 장면의 연속 사진: 일반 카드, 짧은 연출(이어서 나오는 3장. 밝아지기만)
 //   연속 사진은 기다렸다 찍지 않고 애니메이션을 멈춘 뒤 정확한 시각으로 옮겨 놓고 찍습니다(찍는 데 걸리는 시간 때문에 박자가 밀리지 않게)
 // 카드나 상인 창, 로비 HUD의 겉모습을 고친 뒤에 돌립니다
 // ─────────────────────────────────────────────
@@ -46,9 +46,7 @@ try {
     const { openLobby } = await import("/src/lobby.js");
     const { openShop } = await import("/src/shop.js");
     game.lobbyStage = "after";
-    game.exchanged = true;
-    game.money = 500;
-    game.rerollTickets = 2;
+    game.gateUnsealed = true;   // 대문이 이미 열린 정비소(상인은 시계에 남은 시간으로 삽니다. 새 판의 300초 그대로)
     openLobby({ onExit: function () {} });
     for (const pick of [["nimble", 0], ["lightFoot", 1], ["rollCounter", 0], ["endure", 1], ["callus", 0], ["quickHands", 1], ["chainCut", 2], ["shockwave", 0], ["wideCut", 0], ["flurry", 1]]) takePerk(perkById(pick[0]), pick[1]);
     game.paused = true;
@@ -107,7 +105,7 @@ try {
   const commons = [{ id: "sharpen", rarity: 0 }, { id: "momentum", rarity: 1 }, { id: "lastStand", rarity: 2 }];
   await sequence("card_reveal_common", "일반 카드 · 전체 연출(창을 열고 처음 나오는 3장)", commons, "full", 0, steps(0, 1.2));
   await sequence("card_reveal_mythic", "신화 카드 · 전체 연출(균열 → 흔들림 → 섬광 → 1.0초에 점등 → 내용)", [{ id: "quicken", rarity: 3 }, { id: "sharpen", rarity: 2 }, { id: "rollCounter", rarity: 1 }], "full", 0, [0, 0.5].concat(steps(0.9, 2.0)));
-  await sequence("card_reveal_quick", "일반 카드 · 짧은 연출(고른 뒤와 리롤 뒤의 3장)", commons, "quick", 0, steps(0, 0.6));
+  await sequence("card_reveal_quick", "일반 카드 · 짧은 연출(이어서 나오는 3장)", commons, "quick", 0, steps(0, 0.6));
   // 로비의 HUD: 상인 창을 닫고 찍습니다
   await page.evaluate(async function () {
     const { closeShop } = await import("/src/shop.js");

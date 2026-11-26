@@ -29,11 +29,12 @@ function initialGame() {
     //   (단계의 이름 "farming"은 그전 구조의 "파밍"에서 온 것입니다. 지금은 "탑을 오르는 중"을 뜻합니다)
     phase: "lobby",
     lobbyStage: "start", // 로비 맵이 판의 어느 쪽인지: "start"(시작 로비. 캐릭터 교체, 대문 → 탑 1층) / "after"(정비소. 탑 20층 뒤. 상인, 허수아비, 대문 → 보스)
-    exchanged: false,   // 이번 판의 재화를 돈으로 바꿨는지. 정비소에 들어설 때 자동으로 바뀝니다(lobby.js). 그 뒤로는 가방이 보이지 않습니다
-    picking: false,     // 탑에서 전투 방을 깨고 퍼크 3택 창이 떠 있는 동안 true(floor.js가 적습니다). 그동안 game.paused라 시계와 조작이 멈춥니다
+    gateUnsealed: false, // 정비소의 대문의 봉인이 풀렸는지(lobby.js. 정비소에 막 들어섰을 때는 봉인된 모습이고 조금 뒤에 깜빡이며 열립니다)
+    settling: false,    // 방의 할 일은 끝났고 떨어진 경험치 구슬이 다 들어오기를 기다리는 중인지(floor.js). 그동안 시계가 멈춥니다(메인 루프). 조작은 됩니다
+    picking: false,     // 탑에서 방을 끝내고 퍼크 3택 창(엘리트 보상, 레벨업)이 떠 있는 동안 true(floor.js가 적습니다). 그동안 game.paused라 시계와 조작이 멈춥니다
     failedIn: null,     // 판이 실패했을 때 시계가 0이 된 곳: "tower" / "boss". 아직 실패하지 않았으면 null(run.js)
     timeScale: 1,       // "ending" 동안의 게임 속도(1 → 0). 다른 단계에서는 쓰지 않습니다
-    inTransition: false, // 장소를 옮기는 연출(어두워짐 → 밝아짐)이 도는 중인지. run.js가 적고, 결산 연출(tally.js)이 화면이 다 밝아지기를 기다릴 때 읽습니다
+    inTransition: false, // 장소를 옮기는 연출(어두워짐 → 밝아짐)이 도는 중인지. run.js가 적고, 정비소의 대문(lobby.js)이 화면이 다 밝아지기를 기다릴 때 읽습니다
     character: "sword", // 이번 판의 캐릭터 (CONFIG.characters의 이름). 판을 시작할 때 run.js가 고른 것으로 바꿉니다
     floor: 1,
     seed: Math.floor(Math.random() * 4294967296),   // 이번 판의 시드(정수). 층 번호와 섞어 방마다의 시드를 만듭니다(room.js)
@@ -46,32 +47,34 @@ function initialGame() {
 
     // 현재 방
     paused: false,      // 창이 열려 있는 동안 true(탑의 퍼크 3택 창과 침식 제단 창, 로비의 상인·캐릭터 교체·안내판 창). 게임과 타이머, 캐릭터가 멈춥니다
-    cleared: false,     // 현재 방의 적을 다 잡았는지
+    cleared: false,     // 현재 방의 할 일을 끝냈는지(전투 방 = 몹 전부, 상자 방 = 상자를 엶, 제단 방 = 창을 닫음). 문은 구슬을 다 받고 3택까지 끝난 뒤에 열립니다
     roomKind: "normal", // 현재 방의 종류: "normal", "elite", "altar", "gold"
     dangerTier: 0,      // 현재 방의 위험도 단계(바이옴 번호). 방에 들어갈 때 정해집니다(floor.js)
-    eliteDown: false,   // 현재 방의 엘리트를 잡아서 층을 건너뛰었는지(CONFIG.run.eliteSkip. 한 방에 한 번)
+    eliteDown: false,   // 현재 방의 엘리트를 잡았는지(알림을 한 번만 띄우려고. 층 건너뛰기는 2026-11-27에 없앴습니다)
     toast: "",          // 보상을 받았을 때 잠깐 띄우는 문구
     toastTime: 0,
 
-    // 탑에서 번 재화(동 / 은 / 금). 탑에서는 쓰지 못하고 정비소에 들어설 때 돈이 됩니다
-    lootCount: 0,       // 모은 환금 아이템 개수
-    lootValue: 0,       // 모은 환금 아이템의 값 합계 (정비소에 들어설 때 이만큼의 돈이 됨)
-    lootKinds: {},      // 재화별로 모은 개수. 예: { copper: 120, silver: 14, gold: 2 }. 가방(HUD)의 칸에 보여 줍니다(재화는 CONFIG.loot.coins). 돈은 lootValue로 셉니다
-    lootPickups: [],    // 방금 주운 것들의 알림 { kind, value, x, y, z }. progress.js의 addLoot가 적고, lootbag.js가 읽어서 날아가는 연출을 만든 뒤 비웁니다
+    // 경험치와 레벨(디렉터, 2026-11-27. 계산은 xp.js, 더하는 것은 progress.js의 addXp). 판 안에서만 갑니다. 레벨은 능력치를 올리지 않습니다
+    level: 1,           // 지금 레벨(1부터)
+    xp: 0,              // 지금 레벨에서 쌓인 경험치(다음 레벨까지는 xp.js의 xpToNext(level))
+    xpTotal: 0,         // 이번 판에 얻은 경험치의 합
+    levelPaid: 1,       // 퍼크 3택을 이미 준 레벨. level - levelPaid = 아직 3택을 받지 않은 레벨업 수(HUD의 "+N". 방을 끝낼 때 그만큼 3택이 뜹니다. floor.js)
+    xpPickups: [],      // 방금 주운 구슬들의 알림 { kind 구슬 id, value, x, y, z }. progress.js의 addXp가 적고, xpbar.js가 읽어서 날아가는 연출을 만든 뒤 비웁니다
     hitLossSeq: 0,      // 맞아서 시간을 잃은 횟수. 값이 바뀌면 시계(clock.js)가 피격 연출을 냅니다(player.js의 hitPlayer가 올림)
     hitLossAmount: 0,   // 그때 잃은 시간(초)
     combatRoomsSinceChest: 0,   // 마지막 상자 방 뒤로 클리어한 일반 전투 방 수(상자 방 출현 확률표에 씀. reward.js)
     chestRoll: null,    // 지금 방(일반 전투)의 문을 만들 때 굴린 상자 방 굴림 { since, chance, roll, success }. 클리어할 때 콘솔에 찍습니다
     towerClear: null,   // 탑을 끝냈을 때의 기록 { floor 그때의 층, timeLeft 그때 남은 시간(초) = 보스전을 시작하는 시간 }. 아직 탑 안이면 null(run.js)
-    rerollTickets: 0,   // 리롤권 수. 엘리트를 잡으면 얻고 판이 끝날 때까지 남습니다. 퍼크 3택(탑의 전투 방 보상, 정비소의 상인)에서 3개를 무료로 다시 뽑는 데 씁니다(perkpick.js)
 
     // 캐릭터의 강함은 퍼크 하나로만 정해집니다(레벨, 무기 단계, 무기 강화석은 2026-11-24에 없앴습니다). 계산은 progress.js가 아래 perks에서 합니다
 
-    money: 0,           // 정비소에서 쓰는 돈(탑에서 번 재화가 정비소에 들어설 때 바뀐 것)
-    moneyHidden: 0,     // 결산 연출(tally.js) 동안 화면의 "가진 돈"에 아직 올리지 않은 돈. 화면에는 money - moneyHidden이 보입니다(hud.js). 실제 돈은 money 그대로
-    perks: {},          // 가진 퍼크(탑의 전투 방 보상과 정비소의 상인에게서 얻은 것). 예: { sharpen: { rarity: 1, total: 21, picks: 2 } }
+    // (재화, 돈, 리롤권은 2026-11-27에 없앴습니다. 화폐는 시계에 남은 시간 하나입니다)
+    perks: {},          // 가진 퍼크(레벨업 3택, 엘리트 3택, 정비소의 상인에게서 얻은 것). 예: { sharpen: { rarity: 1, total: 21, picks: 2 } }
                         //   rarity 가장 높은 등급 / total 수치의 합 / picks 고른 횟수
-    perkPicks: 0,       // 탑의 전투 방 보상으로 고른 횟수(결과 화면과 확인용)
+    perkPicks: 0,       // 이번 판에 퍼크를 고른 횟수 전체(레벨업 + 엘리트 + 상인. 결과 화면과 기록)
+    levelPicks: 0,      // 그 가운데 레벨업 3택으로 고른 횟수
+    elitePicks: 0,      // 그 가운데 엘리트 3택으로 고른 횟수
+    shopPicks: 0,       // 그 가운데 정비소의 상인에게서 시간으로 산 횟수
     perkState: initialPerkState(),
 
     // 보스전

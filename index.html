@@ -30,10 +30,11 @@
        모든 요소는 화면의 모서리나 가운데에 붙이고(앵커), 크기는 화면 높이에 대한 비율(vh)로 적습니다. 창 크기가 달라져도 비율이 같습니다.
        가장자리 여백은 --safe(화면 짧은 변의 3%)입니다. 아래 변수들의 값은 src/hudlayout.js가 CONFIG.hud에서 읽어 넣습니다(여기 적힌 것은 못 읽었을 때의 기본값)
          왼쪽 위: 남은 적(보스전에서는 캐릭터 정보) / 위쪽 가운데: 시계와 층수, 그 아래 안내 문구와 알림 / 오른쪽 위: 디버그 표시
-         왼쪽 아래: 싸우는 동안 조작 안내, 기지에서는 선택지 목록 / 아래쪽 가운데: 보스 체력 / 오른쪽 아래: 가방 */
+         왼쪽 아래: 싸우는 동안 조작 안내, 기지에서는 선택지 목록 / 아래쪽 가운데: 보스 체력 / 오른쪽 아래: 경험치 막대(탑), 남은 시간(정비소) */
     #hud {
       --safe: 3vmin; --clock: 12vh; --clockNumber: 3vh; --clockFloor: 2vh; --lossText: 2.6vh; --lossTime: 0.9s; --pulse: 1s;
-      --hintText: 2vh; --hintCap: 2.6vh; --hintGap: 0.7vh; --perkText: 1.5vh; --perkIcon: 3vh; --bagTotal: 1.7vh;
+      --hintText: 2vh; --hintCap: 2.6vh; --hintGap: 0.7vh; --perkText: 1.5vh; --perkIcon: 3vh;
+      --xpW: 26vh; --xpH: 1.4vh; --xpLevel: 2.6vh; --xpGain: 2vh; --xpText: 1.4vh;
       /* 시계의 색(2026-11-22): 평소의 고리는 발광선(지금 바이옴의 조명색), 위기일 때만 침식의 보라, 맞았을 때의 조각·"-4s"·번쩍임은 흰색(피격 신호).
          어느 토큰을 쓰는지는 hudlayout.js가 CONFIG.hud.clock에서 읽어 넣습니다. 색 토큰(--ui-…)은 src/ui/tokens.js가 넣습니다 */
       --hudFill: var(--ui-glow); --hudDanger: var(--ui-danger); --hudHit: var(--ui-hit); --hudFlash: var(--ui-hit);
@@ -229,43 +230,29 @@
     }
     #perkTip .tipDone { color: var(--gold); font-weight: 800; }
 
-    /* 오른쪽 아래: 가방(파밍 중에만). 위에는 값의 합계, 아래에는 칸. 가방 자체는 bag.js가 만들어 넣습니다(lootbag.js) */
-    #bagArea {
+    /* 오른쪽 아래: 경험치 막대(탑 안에서만. xpbar.js. 2026-11-27. 그전에는 가방이 있던 자리).
+       위에 "+N"(이번 방에서 오른 레벨)과 레벨 숫자, 가운데에 막대, 아래에 경험치 숫자.
+       막대는 UI 키트의 진행 막대 처방입니다(src/ui/kit.css의 .uk-bar: 어두운 틈 + 가는 선 + 발광선의 채움). 색은 UI 토큰이고 완전 직각입니다.
+       퍼크 3택 창과 제단 창 위에도 보이게 마크업이 그 창들보다 뒤에 있습니다 */
+    #xpArea {
       position: absolute; right: var(--safe); bottom: var(--safe); display: none;
-      flex-direction: column; align-items: flex-end; gap: 0.5vh;
+      flex-direction: column; align-items: flex-end; gap: 0.4vh; pointer-events: none;
     }
-    #bagArea.show { display: flex; }
-    #bagTotal { font-size: var(--bagTotal); font-weight: 800; color: var(--gold); text-shadow: var(--outline); font-variant-numeric: tabular-nums; }
+    #xpArea.show { display: flex; }
+    #xpTop { display: flex; align-items: baseline; gap: 1vh; }
+    #xpLevel { font-size: var(--xpLevel); font-weight: 900; line-height: 1; color: var(--ui-ink); text-shadow: var(--outline); font-variant-numeric: tabular-nums; }
+    /* 레벨이 오른 순간: 숫자가 금색으로 깜빡이며 켜집니다(점등 문법. 곡선은 xpbar.js가 공용 값에서 만든 xpLevelIgnite).
+       받을 3택이 남아 있는 동안 금색으로 켜져 있고, 다 고르면 xpbar.js가 이 클래스를 떼어 원래 색으로 돌아갑니다 */
+    #xpLevel.ignite { animation: xpLevelIgnite var(--igniteTime, 1.1s) steps(1, end) both; }
+    #xpGain { font-size: var(--xpGain); font-weight: 900; line-height: 1; color: var(--gold); text-shadow: var(--outline); }
+    #xpBar { width: var(--xpW); height: var(--xpH); box-sizing: border-box; background: var(--ui-gap); border: 0.14vh solid var(--ui-line); }
+    #xpFill { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--ui-glow), var(--ui-glow-core) 50%, var(--ui-glow)); }
+    #xpText { font-size: var(--xpText); font-weight: 700; line-height: 1; color: var(--ui-dim); text-shadow: var(--outline); font-variant-numeric: tabular-nums; }
 
-    /* 가방 위젯(bag.js): 다른 화면에서도 같은 것을 크기만 바꿔 쓸 수 있게 클래스로만 꾸밉니다. 크기 변수는 bag.js가 위젯마다 넣습니다.
-       아래에서 위로: 가방 배경(9-슬라이스, .bag의 테두리 그림) → 칸 테두리(.bagSlotFrame) → 아이콘(.bagIcon) → 개수(.bagCount) → 획득 반짝임(.bagGlow)
-       버튼처럼 보이지 않게 호버 효과와 강한 테두리를 넣지 않습니다 */
-    .bag { display: inline-block; box-sizing: content-box; border: var(--bagBorder) solid transparent; padding: var(--bagPad); }
-    .bagGrid { display: grid; gap: var(--bagGap); background: var(--ui-gap); }   /* 칸 사이는 가장 어두운 틈(UI 키트의 슬롯) */
-    .bagSlot { position: relative; width: var(--bagCell); height: var(--bagCell); }
-    .bagSlotFrame {
-      position: absolute; inset: 0; border-top: 0.14vh solid var(--ui-panel-top);
-      background: var(--ui-face) center / 100% 100% no-repeat;
-    }
-    /* 빈 칸(들어갈 종류가 없는 칸): 칸 안에 한 단계 어두운 네모(네모 안의 네모) */
-    .bagSlot.blank .bagSlotFrame::after { content: ""; position: absolute; inset: 22%; background: var(--ui-hole); }
-    .bagIcon { position: absolute; inset: 15%; }
-    .bagIcon svg, .bagIcon img, .lootFly svg, .lootFly img { display: block; width: 100%; height: 100%; }
-    /* 아직 얻지 않은 종류: 어둡고 흐리게 */
-    .bagSlot.none .bagIcon { opacity: 0.32; filter: brightness(0.45) saturate(0.5) blur(0.1vh); }
-    .bagCount {
-      position: absolute; right: 7%; bottom: 3%; font-size: var(--bagCount); font-weight: 900; line-height: 1;
-      transform-origin: 100% 100%; text-shadow: var(--outline); font-variant-numeric: tabular-nums;
-    }
-    .bagGlow {
-      position: absolute; inset: 0; opacity: 0;
-      background: radial-gradient(circle, color-mix(in srgb, var(--gold) 85%, transparent) 0%, color-mix(in srgb, var(--gold) 35%, transparent) 65%, transparent 100%);
-      box-shadow: 0 0 1.2vh var(--gold);
-    }
-
-    /* 획득 연출: 주운 자리에서 가방의 칸으로 날아가는 아이콘(lootbag.js가 만들어 넣습니다) */
-    #lootFly { position: absolute; inset: 0; overflow: hidden; }
-    .lootFly { position: absolute; left: 0; top: 0; display: none; will-change: transform; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8)); }
+    /* 획득 연출: 주운 자리에서 경험치 막대로 날아가는 구슬 아이콘(xpbar.js가 만들어 넣습니다) */
+    #xpFly { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+    .xpFly { position: absolute; left: 0; top: 0; display: none; will-change: transform; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8)); }
+    .xpFly svg { display: block; width: 100%; height: 100%; }
 
     /* 디버그: HUD 요소의 영역을 선으로 그립니다(CONFIG.debugHudBounds. hudlayout.js) */
     #hudBounds { position: absolute; inset: 0; overflow: hidden; }
@@ -344,7 +331,9 @@
     #shop { background: rgba(6, 4, 4, 0.6); gap: 0.8vh; color: var(--ui-ink); }
     #shop h1 { font-size: 3.4vh; }
     #shop p { font-size: 1.5vh; color: var(--ui-dim); }
-    #shop .money { font-size: 2vh; margin-top: 0; color: var(--gold); }
+    #shop .money { font-size: 2vh; margin-top: 0; color: var(--ui-ink); }   /* 상인 창의 "남은 시간 N초"(화폐는 시간 하나입니다. 평소의 시계처럼 중립색이고 보라는 위기일 때만 씁니다) */
+    /* 한 방에서 여러 번 고를 때의 차례("2 / 3". perkpick.js): 제목 위에 적습니다 */
+    #shop .pickStep { font-size: 2vh; font-weight: 800; color: var(--ui-ink); margin: 0; font-variant-numeric: tabular-nums; }
     /* 그 창의 버튼: UI 키트의 버튼 처방(직각. 호버는 색을 바꾸지 않고 밝게만) */
     #shop button {
       color: var(--ui-ink); background: var(--ui-panel-solid); border: 0.14vh solid var(--ui-line); border-radius: 0;
@@ -352,34 +341,17 @@
     }
     #shop button:hover:not(:disabled) { background: var(--ui-panel-solid); filter: brightness(1.35); }
     #shop .primary { font-size: 1.9vh; padding: 1vh 3.2vh; margin-top: 0.6vh; border-color: var(--ui-trim); }
-    .shopReroll { display: flex; align-items: center; gap: 1.2vh; font-size: 1.5vh; color: var(--ui-dim); }
-    /* 탑의 전투 방 보상으로 뜰 때(perkpick.js가 .reward를 붙입니다): 위쪽 가운데의 시계와 층수 배지가 제목에 가리지 않게 그 아래에서 시작합니다.
+    /* 탑의 방 보상(레벨업, 엘리트)으로 뜰 때(perkpick.js가 .reward를 붙입니다): 위쪽 가운데의 시계와 층수 배지가 제목에 가리지 않게 그 아래에서 시작합니다.
        (멈춘 시계가 어두운 막 너머로 그대로 보입니다. 정비소에는 시계가 없어서 위에서부터 쌓습니다) */
     #shop.reward { padding-top: calc(var(--safe) + 19vh); }
-    /* 로비 맵의 지갑(오른쪽 아래. hud.js): 가진 돈, 리롤권. UI 키트의 작은 패널 */
+    /* 정비소의 지갑(오른쪽 아래. hud.js): 남은 시간(초). 화폐는 시간 하나입니다(2026-11-27. 그전에는 가진 돈과 리롤권). UI 키트의 작은 패널 */
     #lobbyWallet {
       position: absolute; right: var(--safe); bottom: var(--safe); display: none; white-space: nowrap;
       border-style: solid; border-width: 0.9vh; border-image: var(--ui-panel-image) 32 fill / 0.9vh stretch; padding: 0.3vh 0.9vh;
-      font-size: 1.6vh; font-weight: 700; line-height: 1.7; text-align: right;
+      font-size: 1.6vh; font-weight: 700; line-height: 1.5; text-align: right;
     }
     #lobbyWallet.show { display: block; }
-    #lobbyWallet { transform-origin: 100% 100%; }   /* 결산 연출에서 커졌다 돌아올 때의 기준점(화면 밖으로 나가지 않게 오른쪽 아래) */
-    /* 자동 결산 연출(tally.js. 정비소에 들어설 때): 가장자리를 어둡게 하는 막, 커지는 가방, "+금액" 글자, 금색 번쩍임.
-       강조색은 보상의 금색뿐입니다. 직각이고 새 그림자는 없습니다(글자의 테두리는 HUD가 쓰던 --outline) */
-    #tallyDim {
-      position: absolute; inset: 0; pointer-events: none; opacity: 0;
-      background: radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, var(--tallyDim, 0.45)) 100%);
-    }
-    #tallyLayer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; display: none; }
-    #tallyLayer.show { display: block; }
-    #tallyBag { position: absolute; right: var(--safe); bottom: 0; transform-origin: 50% 50%; will-change: transform; }
-    #tallyBag .bag { display: block; }
-    .tallyGain {
-      position: absolute; left: 0; top: 0; display: none; white-space: nowrap; will-change: transform, opacity;
-      font-size: 2.8vh; font-weight: 900; color: var(--gold); text-shadow: var(--outline); font-variant-numeric: tabular-nums;
-    }
-    #tallyFlash { position: absolute; background: var(--gold); opacity: 0; }
-    #lobbyWallet b { color: var(--gold); }
+    #lobbyWallet b { color: var(--ui-ink); font-size: 2.4vh; font-weight: 900; font-variant-numeric: tabular-nums; }
     #lobbyWallet span { color: var(--ui-dim); font-weight: 600; }
     .shopbox .money { color: var(--gold); font-size: 22px; font-weight: 800; margin-top: 6px; }
     .shopbox .items { display: flex; gap: 12px; margin: 10px 0; flex-wrap: wrap; justify-content: center; }
@@ -454,16 +426,14 @@
       <div id="bossName">보스</div>
       <div id="bossTrack"><div id="bossFill"></div></div>
     </div>
-    <!-- 오른쪽 아래: 가방. 칸은 lootbag.js가 bag.js로 만들어 넣습니다 -->
-    <div id="bagArea"><div id="bagTotal"></div></div>
+    <!-- 오른쪽 아래: 정비소의 남은 시간(hud.js). 탑에서는 같은 자리에 경험치 막대가 나옵니다(아래쪽의 #xpArea) -->
     <div id="lobbyWallet"></div>
-    <div id="lootFly"></div>
     <div id="hudBounds"></div>
 
     <!-- 캐릭터 교체 창(로비의 시설): 내용은 character.js가 채웁니다 -->
     <div id="select" class="overlay shopbox"></div>
 
-    <!-- 퍼크 3택 창(정비소의 상인, 탑의 전투 방 보상): 내용은 perkpick.js가 채웁니다 -->
+    <!-- 퍼크 3택 창(탑의 레벨업·엘리트 3택, 정비소의 상인): 내용은 perkpick.js가 채웁니다 -->
     <div id="shop" class="overlay shopbox"></div>
 
     <!-- 안내판의 설명 창: 내용은 lobby.js가 채웁니다 -->
@@ -487,6 +457,13 @@
       <div id="perkList"></div>
     </div>
     <div id="perkTip"></div>
+    <!-- 오른쪽 아래: 경험치 막대(xpbar.js. 탑 안에서만)와 막대로 날아가는 구슬 아이콘. 퍼크 3택 창 위에 보여야 해서 전체 화면 창들보다 뒤에 둡니다 -->
+    <div id="xpArea">
+      <div id="xpTop"><span id="xpGain"></span><span id="xpLevel"></span></div>
+      <div id="xpBar"><i id="xpFill"></i></div>
+      <div id="xpText"></div>
+    </div>
+    <div id="xpFly"></div>
     <!-- 화면을 덮는 검은 막(장소를 옮길 때, 판이 실패했을 때). 모든 것 위에 그려지게 맨 뒤에 둡니다 -->
     <div id="fade"></div>
     <!-- 장소의 이름(탑, 정비소, 보스 방에 들어갈 때). 검은 막 위에 보이게 그 뒤에 둡니다 -->
@@ -495,12 +472,13 @@
     <button id="devToggle">개발자 모드 [`]</button>
     <div id="devPanel">
       <h2>개발자 모드</h2>
-      <label>돈 <input id="devMoney" type="number" min="0" step="50"></label>
-      <label>리롤권 <input id="devTickets" type="number" min="0" step="1"></label>
+      <label>남은 시간(초) <input id="devTime" type="number" min="1" step="10"></label>
+      <label>경험치 더하기 <input id="devXp" type="number" min="1" step="10" value="50"></label>
+      <button id="devXpAdd">경험치 더하기</button>
       <label>층 이동 <input id="devFloor" type="number" min="1" step="1"></label>
       <button id="devJump">그 층으로 이동</button>
       <button id="devSkip">탑 건너뛰기</button>
-      <p>돈과 리롤권은 숫자를 적으면 바로 바뀝니다. 상인 창이 열려 있어도 됩니다.<br>층 이동은 탑 안에서만(그 층의 일반 전투 방으로).<br>끄기: config.js의 devMode</p>
+      <p>남은 시간은 숫자를 적으면 바로 바뀝니다. 상인 창이 열려 있어도 됩니다.<br>경험치는 탑 안에서만 더합니다. 오른 레벨의 3택은 그 방을 끝낼 때 뜹니다.<br>층 이동은 탑 안에서만(그 층의 일반 전투 방으로).<br>끄기: config.js의 devMode</p>
     </div>
   </div>
   <script type="module" src="/src/main.js"></script>

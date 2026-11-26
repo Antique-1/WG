@@ -1,7 +1,7 @@
 import { game } from "./state.js";
 
 // ─────────────────────────────────────────────
-// 판 기록(확인용, 디렉터 2026-11-18): 탑을 오르는 동안 방마다 걸린 시간과 맞아서 잃은 시간을 모아 두었다가,
+// 판 기록(확인용, 디렉터 2026-11-18): 탑을 오르는 동안 방마다 걸린 시간, 맞아서 잃은 시간, 얻은 경험치와 고른 퍼크(2026-11-27)를 모아 두었다가,
 // 탑이 끝나면(20층을 끝내 정비소로 가거나, 탑에서 시계가 0) 브라우저 콘솔(F12 → Console)에 표로 찍습니다. 난이도 곡선과 방 하나에 드는 시간을 확인하는 데 씁니다.
 // 시간은 게임 안의 시간입니다(퍼크를 고르는 동안, 침식 제단 창, 히트 스톱 동안은 흐르지 않습니다)
 // ─────────────────────────────────────────────
@@ -36,13 +36,26 @@ export function tickRunLog(dt) {
 // 새 방에 들어왔을 때. tier는 그 방의 위험도 단계
 export function startRoomLog(floor, kind, tier) {
   if (current) current.stay = clock - current.start;
-  current = { floor: floor, kind: kind, tier: tier, start: clock, clear: null, stay: null, lost: 0, hits: 0 };
+  current = { floor: floor, kind: kind, tier: tier, start: clock, clear: null, stay: null, lost: 0, hits: 0, xp: 0, levelUps: 0, elitePick: false };
   rows.push(current);
 }
 
 // 방을 클리어했을 때(문이 열린 순간)
 export function markRoomCleared() {
   if (current && current.clear === null) current.clear = clock - current.start;
+}
+
+// 경험치를 얻었을 때(progress.js의 addXp. 탑 안에서만 셉니다)
+export function noteRoomXp(value) {
+  if (game.phase !== "farming" || !current) return;
+  current.xp += value;
+}
+
+// 방을 끝내고 퍼크 3택을 하나 골랐을 때(floor.js). kind: "level"(레벨업) / "elite"(엘리트 보상)
+export function noteRoomPick(kind) {
+  if (!current) return;
+  if (kind === "elite") current.elitePick = true;
+  else current.levelUps += 1;
 }
 
 // 맞아서 시간을 잃었을 때(탑 안에서만 셉니다)
@@ -67,15 +80,25 @@ export function printRunLog() {
       "방에 머문 시간(초)": round(r.stay),
       "맞은 횟수": r.hits,
       "맞아서 잃은 시간(초)": round(r.lost),
+      "얻은 경험치": r.xp,
+      "레벨업 3택": r.levelUps,
+      "엘리트 3택": r.elitePick ? 1 : 0,
     };
   });
   let lost = 0;
-  for (const r of rows) lost += r.lost;
+  let levelUps = 0;
+  let elitePicks = 0;
+  for (const r of rows) {
+    lost += r.lost;
+    levelUps += r.levelUps;
+    if (r.elitePick) elitePicks += 1;
+  }
   const fights = rows.filter(function (r) { return (r.kind === "normal" || r.kind === "elite") && r.clear !== null; });
   let fightTime = 0;
   for (const r of fights) fightTime += r.clear;
   console.log("[판 기록] 탑 " + round(clock) + "초 · 방 " + rows.length + "개 · 맞아서 잃은 시간 합계 " + round(lost) + "초" +
     (fights.length > 0 ? " · 전투 방 " + fights.length + "개의 클리어 시간 평균 " + round(fightTime / fights.length) + "초" : ""));
+  console.log("[판 기록] 레벨 " + game.level + " · 얻은 경험치 " + game.xpTotal + " · 레벨업 3택 " + levelUps + "번 · 엘리트 3택 " + elitePicks + "번");
   if (endNote) console.log("[판 기록] " + endNote);
   console.table(table);
   current = null;

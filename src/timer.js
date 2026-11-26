@@ -29,3 +29,17 @@ export function loseTime(seconds) {
   game.time = Math.max(0, game.time - seconds);
   if (game.time <= 0 && timeUpHandler) timeUpHandler();
 }
+
+// 시간을 써서 무언가를 삽니다(침식 제단에 바치기, 정비소의 상인. 화폐는 시간 하나입니다. 디렉터, 2026-11-27).
+// 쓰고 나서도 시간이 남아야 살 수 있습니다(남은 시간이 seconds 이하면 사지 못하고 false). 샀으면 그만큼 줄이고 true.
+// 시계가 멈춰 있는 정비소에서도 줄어듭니다(위 loseTime은 탑과 보스전에서만 줄입니다). 0이 되는 일이 없으므로 판 실패를 알리지 않습니다
+export function spendTime(seconds) {
+  if (!canSpendTime(seconds)) return false;
+  game.time -= seconds;
+  return true;
+}
+
+// 시간 seconds초를 쓸 수 있는지(쓰고 나서도 남는지)
+export function canSpendTime(seconds) {
+  return game.time > seconds;
+}

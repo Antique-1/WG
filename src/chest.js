@@ -2,22 +2,20 @@ import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
-import { game } from "./state.js";
 import { showToast } from "./toast.js";
-import { coinsText } from "./coins.js";
-import { lootValueAt, getChestHits } from "./progress.js";
+import { getChestHits } from "./progress.js";
 import { collide } from "./room.js";
 import { player } from "./player.js";
-import { spawnCoins } from "./drop.js";
+import { spawnXp } from "./drop.js";
 import { getModel, releaseModel, modelMaterials } from "./models.js";
 
 // ─────────────────────────────────────────────
 // 방 가운데에 놓이는 물체: 황금 상자 또는 침식 상점. 한 방에 하나만 있습니다
-// (일반·엘리트 전투 방에는 상자가 없습니다. 그 방의 보상은 몹이 떨어뜨리는 환금 조각입니다 → drop.js)
+// (일반·엘리트 전투 방에는 상자가 없습니다. 그 방의 보상은 몹이 떨어뜨리는 경험치 구슬입니다 → drop.js)
 //
 // 황금 상자: 공격해서 엽니다.
 //   때릴 때마다 확률로 등급이 오르고(레어 → 에픽 → 유니크 → 레전드리),
-//   정해진 타격 수만큼 때리면 그때의 등급으로 열리면서 환금 조각을 쏟습니다.
+//   정해진 타격 수만큼 때리면 그때의 등급으로 열리면서 경험치 구슬을 쏟습니다(디렉터, 2026-11-27: 그전에는 환금 재화).
 //   공격이 상자에 닿았는지는 combat.js가 판정해서 hitChest를 부릅니다
 // 침식 제단: 몸으로 닿으면 창이 열립니다(창을 여는 일은 floor.js가 합니다)
 // ─────────────────────────────────────────────
@@ -252,12 +250,13 @@ export function finishChest() {
   if (current && current.kind === "gold" && current.opening) openChest();
 }
 
-// 상자가 열림: 지금 등급의 보상(그 층 기준 값 × 등급 배수)을 동/은/금으로 바꿔 쏟고 상자를 치웁니다
+// 상자가 열림: 지금 등급의 경험치(CONFIG.xp.chestBase × 등급 배수)를 구슬로 바꿔 쏟고 상자를 치웁니다.
+// 상자가 사라지면 방의 할 일이 끝난 것이고, 쏟아진 구슬이 다 들어온 뒤에 레벨업 3택과 문이 이어집니다(floor.js)
 function openChest() {
   const grade = CONFIG.goldChest.grades[current.grade];
-  const value = Math.round(lootValueAt(game.floor) * grade.rewardMult);
-  const counts = spawnCoins(current.mesh.position, value);
-  showToast(grade.name + " 상자! " + coinsText(counts) + " (값 " + value + ")");
+  const value = Math.round(CONFIG.xp.chestBase * grade.rewardMult);
+  spawnXp(current.mesh.position, value);
+  showToast(grade.name + " 상자! 경험치 +" + value);
   // (효과음 자리) 상자가 열렸을 때. 등급이 높을수록 다른 소리
   clearCenterObject();
 }

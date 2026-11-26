@@ -7,7 +7,7 @@ import { getStat, ownedAreas, setValue, onAttackStart, onAttackEnd } from "./per
 import { getDamage, getAttackInterval, getAttackRange, getAttackArc, getCritMult, getCritChance, getKnockback, getCharacter } from "./progress.js";
 import { player, showSwing } from "./player.js";
 import { removeEnemy } from "./enemy.js";
-import { spawnDrops, spawnTickets } from "./drop.js";
+import { spawnDrops } from "./drop.js";
 import { spawnDamageText } from "./damagetext.js";
 import { getChestTarget, hitChest } from "./chest.js";
 
@@ -43,7 +43,7 @@ function swingDistance(x, z, radius) {
 // (내보내는 이유: 확인 도구가 몹을 바로 죽여 드랍을 볼 때 씁니다. 게임에서는 이 파일 안에서만 부릅니다)
 export function damageEnemy(e, damage, crit) {
   // 이미 죽은 적은 다시 맞지 않습니다. 지금은 그런 경로가 없지만, 한 번에 여러 번 피해를 주는 기능
-  // (지속 피해, 겹치는 범위 공격)을 넣을 때 죽은 적이 조각을 두 번 떨어뜨리는 것을 미리 막습니다
+  // (지속 피해, 겹치는 범위 공격)을 넣을 때 죽은 적이 구슬을 두 번 떨어뜨리는 것을 미리 막습니다
   if (e.hp <= 0) return;
   const dx = e.group.position.x - player.position.x;
   const dz = e.group.position.z - player.position.z;
@@ -77,12 +77,10 @@ export function damageEnemy(e, damage, crit) {
   }
 
   if (e.hp <= 0) {
-    // 죽은 자리에 환금 조각을 떨어뜨립니다. 몇 개인지는 종류 설정의 drops [최소, 최대]에서 뽑습니다
-    // (보스처럼 drops가 없는 종류는 떨어뜨리지 않습니다)
+    // 죽은 자리에 경험치 구슬을 떨어뜨립니다. 몇 묶음인지는 종류 설정의 drops [최소, 최대]에서 뽑습니다(일반 몹 1묶음, 엘리트 5 ~ 6묶음)
+    // (보스처럼 drops가 없는 종류는 떨어뜨리지 않습니다. 엘리트의 리롤권은 2026-11-27에 없앴습니다)
     const drops = e.type.drops;
     if (drops) spawnDrops(e.group.position, randInt(drops[0], drops[1]));
-    // 엘리트는 리롤권을 확정으로 떨어뜨립니다(퍼크 3택에서 3개를 무료로 다시 뽑는 데 씀)
-    if (e.kind === "elite" && CONFIG.rooms.eliteRerollTickets > 0) spawnTickets(e.group.position, CONFIG.rooms.eliteRerollTickets);
     // (효과음 자리) 적이 죽었을 때
     removeEnemy(e);
   }

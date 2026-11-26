@@ -4,7 +4,8 @@ import { game, enemies } from "./state.js";
 
 // ─────────────────────────────────────────────
 // 퍼크(선택지): 가진 퍼크가 지금 얼마만큼의 효과를 내는지 계산합니다.
-// 퍼크는 탑의 전투 방을 깰 때마다 하나씩(무료 3택), 그리고 정비소의 상인에게서 돈으로 얻습니다(디렉터, 2026-11-24. 그전에는 파밍이 끝난 뒤의 기지에서만).
+// 퍼크는 탑에서 레벨이 오를 때마다와 엘리트 방을 끝낼 때(무료 3택), 그리고 정비소의 상인에게서 시간으로 얻습니다
+// (디렉터, 2026-11-27. B-1단계. 그전에는 전투 방을 깰 때마다 하나씩이었고 상인은 돈을 받았습니다).
 // 효과는 탑의 몹, 엘리트, 보스, 허수아비에게 똑같이 발동합니다. 보스전에서만 동작하는 것은 집념 세트의 보호막(useFreeHit) 하나입니다
 //
 // 선택지 하나는 "조건(when) × 효과(stat 또는 area)"입니다. 목록은 CONFIG.base.perks에 한 줄씩 있습니다.
@@ -90,11 +91,17 @@ function canOffer(perk, rarity) {
 
 // 선택지 3개를 뽑습니다. [{ perk, rarity }, ...]
 // 칸마다 등급을 먼저 뽑고, 그 등급으로 나올 수 있는 선택지 중 하나를 고릅니다. 같은 선택지가 두 칸에 나오지는 않습니다
-export function rollChoices() {
+//   weights  등급마다의 가중치 배열(등급 차례: 일반, 레어, 전설, 신화). 주지 않으면 base.rarities의 weight를 씁니다.
+//            엘리트 3택이 "일반은 나오지 않고 레어 이상이 더 자주"로 뽑을 때 줍니다(CONFIG.rooms.eliteRarities. 2026-11-27)
+export function rollChoices(weights) {
   const choices = [];
+  const grades = cfg.rarities
+    .map(function (r, index) { return { index: index, weight: weights ? weights[index] || 0 : r.weight }; })
+    .filter(function (g) { return g.weight > 0; });
+  if (grades.length === 0) return choices;
   // 나올 수 있는 선택지가 없는 등급이 뽑히면 다시 뽑습니다. tries는 혹시라도 끝없이 도는 것을 막는 안전장치
   for (let tries = 0; choices.length < cfg.choices && tries < 200; tries++) {
-    const rarity = cfg.rarities.indexOf(pickWeighted(cfg.rarities));
+    const rarity = pickWeighted(grades).index;
     const pool = [];
     for (const perk of cfg.perks) {
       const taken = choices.some(function (c) { return c.perk === perk; });

@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { CONFIG } from "../src/config.js";
 import { conditionText, perkEffect, plainEffect } from "../src/perk.js";
-import { COINS, mobDropAverage, mobDropValue, makeChange, coinsText } from "../src/coins.js";
+import { ORBS, bundleValue, makeOrbs, xpToNext } from "../src/xp.js";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const outPath = path.join(root, "docs", "SHOP_DATA.md");
@@ -106,11 +106,11 @@ add();
 
 add("## 1. 퍼크 3택 기본값");
 add();
-add("고칠 곳: `src/config.js`의 `base`. 퍼크는 두 곳에서 얻는다: 탑의 전투 방(일반, 엘리트)을 깰 때마다 3개 가운데 하나를 무료로, 정비소의 상인에게서 3개 가운데 하나를 돈으로");
+add("고칠 곳: `src/config.js`의 `base`. 퍼크는 세 곳에서 얻는다: 탑에서 레벨이 오를 때마다(방을 끝냈을 때 오른 만큼) 3개 가운데 하나를 무료로, 엘리트 방을 끝낼 때 레어 이상의 3개 가운데 하나를 무료로, 정비소의 상인에게서 3개 가운데 하나를 시간으로. **화폐는 시간 하나다(2026-11-27). 재화와 돈은 없앴다**");
 add();
 table(["항목", "값", "config.js의 이름"], [
-  ["정비소의 상인에게서 하나를 고를 때 쓰는 돈", base.drawPrice, "`base.drawPrice`"],
-  ["탑의 전투 방 보상", "무료(반드시 하나)", ""],
+  ["정비소의 상인에게서 하나를 고를 때 쓰는 시간", base.drawTime + "초(쓰고 나서도 시간이 남아야 살 수 있다)", "`base.drawTime`"],
+  ["레벨업 3택, 엘리트 3택", "무료(반드시 하나. 리롤 없음)", ""],
   ["한 번에 나오는 선택지 수", base.choices, "`base.choices`"],
   ["세트 보너스가 열리는 개수", SET_COUNTS, "`base.families`의 `tiers`의 `count`"],
   ["치명타 피해 배수", base.critMult, "`base.critMult`"],
@@ -123,8 +123,9 @@ add();
 add("고칠 곳: `base.rarities`의 `weight`. 선택지의 등급별 수치는 아래 2번 표의 " + GRADE_NAMES.join(" / ") + " 칸이다. 등급의 이름과 색은 `config.js` 맨 위의 `GRADES`(황금 상자와 공통)");
 add();
 const rarityTotal = base.rarities.reduce(function (sum, r) { return sum + r.weight; }, 0);
-table(["등급", "가중치", "확률"], base.rarities.map(function (r) {
-  return [r.name, r.weight, num(r.weight / rarityTotal * 100, 1) + "%"];
+const eliteTotal = CONFIG.rooms.eliteRarities.reduce(function (sum, w) { return sum + w; }, 0);
+table(["등급", "가중치", "확률", "엘리트 3택의 확률(`rooms.eliteRarities`)"], base.rarities.map(function (r, index) {
+  return [r.name, r.weight, num(r.weight / rarityTotal * 100, 1) + "%", num(CONFIG.rooms.eliteRarities[index] / eliteTotal * 100, 1) + "%"];
 }));
 
 add("### 합친 값의 상한");
@@ -186,86 +187,79 @@ table(["캐릭터", "피해 배수", "한 대의 피해", "공격 간격(초)", 
 
 add("## 5. 침식 제단 (탑 안, 침식 시간을 한 번 바치고 무작위 보상)");
 add();
-add("고칠 곳: `src/config.js`의 `altar`. 한 방에서 한 번만 바칠 수 있고, 바치지 않고 지나가도 된다. 바치는 시간: " + CONFIG.altar.cost + "초");
+add("고칠 곳: `src/config.js`의 `altar`와 `xp.altarBase`. 한 방에서 한 번만 바칠 수 있고, 바치지 않고 지나가도 된다. 바치는 시간: " + CONFIG.altar.cost + "초");
 add();
-// 결과의 종류: 재화(coins), 이동 속도 버프(speed), 무적 버프(invuln)
-const altarCoins = CONFIG.altar.outcomes.filter(function (o) { return !o.kind || o.kind === "coins"; });
-const altarCoinChance = altarCoins.reduce(function (sum, o) { return sum + o.chance; }, 0);
-const altarAvg = altarCoins.reduce(function (sum, o) { return sum + o.chance * o.mult; }, 0);
-table(["받는 것", "확률"], CONFIG.altar.outcomes.map(function (o) {
-  let what = "재화: 그 층 기준 값의 " + o.mult + "배";
+// 결과의 종류: 경험치(xp), 이동 속도 버프(speed), 무적 버프(invuln). 확률이 0인 결과(유물의 자리)는 표에서 뺍니다
+const altarLive = CONFIG.altar.outcomes.filter(function (o) { return o.chance > 0; });
+const altarXp = altarLive.filter(function (o) { return o.kind === "xp"; });
+const altarXpChance = altarXp.reduce(function (sum, o) { return sum + o.chance; }, 0);
+const altarAvg = altarXp.reduce(function (sum, o) { return sum + o.chance * o.mult; }, 0);
+table(["받는 것", "확률"], altarLive.map(function (o) {
+  let what = "경험치 " + Math.round(CONFIG.xp.altarBase * o.mult) + " (기준값 " + CONFIG.xp.altarBase + "의 " + o.mult + "배)";
   if (o.kind === "speed") what = "버프: 이동 속도 +" + o.amount + "%, " + o.seconds + "초";
   if (o.kind === "invuln") what = "버프: 무적 " + o.seconds + "초(맞아도 시간을 잃지 않음)";
   return [what, num(o.chance * 100, 1) + "%"];
 }));
-add("- 재화가 나올 확률 " + num(altarCoinChance * 100, 0) + "%, 버프가 나올 확률 " + num((1 - altarCoinChance) * 100, 0) + "%. 버프는 탑 안에서만 가고 탑을 나가면 사라진다");
-add("- 한 번 바칠 때의 재화 평균: 그 층 기준 값의 약 " + num(altarAvg, 1) + "배(재화가 나왔을 때만 보면 약 " + num(altarAvg / altarCoinChance, 1) + "배)");
-add("- 받는 값은 동 / 은 / 금으로 바뀌어 쏟아진다(아래 6번의 \"총액을 재화로 바꾸기\")");
+add("- 경험치가 나올 확률 " + num(altarXpChance * 100, 0) + "%, 버프가 나올 확률 " + num((1 - altarXpChance) * 100, 0) + "%. 버프는 탑 안에서만 가고 탑을 나가면 사라진다");
+add("- 한 번 바칠 때의 경험치 평균: 약 " + num(altarAvg * CONFIG.xp.altarBase, 0) + "(기준값의 약 " + num(altarAvg, 1) + "배. 경험치가 나왔을 때만 보면 약 " + num(altarAvg / altarXpChance * CONFIG.xp.altarBase, 0) + ")");
+add("- 유물 결과는 자리만 있다(확률 0. B-2단계에서 넣는다)");
 add();
 
-add("## 6. 환금 재화와 드랍 테이블");
+add("## 6. 경험치와 레벨");
 add();
-add("탑에서 얻는 환금 아이템은 전부 아래 세 가지다(이름은 임시). 한 개의 값은 어느 층에서나 같고, 번 돈 = 개수 × 값의 합이다. 고칠 곳: `loot.coins`");
+add("**화폐는 시간 하나다(2026-11-27). 환금 재화(동 / 은 / 금)와 돈은 없앴다.** 몹, 황금 상자, 침식 제단은 경험치 구슬을 준다. 레벨은 능력치를 올리지 않고, 방을 끝냈을 때 오른 레벨 수만큼 퍼크 3택을 준다. 고칠 곳: `xp`");
 add();
-table(["재화", "한 개의 값"], COINS.map(function (c) { return [c.name, c.value]; }));
+table(["구슬", "한 개의 경험치", "몹의 드랍 한 묶음의 평균 개수"], ORBS.map(function (o) { return [o.name, o.value, o.perBundle]; }));
+add("- 한 묶음의 평균 경험치: " + num(bundleValue(), 2) + ". 개수의 정수 부분은 확정이고 소수 부분은 그 확률로 1개 더다. 층이 올라도 같다");
+add("- 일반 몹은 " + CONFIG.enemy.types.melee.drops[0] + "묶음, 엘리트는 " + CONFIG.enemy.types.elite.drops[0] + " ~ " + CONFIG.enemy.types.elite.drops[1] + "묶음(`enemy.types`의 `drops`)");
+add();
 
-add("### 몹의 드랍");
+add("### 레벨 곡선");
 add();
-add("고칠 곳: `drop`의 `copper`, `silverChance`, `goldChance`, 몹 종류별 묶음 수는 `enemy.types`의 `drops`");
+add("고칠 곳: `xp.levelCurve`. 레벨 n에서 n + 1로 오르는 데 필요한 경험치 = " + CONFIG.xp.levelCurve.base + " + " + CONFIG.xp.levelCurve.step + " × (n - 1)");
 add();
-add("- 일반 몹은 1묶음, 엘리트는 " + CONFIG.enemy.types.elite.drops[0] + "~" + CONFIG.enemy.types.elite.drops[1] + "묶음을 떨어뜨린다(엘리트는 리롤권 " + CONFIG.rooms.eliteRerollTickets + "장도 확정). 묶음마다 따로 굴린다");
-add("- 한 묶음: " + COINS[0].name + " " + CONFIG.drop.copper + "개 확정 + 확률로 " + COINS[1].name + " 1개 + 확률로 " + COINS[2].name + " 1개");
-add("- 층이 오르면 한 묶음의 평균 값이 층마다 " + CONFIG.loot.growth + "배씩 커지도록 은·금의 확률만 오른다(동의 개수는 그대로)");
-add();
-const pct = function (p) { return num(p * 100, 1) + "%"; };
-const dropRows = [];
-for (const floor of [1, 5, 10, 15, 20, 30, 40]) {
-  const avg = mobDropAverage(floor);
-  dropRows.push([floor + "층", avg.copper + "개", pct(avg.silver), pct(avg.gold), num(mobDropValue(floor), 1)]);
+const curveRows = [];
+let curveTotal = 0;
+for (let level = 1; level <= 10; level++) {
+  curveTotal += xpToNext(level);
+  curveRows.push([level + " → " + (level + 1), xpToNext(level), curveTotal, level + "번째"]);
 }
-table(["층", COINS[0].name + "(확정)", COINS[1].name + " 1개가 나올 확률", COINS[2].name + " 1개가 나올 확률", "한 묶음의 평균 값"], dropRows);
+table(["레벨", "필요한 경험치", "누적", "레벨업"], curveRows);
 
-add("### 총액을 재화로 바꾸기 (황금 상자, 침식 제단)");
+add("### 총량을 구슬로 바꾸기 (황금 상자, 침식 제단)");
 add();
-add("황금 상자와 침식 제단은 받을 값(그 층 기준 값 × 배수)이 먼저 정해지고, 그 값을 동 / 은 / 금으로 바꿔서 쏟는다. 합계는 정확히 같다. 고칠 곳: `loot.change`");
+add("황금 상자와 침식 제단은 받을 경험치가 먼저 정해지고, 그 값을 구슬 세 가지로 바꿔서 쏟는다. 합계는 정확히 같다. 고칠 곳: `xp.change`");
 add();
-add("- 그 층의 기준 값 = " + CONFIG.loot.baseValue + " × " + CONFIG.loot.growth + "^(층 - 1), ±" + num(CONFIG.loot.variance * 100, 0) + "% (`loot.baseValue`, `growth`, `variance`)");
-add("- 금: 총액의 " + num(CONFIG.loot.change.goldShare * 100, 0) + "%까지를 금으로(한 개 값 단위로 내림)");
-add("- 은: 남은 값을 은으로. 은이 " + CONFIG.loot.change.breakSilverFrom + "개 이상이면 하나를 동으로 푼다");
-add("- 동: 그 나머지");
+add("- " + ORBS[2].name + ": 총량의 " + num(CONFIG.xp.change.bigShare * 100, 0) + "%까지(한 개 값 단위로 내림)");
+add("- " + ORBS[1].name + ": 남은 값. " + CONFIG.xp.change.breakMidFrom + "개 이상이면 하나를 " + ORBS[0].name + "로 푼다");
+add("- " + ORBS[0].name + ": 그 나머지");
 add();
-const changeRows = [];
-for (const floor of [1, 10, 20, 30]) {
-  const value = Math.round(CONFIG.loot.baseValue * Math.pow(CONFIG.loot.growth, floor - 1));
-  const row = [floor + "층", value];
-  for (const g of CONFIG.goldChest.grades) row.push(coinsText(makeChange(Math.round(value * g.rewardMult))) + " (값 " + Math.round(value * g.rewardMult) + ")");
-  changeRows.push(row);
-}
-table(["층", "기준 값"].concat(CONFIG.goldChest.grades.map(function (g) { return g.name + " 상자(" + g.rewardMult + "배)"; })), changeRows);
-add("(기준 값이 흔들리지 않았을 때의 예. 침식 제단도 같은 규칙으로 바꾼다)");
-add();
+const orbsText = function (counts) {
+  const parts = [];
+  for (let i = ORBS.length - 1; i >= 0; i--) if (counts[ORBS[i].id] > 0) parts.push(ORBS[i].name + " " + counts[ORBS[i].id]);
+  return parts.join(" · ");
+};
+table(["황금 상자의 등급", "배수", "경험치(기준값 " + CONFIG.xp.chestBase + ")", "쏟는 구슬"], CONFIG.goldChest.grades.map(function (g) {
+  const value = Math.round(CONFIG.xp.chestBase * g.rewardMult);
+  return [g.name, g.rewardMult + "배", value, orbsText(makeOrbs(value))];
+}));
 
-add("## 7. 참고: 돈이 얼마나 벌리는가");
+add("## 7. 참고: 경험치가 얼마나 벌리는가");
 add();
-add("가격을 정할 때 견줘 볼 숫자다. 고칠 곳은 `loot`(재화와 기준 값), `drop`(몹의 드랍), `goldChest`(황금 상자), `enemy`(몹 수)");
+add("레벨 곡선과 기준값을 정할 때 견줘 볼 숫자다. 고칠 곳은 `xp`(구슬, 기준값, 레벨 곡선), `goldChest`(황금 상자의 등급), `altar`(제단의 확률), `enemy`(몹 수와 묶음 수)");
 add();
-add("- 황금 상자: 등급에 따라 기준 값의 " + CONFIG.goldChest.grades.map(function (g) { return g.rewardMult; }).join(" / ") + "배 (끝까지 열었을 때의 평균은 약 " + num(chestAvg, 1) + "배)");
-add();
+const mobsAvg = (CONFIG.enemy.mobsPerRoom[0] + CONFIG.enemy.mobsPerRoom[1]) / 2;   // 층과 관계없이 일정(범위의 가운데)
 const eliteAvg = (CONFIG.enemy.types.elite.drops[0] + CONFIG.enemy.types.elite.drops[1]) / 2;
-const incomeRows = [];
-for (const floor of [1, 3, 5, 8, 10, 15, 20]) {
-  const value = CONFIG.loot.baseValue * Math.pow(CONFIG.loot.growth, floor - 1);
-  const bundle = mobDropValue(floor);   // 몹의 드랍 한 묶음의 평균 값
-  const mobs = (CONFIG.enemy.mobsPerRoom[0] + CONFIG.enemy.mobsPerRoom[1]) / 2;   // 층과 관계없이 일정(범위의 가운데)
-  incomeRows.push([
-    floor + "층", Math.round(value), mobs,
-    Math.round(bundle * mobs),
-    Math.round(bundle * (mobs + eliteAvg)),
-    Math.round(value * chestAvg),
-    num(bundle * mobs / base.drawPrice, 1) + "번",
-  ]);
-}
-table(["층", "기준 값", "일반 몹 수", "일반 전투 방 평균 수입", "엘리트 전투 방 평균 수입", "황금 상자 평균 수입", "일반 전투 방 하나로 뽑는 횟수"], incomeRows);
+const normalXp = bundleValue() * mobsAvg;
+table(["방", "평균 경험치", "일반 전투 방의 몇 배", "그 밖에 주는 것"], [
+  ["일반 전투", num(normalXp, 1), "1", "(몹 " + mobsAvg + "마리)"],
+  ["엘리트 전투", num(normalXp + bundleValue() * eliteAvg, 1), num((normalXp + bundleValue() * eliteAvg) / normalXp, 1), "엘리트 3택 한 번(레어 이상)"],
+  ["황금 상자", num(CONFIG.xp.chestBase * chestAvg, 1), num(CONFIG.xp.chestBase * chestAvg / normalXp, 1), "(등급에 따라 " + CONFIG.goldChest.grades.map(function (g) { return Math.round(CONFIG.xp.chestBase * g.rewardMult); }).join(" / ") + ")"],
+  ["침식 제단(바쳤을 때)", num(altarAvg * CONFIG.xp.altarBase, 1), num(altarAvg * CONFIG.xp.altarBase / normalXp, 1), "시간 -" + CONFIG.altar.cost + "초. " + num((1 - altarXpChance) * 100, 0) + "%는 버프"],
+]);
+add("- 황금 상자: 끝까지 열었을 때의 평균은 기준값의 약 " + num(chestAvg, 1) + "배");
+add("- 한 판의 방은 언제나 " + CONFIG.run.maxFloor + "개다(엘리트를 잡아도 층을 건너뛰지 않는다). 한 판의 어림은 `docs/DEVLOG.md`의 2026-11-27 항목");
+add();
 
 // ── 메모 칸: 이미 있는 파일에서 그대로 가져옵니다 ──
 let memo = MEMO_MARK + " (여기부터는 다시 만들어도 지워지지 않는다)\n\n플레이하면서 고치고 싶은 숫자를 적어 두는 칸이다.\n\n- \n";

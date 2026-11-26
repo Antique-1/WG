@@ -116,9 +116,7 @@ try {
     clearEnemies();
     game.phase = "lobby";
     game.lobbyStage = "after";
-    game.exchanged = false;      // 방금 들어온 파밍 후 로비: 보스 문이 봉인된 모습으로 시작합니다
-    game.lootValue = 0;
-    game.lootKinds = {};
+    game.gateUnsealed = false;   // 방금 들어온 정비소: 대문이 봉인된 모습으로 시작합니다
     game.paused = true;          // 봉인이 스스로 풀리지 않게(여기서 직접 풉니다)
     openLobby({ onExit: function () {} });
     const spot = lobbySpots().mainGate;
