@@ -712,29 +712,41 @@ async function main() {
     check("가진 퍼크가 하나씩 따로 나옴(합산 퍼크 두 번 = 둘)", s.storePerks.length === 5 && s.storePerks.indexOf("sharpen:0") !== -1 && s.storePerks.indexOf("sharpen:1") !== -1, s.storePerks);
     await shoot("store");
 
-    // 퍼크 뽑기와 리롤
+    // 퍼크 뽑기: 누르는 순간 시간을 내고, 3택에서 반드시 하나를 고르고, 고르면 퍼크 상점으로 돌아옵니다(디렉터, 2026-11-27)
+    const drawsText = function (time) { return "지금 시간으로 " + Math.max(0, Math.ceil(time / cfg.prices.draw) - 1) + "번 뽑을 수 있음"; };
+    check("뽑기 버튼 옆의 글: 내고 뽑는다는 것과 뽑을 수 있는 횟수", s.storeText.indexOf("시간 " + cfg.prices.draw + "초를 내고 3장 가운데 하나를 고릅니다 (" + drawsText(200) + ")") !== -1, s.storeText.slice(0, 120));
+    const picksInShop = s.perkPicks;
     await page.locator("#stDraw").click();
-    await page.waitForTimeout(3200);
+    await page.waitForTimeout(250);
     s = await state();
-    check("퍼크 뽑기: 3택 창(돌아가기 버튼, 리롤 " + cfg.prices.reroll + "초)", s.shop && !s.store && s.shopTitle === "퍼크 뽑기" && s.cards === 3 && s.closable && s.reroll && !s.rerollOff && s.shopText.indexOf("다시 뽑기 " + cfg.prices.reroll + "초") !== -1,
-      { title: s.shopTitle, cards: s.cards, reroll: s.reroll });
+    check("퍼크 뽑기를 누르는 순간 시계에서 " + cfg.prices.draw + "초가 빠지고 3택 창이 뜸", Math.abs(s.time - (200 - cfg.prices.draw)) < 0.01 && s.spent.draw === cfg.prices.draw && s.shop && !s.store && s.shopTitle === "퍼크 뽑기" && s.perkPicks === picksInShop,
+      { time: s.time, spent: s.spent, shop: s.shop });
+    await page.waitForTimeout(3000);
+    s = await state();
+    check("뽑기의 3택 창: 카드 3장, 닫기·돌아가기 버튼 없음, 리롤 " + cfg.prices.reroll + "초", s.cards === 3 && !s.closable && s.shopText.indexOf("돌아가기") === -1 && s.shopText.indexOf("닫기") === -1 && s.reroll && !s.rerollOff &&
+      s.shopText.indexOf("다시 뽑기 " + cfg.prices.reroll + "초") !== -1, { cards: s.cards, closable: s.closable, reroll: s.reroll });
     const drawBefore = s.cardNames.join(",");
     await page.locator("#shopReroll").click();
     await page.waitForTimeout(900);
     s = await state();
-    check("리롤: 시간 -" + cfg.prices.reroll + "초, 3장을 다시 뽑음(횟수 제한 없음)", Math.abs(s.time - (200 - cfg.prices.reroll)) < 0.01 && s.cards === 3 && s.spent.reroll === cfg.prices.reroll && s.reroll, { time: s.time, before: drawBefore, after: s.cardNames.join(",") });
+    const afterReroll = 200 - cfg.prices.draw - cfg.prices.reroll;
+    check("리롤: 시간 -" + cfg.prices.reroll + "초, 3장을 다시 뽑음(횟수 제한 없음)", Math.abs(s.time - afterReroll) < 0.01 && s.cards === 3 && s.spent.reroll === cfg.prices.reroll && s.reroll, { time: s.time, before: drawBefore, after: s.cardNames.join(",") });
     await shoot("store_draw");
-    const picksInShop = s.perkPicks;
-    await page.locator("#shop.show .pc").first().click();
-    await page.waitForTimeout(900);
+    await pickCard();
+    await page.waitForTimeout(400);
     s = await state();
-    const afterDraw = 200 - cfg.prices.reroll - cfg.prices.draw;
-    check("뽑기에서 하나를 고르면 그 순간 시계에서 " + cfg.prices.draw + "초가 빠지고 다음 3장이 이어서 나옴", Math.abs(s.time - afterDraw) < 0.01 && s.shop && s.cards === 3 && s.shopPicks === 1 && s.perkPicks === picksInShop + 1 && s.spent.draw === cfg.prices.draw,
-      { time: s.time, cards: s.cards, spent: s.spent });
-    await page.locator("#shopStart").click();
-    await page.waitForTimeout(300);
+    check("하나를 고르면(고를 때는 시간이 빠지지 않음) 다음 3장 없이 퍼크 상점으로 돌아옴", s.store && !s.shop && Math.abs(s.time - afterReroll) < 0.01 && s.shopPicks === 1 && s.perkPicks === picksInShop + 1 && s.spent.draw === cfg.prices.draw,
+      { store: s.store, shop: s.shop, time: s.time, spent: s.spent });
+    check("돌아온 창의 남은 시간과 뽑을 수 있는 횟수가 지금 값", s.storeText.indexOf("남은 시간 " + afterReroll + "초") !== -1 && s.storeText.indexOf(drawsText(afterReroll)) !== -1, s.storeText.slice(0, 120));
+    // 한 번 더: 누를 때마다 다시 내고 새 3장이 나옵니다
+    await page.locator("#stDraw").click();
+    await page.waitForTimeout(3200);
     s = await state();
-    check("돌아가기를 누르면 상점 창으로 돌아옴", s.store && !s.shop, { store: s.store, shop: s.shop });
+    check("다시 누르면 다시 " + cfg.prices.draw + "초를 내고 새 3택", Math.abs(s.time - (afterReroll - cfg.prices.draw)) < 0.01 && s.spent.draw === cfg.prices.draw * 2 && s.shop && s.cards === 3 && !s.closable, { time: s.time, spent: s.spent });
+    await pickCard();
+    await page.waitForTimeout(400);
+    s = await state();
+    check("고르면 다시 퍼크 상점으로(뽑기 두 번 = 고른 퍼크 둘)", s.store && !s.shop && s.shopPicks === 2 && s.perkPicks === picksInShop + 2, { shopPicks: s.shopPicks });
 
     // 가진 퍼크 관리: 다시 정해 둔 퍼크로(뽑기에서 고른 것을 빼고) 확인합니다
     await page.evaluate(async function () {

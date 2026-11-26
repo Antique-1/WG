@@ -20,8 +20,10 @@ import "./ui/store.css";
 // 여기서 쓰고 남은 시간이 보스전의 시간입니다. 사는 것 말고는 정비소에서 시계가 흐르지 않습니다.
 //
 // 물건은 세 가지입니다(앞의 둘은 퍼크 상인, 셋째는 유물 상인. 값은 CONFIG.workshop.prices. 전부 임시값)
-//   퍼크 뽑기        3택에서 하나를 고릅니다(perkpick.js의 창. 고를 때 draw초). 고르면 다음 3장이 이어서 나오고 "돌아가기"로 돌아옵니다.
-//                    나와 있는 3장은 닫았다 열어도 그대로입니다(닫았다 여는 것으로 공짜로 다시 뽑을 수 없게). 다시 뽑으려면 리롤(reroll초)
+//   퍼크 뽑기        **버튼을 누르는 순간 draw초를 내고** 3택이 뜹니다(perkpick.js의 창). 닫을 수 없고 반드시 하나를 고르며,
+//                    고르면 이 창으로 돌아옵니다(한 번에 하나씩. 더 사려면 다시 누릅니다). 마음에 들지 않으면 리롤(reroll초).
+//                    (디렉터, 2026-11-27: 처음에는 3장을 먼저 보고 고를 때 시간이 빠졌고, 고르면 다음 3장이 이어서 나왔습니다.
+//                     보고 나서 살지 말지 고르는 구조가 되고, 원하는 만큼만 사고 멈추기가 어려워서 바꿨습니다)
 //   가진 퍼크 관리   가진 퍼크를 계열별로 보여 주고(이름, 등급 색, 세트 진행도), 하나를 고르면 셋 가운데 하나를 합니다
 //                      등급 올리기(upgrade초)  그 하나의 등급을 한 단계(신화가 끝). 카드가 새 등급의 색으로 점등합니다
 //                      교체(swap초)            그 하나를 버리고 같은 계열의 다른 퍼크 3택(그 퍼크 자신은 나오지 않음. 반드시 하나. 리롤 가능)
@@ -88,7 +90,9 @@ function selectedEntry() {
 
 function drawPanelHtml() {
   let html = '<section class="uk-panel big stCol stDraw"><h2>퍼크 뽑기</h2>';
-  html += '<p class="stText">무작위 퍼크 3장 가운데 하나를 고릅니다. 시간은 고르는 순간에 씁니다. 고르면 다음 3장이 이어서 나옵니다</p>';
+  // 지금 시간으로 몇 번 뽑을 수 있는지: 내고 나서도 시간이 남아야 하므로(spendTime) 딱 나누어떨어지면 한 번이 빠집니다
+  const draws = Math.max(0, Math.ceil(game.time / prices.draw) - 1);
+  html += '<p class="stText">시간 ' + prices.draw + "초를 내고 3장 가운데 하나를 고릅니다 (지금 시간으로 " + draws + "번 뽑을 수 있음)</p>";
   html += buttonHtml("stDraw", "퍼크 뽑기", prices.draw, timeWhy(prices.draw));
   html += '<p class="stText dim">리롤 ' + prices.reroll + "초: 뽑기와 교체에서 나온 3장을 다시 뽑습니다</p>";
   return html + "</section>";
@@ -209,21 +213,21 @@ function hide() {
 
 // ── 사는 일 ──
 
-// 퍼크 뽑기: 3택 창으로 넘어갑니다. 고를 때마다 draw초를 쓰고, "돌아가기"로 이 창에 돌아옵니다
+// 퍼크 뽑기: **누르는 순간 draw초를 내고** 3택 창으로 넘어갑니다. 반드시 하나를 고르고, 고르면 이 창으로 돌아옵니다
 function drawPerks() {
-  if (timeWhy(prices.draw)) return;
+  if (timeWhy(prices.draw) || !pay("draw", prices.draw)) return;
+  // (효과음 자리) 퍼크를 뽑았을 때
   hide();
-  openDraw(show);
+  if (!openDraw(show)) show();   // 내놓을 것이 없으면 그냥 돌아옵니다(퍼크는 언제나 다시 고를 수 있어서 오지 않는 길입니다)
 }
 
-// 뽑기의 3택 창을 엽니다(perkpick.js). 나와 있던 3장이 있으면 그대로 보여 줍니다
+// 뽑기의 3택 창을 엽니다(perkpick.js). 값은 이미 냈으므로 고를 때는 시간이 빠지지 않습니다. 닫기 버튼이 없습니다. 리롤은 됩니다
 function openDraw(onClose) {
-  openPicker({
-    key: "shop", price: prices.draw, repeat: true, closable: true, closeLabel: "돌아가기", fresh: false, rerollPrice: prices.reroll,
+  return openPicker({
+    key: "shop", rerollPrice: prices.reroll,
     title: "퍼크 뽑기",
-    lead: function () { return "하나를 고르면 시간 " + prices.draw + "초를 씁니다 (앞으로 " + Math.max(0, Math.ceil(game.time / prices.draw) - 1) + "번 고를 수 있음)"; },
-    empty: "시간이 부족해서 더 고를 수 없습니다 (한 번에 " + prices.draw + "초. 쓰고 나서도 시간이 남아야 합니다)",
-    onSpend: function (kind, seconds) { game.spent[kind === "reroll" ? "reroll" : "draw"] += seconds; },
+    lead: function () { return "시간 " + prices.draw + "초를 냈습니다. 3장 가운데 하나를 고르세요 (남은 시간 " + Math.floor(game.time) + "초)"; },
+    onSpend: function (kind, seconds) { if (kind === "reroll") game.spent.reroll += seconds; },
     onPick: function () { game.shopPicks += 1; },
     onClose: onClose,
   });
@@ -262,11 +266,10 @@ function swap() {
   selected = null;
   hide();
   const opened = openPicker({
-    key: "swap", price: 0, repeat: false, closable: false, fresh: true, rerollPrice: prices.reroll,
+    key: "swap", rerollPrice: prices.reroll,
     only: function (other) { return other.family === perk.family && other.id !== perk.id; },
     title: "퍼크 교체",
     lead: function () { return "버린 퍼크: " + perk.name + " · " + CONFIG.base.families[perk.family].name + " 계열의 다른 퍼크 가운데 하나를 고르세요 (남은 시간 " + Math.floor(game.time) + "초)"; },
-    empty: "",
     onSpend: function (kind, seconds) { if (kind === "reroll") game.spent.reroll += seconds; },
     onPick: function () { game.shopPicks += 1; },
     onClose: show,
@@ -326,14 +329,14 @@ export function refreshShop() {
   else if (pickerOpen() === "shop" || pickerOpen() === "swap") refreshPicker();
 }
 
-// 상점을 닫습니다(로비를 떠날 때. 뽑기에 나와 있던 3장은 그대로 남습니다)
+// 상점을 닫습니다(로비를 떠날 때)
 export function closeShop() {
   hide();
   onDone = null;
   if (pickerOpen() === "shop" || pickerOpen() === "swap") closePicker();
 }
 
-// 새 판을 시작할 때: 나와 있던 선택지를 비웁니다(탑의 보상 창도 같이). 진열된 유물은 game.shopRelics라 새 판의 상태와 같이 비워집니다
+// 새 판을 시작할 때: 열려 있던 창을 닫습니다(탑의 보상 창도 같이). 진열된 유물은 game.shopRelics라 새 판의 상태와 같이 비워집니다
 export function resetShop() {
   hide();
   onDone = null;
@@ -341,7 +344,7 @@ export function resetShop() {
   resetPicker();
 }
 
-// 도구용(화면을 찍는 스크립트): 상점 창을 거치지 않고 뽑기의 3택 창을 바로 엽니다
+// 도구용(화면을 찍는 스크립트): 상점 창을 거치지 않고 뽑기의 3택 창을 바로 엽니다(시간을 내지 않습니다)
 export function openShopDraw(done) {
   openDraw(done || function () {});
 }
