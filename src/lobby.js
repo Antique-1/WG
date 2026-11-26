@@ -15,7 +15,7 @@ import { loadRecords } from "./record.js";
 import { getAttackInterval } from "./progress.js";
 import { player, applyCharacterLook } from "./player.js";
 import { spawnDummy, flashEnemy, removeEnemy, makeGapMark } from "./enemy.js";
-import { openShop, closeShop } from "./shop.js";
+import { openShop, openRelicShop, closeShop } from "./shop.js";
 import { openCharacterSelect, closeCharacterSelect } from "./character.js";
 
 // ─────────────────────────────────────────────
@@ -37,7 +37,8 @@ import { openCharacterSelect, closeCharacterSelect } from "./character.js";
 //   좌표: 방 전체(홀 + 통로)의 한가운데가 (0, 0), -z가 위(대문), +z가 아래(계단). CONFIG의 자리는 홀의 좌표라 layout().hallZ를 더합니다
 //
 // 시설(자리와 크기는 CONFIG.lobby.facilities)과 대문(gates.main). interactRadius 안에 서면 꼬리표가 "[E] 이름"으로 바뀌고 E로 엽니다
-//   상인(merchant)          선택지 3개 중 하나를 시간으로 고르는 창을 엽니다(shop.js). 정비소에만 있습니다
+//   퍼크 상인(merchant)     시간으로 퍼크를 뽑고, 가진 퍼크의 등급을 올리거나 바꾸거나 버리는 창을 엽니다(shop.js의 openShop). 정비소에만 있습니다
+//   유물 상인(relicMerchant) 시간으로 유물을 사는 창을 엽니다(shop.js의 openRelicShop. 2026-11-27에 상인에서 갈라 냈습니다). 정비소에만 있습니다
 //   캐릭터 교체(character)  캐릭터를 고르는 창을 엽니다(character.js). 시작 로비에서만 쓸 수 있습니다
 //   안내판(guide)           게임 설명 창을 엽니다(글은 CONFIG.lobby.guideText. 언제나 쓸 수 있습니다)
 //   대문(mainGate)          시작 로비: 탑 1층으로 / 정비소: 보스 방으로. 겉모습과 색(자홍)은 그전의 "보스 문" 그대로입니다(아트 단계에서 다시 정합니다)
@@ -170,9 +171,12 @@ function facilityLights() {
   const power = cfg.art.lights;
   const lights = [];
   if (game.lobbyStage === "after") {
-    const me = cfg.facilities.merchant;
-    const meRect = footprint(me);
-    for (const x of lanternXs(me)) lights.push({ x: x, z: meRect.z1 - 0.45, power: power.merchant.power, range: power.merchant.range });
+    // 상인 둘(퍼크 상인, 유물 상인)의 등
+    for (const id of ["merchant", "relicMerchant"]) {
+      const me = cfg.facilities[id];
+      const meRect = footprint(me);
+      for (const x of lanternXs(me)) lights.push({ x: x, z: meRect.z1 - 0.45, power: power.merchant.power, range: power.merchant.range });
+    }
   } else {
     const ch = cfg.facilities.character;
     const chRect = footprint(ch);
@@ -326,9 +330,11 @@ function addFacility(id, rect, labelAt, gate = false) {
   facilities.push({ id: id, rect: rect, labelAt: labelAt, gate: gate, label: null, labelKey: "" });
 }
 
-// 상인: 상인의 자리(캐릭터는 임시 도형) + 낮고 굵은 진열대 + 진열대 양 끝의 등 둘
-function buildMerchant() {
-  const me = cfg.facilities.merchant;
+// 상인: 상인의 자리(캐릭터는 임시 도형) + 낮고 굵은 진열대 + 진열대 양 끝의 등 둘.
+// id: 시설의 이름("merchant" 퍼크 상인 / "relicMerchant" 유물 상인). 둘은 진열대 위의 물건으로 구분합니다(임시 도형):
+// 퍼크 상인 = 작은 물건 셋(3택), 유물 상인 = 받침 위의 큰 물건 하나
+function buildMerchant(id) {
+  const me = cfg.facilities[id];
   const rect = footprint(me);
   const z = (rect.z0 + rect.z1) / 2;
   const t = tokens();
@@ -343,7 +349,12 @@ function buildMerchant() {
   // 진열대: 낮고 굵은 블록 + 앞면의 장식 선 + 위에 놓인 물건 셋(임시 도형)
   addBlock(lobbyGroup, me.x, standZ, me.w, me.h, 0.9);
   addFlat(lobbyGroup, me.x, me.h - 0.15, rect.z1 + 0.011, me.w - 0.6, 0.06, 0.02, shade(t.trim, cfg.art.lineBright));
-  for (const dx of [-0.6, 0, 0.6]) addFlat(lobbyGroup, me.x + dx, me.h + 0.13, standZ, 0.3, 0.26, 0.3, shade(t.trim, 0.8));
+  if (id === "relicMerchant") {
+    addFlat(lobbyGroup, me.x, me.h + 0.08, standZ, 0.7, 0.16, 0.5, shade(t.trim, 0.6));    // 받침
+    addFlat(lobbyGroup, me.x, me.h + 0.42, standZ, 0.42, 0.52, 0.42, shade(t.trim, 0.9));  // 큰 물건 하나
+  } else {
+    for (const dx of [-0.6, 0, 0.6]) addFlat(lobbyGroup, me.x + dx, me.h + 0.13, standZ, 0.3, 0.26, 0.3, shade(t.trim, 0.8));
+  }
   // 등: 가는 기둥 위의 빛나는 상자(빛은 점으로) + 덮개
   for (const x of lanternXs(me)) {
     addBlock(lobbyGroup, x, standZ, 0.2, 1.05, 0.2, me.h);
@@ -352,7 +363,7 @@ function buildMerchant() {
     addFlat(lobbyGroup, x, me.h + 1.05 + 0.401, standZ, 0.18, 0.01, 0.18, t.flameCore, true);         // 윗면
     addBlock(lobbyGroup, x, standZ, 0.52, 0.08, 0.52, me.h + 1.47);
   }
-  addFacility("merchant", rect, { x: me.x, y: cfg.labelHeight, z: z });
+  addFacility(id, rect, { x: me.x, y: cfg.labelHeight, z: z });
 }
 
 // 거치대의 무기 하나(임시 도형). 날이 위를 보게 세웁니다. (x, z) 세우는 자리, y0 밑동의 높이
@@ -450,7 +461,11 @@ function buildGuide() {
 
 function buildFacilities() {
   const L = layout();
-  if (game.lobbyStage === "after") buildMerchant();   // 상인은 정비소에만 있습니다(시작 로비에서는 숨깁니다. 디렉터, 2026-11-24)
+  if (game.lobbyStage === "after") {
+    // 상인 둘은 정비소에만 있습니다(시작 로비에서는 숨깁니다. 디렉터, 2026-11-24. 둘로 나눈 것은 2026-11-27)
+    buildMerchant("merchant");
+    buildMerchant("relicMerchant");
+  }
   buildGuide();
   const rack = buildRack();
   addFacility("character", rack.rect, { x: cfg.facilities.character.x, y: cfg.labelHeight, z: rack.z });
@@ -471,7 +486,7 @@ function facilityState(id) {
     return { ok: true, text: gate.name + " · " + gate.labels[after ? "after" : "start"] };
   }
   const name = cfg.facilities[id].name;
-  if (id === "merchant") return { ok: true, text: name };   // 상인은 정비소에만 놓입니다
+  if (id === "merchant" || id === "relicMerchant") return { ok: true, text: name };   // 상인 둘은 정비소에만 놓입니다
   if (id === "guide") return { ok: true, text: name };      // 안내판은 언제나 읽을 수 있습니다
   // 캐릭터 교체: 시작 로비에서만
   if (after) return { ok: false, text: name + " (잠김)", why: "캐릭터 교체는 탑에 들어가기 전에만 할 수 있습니다" };
@@ -546,6 +561,11 @@ function useMerchant() {
   openShop(resume);
 }
 
+function useRelicMerchant() {
+  game.paused = true;
+  openRelicShop(resume);
+}
+
 function useCharacter() {
   game.paused = true;
   openCharacterSelect(function (id) {
@@ -592,6 +612,7 @@ export function interactLobby() {
   }
   // (효과음 자리) 시설을 열었을 때
   if (nearId === "merchant") useMerchant();
+  else if (nearId === "relicMerchant") useRelicMerchant();
   else if (nearId === "character") useCharacter();
   else if (nearId === "guide") useGuide();
   else if (nearId === "mainGate") leave();       // 대문: 시작 로비에서는 탑 1층으로, 정비소에서는 보스 방으로(어디로 가는지는 run.js가 정합니다)
@@ -727,6 +748,11 @@ export function lobbySpots() {
   const at = dummyAt();
   spots.dummy = { x: at.x - 1.6, z: at.z + 0.4, targetX: at.x, targetZ: at.z };
   return spots;
+}
+
+// 도구용: 지금 놓인 시설들의 꼬리표의 글(쓸 수 있는 거리에 있으면 "[E] "가 붙어 있습니다)
+export function lobbyLabels() {
+  return facilities.map(function (f) { return f.labelKey.split("|")[0]; });
 }
 
 // ── 만들기와 치우기 ──

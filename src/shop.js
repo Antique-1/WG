@@ -14,10 +14,12 @@ import "./ui/store.css";
 
 // ─────────────────────────────────────────────
 // 정비소의 상점(디렉터, 2026-11-27. B-2단계): 상인과 상호작용하면 열리는 창. **화폐는 시간 하나입니다.**
+// **상점은 둘입니다(디렉터, 2026-11-27. 처음에는 한 창에 세 부분이었습니다)**: 퍼크 상인(퍼크 뽑기 + 가진 퍼크 관리. openShop)과
+// 유물 상인(유물. openRelicShop). 정비소에 시설이 따로 서 있고(lobby.js), 창의 요소와 규칙은 같이 씁니다(아래의 mode)
 // 시계에 남은 시간으로 사고, 사는 순간 시계에서 빠집니다. 사고 나서도 시간이 남아야 살 수 있습니다(timer.js의 spendTime).
 // 여기서 쓰고 남은 시간이 보스전의 시간입니다. 사는 것 말고는 정비소에서 시계가 흐르지 않습니다.
 //
-// 창은 세 부분입니다(값은 CONFIG.workshop.prices. 전부 임시값)
+// 물건은 세 가지입니다(앞의 둘은 퍼크 상인, 셋째는 유물 상인. 값은 CONFIG.workshop.prices. 전부 임시값)
 //   퍼크 뽑기        3택에서 하나를 고릅니다(perkpick.js의 창. 고를 때 draw초). 고르면 다음 3장이 이어서 나오고 "돌아가기"로 돌아옵니다.
 //                    나와 있는 3장은 닫았다 열어도 그대로입니다(닫았다 여는 것으로 공짜로 다시 뽑을 수 없게). 다시 뽑으려면 리롤(reroll초)
 //   가진 퍼크 관리   가진 퍼크를 계열별로 보여 주고(이름, 등급 색, 세트 진행도), 하나를 고르면 셋 가운데 하나를 합니다
@@ -26,7 +28,7 @@ import "./ui/store.css";
 //                      버리기(무료)            그 하나를 없앱니다. 세트 진행도도 그만큼 줄어듭니다.
 //                                              무료이고 되돌릴 수 없어서 한 번 더 묻습니다(디렉터, 2026-11-27): 버튼이 "버립니다 / 취소"로 바뀝니다
 //                    "항상" 퍼크를 여러 번 골랐으면 고른 한 번 한 번이 목록에 따로따로 있고, 고른 그 하나만 바뀝니다(perk.js의 each)
-//   유물             정비소에 들어올 때 가지지 않은 유물 가운데 무작위 relicSlots개를 진열합니다. 산 칸은 비고, 다시 뽑는 기능은 없습니다
+//   유물             유물 상인을 처음 열 때 가지지 않은 유물 가운데 무작위 relicSlots개를 진열합니다. 산 칸은 비고, 다시 뽑는 기능은 없습니다
 // 살 수 없는 버튼은 흐리게 하고 이유를 꼬리표로 붙입니다("시간이 모자랍니다" 등).
 //
 // 겉모습은 UI 키트(ui/kit.css의 패널, 버튼, 슬롯, 꼬리표)와 로비 토큰입니다. 이 창만의 배치는 ui/store.css. 완전 직각이고 큰 패널의 귀퉁이에 回.
@@ -37,6 +39,7 @@ const prices = CONFIG.workshop.prices;
 const storeEl = document.getElementById("store");
 bindKeywordTips(storeEl);   // 효과문의 키워드에 마우스를 올리면 용어의 뜻이 뜹니다
 
+let mode = "perk";        // 지금 열린 상점: "perk" 퍼크 상인 / "relic" 유물 상인
 let onDone = null;        // 창을 닫았을 때 부를 함수(lobby.js가 캐릭터를 다시 움직이게 합니다)
 let selected = null;      // 관리 칸에서 고른 것 { id 퍼크, index 그 퍼크의 몇 번째 것 }. 없으면 null
 let cardMode = "none";    // 고른 퍼크의 카드를 다음에 그릴 때의 등장 연출("full" = 방금 등급이 올라 점등 / "none")
@@ -163,8 +166,10 @@ function relicPanelHtml() {
 
 function render() {
   hideKeywordTip();
-  let html = '<div class="stHead"><h1>상인</h1><div class="stTime"><b>남은 시간 ' + Math.floor(game.time) + "초</b><span>여기서 쓰고 남은 시간이 보스전의 시간입니다</span></div></div>";
-  html += '<div class="stCols">' + drawPanelHtml() + managePanelHtml() + relicPanelHtml() + "</div>";
+  const relicShop = mode === "relic";
+  storeEl.classList.toggle("relics", relicShop);
+  let html = '<div class="stHead"><h1>' + (relicShop ? "유물 상인" : "퍼크 상인") + '</h1><div class="stTime"><b>남은 시간 ' + Math.floor(game.time) + "초</b><span>여기서 쓰고 남은 시간이 보스전의 시간입니다</span></div></div>";
+  html += '<div class="stCols">' + (relicShop ? relicPanelHtml() : drawPanelHtml() + managePanelHtml()) + "</div>";
   html += '<p class="stText dim stSummary">보스전: 공격력 ' + getDamage() + " · 공격 간격 " + getAttackInterval().toFixed(2) + "초 · 구르기 쿨타임 " + getRollCooldown().toFixed(2) + "초 · 맞으면 -" +
     CONFIG.boss.hitPenalty + "초 · 보스 체력 " + CONFIG.boss.hp + " · 보스 도전은 정비소의 대문에서 합니다</p>";
   html += '<button class="uk-btn stClose" id="stClose">닫기</button>';
@@ -292,12 +297,20 @@ function finish() {
 
 // ── 다른 파일이 부르는 것 ──
 
-// 상점 창을 엽니다. done은 "닫기"를 눌렀을 때 부를 함수입니다(lobby.js가 캐릭터를 다시 움직이게 합니다)
+// 퍼크 상인의 창을 엽니다(퍼크 뽑기 + 가진 퍼크 관리). done은 "닫기"를 눌렀을 때 부를 함수입니다(lobby.js가 캐릭터를 다시 움직이게 합니다)
 export function openShop(done) {
+  mode = "perk";
   onDone = done;
   selected = null;
   confirming = false;
   cardMode = "none";
+  show();
+}
+
+// 유물 상인의 창을 엽니다(유물). 진열은 이번 판에 처음 열 때 한 번 정합니다
+export function openRelicShop(done) {
+  mode = "relic";
+  onDone = done;
   stockRelics();
   show();
 }

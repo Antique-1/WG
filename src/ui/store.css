@@ -29,7 +29,6 @@
 #store .stCol { display: flex; flex-direction: column; gap: 1.2vh; min-width: 0; }
 #store .stDraw { flex: 0 0 30vh; }
 #store .stManage { flex: 1 1 auto; }
-#store .stRelics { flex: 0 0 44vh; }
 #store h2 { margin: 0 0 0.4vh; font-size: 2.1vh; font-weight: 800; padding-bottom: 0.8vh; border-bottom: 0.14vh solid var(--ui-line); }
 #store .stText { margin: 0; font-size: 1.5vh; line-height: 1.5; color: var(--ui-ink); }
 #store .stText.dim, #store .dim { color: var(--ui-dim); }
@@ -62,9 +61,14 @@
 #store .stActs { display: flex; flex-direction: column; gap: 0.8vh; min-width: 0; }
 #store .stActs .stBuy { margin-bottom: 0.9vh; }
 
-/* 유물: 진열 칸(슬롯 + 이름과 효과문 + 사기 버튼) */
-#store .stShelf { display: flex; flex-direction: column; gap: 1.2vh; }
-#store .stRelic { display: grid; grid-template-columns: auto 1fr; gap: 0.6vh 1.2vh; align-items: center; padding-bottom: 1.2vh; border-bottom: 0.14vh solid var(--ui-gap); }
+/* 유물 상인의 창(2026-11-27: 상점을 둘로 나눴습니다. 창의 요소에 .relics가 붙습니다): 패널 하나를 가운데에 놓습니다 */
+#store.relics .stCols { justify-content: center; }
+#store.relics .stRelics { flex: 0 0 112vh; }
+/* 유물: 진열 칸을 가로로 나란히(칸마다 슬롯 + 이름과 효과문 + 사기 버튼). 칸 사이는 가는 선 */
+#store .stShelf { display: flex; flex-direction: row; align-items: stretch; gap: 2vh; margin: 0.8vh 0 1.2vh; }
+#store .stRelic { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; gap: 1vh 1.2vh; align-items: start; padding-right: 2vh; border-right: 0.14vh solid var(--ui-gap); }
+#store .stRelic:last-child { padding-right: 0; border-right: 0; }
+#store .stRelic .stBuy { align-self: end; }
 #store .stRelic .stBuy { grid-column: 1 / -1; }
 #store .stRelic.gone { opacity: 0.55; }
 #store .stRelicText { display: flex; flex-direction: column; gap: 0.2vh; font-size: 1.5vh; line-height: 1.45; min-width: 0; }

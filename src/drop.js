@@ -38,7 +38,7 @@ for (const orb of ORBS) {
 // 바닥에 떨어진 유물(디렉터, 2026-11-27. B-2단계): 엘리트가 낮은 확률로 떨어뜨립니다(CONFIG.rooms.eliteRelicChance).
 // 구슬과 달리 빨려 오지 않습니다: 죽은 자리에서 튀어나와 멈춘 뒤 제자리에서 돌고, 플레이어가 다가가면 얻습니다(perk.js의 takeRelic).
 // **줍지 않고 방을 나가면 놓칩니다**(디렉터, 2026-11-27: 처음에는 방을 나갈 때 얻어 줬습니다). 방을 끝내는 차례(floor.js의 구슬 받기)는 유물을 기다리지 않습니다.
-// 떨어진 것을 모르고 지나치지 않게 floor.js가 엘리트를 잡은 순간의 알림에 적어 줍니다
+// 떨어졌다는 알림 글은 없습니다(디렉터, 2026-11-27: 나중에 연출 단계에서 빛으로 강조합니다. 지금은 금색으로 빛나는 임시 상자뿐입니다)
 // 임시 도형: 금색 상자(보상의 신호색. 구슬과 구분되게 크고 네모납니다). 값은 CONFIG.relics.drop
 const relicCfg = CONFIG.relics.drop;
 const relicGeometry = new THREE.BoxGeometry(relicCfg.size, relicCfg.size, relicCfg.size);
