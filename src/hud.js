@@ -2,6 +2,7 @@ import { CONFIG } from "./config.js";
 import { game, enemies } from "./state.js";
 import { getDamage, getCharacter } from "./progress.js";
 import { hudShown } from "./hudlayout.js";
+import { relicById } from "./perk.js";
 
 // ─────────────────────────────────────────────
 // 화면 정보 (HTML): index.html의 요소를 찾아서 글자와 표시 여부만 바꿉니다.
@@ -97,7 +98,8 @@ export function showResult(result, saved) {
   } else if (result.failedIn === "boss") {
     // 보스 방에서 시계가 0
     lines.push('<span class="reason">침식됨</span> · 보스 방에서 시간이 다 됐습니다 (탑 ' + result.floor + " / " + maxFloor + "층 완료)");
-    lines.push("보스 체력을 " + result.bossDamagePct + "% 깎았습니다 · 보스전을 남은 시간 " + result.towerTimeLeft + "초로 시작했습니다");
+    // 탑을 끝냈을 때의 시간과 보스전을 시작한 시간은 다릅니다(그 사이에 정비소에서 씁니다. 2026-11-27). 보스전을 시작한 시간은 아래의 "정비소에서 쓴 시간" 줄에 있습니다
+    lines.push("보스 체력을 " + result.bossDamagePct + "% 깎았습니다 · 탑을 끝냈을 때 남은 시간 " + result.towerTimeLeft + "초");
   } else {
     // 탑에서 시계가 0
     lines.push('<span class="reason">침식됨</span> · 탑 ' + result.floor + " / " + maxFloor + "층에서 시간이 다 됐습니다");
@@ -106,6 +108,13 @@ export function showResult(result, saved) {
   lines.push(character.name + " · 도달한 층 " + result.floor + " / " + maxFloor + " · 남은 시간 " + Math.floor(result.timeLeft) + "초 · 공격력 " + result.damage);
   // 레벨과 고른 퍼크(2026-11-27): 레벨은 탑에서 모은 경험치로 오른 것이고, 퍼크는 레벨업 3택, 엘리트 3택, 정비소의 상인(시간)에게서 고른 것입니다
   lines.push("레벨 " + result.level + " · 고른 퍼크 " + result.perkPicks + "번(레벨업 " + result.levelPicks + " · 엘리트 " + result.elitePicks + " · 상인 " + result.shopPicks + ") · 가진 퍼크 " + result.perkCount + "종");
+  // 유물과 정비소에서 쓴 시간(2026-11-27. B-2단계): 화폐가 시간이라 무엇에 얼마를 썼는지와 보스전을 시작한 시간을 같이 적습니다
+  const relicNames = result.relics.map(function (id) { return relicById(id) ? relicById(id).name : id; });
+  lines.push("유물 " + relicNames.length + "개" + (relicNames.length > 0 ? ": " + relicNames.join(", ") : ""));
+  const spent = result.spent;
+  const spentTotal = spent.draw + spent.upgrade + spent.swap + spent.reroll + spent.relic;
+  lines.push("정비소에서 쓴 시간 " + spentTotal + "초(뽑기 " + spent.draw + " · 등급 " + spent.upgrade + " · 교체 " + spent.swap + " · 리롤 " + spent.reroll + " · 유물 " + spent.relic + ")" +
+    (result.bossStartTime !== null ? " · 보스전을 시작한 시간 " + result.bossStartTime + "초" : ""));
   lines.push("무적 구르기로 피한 횟수 " + result.dodges + "번");
   // 이번 판으로 새로 해금된 캐릭터가 있으면 알려 줍니다
   for (const id of saved.unlockedNow) {

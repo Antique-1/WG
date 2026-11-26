@@ -42,8 +42,19 @@ export function getAttackArc() {
 }
 
 // 때렸을 때 적을 밀어내는 세기 (캐릭터마다 다름. 큰 적이 덜 밀리는 것은 combat.js에서 곱합니다)
+// 유물의 "넉백 증가"(knockback. %)가 있으면 그만큼 더 밀어냅니다(2026-11-27. 퍼크에는 이 수치가 없습니다)
 export function getKnockback() {
-  return getCharacter().knockback;
+  return getCharacter().knockback * (1 + getStat("knockback") / 100);
+}
+
+// 구르기의 이동 속도(= 거리. 구르는 시간은 그대로입니다). 유물의 "구르기 거리 증가"(rollDist. %)가 있으면 그만큼 빠릅니다
+export function getRollSpeed() {
+  return CONFIG.player.rollSpeed * (1 + getStat("rollDist") / 100);
+}
+
+// 맞은 뒤의 무적 시간(초). 유물의 "피격 뒤 무적 시간 증가"(invulnTime. 초)를 더합니다
+export function getInvulnTime() {
+  return CONFIG.player.invulnTime + getStat("invulnTime");
 }
 
 // 치명타가 났을 때 피해가 몇 배가 되는지. 강타 세트 1단계가 열리면 더 커집니다

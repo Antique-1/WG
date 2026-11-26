@@ -44,13 +44,13 @@ try {
     const { game } = await import("/src/state.js");
     const { perkById, takePerk } = await import("/src/perk.js");
     const { openLobby } = await import("/src/lobby.js");
-    const { openShop } = await import("/src/shop.js");
+    const { openShopDraw } = await import("/src/shop.js");
     game.lobbyStage = "after";
     game.gateUnsealed = true;   // 대문이 이미 열린 정비소(상인은 시계에 남은 시간으로 삽니다. 새 판의 300초 그대로)
     openLobby({ onExit: function () {} });
     for (const pick of [["nimble", 0], ["lightFoot", 1], ["rollCounter", 0], ["endure", 1], ["callus", 0], ["quickHands", 1], ["chainCut", 2], ["shockwave", 0], ["wideCut", 0], ["flurry", 1]]) takePerk(perkById(pick[0]), pick[1]);
     game.paused = true;
-    openShop(function () {});
+    openShopDraw(function () {});   // 상점 창을 거치지 않고 뽑기의 3택 창을 바로 엽니다(2026-11-27. B-2단계부터 상인은 상점 창을 먼저 엽니다)
   });
   const offer = async function (list, mode) {
     await page.evaluate(async function (args) {

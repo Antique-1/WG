@@ -47,6 +47,8 @@ function applyVars() {
   set("--xpLevel", vh(cfg.xpBar.levelSize));
   set("--xpGain", vh(cfg.xpBar.gainSize));
   set("--xpText", vh(cfg.xpBar.textSize));
+  set("--relicIcon", vh(cfg.relicBar.iconSize));
+  set("--relicGap", vh(cfg.relicBar.gap));
   // 시계의 색은 UI 토큰을 가리킵니다(CONFIG.hud.clock에 토큰의 이름이 적혀 있습니다. 예: "glow" → var(--ui-glow))
   set("--hudFill", "var(--ui-" + cfg.clock.fillColor + ")");
   set("--hudDanger", "var(--ui-" + cfg.clock.dangerColor + ")");
@@ -63,6 +65,7 @@ export const hudRects = { clock: null, xp: null, xpBar: null, xpFade: null, hint
 //   hints     조작 안내: 탑 1층에서만(디렉터, 2026-11-24. 그전에는 싸우는 내내). 퍼크 목록 바로 위에 쌓입니다
 //   perkList  퍼크 목록: 로비, 탑, 보스전 어디서나(디렉터, 2026-11-24: 탑을 오르며 퍼크를 얻으므로 등반 중에도 항상. 그전에는 로비에서만)
 //   xp        경험치 막대: 탑 안(과 판 실패의 연출 동안). 정비소와 보스전에는 없습니다(경험치는 탑에서만 얻습니다. 2026-11-27. 그전에는 가방)
+//   relics    유물 줄: 유물을 가진 동안 어디서나(결과 화면만 빼고). 경험치 막대(정비소에서는 남은 시간) 바로 위
 //   clock     시계(침식 타이머): 싸우는 동안. 로비 맵에서는 시계가 멈춰 있어서 숨깁니다
 //   goal      장소의 이름과 다음 목적지("로비 · 탑 1층부터" / "정비소 · 다음: 보스"): 로비 맵에서만. 시계가 있던 위쪽 가운데에 나옵니다
 // "ending"은 시계가 0이 되어 판이 실패했을 때의 짧은 연출 동안의 단계입니다(run.js)
@@ -70,6 +73,8 @@ const SHOWN_IN = {
   hints: function () { return game.phase === "farming" && game.floor === 1; },
   perkList: function () { return game.phase === "lobby" || game.phase === "farming" || game.phase === "boss" || game.phase === "ending"; },
   xp: function () { return game.phase === "farming" || (game.phase === "ending" && game.failedIn === "tower"); },
+  // 유물 줄: 유물을 하나라도 가졌을 때, 탑과 정비소와 보스전에서(2026-11-27. 결과 화면에서는 숨깁니다: 결과에 목록이 글로 나옵니다)
+  relics: function () { return Object.keys(game.relics).length > 0 && game.phase !== "result"; },
   clock: function () { return game.phase === "farming" || game.phase === "ending" || game.phase === "boss"; },
   goal: function () { return game.phase === "lobby"; },
 };

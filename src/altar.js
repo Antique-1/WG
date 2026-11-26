@@ -2,6 +2,7 @@ import { CONFIG } from "./config.js";
 import { game } from "./state.js";
 import { spendTime, canSpendTime } from "./timer.js";
 import { spawnXp } from "./drop.js";
+import { availableRelics, randomRelic, takeRelic, plainEffect } from "./perk.js";
 
 // ─────────────────────────────────────────────
 // 침식 제단(디렉터, 2026-11-18. 그전의 침식 상점을 대신함): 탑 안에서 만나는 방.
@@ -10,7 +11,8 @@ import { spawnXp } from "./drop.js";
 //                  (디렉터, 2026-11-27. B-1단계: 그전의 재화 결과를 같은 확률, 같은 배수의 경험치로 바꿨습니다)
 //   이동 속도(speed), 무적(invuln)  정해진 시간 동안의 버프. game.buffs에 남은 시간을 적습니다(시간을 줄이는 것은 player.js, 효과는 progress.js와 player.js).
 //                  탑 안에서만 가고 탑을 나가면 사라집니다. 같은 버프를 다시 받으면 남은 시간을 새 시간으로 바꿉니다
-//   유물(relic)    자리만 둔 결과입니다(확률 0). 유물의 틀은 B-2단계에서 넣습니다. 확률이 0인 결과는 뽑히지 않고 확률표에도 나오지 않습니다
+//   유물(relic)    가지지 않은 유물 하나(디렉터, 2026-11-27. B-2단계. 10%). 바로 얻고 HUD의 유물 줄로 날아갑니다.
+//                  유물을 전부 가졌으면 이 결과는 뽑히지 않고 확률표에서도 빠집니다(남은 결과끼리 비율대로 나눕니다)
 // 바칠지 말지는 플레이어가 고릅니다. 한 방에서 한 번만 바칠 수 있습니다.
 // 창이 열려 있는 동안에는 game.paused가 true라서 게임과 타이머가 멈춥니다.
 // 창을 닫으면 방의 할 일이 끝난 것입니다: 쏟아진 구슬이 다 들어온 뒤에 레벨업 3택(올랐으면)과 문이 이어집니다(floor.js)
@@ -25,9 +27,10 @@ function canOffer() {
   return !offered && canSpendTime(CONFIG.altar.cost);
 }
 
-// 확률이 0보다 큰 결과들(유물처럼 자리만 둔 결과는 뺍니다)
+// 지금 뽑힐 수 있는 결과들: 확률이 0보다 크고, 유물 결과는 가지지 않은 유물이 남아 있을 때만
 function liveOutcomes() {
-  return CONFIG.altar.outcomes.filter(function (o) { return o.chance > 0; });
+  const relicLeft = availableRelics().length > 0;
+  return CONFIG.altar.outcomes.filter(function (o) { return o.chance > 0 && (o.kind !== "relic" || relicLeft); });
 }
 
 // 보상표에서 하나를 뽑습니다(확률의 합이 1이 아니어도 비율로 나눕니다)
@@ -48,6 +51,7 @@ function outcomeLabel(outcome) {
   if (outcome.kind === "speed") return "이동 속도 +" + outcome.amount + "% " + outcome.seconds + "초";
   if (outcome.kind === "invuln") return "무적 " + outcome.seconds + "초";
   if (outcome.kind === "xp") return "경험치 " + Math.round(CONFIG.xp.altarBase * outcome.mult);
+  if (outcome.kind === "relic") return "유물";
   return outcome.kind;
 }
 
@@ -68,8 +72,10 @@ function offer() {
     // (받기 전에 방을 떠나거나 시간이 끝나도 drop.js의 collectAllDrops가 전부 주워 줍니다)
     spawnXp({ x: 0, z: 0 }, value);
     lastResult = outcome.mult + "배! 경험치 +" + value;
+  } else if (outcome.kind === "relic") {
+    const relic = randomRelic();
+    if (relic && takeRelic(relic.id, { x: 0, y: 1, z: 0 })) lastResult = "유물! " + relic.name + " — " + plainEffect(relic.text);
   }
-  // (유물 결과는 B-2단계에서 여기에 넣습니다)
   // (효과음 자리) 제단에 바쳤을 때. 경험치는 배수가 클수록 크게, 버프는 다른 소리
   render();
 }

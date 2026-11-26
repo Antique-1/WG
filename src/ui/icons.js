@@ -78,3 +78,10 @@ export function roomIconPaths(kind) {
   }
   return roomPaths[kind];
 }
+
+// 유물의 임시 아이콘(2026-11-27. B-2단계): 육각 틀 + 이름의 첫 글자. 유물마다의 그림은 D단계에서 진짜 목록과 같이 정합니다.
+// 색은 놓인 자리의 글자색을 따라갑니다(계열 아이콘과 같은 방식). HUD의 유물 줄(relicbar.js)과 상점 창(shop.js)이 씁니다
+export function relicIconHtml(relic) {
+  return '<span class="relicIcon"><svg viewBox="0 0 24 24"><polygon points="12,1.5 21,6.75 21,17.25 12,22.5 3,17.25 3,6.75" fill="none" stroke="currentColor" stroke-width="1.6"/>' +
+    '<polygon points="12,5 18,8.5 18,15.5 12,19 6,15.5 6,8.5" fill="currentColor" fill-opacity="0.16"/></svg><i>' + relic.name.charAt(0) + "</i></span>";
+}

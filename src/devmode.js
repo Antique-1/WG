@@ -3,6 +3,7 @@ import { game } from "./state.js";
 import { skipTower, jumpToFloor } from "./run.js";
 import { refreshShop } from "./shop.js";
 import { addXp } from "./progress.js";
+import { availableRelics, takeRelic } from "./perk.js";
 import { showToast } from "./toast.js";
 
 // ─────────────────────────────────────────────
@@ -15,6 +16,7 @@ import { showToast } from "./toast.js";
 //   남은 시간      숫자를 적으면 시계가 그 값으로 바뀝니다(상인 창이 열려 있으면 창도 바로 따라갑니다. 정비소의 상인은 시간으로 삽니다).
 //                  확인용입니다: 게임에는 시간을 늘리는 수단이 없습니다
 //   경험치 더하기  탑 안에서 적은 만큼의 경험치를 더합니다(2026-11-27). 오른 레벨의 3택은 그 방을 끝낼 때 뜹니다
+//   유물 주기      가지지 않은 유물을 차례로 하나씩 줍니다(2026-11-27. B-2단계. 탑, 정비소, 보스전 어디서나)
 //                  (돈과 리롤권 칸은 2026-11-27에 재화·돈·리롤권과 같이 없앴습니다)
 // 패널은 게임을 멈추지 않습니다. 패널 안의 키 입력과 클릭은 게임에 전해지지 않습니다(숫자를 적다가 캐릭터가 공격하거나 구르지 않게)
 // 켜고 끄는 값은 CONFIG.devMode. 꺼져 있으면 버튼도 키도 없습니다. 과제 제출 전에 끕니다
@@ -33,6 +35,7 @@ const FIELDS = [
 ];
 const xpEl = document.getElementById("devXp");
 const xpAddEl = document.getElementById("devXpAdd");
+const relicEl = document.getElementById("devRelic");
 
 let open = false;
 
@@ -63,6 +66,9 @@ function sync() {
   jumpEl.textContent = inTower ? "그 층으로 이동 (1 ~ " + CONFIG.run.maxFloor + ")" : "층 이동 (탑 안에서만)";
   xpAddEl.disabled = !inTower;
   xpAddEl.textContent = inTower ? "경험치 더하기 (지금 Lv " + game.level + ")" : "경험치 더하기 (탑 안에서만)";
+  const relicsLeft = availableRelics().length;
+  relicEl.disabled = relicsLeft === 0 || game.phase === "result";
+  relicEl.textContent = relicsLeft > 0 ? "유물 주기 (남은 " + relicsLeft + "개)" : "유물 주기 (전부 가짐)";
 }
 
 // 개발자 모드를 켭니다(main.js가 게임을 켤 때 한 번 부릅니다). CONFIG.devMode가 꺼져 있으면 아무것도 하지 않습니다
@@ -108,6 +114,16 @@ export function initDevMode() {
     const before = game.level;
     addXp(amount, null, null);
     showToast("개발자 모드: 경험치 +" + amount + (game.level > before ? " (Lv " + before + " → " + game.level + ")" : ""));
+    sync();
+  });
+
+  // 유물 주기: 가지지 않은 것 가운데 목록의 첫 번째를 줍니다(HUD의 유물 줄로 날아갑니다)
+  relicEl.addEventListener("click", function () {
+    const left = availableRelics();
+    if (left.length === 0) return;
+    takeRelic(left[0].id, null);
+    showToast("개발자 모드: 유물 " + left[0].name);
+    refreshShop();
     sync();
   });
 

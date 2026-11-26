@@ -225,6 +225,7 @@ export function startBoss() {
   game.phase = "boss";
   game.perkState = initialPerkState();   // 공격 횟수, 누적, 시간제 효과, 보호막을 쓴 횟수를 처음 상태로
   game.bossHpRatio = 1;
+  game.bossStartTime = Math.floor(game.time);   // 보스전을 시작할 때의 시간 = 정비소에서 쓰고 남은 시간(결과 화면과 기록)
   game.rollCharges = getRollCharges();   // 회피 세트 1단계가 있으면 2번을 채운 채로 시작
 
   buildRoom({ boss: true });
@@ -268,14 +269,17 @@ function showOutcome(win) {
     bossTried: win || game.failedIn === "boss", // 보스 방에 들어갔는지
     floor: game.floor,                          // 도달한 층(탑을 끝냈으면 20)
     timeLeft: Math.max(0, game.time),           // 끝났을 때 남은 시간(초). 실패했으면 0
-    towerTimeLeft: cleared ? cleared.timeLeft : 0,   // 탑을 끝냈을 때 남은 시간 = 보스전을 시작한 시간(탑에서 실패했으면 0)
+    towerTimeLeft: cleared ? cleared.timeLeft : 0,   // 탑을 끝냈을 때 남은 시간(탑에서 실패했으면 0). 보스전을 시작한 시간은 여기서 정비소에서 쓴 만큼을 뺀 bossStartTime
     dodges: game.dodges,                        // 무적 구르기로 피한 횟수
     level: game.level,                          // 레벨(탑에서 모은 경험치로 오른 것. 능력치와는 관계없습니다)
     perkCount: Object.keys(game.perks).length,  // 가진 퍼크의 종류 수
     perkPicks: game.perkPicks,                  // 퍼크를 고른 횟수 전체(레벨업 + 엘리트 + 상인)
     levelPicks: game.levelPicks,                // 그 가운데 레벨업 3택
     elitePicks: game.elitePicks,                // 그 가운데 엘리트 3택
-    shopPicks: game.shopPicks,                  // 그 가운데 정비소의 상인(시간으로 삼)
+    shopPicks: game.shopPicks,                  // 그 가운데 정비소의 상점(뽑기와 교체)
+    relics: Object.keys(game.relics),           // 가진 유물의 id들(얻은 차례)
+    spent: Object.assign({}, game.spent),       // 정비소에서 쓴 시간(초): draw 뽑기 / upgrade 등급 올리기 / swap 교체 / reroll 리롤 / relic 유물
+    bossStartTime: game.bossStartTime,          // 보스전을 시작할 때의 시간(초). 보스 방에 가지 못했으면 null
     damage: getDamage(),
     bossDamagePct: Math.round((1 - game.bossHpRatio) * 100),   // 보스 체력을 몇 % 깎았는지(보스 방에 못 갔으면 0)
   };

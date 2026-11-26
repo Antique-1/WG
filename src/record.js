@@ -10,7 +10,9 @@ import { CONFIG } from "./config.js";
 //               eroded 탑에서 시계가 0이 되어 실패한 판 수, bossFails 보스 방에서 시계가 0이 되어 실패한 판 수,
 //               bestTimeLeft 보스를 잡았을 때 남은 시간의 최고값(초), bestLevel 한 판에 오른 최고 레벨(2026-11-27),
 //               lastRun 마지막 판 { win 클리어 여부, floor 도달한 층, timeLeft 끝났을 때 남은 시간(초), failedIn 실패한 곳("tower" / "boss" / null),
-//                                  level 레벨, perkPicks 고른 퍼크 수(레벨업 + 엘리트 + 상인) } }, ... }
+//                                  level 레벨, perkPicks 고른 퍼크 수(레벨업 + 엘리트 + 상인),
+//                                  relics 가진 유물의 id들, spent 정비소에서 쓴 시간 { draw, upgrade, swap, reroll, relic }(초),
+//                                  bossStartTime 보스전을 시작할 때의 시간(초. 보스 방에 못 갔으면 null) } }, ... }
 //   unlocked    캐릭터별 해금 여부. { sword: true, spear: false, ... }
 //   selected    마지막으로 고른 캐릭터 (다음에 켰을 때 기본으로 가리킴)
 // 2026-11-24(구조 변경): 귀환 계단이 없어져서 귀환 기록(returns, lastRun의 boss / returned / returnFloor / returnTime)을 뺐습니다.
@@ -85,6 +87,8 @@ export function saveRun(result) {
   mine.lastRun = {
     win: result.win === true, floor: result.floor, timeLeft: Math.floor(result.timeLeft), failedIn: result.failedIn || null,
     level: result.level || 0, perkPicks: result.perkPicks || 0,
+    // 유물, 정비소에서 쓴 시간, 보스전을 시작할 때의 시간(2026-11-27. B-2단계)
+    relics: result.relics || [], spent: result.spent || null, bossStartTime: result.bossStartTime === undefined ? null : result.bossStartTime,
   };
 
   // 해금 확인. 조건은 { stat, value }이고, 결과의 그 항목이 value 이상이면 해금입니다.

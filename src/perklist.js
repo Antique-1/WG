@@ -5,6 +5,7 @@ import { hudRects, hudShown, actorsOver, stepToward } from "./hudlayout.js";
 import { familyIconHtml } from "./ui/icons.js";
 import { pipsHtml } from "./ui/perkcard.js";
 import { igniteKeyframes } from "./ui/ignite.js";
+import { showTip, hideTip } from "./ui/tip.js";
 
 // 세트 단계를 달성한 줄의 테두리가 금색으로 깜빡이며 켜지는 곡선(점등 문법. 퍼크 카드의 네온과 같은 박자. 스타일은 index.html의 .perkRow.ignite)
 igniteKeyframes("perkRowIgnite", function (value) { return "border-color: color-mix(in srgb, var(--gold) " + Math.round(value * 100) + "%, transparent)"; });
@@ -30,7 +31,6 @@ igniteKeyframes("perkRowIgnite", function (value) { return "border-color: color-
 const cfg = CONFIG.hud.perkList;
 const base = CONFIG.base;
 const listEl = document.getElementById("perkList");
-const tipEl = document.getElementById("perkTip");
 
 // 선택지의 임시 아이콘(24 × 24): 어두운 네모 칸 + 등급 색 테두리 + 이름의 첫 글자.
 // 계열은 색이나 칸의 모양으로 알리지 않습니다(디렉터, 2026-11-22: 계열 색 폐지). 계열은 줄 맨 앞의 계열 아이콘(src/ui/icons.js)이 알립니다.
@@ -60,21 +60,6 @@ function tipHtml(perk, owned) {
     ? plainEffect(perkEffect(perk, owned.total)) + (owned.picks > 1 ? " (" + owned.picks + "번 고른 합)" : "")
     : plainEffect(perkEffect(perk, perk.values[owned.rarity]));
   return '<b>' + perk.name + '</b> <span style="color:' + rarity.css + '">[' + rarity.name + "]</span><br>" + text;
-}
-
-function showTip(target, html) {
-  tipEl.innerHTML = html;
-  tipEl.style.display = "block";
-  // 아이콘의 위쪽에, 화면 밖으로 나가지 않게 놓습니다
-  const r = target.getBoundingClientRect();
-  const t = tipEl.getBoundingClientRect();
-  const x = Math.max(4, Math.min(window.innerWidth - t.width - 4, r.left));
-  const y = Math.max(4, r.top - t.height - 6);
-  tipEl.style.transform = "translate(" + x + "px, " + y + "px)";
-}
-
-function hideTip() {
-  tipEl.style.display = "none";
 }
 
 // 줄 하나를 만듭니다. key는 계열 이름. 이름 앞에 무채색 계열 아이콘이 붙습니다
@@ -137,7 +122,7 @@ function rebuild() {
   }
 }
 
-// 줄마다 "지금 가진 것"을 글로. 앞 프레임과 다르면 그 줄에 새로 얻은 것이 있다는 뜻입니다
+// 줄마다 "지금 가진 것"을 글로. 앞 프레임과 다르면 그 줄에 바뀐 것이 있다는 뜻입니다(얻음, 등급이 오름, 정비소에서 버림)
 function signatures() {
   const result = {};
   for (const key in base.families) result[key] = "";
@@ -153,6 +138,14 @@ function signatures() {
 function tiersNow() {
   const result = {};
   for (const key in base.families) result[key] = familyProgress(key).tier;
+  return result;
+}
+
+// 계열마다 지금 가진 개수(고른 횟수의 합). 앞 프레임보다 줄었으면 정비소에서 버린 것입니다
+function countsNow() {
+  const result = {};
+  for (const key in base.families) result[key] = 0;
+  for (const id in game.perks) result[perkById(id).family] += game.perks[id].picks;
   return result;
 }
 
@@ -180,6 +173,7 @@ let shownOpacity = -1;  // 화면에 넣어 둔 불투명도(바뀔 때만 다�
 let wasShown = false;
 let last = null;        // 앞 프레임의 signatures()
 let lastTiers = {};     // 앞 프레임의 tiersNow()
+let lastCounts = {};    // 앞 프레임의 countsNow()
 
 // 매 프레임 호출(rawDt: 실제로 흐른 시간. playerPosition: 캐릭터의 자리)
 export function updatePerkList(rawDt, playerPosition) {
@@ -210,12 +204,17 @@ export function updatePerkList(rawDt, playerPosition) {
       for (const key in now) if (now[key] !== last[key]) changed.push(key);
       if (changed.length > 0) {
         const tiers = tiersNow();
+        const counts = countsNow();
         rebuild();
-        for (const key of changed) celebrate(key, tiers[key] > (lastTiers[key] || 0));
+        // 얻었거나 등급이 올랐을 때만 연출을 냅니다. 정비소에서 버려서 개수가 줄어든 줄은 조용히 다시 그리기만 합니다(금색 빛은 "얻었다"의 신호라서)
+        for (const key of changed) {
+          if (counts[key] >= (lastCounts[key] || 0)) celebrate(key, tiers[key] > (lastTiers[key] || 0));
+        }
       }
     }
     last = now;
     lastTiers = tiersNow();
+    lastCounts = countsNow();
   } else if (wasShown) {
     hideTip();
   }

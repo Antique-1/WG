@@ -73,8 +73,9 @@ function release(index) {
 }
 
 // 날아가는 길 위의 한 점. (x0, y0) 출발점 → (x1, y1) 도착점, t: 진행(0 ~ 1). 돌려주는 것: { x, y, scale 그때의 크기 배수 }
-// 위로 휘는 곡선입니다(2차 베지에 곡선. 가운데 조절점을 길의 옆으로 밀어 둔 것). 천천히 떠올라 점점 빨라지며 도착점으로 빨려 들어갑니다
-function flightPoint(x0, y0, x1, y1, t) {
+// 위로 휘는 곡선입니다(2차 베지에 곡선. 가운데 조절점을 길의 옆으로 밀어 둔 것). 천천히 떠올라 점점 빨라지며 도착점으로 빨려 들어갑니다.
+// 유물이 HUD의 유물 줄로 날아갈 때도 이 길을 씁니다(relicbar.js)
+export function flightPoint(x0, y0, x1, y1, t) {
   const e = t * t;
   const dx = x1 - x0;
   const dy = y1 - y0;

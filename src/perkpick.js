@@ -9,7 +9,8 @@ import { perkCardHtml, revealTimes, tierReachedBy, bindKeywordTips, hideKeywordT
 // 세 곳이 같은 창, 같은 카드(src/ui/perkcard.js), 같은 연출을 씁니다. 다른 것은 값뿐입니다(디렉터, 2026-11-27. B-1단계)
 //   레벨업 3택      openPerkReward({ kind: "level" … }): 방을 끝냈을 때 그 방에서 오른 레벨 수만큼 차례로. 무료, 반드시 하나, 고르면 닫힙니다(floor.js가 엽니다)
 //   엘리트 3택      openPerkReward({ kind: "elite" … }): 엘리트 방을 끝내면 한 번. 일반 등급은 나오지 않습니다(CONFIG.rooms.eliteRarities)
-//   정비소의 상인   shop.js의 openShop: 시간(초)을 내고 고르고, 고르면 다음 3장이 이어서 나옵니다. "닫기"로 닫습니다
+//   정비소의 상점   shop.js의 퍼크 뽑기(시간을 내고 고르고, 고르면 다음 3장이 이어서 나옵니다. "돌아가기"로 닫습니다)와
+//                   교체(가진 퍼크 하나를 버리고 같은 계열의 3장 가운데 하나를 반드시 고릅니다). 이 둘에만 리롤이 있습니다
 // 무엇이 나오고 고르면 어떻게 되는지(뽑기 규칙)는 perk.js에 있고, 이 파일은 화면과 버튼만 맡습니다.
 // 창의 요소는 index.html의 #shop 하나를 같이 씁니다(두 창이 동시에 열리는 일은 없습니다: 상인은 정비소에만 있습니다)
 //
@@ -20,7 +21,8 @@ import { perkCardHtml, revealTimes, tierReachedBy, bindKeywordTips, hideKeywordT
 //   탑에서는 마지막 몹을 잡던 마우스 연타가 카드를 고르는 것으로 이어지지 않게 막아 줍니다). 연출이 끝난 뒤의 클릭이 고르기입니다
 //   고르면 그 카드의 번짐이 가장 밝아지고 나머지가 잠깐 어두워진 뒤 다음 3장이 나오거나(상인) 창이 닫힙니다(탑)
 //   무언가 때문에 창을 다시 그릴 때는 이미 본 카드의 등장 연출을 되풀이하지 않습니다
-// 리롤은 없습니다(2026-11-27: 리롤권을 없앴습니다. 리롤은 B-2단계에서 정비소 전용의 시간 구매로 넣습니다)
+// 리롤(디렉터, 2026-11-27. B-2단계): 정비소에서 뜬 3택(뽑기, 교체)에서만 쓸 수 있습니다. 시간(rerollPrice초)을 내고 3장을 다시 뽑습니다. 횟수 제한 없음.
+// **등반 중의 3택(레벨업, 엘리트)에는 리롤이 없습니다**(rerollPrice를 주지 않습니다). 그전의 리롤권은 B-1단계에서 없앴습니다
 // ─────────────────────────────────────────────
 const windowEl = document.getElementById("shop");
 bindKeywordTips(windowEl);   // 효과문의 키워드에 마우스를 올리면 용어의 뜻이 뜹니다
@@ -29,6 +31,10 @@ bindKeywordTips(windowEl);   // 효과문의 키워드에 마우스를 올리면
 //   key       나와 있는 선택지를 적어 둘 칸의 이름("shop" 상인 / "reward" 탑의 보상). 상인의 3장은 창을 닫았다 열어도 그대로여야 해서 칸을 나눕니다
 //   price     하나를 고를 때 쓰는 시간(초. 0이면 무료). 화폐는 시간 하나입니다: 고르는 순간 시계에서 빠지고, 쓰고 나서도 시간이 남아야 고를 수 있습니다(timer.js의 spendTime)
 //   rarities  등급마다의 가중치(없으면 base.rarities. 엘리트 3택이 줍니다)
+//   only      나올 수 있는 퍼크를 거르는 함수(없으면 전부. 교체가 "같은 계열의 다른 퍼크"만 뽑을 때 줍니다)
+//   rerollPrice  리롤 한 번의 시간(초). 주면 카드 아래에 "다시 뽑기" 버튼이 나옵니다(정비소의 3택만 줍니다)
+//   onSpend(kind, seconds)  시간을 썼을 때(kind: "pick" 고르기 / "reroll" 리롤). 상점이 쓴 시간을 종류별로 적어 둡니다
+//   closeLabel  닫기 버튼의 글(없으면 "닫기")
 //   repeat    고른 뒤에 다음 3장을 이어서 내놓을지(상인). false면 고르는 순간 창이 닫힙니다(탑)
 //   closable  고르지 않고 닫을 수 있는지("닫기" 버튼)
 //   intro     창이 뜰 때 나오는 3장의 등장 연출: "full"(기본) / "quick"(탑에서 여러 번 이어 고를 때의 둘째부터)
@@ -69,9 +75,23 @@ function markNewOffer(mode) {
 
 // 다음 선택지 3개를 내놓습니다. 한 번 고를 시간이 없으면(상인) 내놓지 않습니다. mode: 등장 연출("full" 또는 "quick")
 function nextOffer(mode) {
-  const rolled = canPay() ? rollChoices(session.rarities) : null;
+  const rolled = canPay() ? rollChoices(session.rarities, session.only) : null;
   offers[session.key] = rolled && rolled.length > 0 ? rolled : null;
   markNewOffer(mode);
+}
+
+// 리롤을 할 수 있는지: 정비소의 3택이고(rerollPrice), 선택지가 나와 있고, 리롤하고 나서도 시간이 남는지
+function canReroll() {
+  return session.rerollPrice !== undefined && !!currentOffer() && canSpendTime(session.rerollPrice);
+}
+
+// 리롤: 시간을 내고 나와 있는 3장을 다시 뽑습니다(짧은 등장 연출). 고르는 값은 따로입니다
+function reroll() {
+  if (!session || choosing || !canReroll() || !spendTime(session.rerollPrice)) return;
+  if (session.onSpend) session.onSpend("reroll", session.rerollPrice);
+  // (효과음 자리) 리롤했을 때
+  nextOffer("quick");
+  render();
 }
 
 // 창을 닫고 닫혔음을 알립니다
@@ -89,7 +109,10 @@ function choose(index) {
   const offer = currentOffer();
   if (!session || !offer || !canPay()) return;
   const choice = offer[index];
-  if (session.price > 0) spendTime(session.price);
+  if (session.price > 0) {
+    spendTime(session.price);
+    if (session.onSpend) session.onSpend("pick", session.price);
+  }
   takePerk(choice.perk, choice.rarity);
   game.perkPicks += 1;
   if (session.onPick) session.onPick(choice);
@@ -151,14 +174,22 @@ function render() {
   } else {
     html += "<p>" + session.empty + "</p>";
   }
+  // 리롤(정비소의 3택만): 버튼에 값을 적고, 시간이 모자라면 흐리게 하고 이유를 꼬리표로 붙입니다
+  if (session.rerollPrice !== undefined && offer) {
+    const ok = canReroll();
+    html += '<div class="shopReroll"><button id="shopReroll"' + (ok ? "" : " disabled") + ">다시 뽑기 <b>" + session.rerollPrice + "초</b></button>" +
+      (ok ? "" : '<span class="shopWhy">시간이 모자랍니다</span>') + "</div>";
+  }
   if (session.foot) html += session.foot();
-  if (session.closable) html += '<button class="primary" id="shopStart">닫기</button>';
+  if (session.closable) html += '<button class="primary" id="shopStart">' + (session.closeLabel || "닫기") + "</button>";
   windowEl.innerHTML = html;
 
   // 방금 만든 카드와 버튼에 클릭 동작을 붙입니다
   for (const card of windowEl.querySelectorAll(".pc")) {
     card.addEventListener("click", function () { clickCard(Number(card.dataset.index)); });
   }
+  const rerollButton = document.getElementById("shopReroll");
+  if (rerollButton) rerollButton.addEventListener("click", reroll);
   const closeButton = document.getElementById("shopStart");
   if (closeButton) closeButton.addEventListener("click", finish);
 }
@@ -180,7 +211,7 @@ export function openPicker(options) {
   return true;
 }
 
-// 탑의 방 보상(디렉터, 2026-11-27. B-1단계): 무료, 반드시 하나를 고릅니다(건너뛰기 없음. 닫기 버튼이 없습니다). 리롤도 없습니다.
+// 탑의 방 보상(디렉터, 2026-11-27. B-1단계): 무료, 반드시 하나를 고릅니다(건너뛰기 없음. 닫기 버튼이 없습니다). 리롤도 없습니다(rerollPrice를 주지 않습니다).
 //   reward.kind   "level"(레벨업 3택. 등급 확률은 base.rarities) / "elite"(엘리트 3택. CONFIG.rooms.eliteRarities: 일반 등급이 나오지 않습니다)
 //   reward.level  레벨업 3택이면 그 레벨(제목에 적습니다)
 //   reward.index, reward.total  이 방에서 고르는 것 가운데 몇 번째인지(1부터)와 전체 수. 둘 이상이면 창 위에 "N / M"을 적고, 둘째부터는 카드가 짧게 등장합니다
@@ -218,11 +249,12 @@ export function pickerOpen() {
   return session ? session.key : null;
 }
 
-// 창을 닫습니다(알리지 않고. 장소를 옮기거나 새 판을 시작할 때). 탑의 보상 3장은 버립니다
+// 창을 닫습니다(알리지 않고. 장소를 옮기거나 새 판을 시작할 때). 탑의 보상 3장과 교체의 3장은 버립니다
 export function closePicker() {
   hideKeywordTip();
   windowEl.classList.remove("show");
   offers.reward = null;
+  offers.swap = null;
   session = null;
   choosing = false;
 }

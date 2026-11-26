@@ -7,7 +7,7 @@ import { getStat, ownedAreas, setValue, onAttackStart, onAttackEnd } from "./per
 import { getDamage, getAttackInterval, getAttackRange, getAttackArc, getCritMult, getCritChance, getKnockback, getCharacter } from "./progress.js";
 import { player, showSwing } from "./player.js";
 import { removeEnemy } from "./enemy.js";
-import { spawnDrops } from "./drop.js";
+import { spawnDrops, spawnRelicDrop } from "./drop.js";
 import { spawnDamageText } from "./damagetext.js";
 import { getChestTarget, hitChest } from "./chest.js";
 
@@ -81,6 +81,8 @@ export function damageEnemy(e, damage, crit) {
     // (보스처럼 drops가 없는 종류는 떨어뜨리지 않습니다. 엘리트의 리롤권은 2026-11-27에 없앴습니다)
     const drops = e.type.drops;
     if (drops) spawnDrops(e.group.position, randInt(drops[0], drops[1]));
+    // 엘리트는 낮은 확률로 유물 하나를 떨어뜨립니다(확률은 drop.js가 CONFIG.rooms.eliteRelicChance로 굴립니다. 2026-11-27)
+    if (e.kind === "elite") spawnRelicDrop(e.group.position);
     // (효과음 자리) 적이 죽었을 때
     removeEnemy(e);
   }

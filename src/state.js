@@ -69,8 +69,8 @@ function initialGame() {
     // 캐릭터의 강함은 퍼크 하나로만 정해집니다(레벨, 무기 단계, 무기 강화석은 2026-11-24에 없앴습니다). 계산은 progress.js가 아래 perks에서 합니다
 
     // (재화, 돈, 리롤권은 2026-11-27에 없앴습니다. 화폐는 시계에 남은 시간 하나입니다)
-    perks: {},          // 가진 퍼크(레벨업 3택, 엘리트 3택, 정비소의 상인에게서 얻은 것). 예: { sharpen: { rarity: 1, total: 21, picks: 2 } }
-                        //   rarity 가장 높은 등급 / total 수치의 합 / picks 고른 횟수
+    perks: {},          // 가진 퍼크(레벨업 3택, 엘리트 3택, 정비소의 상인에게서 얻은 것). 예: { sharpen: { rarity: 1, total: 21, picks: 2, each: [0, 1] } }
+                        //   rarity 가장 높은 등급 / total 수치의 합 / picks 고른 횟수 / each 고른 것마다의 등급(정비소에서 하나씩 올리고 버립니다. perk.js)
     perkPicks: 0,       // 이번 판에 퍼크를 고른 횟수 전체(레벨업 + 엘리트 + 상인. 결과 화면과 기록)
     levelPicks: 0,      // 그 가운데 레벨업 3택으로 고른 횟수
     elitePicks: 0,      // 그 가운데 엘리트 3택으로 고른 횟수
@@ -79,6 +79,15 @@ function initialGame() {
 
     // 보스전
     bossHpRatio: 1,     // 보스의 남은 체력 비율 (1 = 가득)
+    bossStartTime: null, // 보스전을 시작했을 때 시계에 남아 있던 시간(초). 정비소에서 쓰고 남은 시간입니다. 아직 보스 방에 가지 않았으면 null(run.js)
+
+    // 유물(디렉터, 2026-11-27. B-2단계. 계산은 perk.js): 패시브 장비. 칸 제한이 없고 같은 유물은 하나만 가집니다. 판 안에서만 갑니다
+    relics: {},         // 가진 유물 { 유물 id: true }. 얻은 차례대로 들어 있습니다
+    relicPickups: [],   // 방금 얻은 유물들의 알림 { id, from 얻은 자리 }. perk.js의 takeRelic이 적고, relicbar.js가 읽어서 날아오는 연출을 만든 뒤 비웁니다
+    shopRelics: null,   // 정비소의 상점에 진열된 유물 [id, id, null(산 칸), …]. 상점을 처음 열 때 뽑습니다(shop.js). 아직 열지 않았으면 null
+
+    // 정비소에서 쓴 시간(초. shop.js가 적습니다. 결과 화면과 기록): 뽑기 / 등급 올리기 / 교체 / 리롤 / 유물
+    spent: { draw: 0, upgrade: 0, swap: 0, reroll: 0, relic: 0 },
 
     // 침식 제단에서 받은 버프의 남은 시간(초). 탑 안에서만 갑니다(run.js가 탑을 나갈 때 지웁니다)
     //   speed 이동 속도 버프의 남은 시간, speedAmount 그 크기(%) / invuln 무적 버프의 남은 시간

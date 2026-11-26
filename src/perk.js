@@ -18,11 +18,47 @@ import { game, enemies } from "./state.js";
 // (새로운 종류의 조건이나 수치를 만들 때만 코드를 고칩니다)
 //
 // 가진 선택지는 game.perks에, 조건의 상태(몇 번째 공격인지, 버프 남은 시간 등)는 game.perkState에 있습니다
+//
+// 유물(디렉터, 2026-11-27. B-2단계)도 이 파일이 계산합니다: 유물은 퍼크와 같은 "조건 × 효과" 부품이고(CONFIG.relics.list) 같은 getStat에 더해집니다.
+// 가진 유물은 game.relics에 있습니다({ 유물 id: true }). 칸 제한이 없고 같은 유물은 하나만 가집니다.
+// 정비소의 "가진 퍼크 관리"(등급 올리기, 버리기, 교체)도 이 파일의 함수로 합니다(화면은 shop.js)
 // ─────────────────────────────────────────────
 const cfg = CONFIG.base;
 
 export function perkById(id) {
   return cfg.perks.find(function (p) { return p.id === id; });
+}
+
+// ── 유물 ──
+
+export function relicById(id) {
+  return CONFIG.relics.list.find(function (r) { return r.id === id; });
+}
+
+// 가진 유물의 목록(얻은 차례대로)
+export function ownedRelics() {
+  return Object.keys(game.relics).map(relicById).filter(Boolean);
+}
+
+// 아직 가지지 않은 유물의 목록. exclude: 여기서도 빼고 싶은 유물 id들(바닥에 떨어져 있는 것, 상점에 진열된 것)
+export function availableRelics(exclude) {
+  return CONFIG.relics.list.filter(function (r) { return !game.relics[r.id] && !(exclude && exclude.indexOf(r.id) !== -1); });
+}
+
+// 가지지 않은 유물 가운데 하나를 무작위로 고릅니다(없으면 null). 엘리트의 드랍과 침식 제단이 씁니다
+export function randomRelic(exclude) {
+  const pool = availableRelics(exclude);
+  return pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : null;
+}
+
+// 유물을 가집니다. 이미 가졌거나 없는 유물이면 false.
+//   from  얻은 자리. 세계 좌표 { x, y, z }(바닥에서 주웠을 때, 제단) 또는 화면 좌표 { sx, sy }(상점에서 샀을 때). 없으면 화면 한가운데.
+//         HUD의 유물 줄로 날아가는 연출의 출발점입니다(그리는 것은 relicbar.js. 여기서는 알림만 game.relicPickups에 적어 둡니다)
+export function takeRelic(id, from) {
+  if (!relicById(id) || game.relics[id]) return false;
+  game.relics[id] = true;
+  game.relicPickups.push({ id: id, from: from || null });
+  return true;
 }
 
 // ── 설명 문구 ──
@@ -93,7 +129,9 @@ function canOffer(perk, rarity) {
 // 칸마다 등급을 먼저 뽑고, 그 등급으로 나올 수 있는 선택지 중 하나를 고릅니다. 같은 선택지가 두 칸에 나오지는 않습니다
 //   weights  등급마다의 가중치 배열(등급 차례: 일반, 레어, 전설, 신화). 주지 않으면 base.rarities의 weight를 씁니다.
 //            엘리트 3택이 "일반은 나오지 않고 레어 이상이 더 자주"로 뽑을 때 줍니다(CONFIG.rooms.eliteRarities. 2026-11-27)
-export function rollChoices(weights) {
+//   only     나올 수 있는 선택지를 거르는 함수(선택지 → true / false). 주지 않으면 전부.
+//            정비소의 교체가 "같은 계열의 다른 퍼크"만 뽑을 때 줍니다(2026-11-27. B-2단계)
+export function rollChoices(weights, only) {
   const choices = [];
   const grades = cfg.rarities
     .map(function (r, index) { return { index: index, weight: weights ? weights[index] || 0 : r.weight }; })
@@ -105,7 +143,7 @@ export function rollChoices(weights) {
     const pool = [];
     for (const perk of cfg.perks) {
       const taken = choices.some(function (c) { return c.perk === perk; });
-      if (!taken && canOffer(perk, rarity)) pool.push({ perk: perk, weight: perk.weight || 1 });
+      if (!taken && (!only || only(perk)) && canOffer(perk, rarity)) pool.push({ perk: perk, weight: perk.weight || 1 });
     }
     if (pool.length > 0) choices.push({ perk: pickWeighted(pool).perk, rarity: rarity });
   }
@@ -115,17 +153,96 @@ export function rollChoices(weights) {
 // 선택지를 가집니다.
 //   "항상" 선택지: 고를 때마다 수치를 더합니다(합산)
 //   조건이 붙은 선택지: 하나만 가지므로 새 등급의 수치로 바꿉니다(교체)
-// 가진 선택지 하나의 기록: { rarity 가장 높은 등급, total 수치의 합, picks 고른 횟수 }
+// 가진 선택지 하나의 기록: { rarity 가장 높은 등급, total 수치의 합, picks 고른 횟수, each 고른 것마다의 등급 [0, 1, …] }
+//   each(2026-11-27. B-2단계): "항상" 선택지를 여러 번 골랐을 때 한 번 한 번의 등급을 따로 적어 둡니다(그전에는 합과 횟수만 있었습니다).
+//   정비소에서 그 가운데 하나만 등급을 올리거나 버릴 수 있게 하려는 것입니다. total은 언제나 each의 등급 값들의 합이고, picks는 each의 길이입니다.
+//   조건이 붙은 선택지는 each가 한 칸입니다
 export function takePerk(perk, rarity) {
   const value = perk.values[rarity];
   const owned = game.perks[perk.id];
   if (owned && perk.when === "always") {
+    owned.each.push(rarity);
     owned.total += value;
     owned.picks += 1;
     owned.rarity = Math.max(owned.rarity, rarity);
   } else {
-    game.perks[perk.id] = { rarity: rarity, total: value, picks: 1 };
+    game.perks[perk.id] = { rarity: rarity, total: value, picks: 1, each: [rarity] };
   }
+}
+
+// ── 가진 퍼크 관리(정비소의 시간 상점. 디렉터, 2026-11-27. B-2단계) ──
+// 화면과 값(시간)은 shop.js가 맡고, 여기서는 가진 퍼크의 기록만 바꿉니다.
+// "가진 것 하나"(아래의 entry)는 고른 한 번을 뜻합니다: "항상" 선택지를 세 번 골랐으면 셋이 따로따로입니다
+
+// each의 값들로 합(total), 횟수(picks), 가장 높은 등급(rarity)을 다시 맞춥니다
+function recount(perk, owned) {
+  let total = 0;
+  let top = 0;
+  for (const rarity of owned.each) {
+    total += perk.values[rarity];
+    top = Math.max(top, rarity);
+  }
+  // 소수 값(공격 거리 0.3칸 등)을 더하다 생기는 긴 꼬리를 정리합니다
+  owned.total = Math.round(total * 1000) / 1000;
+  owned.picks = owned.each.length;
+  owned.rarity = top;
+}
+
+// 가진 것 전부를 하나씩 풀어 놓은 목록. [{ perk, index 그 퍼크의 each에서의 번호, rarity 그 한 번의 등급 }, …]. 차례는 CONFIG.base.perks 그대로
+export function ownedEntries() {
+  const list = [];
+  for (const perk of cfg.perks) {
+    const owned = game.perks[perk.id];
+    if (!owned) continue;
+    owned.each.forEach(function (rarity, index) { list.push({ perk: perk, index: index, rarity: rarity }); });
+  }
+  return list;
+}
+
+// 그 하나의 등급을 올릴 수 없는 이유. 올릴 수 있으면 "". "max" 신화가 끝 / "cap" 합친 값이 이미 상한이라 올려도 소용없음 / "none" 가진 것이 아님
+export function upgradeBlock(perkId, index) {
+  const perk = perkById(perkId);
+  const owned = game.perks[perkId];
+  if (!perk || !owned || owned.each[index] === undefined) return "none";
+  if (owned.each[index] >= cfg.rarities.length - 1) return "max";
+  const cap = cfg.statCaps[perk.stat];
+  if (cap !== undefined && owned.total >= cap) return "cap";
+  return "";
+}
+
+// 그 하나의 등급을 한 단계 올립니다. 값은 그 퍼크의 다음 등급 값으로 바뀝니다("항상" 선택지는 그 하나의 몫만 바뀌어 합이 그만큼 늡니다). 올렸으면 새 등급, 못 올렸으면 -1
+export function upgradeEntry(perkId, index) {
+  if (upgradeBlock(perkId, index) !== "") return -1;
+  const perk = perkById(perkId);
+  const owned = game.perks[perkId];
+  owned.each[index] += 1;
+  recount(perk, owned);
+  return owned.each[index];
+}
+
+// 그 하나를 버립니다. 세트 진행도(familyCount)도 그만큼 줄어듭니다. 버렸으면 true
+export function discardEntry(perkId, index) {
+  const perk = perkById(perkId);
+  const owned = game.perks[perkId];
+  if (!perk || !owned || owned.each[index] === undefined) return false;
+  owned.each.splice(index, 1);
+  if (owned.each.length === 0) {
+    delete game.perks[perkId];
+    delete game.perkState.buffs[perkId];   // 그 퍼크의 시간제 효과가 켜져 있었다면 같이 끕니다
+  } else {
+    recount(perk, owned);
+  }
+  return true;
+}
+
+// 교체: perkId를 버렸을 때 같은 계열에서 대신 나올 수 있는 퍼크가 있는지(그 퍼크 자신은 빼고). shop.js가 시간을 받기 전에 확인합니다
+export function canReplace(perkId) {
+  const perk = perkById(perkId);
+  if (!perk) return false;
+  return cfg.perks.some(function (other) {
+    if (other.family !== perk.family || other.id === perkId) return false;
+    return cfg.rarities.some(function (r, rarity) { return r.weight > 0 && canOffer(other, rarity); });
+  });
 }
 
 // ── 계열 ──
@@ -206,7 +323,8 @@ function gapActive(target) {
 
 // 지금 이 선택지의 조건이 맞는지. 맞으면 1, 아니면 0을 돌려줍니다.
 // 누적되는 선택지(onHit)는 지금 쌓인 횟수를 돌려줍니다. 그래서 "수치 × 이 값"이 지금의 효과입니다
-//   target  이 수치를 적용할 적(없으면 null). 빈틈 조건만 이 값을 봅니다
+//   target  이 수치를 적용할 적(없으면 null). 빈틈 조건과 유물의 "체력이 가득한 적" 조건이 이 값을 봅니다
+// (유물도 같은 모양의 항목이라 이 함수로 판정합니다)
 function activeAmount(perk, target) {
   const ps = game.perkState;
   const buffOn = ps.buffs[perk.id] > 0 ? 1 : 0;   // 시간제 효과가 켜져 있는지
@@ -220,6 +338,8 @@ function activeAmount(perk, target) {
   if (perk.when === "onHurt") return buffOn;
   if (perk.when === "lowTime") return fighting && game.time <= cfg.lowTime ? 1 : 0;
   if (perk.when === "bossGap") return gapActive(target) ? 1 : 0;
+  // 유물의 조건: 맞는 적의 체력이 가득일 때. 적을 넘겨받은 계산(한 대의 피해)에서만 켜집니다
+  if (perk.when === "fullHp") return target && target.hp >= target.maxHp ? 1 : 0;
   return 0;
 }
 
@@ -237,6 +357,11 @@ export function getStat(stat, target) {
     if (perk.stat === stat) sum += owned.total * amount;
     // 대가로 붙는 수치(also)는 등급과 관계없이 고른 횟수만큼 더해집니다
     if (perk.also && perk.also.stat === stat) sum += perk.also.value * owned.picks * amount;
+  }
+  // 가진 유물: 퍼크와 같은 "조건 × 효과"로 더합니다(2026-11-27. B-2단계). 탑과 보스전 모두에서 듣습니다
+  for (const id in game.relics) {
+    const relic = relicById(id);
+    if (relic && relic.stat === stat) sum += relic.value * activeAmount(relic, target || null);
   }
   const cap = cfg.statCaps[stat];
   return cap === undefined ? sum : Math.min(sum, cap);

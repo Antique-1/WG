@@ -109,8 +109,8 @@ add();
 add("고칠 곳: `src/config.js`의 `base`. 퍼크는 세 곳에서 얻는다: 탑에서 레벨이 오를 때마다(방을 끝냈을 때 오른 만큼) 3개 가운데 하나를 무료로, 엘리트 방을 끝낼 때 레어 이상의 3개 가운데 하나를 무료로, 정비소의 상인에게서 3개 가운데 하나를 시간으로. **화폐는 시간 하나다(2026-11-27). 재화와 돈은 없앴다**");
 add();
 table(["항목", "값", "config.js의 이름"], [
-  ["정비소의 상인에게서 하나를 고를 때 쓰는 시간", base.drawTime + "초(쓰고 나서도 시간이 남아야 살 수 있다)", "`base.drawTime`"],
-  ["레벨업 3택, 엘리트 3택", "무료(반드시 하나. 리롤 없음)", ""],
+  ["정비소의 상점에서 하나를 뽑을 때 쓰는 시간", CONFIG.workshop.prices.draw + "초(쓰고 나서도 시간이 남아야 살 수 있다. 상점의 다른 값은 8번 표)", "`workshop.prices.draw`"],
+  ["레벨업 3택, 엘리트 3택", "무료(반드시 하나. 리롤 없음: 리롤은 정비소의 3택에만 있다)", ""],
   ["한 번에 나오는 선택지 수", base.choices, "`base.choices`"],
   ["세트 보너스가 열리는 개수", SET_COUNTS, "`base.families`의 `tiers`의 `count`"],
   ["치명타 피해 배수", base.critMult, "`base.critMult`"],
@@ -198,11 +198,13 @@ table(["받는 것", "확률"], altarLive.map(function (o) {
   let what = "경험치 " + Math.round(CONFIG.xp.altarBase * o.mult) + " (기준값 " + CONFIG.xp.altarBase + "의 " + o.mult + "배)";
   if (o.kind === "speed") what = "버프: 이동 속도 +" + o.amount + "%, " + o.seconds + "초";
   if (o.kind === "invuln") what = "버프: 무적 " + o.seconds + "초(맞아도 시간을 잃지 않음)";
+  if (o.kind === "relic") what = "유물 하나(가지지 않은 것 가운데 무작위. 목록은 8번 표)";
   return [what, num(o.chance * 100, 1) + "%"];
 }));
-add("- 경험치가 나올 확률 " + num(altarXpChance * 100, 0) + "%, 버프가 나올 확률 " + num((1 - altarXpChance) * 100, 0) + "%. 버프는 탑 안에서만 가고 탑을 나가면 사라진다");
+const altarRelicChance = altarLive.filter(function (o) { return o.kind === "relic"; }).reduce(function (sum, o) { return sum + o.chance; }, 0);
+add("- 경험치가 나올 확률 " + num(altarXpChance * 100, 0) + "%, 버프가 나올 확률 " + num((1 - altarXpChance - altarRelicChance) * 100, 0) + "%, 유물이 나올 확률 " + num(altarRelicChance * 100, 0) + "%. 버프는 탑 안에서만 가고 탑을 나가면 사라진다");
 add("- 한 번 바칠 때의 경험치 평균: 약 " + num(altarAvg * CONFIG.xp.altarBase, 0) + "(기준값의 약 " + num(altarAvg, 1) + "배. 경험치가 나왔을 때만 보면 약 " + num(altarAvg / altarXpChance * CONFIG.xp.altarBase, 0) + ")");
-add("- 유물 결과는 자리만 있다(확률 0. B-2단계에서 넣는다)");
+add("- 유물의 " + num(altarRelicChance * 100, 0) + "%는 경험치 네 칸에서 비율대로 덜어 낸 것이다(2026-11-27. 그전 30 / 22 / 12 / 6%. 버프 두 칸은 그대로). 유물을 전부 가졌으면 유물 칸이 빠지고 나머지끼리 비율대로 나눈다");
 add();
 
 add("## 6. 경험치와 레벨");
@@ -259,6 +261,36 @@ table(["방", "평균 경험치", "일반 전투 방의 몇 배", "그 밖에 �
 ]);
 add("- 황금 상자: 끝까지 열었을 때의 평균은 기준값의 약 " + num(chestAvg, 1) + "배");
 add("- 한 판의 방은 언제나 " + CONFIG.run.maxFloor + "개다(엘리트를 잡아도 층을 건너뛰지 않는다). 한 판의 어림은 `docs/DEVLOG.md`의 2026-11-27 항목");
+add();
+
+// ── 8. 정비소의 시간 상점과 유물(2026-11-27. B-2단계) ──
+add("## 8. 정비소의 시간 상점과 유물");
+add();
+add("**화폐는 시간 하나다.** 정비소에서는 시계에 남은 시간으로 사고, 쓰고 남은 시간이 보스전의 시간이다. 사고 나서도 시간이 남아야 살 수 있다. 판의 전체 시간: " + CONFIG.run.totalTime + "초(`run.totalTime`. 임시값). 고칠 곳: `src/config.js`의 `workshop`, `relics`");
+add();
+const shopPrices = CONFIG.workshop.prices;
+table(["사는 것", "값", "규칙", "config.js의 이름"], [
+  ["퍼크 뽑기", shopPrices.draw + "초", "3택에서 하나를 고를 때. 등급 확률은 1번의 표", "`workshop.prices.draw`"],
+  ["등급 올리기", shopPrices.upgrade + "초", "가진 퍼크 하나를 한 단계. 신화가 끝", "`workshop.prices.upgrade`"],
+  ["교체", shopPrices.swap + "초", "가진 퍼크 하나를 버리고 같은 계열의 다른 퍼크 3택(그 퍼크 자신은 나오지 않는다)", "`workshop.prices.swap`"],
+  ["리롤", shopPrices.reroll + "초", "정비소의 3택(뽑기, 교체)에서 3장을 다시 뽑는다. 횟수 제한 없음", "`workshop.prices.reroll`"],
+  ["버리기", shopPrices.discard > 0 ? shopPrices.discard + "초" : "무료", "가진 퍼크 하나를 없앤다. 세트 진행도도 줄어든다", "`workshop.prices.discard`"],
+  ["유물", "유물마다(아래 표)", "가지지 않은 것 가운데 무작위 " + CONFIG.workshop.relicSlots + "개를 진열. 산 칸은 비고 진열을 다시 뽑지 않는다", "`workshop.relicSlots`, `relics.list`의 `price`"],
+]);
+add();
+add("### 유물 (임시 " + CONFIG.relics.list.length + "개. 진짜 목록은 D단계)");
+add();
+add("패시브 장비. 칸 제한이 없고 같은 유물은 하나만 가진다. 효과는 퍼크와 같은 계산에 더해지고 탑과 보스전 모두에서 듣는다. 고칠 곳: `relics.list`");
+add();
+table(["이름", "효과", "정비소의 값", "id"], CONFIG.relics.list.map(function (r) {
+  return [r.name, plainEffect(r.text), r.price + "초", "`" + r.id + "`"];
+}));
+add();
+table(["얻는 곳", "확률 / 값", "config.js의 이름"], [
+  ["엘리트를 잡았을 때", num(CONFIG.rooms.eliteRelicChance * 100, 0) + "%(가지지 않은 것 가운데 무작위. 바닥에 떨어지고 다가가면 얻는다)", "`rooms.eliteRelicChance`"],
+  ["침식 제단", num(altarRelicChance * 100, 0) + "%(5번의 표)", "`altar.outcomes`의 `kind: \"relic\"`"],
+  ["정비소의 상점", "유물마다의 값(시간)", "`relics.list`의 `price`"],
+]);
 add();
 
 // ── 메모 칸: 이미 있는 파일에서 그대로 가져옵니다 ──

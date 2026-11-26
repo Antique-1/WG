@@ -138,7 +138,10 @@ export function revealTimes(index, rarity, mode, blocks) {
 // 카드 한 장의 HTML. choice: { perk, rarity }, index: 놓이는 차례(점등의 엇갈림),
 // mode: 등장 연출. "full" 전체(안쪽 면의 배경이 네온과 같이 깜빡이며 밝아진 뒤 내용이 위에서 아래로) / "quick" 짧게(배경이 밝아지며 내용이 한꺼번에) / "none" 없음(켜진 상태로 바로)
 // 어느 쪽이든 네온이 켜지기 전에는 석판 틀, 꺼진 네온관, 어두운 안쪽 면의 배경만 보이고 글자는 보이지 않습니다
-export function perkCardHtml(choice, index, mode) {
+// view: "owned"면 이미 가진 퍼크를 보여 주는 카드입니다(정비소의 "가진 퍼크 관리". 2026-11-27): 세트 진행도는 지금 개수 그대로이고
+//       (이 카드로 늘지 않습니다) "가진 것에 더해집니다" 같은 안내도 붙이지 않습니다. 주지 않으면 고르기 전의 선택지 카드입니다
+export function perkCardHtml(choice, index, mode, view) {
+  const ownedView = view === "owned";
   const perk = choice.perk;
   const grade = CONFIG.grades[choice.rarity];
   const core = CONFIG.ui.perkCard.cores[choice.rarity];
@@ -172,7 +175,7 @@ export function perkCardHtml(choice, index, mode) {
   if (perk.family) {
     // 계열 배지 + 세트 진행도. 조건이 붙은 선택지를 이미 갖고 있으면 교체라서 개수가 늘지 않습니다
     const own = familyCount(perk.family);
-    const progress = setProgress(own, !owned || perk.when === "always");
+    const progress = setProgress(own, !ownedView && (!owned || perk.when === "always"));
     reached = progress.reached;
     body += '<span class="pcTop pcBlk" style="--i:0"><span class="pcFam"><span class="pcChip">' + familyIconHtml(perk.family) + CONFIG.base.families[perk.family].name + "</span>" +
       pipsHtml(own, progress.lit ? own : -1, progress.lit) + '</span><span class="pcRoles">' + roles + "</span></span>";
@@ -183,7 +186,8 @@ export function perkCardHtml(choice, index, mode) {
   body += '<span class="pcDesc pcBlk" style="--i:2">' + effectHtml(perkEffect(perk, perk.values[choice.rarity])) + "</span>";
   // 고르면 어떻게 되는지(이미 가진 선택지의 합산과 교체). 강화 카드(무기 단계, 레벨)의 전후 단계 표시는 그 카드들과 같이 없앴습니다(2026-11-24)
   let note = "";
-  if (owned && perk.when === "always") note = "가진 것에 더해집니다 (지금 " + owned.picks + "개)";
+  if (ownedView) note = "";
+  else if (owned && perk.when === "always") note = "가진 것에 더해집니다 (지금 " + owned.picks + "개)";
   else if (owned) note = "가진 것을 바꿉니다 (" + CONFIG.grades[owned.rarity].name + " → " + grade.name + ")";
   if (note) body += '<span class="pcNote pcBlk" style="--i:2">' + note + "</span>";   // 효과문과 같은 블록
   if (perk.family) body += setBoxHtml(perk.family, familyCount(perk.family), reached);

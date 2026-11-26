@@ -1,0 +1,81 @@
+/* ─────────────────────────────────────────────
+   정비소의 상점 창(shop.js. 디렉터, 2026-11-27. B-2단계)
+
+   부품은 UI 키트(kit.css)의 패널, 버튼, 슬롯, 꼬리표를 그대로 쓰고, 이 파일은 이 창만의 배치를 정합니다.
+   색은 UI 토큰(--ui-…. 정비소에서는 로비 팔레트)만 씁니다. 완전 직각이고 그림자는 넣지 않습니다. 큰 패널의 귀퉁이에는 回 장식(.uk-panel.big).
+   호버와 선택은 색을 바꾸지 않고 밝게만 합니다. 등급 색은 가진 퍼크의 꼬리표에만 씁니다(등급을 알리는 정보색).
+   크기는 화면 높이에 대한 비율(vh)입니다
+   ───────────────────────────────────────────── */
+
+#store {
+  background: rgba(6, 4, 4, 0.6);   /* 퍼크 3택 창과 같은 막: 뒤 화면을 약 60% 어둡게 */
+  justify-content: flex-start; align-items: center; gap: 1.4vh; padding: 4vh 3vh 3vh; overflow-y: auto;
+  pointer-events: auto; text-align: left; color: var(--ui-ink);
+  --uk: 1vh;
+  font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+}
+#store, #store * { box-sizing: border-box; border-radius: 0; }
+#store button { font-family: inherit; }
+
+/* 위쪽: 창의 이름과 남은 시간 */
+#store .stHead { display: flex; align-items: flex-end; justify-content: space-between; width: 150vh; max-width: 100%; }
+#store h1 { margin: 0; font-size: 3.4vh; font-weight: 800; }
+#store .stTime { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3vh; }
+#store .stTime b { font-size: 2.6vh; font-weight: 900; font-variant-numeric: tabular-nums; }
+#store .stTime span { font-size: 1.5vh; color: var(--ui-dim); }
+
+/* 세 부분: 퍼크 뽑기 / 가진 퍼크 관리 / 유물 */
+#store .stCols { display: flex; align-items: stretch; gap: 1.6vh; width: 150vh; max-width: 100%; }
+#store .stCol { display: flex; flex-direction: column; gap: 1.2vh; min-width: 0; }
+#store .stDraw { flex: 0 0 30vh; }
+#store .stManage { flex: 1 1 auto; }
+#store .stRelics { flex: 0 0 44vh; }
+#store h2 { margin: 0 0 0.4vh; font-size: 2.1vh; font-weight: 800; padding-bottom: 0.8vh; border-bottom: 0.14vh solid var(--ui-line); }
+#store .stText { margin: 0; font-size: 1.5vh; line-height: 1.5; color: var(--ui-ink); }
+#store .stText.dim, #store .dim { color: var(--ui-dim); }
+
+/* 값이 적힌 버튼과, 살 수 없을 때의 이유(꼬리표) */
+#store .stBuy { display: flex; align-items: center; gap: 1vh; flex-wrap: wrap; }
+#store .stCost { margin-left: 0.4vh; padding-left: 1vh; border-left: 0.14vh solid var(--ui-line); font-weight: 800; font-variant-numeric: tabular-nums; }
+#store .stWhy { font-size: 1.35vh; padding: 0.2vh 0.8vh; border-width: 0.14vh; color: var(--ui-dim); }
+
+/* 가진 퍼크: 계열마다 한 줄(계열 이름, 세트 진행도, 가진 것들의 꼬리표) */
+#store .stFams { display: flex; flex-direction: column; gap: 0.7vh; }
+#store .stFam { display: flex; align-items: center; gap: 1.2vh; min-height: 3.6vh; }
+#store .stFam.none { opacity: 0.45; }
+#store .stFamName { display: inline-flex; align-items: center; gap: 0.6vh; flex: 0 0 8vh; font-size: 1.6vh; font-weight: 800; }
+#store .stFamName .famIcon { width: 1.9vh; height: 1.9vh; }
+/* 세트 진행도의 칸 그림(ui/perkcard.js의 pipsHtml): 카드의 단위(--u)를 이 줄의 크기에 맞춥니다(왼쪽 아래의 퍼크 목록과 같은 방식) */
+#store .stFam .pcPips { flex: 0 0 auto; --u: 0.13vh; }
+#store .stFam .pcPips b { color: var(--ui-ink); font-weight: 800; }
+#store .stTags { display: flex; flex-wrap: wrap; gap: 0.6vh; }
+/* 가진 것 하나: 꼬리표(등급 색 테두리 + 같은 색 글자). 누르면 고릅니다. 고른 것은 밝게 + 같은 색의 바깥 선 */
+#store .stPerk { cursor: pointer; font-size: 1.45vh; padding: 0.3vh 0.9vh; border-width: 0.16vh; }
+#store .stPerk:hover { filter: brightness(1.35); }
+#store .stPerk.on { filter: brightness(1.45); outline: 0.16vh solid currentColor; outline-offset: 0.3vh; }
+
+/* 고른 것: 왼쪽에 그 퍼크의 카드(석판 카드. 디자인 언어의 의도된 예외), 오른쪽에 할 수 있는 일 셋 */
+#store .stPick { margin-top: 0.6vh; }
+#store .stDetail { display: flex; gap: 2.4vh; align-items: flex-start; margin-top: 0.8vh; padding-top: 1.4vh; border-top: 0.14vh solid var(--ui-line); }
+#store .stCard { flex: none; }
+#store .stCard .pc { --pcW: 23vh; cursor: default; }
+#store .stActs { display: flex; flex-direction: column; gap: 0.8vh; min-width: 0; }
+#store .stActs .stBuy { margin-bottom: 0.9vh; }
+
+/* 유물: 진열 칸(슬롯 + 이름과 효과문 + 사기 버튼) */
+#store .stShelf { display: flex; flex-direction: column; gap: 1.2vh; }
+#store .stRelic { display: grid; grid-template-columns: auto 1fr; gap: 0.6vh 1.2vh; align-items: center; padding-bottom: 1.2vh; border-bottom: 0.14vh solid var(--ui-gap); }
+#store .stRelic .stBuy { grid-column: 1 / -1; }
+#store .stRelic.gone { opacity: 0.55; }
+#store .stRelicText { display: flex; flex-direction: column; gap: 0.2vh; font-size: 1.5vh; line-height: 1.45; min-width: 0; }
+#store .stRelicText b { font-size: 1.7vh; font-weight: 800; }
+#store .stRelicText .num { color: var(--ui-ink); font-weight: 800; }
+#store .stRelicText .kw { font-weight: 800; border-bottom: 0.1vh dotted var(--ui-dim); }
+#store .stMine { margin-top: auto; }
+
+#store .stSummary { width: 150vh; max-width: 100%; text-align: center; }
+#store .stClose { min-width: 18vh; }
+
+/* 진열 칸의 슬롯: 유물의 임시 아이콘(.relicIcon. 스타일은 index.html)이 칸의 크기를 글자 크기로 받습니다 */
+#store .uk-slot { flex: none; font-size: calc(var(--uk) * 5.2); color: var(--ui-ink); }
+#store .uk-slot .relicIcon svg { width: 76%; height: 76%; }   /* 키트의 슬롯 아이콘 크기(62%) 대신 유물 아이콘의 제 크기 */

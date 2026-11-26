@@ -7,7 +7,7 @@ import { collide } from "./room.js";
 import { mouse, readMoveInput } from "./input.js";
 import { loseTime } from "./timer.js";
 import { getStat, setValue, onRoll, onDodge, onHurt, useFreeHit } from "./perk.js";
-import { getRollCooldown, getRollCharges, getMoveSpeed } from "./progress.js";
+import { getRollCooldown, getRollCharges, getMoveSpeed, getRollSpeed, getInvulnTime } from "./progress.js";
 import { addHitLoss } from "./runlog.js";
 
 // ─────────────────────────────────────────────
@@ -99,8 +99,9 @@ export function updatePlayer(dt) {
 
   if (rolling) {
     // 구르는 동안에는 이동 키를 무시하고 처음 정한 방향으로만 움직입니다
-    player.position.x += game.rollDirX * cfg.rollSpeed * dt;
-    player.position.z += game.rollDirZ * cfg.rollSpeed * dt;
+    const rollSpeed = getRollSpeed();   // 기본 속도 × 유물의 구르기 거리 증가
+    player.position.x += game.rollDirX * rollSpeed * dt;
+    player.position.z += game.rollDirZ * rollSpeed * dt;
   } else {
     const move = readMoveInput();
     const speed = getMoveSpeed();
@@ -190,7 +191,7 @@ export function hitPlayer(timeLoss) {
   if (game.buffs.invuln > 0) return;
   // 맞은 직후의 무적 중에는 맞지 않습니다
   if (game.invuln > 0) return;
-  game.invuln = CONFIG.player.invulnTime;
+  game.invuln = getInvulnTime();   // 기본 무적 시간 + 유물의 무적 시간 증가
   game.shake = Math.max(game.shake, 0.45);
   onHurt();   // 기지 선택지에 "맞았다"를 알림
   // (효과음 자리) 맞았을 때

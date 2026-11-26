@@ -4,6 +4,8 @@ import { rand } from "./utils.js";
 import { scene } from "./scene.js";
 import { ORBS, orbById, rollMobOrbs, makeOrbs } from "./xp.js";
 import { addXp } from "./progress.js";
+import { relicById, takeRelic, randomRelic } from "./perk.js";
+import { showToast } from "./toast.js";
 import { collide } from "./room.js";
 import { player } from "./player.js";
 
@@ -32,6 +34,17 @@ for (const orb of ORBS) {
     color: CONFIG.colors.reward, emissive: CONFIG.colors.reward, emissiveIntensity: orb.glow, roughness: 0.4,
   });
 }
+
+// 바닥에 떨어진 유물(디렉터, 2026-11-27. B-2단계): 엘리트가 낮은 확률로 떨어뜨립니다(CONFIG.rooms.eliteRelicChance).
+// 구슬과 달리 빨려 오지 않습니다: 죽은 자리에서 튀어나와 멈춘 뒤 제자리에서 돌고, 플레이어가 다가가면 얻습니다(perk.js의 takeRelic).
+// 줍지 않고 방을 나가도 얻은 것으로 칩니다(collectAllDrops). 방을 끝내는 차례(floor.js의 구슬 받기)는 유물을 기다리지 않습니다.
+// 임시 도형: 금색 상자(보상의 신호색. 구슬과 구분되게 크고 네모납니다). 값은 CONFIG.relics.drop
+const relicCfg = CONFIG.relics.drop;
+const relicGeometry = new THREE.BoxGeometry(relicCfg.size, relicCfg.size, relicCfg.size);
+const relicMat = new THREE.MeshStandardMaterial({
+  color: CONFIG.colors.reward, emissive: CONFIG.colors.reward, emissiveIntensity: relicCfg.glow, roughness: 0.3,
+});
+const relicPieces = [];   // 지금 바닥에 있는 유물 { mesh, vx, vz, age, id }
 
 // 지금 떠 있는 구슬 목록. { mesh, vx, vz, age, orb, delay }
 // (리롤권의 금색 표는 2026-11-27에 리롤권과 같이 없앴습니다. 무기 강화석 조각은 2026-11-24에 없앴습니다)
@@ -100,6 +113,42 @@ export function spawnXp(position, total) {
   return counts;
 }
 
+// 엘리트가 죽었을 때: CONFIG.rooms.eliteRelicChance의 확률로 유물 하나를 position 자리에 떨어뜨립니다.
+// 가지지 않은 것(과 지금 바닥에 떨어져 있지 않은 것) 가운데 무작위입니다. 떨어뜨렸으면 그 유물의 id, 아니면 null.
+// forceId를 주면 확률을 굴리지 않고 그 유물을 떨어뜨립니다(확인 도구용)
+export function spawnRelicDrop(position, forceId) {
+  let id = forceId || null;
+  if (!id) {
+    if (Math.random() >= CONFIG.rooms.eliteRelicChance) return null;
+    const relic = randomRelic(relicPieces.map(function (p) { return p.id; }));
+    if (!relic) return null;   // 전부 가졌으면 떨어지지 않습니다
+    id = relic.id;
+  }
+  const mesh = new THREE.Mesh(relicGeometry, relicMat);
+  mesh.position.set(position.x, relicCfg.height, position.z);
+  mesh.rotation.set(0.6, 0, 0.6);   // 모서리로 서 있는 상자
+  scene.add(mesh);
+  const angle = rand(0, Math.PI * 2);
+  const speed = cfg.scatterSpeed * 0.5;
+  relicPieces.push({ mesh: mesh, vx: Math.sin(angle) * speed, vz: Math.cos(angle) * speed, age: 0, id: id });
+  // (효과음 자리) 유물이 떨어졌을 때
+  return id;
+}
+
+// 바닥의 유물 하나를 얻습니다
+function collectRelic(piece) {
+  const relic = relicById(piece.id);
+  if (takeRelic(piece.id, piece.mesh.position) && relic) showToast("유물 획득: " + relic.name);
+  // (효과음 자리) 유물을 얻었을 때
+  scene.remove(piece.mesh);
+  relicPieces.splice(relicPieces.indexOf(piece), 1);
+}
+
+// 지금 바닥에 떨어져 있는 유물의 수(확인 도구용)
+export function relicsOnFloor() {
+  return relicPieces.length;
+}
+
 // 구슬 하나를 줍습니다: 그 구슬의 경험치를 더하고 화면에서 지웁니다
 function collect(piece) {
   addXp(piece.orb.value, piece.orb.id, piece.mesh.position);   // 주운 자리는 경험치 막대로 날아가는 연출의 출발점입니다
@@ -117,10 +166,28 @@ export function dropsLeft() {
 // 날아오는 도중에 방이 바뀌어도(개발자 모드의 층 이동, 탑 건너뛰기) 얻은 것을 잃지 않게 하기 위해서입니다
 export function collectAllDrops() {
   while (pieces.length > 0) collect(pieces[0]);
+  while (relicPieces.length > 0) collectRelic(relicPieces[0]);   // 줍지 않은 유물도 방을 나갈 때 얻습니다
 }
 
-// 매 프레임 호출: 구슬을 움직이고, 플레이어에게 닿은 구슬을 줍습니다
+// 매 프레임 호출: 구슬을 움직이고, 플레이어에게 닿은 구슬을 줍습니다. 바닥의 유물은 다가오면 얻습니다
 export function updateDrops(dt) {
+  for (const p of relicPieces.slice()) {
+    const pos = p.mesh.position;
+    p.age += dt;
+    p.mesh.rotation.y += cfg.spinSpeed * 0.4 * dt;
+    if (p.age < cfg.scatterTime) {
+      // 튀어나와 멈춥니다(구슬의 흩어짐과 같은 움직임)
+      const t = p.age / cfg.scatterTime;
+      pos.x += p.vx * (1 - t) * dt;
+      pos.z += p.vz * (1 - t) * dt;
+      pos.y = relicCfg.height + cfg.hopHeight * Math.sin(Math.PI * t);
+      collide(pos, relicCfg.size);
+      continue;
+    }
+    pos.y = relicCfg.height;
+    if (Math.hypot(player.position.x - pos.x, player.position.z - pos.z) <= relicCfg.pickupDist) collectRelic(p);
+  }
+
   // 도중에 주운 구슬이 목록에서 빠져도 순회가 꼬이지 않도록 복사본(slice)을 돕니다
   for (const p of pieces.slice()) {
     const pos = p.mesh.position;
@@ -151,4 +218,9 @@ export function updateDrops(dt) {
     pos.z += (dz / dist) * step;
     pos.y = cfg.height;
   }
+}
+
+// 지금 바닥에 떨어져 있는 유물들의 자리와 id(확인 도구용). [{ id, x, z }, …]
+export function relicDropSpots() {
+  return relicPieces.map(function (p) { return { id: p.id, x: p.mesh.position.x, z: p.mesh.position.z }; });
 }
