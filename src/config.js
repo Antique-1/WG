@@ -588,7 +588,9 @@ export const CONFIG = {
     // (그전 보스: enemy.types.boss의 휘두르기 melee { start 2.8, windup 0.45, reach 3.8, arc 0.8π }와 돌진 lunge { start 9, windup 0.6, speed 20, time 0.5 }, 빈틈 0.6)
     patterns: {
       // 할퀴기: 앞쪽 짧은 부채꼴 2연타(그전 보스의 휘두르기 + combo). 가까울 때(dist ≤ start)
-      claw: { start: 3.4, windup: 0.45, reach: 4.0, arc: Math.PI * 0.8, comboWindup: 0.3, hits: 2, recover: 0.8 },
+      //   comboWindup 두 번째 할퀴기의 예고. 맞은 뒤 무적(player.invulnTime 0.5)보다 길어야 첫 타를 맞고 서 있으면 두 번째도 맞습니다
+      //   (디렉터, 2026-11-27: 0.3 → 0.55. 0.3이면 첫 타를 맞은 뒤의 무적에 두 번째가 늘 막혔습니다)
+      claw: { start: 3.4, windup: 0.45, reach: 4.0, arc: Math.PI * 0.8, comboWindup: 0.55, hits: 2, recover: 0.8 },
       // 브레스: 보라 예고(부채꼴을 바닥에) → 앞쪽 부채꼴에 불길. 불길이 나오는 동안 범위 안에 있으면 맞습니다(연속 피격 방지는 지금 규칙: 맞은 뒤 무적 player.invulnTime).
       //   중간 거리(claw.start < dist ≤ maxDist). range 불길이 닿는 거리 / arc 부채꼴 각도 / fire 불길이 나오는 시간
       //   2페이즈(sweep): 머리를 좌우로 휘두르며 뿜습니다. 좁은 부채꼴(arc)이 sweepAngle만큼 한쪽에서 다른 쪽으로 돕니다(fire초 동안). 예고에 휘쓰는 방향의 화살표

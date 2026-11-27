@@ -773,6 +773,7 @@ async function main() {
 
     // 침식술사: 멀리서 플레이어 둘레(반경 3칸)의 3 ~ 5칸을 예고 → 침식. 잡으면 그 칸들이 사라짐
     await soloRoom(11, "eroder", [0, -7]);
+    await page.waitForTimeout(150);   // 놓은 자리가 기둥에 걸리면 첫 프레임에 밀려나므로 그 뒤부터 잽니다
     const eroderStart = await soloDist();
     let warned = [];
     for (let i = 0; i < 50 && warned.length === 0; i++) {
@@ -1318,9 +1319,15 @@ async function main() {
     await shoot("boss_claw");
     await pause(false);
     const clawWarn = b;
-    await holdPlayer(900);
+    // 맞은 뒤 무적이 두 번째 예고보다 짧으면 두 번 다 맞고, 길면(앞에서 유물 "두꺼운 가죽"을 샀을 때) 한 번
+    const clawExpect = await page.evaluate(async function () {
+      const { getInvulnTime } = await import("/src/progress.js");
+      const { CONFIG } = await import("/src/config.js");
+      return getInvulnTime() < CONFIG.boss.patterns.claw.comboWindup ? 2 : 1;
+    });
+    await holdPlayer(1300);   // 첫 타 0.45초 + 두 번째 예고 0.55초가 지나도록
     b = await waitBoss(function (x) { return x.state === "recover"; }, 1500);
-    check("할퀴기: 앞쪽 짧은 부채꼴 예고 → 휘두름(맞음), 2연타 뒤 빈틈과 흰 네모 테두리", clawWarn.marks.claw && b.hits > hits0 && b.state === "recover" && b.gap && b.gapMark, { warn: clawWarn.marks, hits: b.hits - hits0, state: b.state, gap: b.gapMark });
+    check("할퀴기: 앞쪽 짧은 부채꼴 예고 → 2연타(그 자리에 서 있으면 두 번 다 맞음. 두 번째 예고 0.55초 > 맞은 뒤 무적 0.5초) → 빈틈과 흰 네모 테두리", clawWarn.marks.claw && b.hits - hits0 === clawExpect && b.state === "recover" && b.gap && b.gapMark, { warn: clawWarn.marks, hits: b.hits - hits0, expect: clawExpect, state: b.state, gap: b.gapMark });
 
     // 브레스: 6칸 앞 → 부채꼴 예고 → 불길(밝은 보라). 불길 안에 있으면 맞음
     await bossSetup(6);
