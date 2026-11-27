@@ -24,6 +24,7 @@ import { updatePerks } from "./perk.js";
 import { player, tryRoll, updatePlayer, wantsAttack, updateSwingEffect } from "./player.js";
 import { updateEnemies, cycleDangerTier, getDangerTier } from "./enemy.js";
 import { updateDrops } from "./drop.js";
+import { updateErosion } from "./erosion.js";
 import { updateChest } from "./chest.js";
 import { attack, resolveDodgeAreas, updateAreaFx } from "./combat.js";
 import { updateFloor } from "./floor.js";
@@ -144,6 +145,7 @@ function frame() {
     updatePlayer(dt);
     if (wantsAttack()) attack();
     updateEnemies(dt);
+    updateErosion(dt);     // 바닥 칸 침식: 칸의 예고 → 침식 → 사라짐, 침식된 칸 위에 있으면 초당 시간을 잃음(erosion.js)
     resolveDodgeAreas();   // 이번 프레임에 무적으로 피한 자리가 있으면 그 자리의 범위 피해(잔영)
     updateDrops(dt);
     // 아래 세 줄은 도중에 단계가 바뀔 수 있습니다(예: 맞아서 시계가 0이 되면 판 실패, 마지막 층의 문에 닿으면 정비소로).
@@ -162,6 +164,7 @@ function frame() {
     if (slow > 0) {
       updatePlayer(slow);
       updateEnemies(slow);
+      updateErosion(slow);   // 칸의 연출만 이어집니다(이 단계에서는 시계가 줄지 않습니다)
       updateDrops(slow);
     }
   } else if (game.phase === "lobby") {

@@ -37,6 +37,7 @@ function applyVars() {
   set("--lossText", vh(cfg.clock.lossTextSize));
   set("--lossTime", cfg.clock.lossTextTime + "s");
   set("--pulse", cfg.clock.pulsePeriod + "s");
+  set("--erodePulse", cfg.clock.erodePulsePeriod + "s");
   set("--hintText", vh(cfg.hints.textSize));
   set("--hintCap", vh(cfg.hints.capSize));
   set("--hintGap", vh(cfg.hints.rowGap));

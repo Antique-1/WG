@@ -1,39 +1,46 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
-import { rand, randInt, disposeObject } from "./utils.js";
+import { rand, randInt, disposeObject, hexToCss } from "./utils.js";
 import { scene } from "./scene.js";
 import { markGlow } from "./postfx.js";
 import { addOutline } from "./outline.js";
 import { game, room, enemies } from "./state.js";
-import { collide } from "./room.js";
+import { collide, makeLabel } from "./room.js";
 import { getStat } from "./perk.js";
 import { player, hitPlayer } from "./player.js";
+import { cellAt, pickCells, warnCells, erodeCells, releaseOwner, clearErosion } from "./erosion.js";
 
 // ─────────────────────────────────────────────
 // 적: 생성, 제거, 행동
 //
 // 적의 종류(kind)는 CONFIG.enemy.types에 정의돼 있습니다.
-//   melee   근접 몹: 바짝 붙어서 앞쪽 부채꼴을 휘두름
-//   lunger  돌진 몹: 멀리서 방향을 정한 뒤 직선으로 돌진
-//   elite   엘리트: 크고 튼튼하며 두 공격을 다 씀
-//   boss    보스: 가장 크고 두 공격을 다 씀
+//   melee    근접 몹: 바짝 붙어서 앞쪽 부채꼴을 휘두름
+//   lunger   돌진 몹: 멀리서 방향을 정한 뒤 직선으로 돌진
+//   shooter  사수(2026-11-27. 2구간부터): 플레이어와 거리를 유지하며 보라 예고선 뒤 투사체를 쏨. 체력이 낮음
+//   eroder   침식술사(2026-11-27. 3구간부터): 사수보다 멀리서, 플레이어 둘레의 바닥 칸을 예고 → 침식시킴(erosion.js). 잡으면 그 칸들이 사라짐
+//   boss     보스: 가장 크고 휘두르기와 돌진을 씀
+//   elite    엘리트(2026-11-27): 따로 정의된 종류가 아니라, 그 구간에 나오는 종류 하나를 키우고(CONFIG.enemy.elite) 특성을 붙인 것입니다
+//            (makeEliteType). 적의 kind는 "elite"이고 원래 종류는 baseKind, 특성은 traits(신속, 침식 흔적)
+//   (그전의 elite 종류는 근접·돌진·장판·투사체를 전부 썼습니다)
 //
-// 공격 방식은 melee(휘두르기)와 lunge(돌진) 두 가지이고, 종류의 설정에 적힌 공격만 씁니다.
-// 둘 다 가진 종류는 가까우면 휘두르고, 멀면 돌진합니다.
+// 방 하나의 몹 구성(2026-11-27): 구간(바이옴)마다 CONFIG.enemy.mix의 비율대로 몹 수를 나눕니다(spawnRoomEnemies).
+//
+// 공격 방식은 넷이고 종류의 설정에 적힌 공격만 씁니다: melee(휘두르기), lunge(돌진), projectile(투사체), erode(칸 침식).
+// 여럿을 가진 종류는 가까운 공격부터 고릅니다. 투사체와 칸 침식은 한 번 쓰면 cooldown(침식은 every) 동안 다시 쓰지 않습니다.
+// keep이 있는 종류(사수, 침식술사)는 공격하지 않는 동안 플레이어에게 다가가지 않고 그 거리를 유지합니다(가까우면 물러나고 멀면 다가감)
 //
 // 위험도 단계(dangerTier. CONFIG.enemy.danger): 몹 수와 체력은 층과 관계없이 일정하고, 바이옴(구간)마다 단계가 오르면서
 //   맞았을 때 잃는 시간, 예고 시간, 동시에 예고할 수 있는 몹의 수, 추가 행동이 달라집니다.
 //   추가 행동(그 단계의 patterns에 이름이 있고 종류에 수치가 있을 때만):
 //     combo       휘두르기를 마치면 플레이어 쪽으로 돌아서서 짧은 예고 뒤 한 번 더 휘두름(2연타)
 //     redirect    돌진을 마치면 플레이어 쪽으로 방향을 다시 잡고 짧은 예고 뒤 한 번 더 돌진
-//     area        휘두르기보다 먼 거리에서, 플레이어가 선 자리에 보라색 장판을 깔고 잠시 뒤 터뜨림(장판은 방에 놓이고 몹을 따라가지 않음)
-//     projectile  돌진보다 먼 거리에서, 보라색 예고 선을 그린 뒤 그 방향으로 투사체를 쏨(벽과 기둥에 닿으면 사라짐)
-//   area와 projectile은 한 번 쓰면 cooldown 동안 다시 쓰지 않습니다. 보스는 단계와 관계없이 0단계처럼 행동합니다
+//   (근접 몹의 장판 area와 돌진 몹의 투사체 projectile은 2026-11-27에 없앴습니다: 침식술사와 사수가 그 역할을 맡습니다)
+//   보스는 단계와 관계없이 0단계처럼 행동합니다
 //
 // 적은 항상 아래 상태 중 하나이고, 상태마다 하는 일과 다음 상태로 넘어가는 조건이 다릅니다.
-//   chase   추적: 플레이어에게 걸어감            → 쓸 수 있는 공격의 시작 거리 안에 들어오면 windup
+//   chase   추적: 플레이어에게 걸어감(keep이 있으면 거리를 유지) → 쓸 수 있는 공격의 시작 거리 안에 들어오면 windup
 //   windup  예고: 방향을 고정하고 멈춰서 공격 준비 → 휘두르기면 그 자리에서 치고 recover(2연타면 한 번 더 windup)
-//                                                   돌진이면 lunge, 장판이면 터뜨리고 recover, 투사체면 쏘고 recover
+//                                                   돌진이면 lunge, 투사체면 쏘고 recover, 칸 침식이면 칸들의 예고를 시작하고 recover
 //           동시에 예고할 수 있는 몹의 수가 단계마다 정해져 있어서, 자리가 없으면 chase에서 그 자리에 멈춰 기다립니다
 //   lunge   돌진: 고정한 방향으로 직진            → 돌진 시간이 끝나면 recover(방향 전환이 남았으면 다시 windup)
 //   recover 빈틈: 아무것도 못 함(반격 기회)       → 시간이 끝나면 chase
@@ -112,18 +119,10 @@ function createStripMark(width, len) {
   return mesh;
 }
 
-// 장판 표시: 바닥에 까는 둥근 판. 적의 자식이 아니라 방에 직접 놓습니다(플레이어가 섰던 자리에 고정되어야 하므로)
-function createAreaMark(area) {
-  const mesh = layFlat(new THREE.Mesh(new THREE.CircleGeometry(area.radius, 40), makeMarkMaterial()));
-  scene.add(mesh);
-  return mesh;
-}
-
 // ── 투사체 ──
 // 몹이 쏜 투사체 목록. 몹과 따로 움직이므로(쏜 몹이 죽어도 날아감) 따로 둡니다
 const projectiles = [];
 const PROJECTILE_HEIGHT = 0.9;   // 날아가는 높이(칸). 캐릭터 몸의 가운데쯤
-const AREA_BLAST_TIME = 0.22;    // 장판이 터지는 번쩍임이 보이는 시간(초)
 
 function fireProjectile(e) {
   const cfg = e.type.projectile;
@@ -142,6 +141,11 @@ function fireProjectile(e) {
     penalty: penaltyOf(e),       // 쏜 순간의 단계로 정합니다
     spent: false,                // 무적 구르기로 피했으면 다시 맞지 않게
   });
+}
+
+// 도구용: 지금 날아가는 투사체의 수
+export function projectileCount() {
+  return projectiles.length;
 }
 
 function removeProjectile(index) {
@@ -244,7 +248,7 @@ function pickSpawnPosition(target, radius) {
 // kind 종류의 적 한 마리를 만들어 방에 놓습니다.
 // options로 위치(position), 체력(hp), 맞았을 때 깎이는 시간(hitPenalty)을 직접 정할 수 있습니다(보스용).
 // 정하지 않으면 기본값을 씁니다. 체력과 맞았을 때 잃는 시간은 층과 관계없이 일정합니다(위험도 단계의 배수는 맞을 때 곱합니다)
-//   options.type  종류 설정을 직접 넘깁니다(CONFIG.enemy.types에 없는 것. 로비의 허수아비가 씁니다)
+//   options.type  종류 설정을 직접 넘깁니다(CONFIG.enemy.types에 없는 것. 로비의 허수아비, 엘리트(makeEliteType)가 씁니다)
 // 만든 적(enemies에 넣은 항목)을 돌려줍니다
 function spawnEnemy(kind, options = {}) {
   const cfg = CONFIG.enemy;
@@ -274,24 +278,38 @@ function spawnEnemy(kind, options = {}) {
   if (type.lunge) marks.lunge = createStripMark(radius * 2, type.lunge.speed * type.lunge.time);
   if (type.projectile) marks.projectile = createStripMark(type.projectile.radius * 2, type.projectile.range);
   for (const key in marks) group.add(marks[key]);
-  const areaMark = type.area ? createAreaMark(type.area) : null;
+  // (칸 침식 erode는 몸의 표시가 없습니다: 고른 칸들의 테두리가 깜빡이는 것이 예고입니다. erosion.js)
+
+  // 엘리트의 특성 이름: 체력 막대 위에 짧은 꼬리표로(디렉터, 2026-11-27. "신속 · 침식 흔적"). 맞기 전부터 보입니다(어떤 엘리트인지 미리 알게)
+  let traitLabel = null;
+  if (type.traits && type.traits.length > 0) {
+    const lc = cfg.elite.label;
+    const text = type.traits.map(function (id) { return cfg.eliteTraits.list[id].name; }).join(" · ");
+    const wide = (text.length * lc.charPx + lc.padPx) / 256;   // 글자 수에 맞춘 꼬리표의 가로(makeLabel의 캔버스는 256 × wide 픽셀)
+    traitLabel = makeLabel(text, hexToCss(CONFIG.colors.roomType.elite), wide);
+    traitLabel.scale.set(4 * wide * lc.size, lc.size, 1);   // makeLabel은 세로 1칸으로 만듭니다. 글자 크기에 맞게 줄입니다
+    traitLabel.position.y = type.size[1] + 0.7 + lc.height;
+    group.add(traitLabel);
+  }
 
   if (options.position) group.position.copy(options.position);
   else pickSpawnPosition(group.position, radius);
 
   scene.add(group);
   const hp = options.hp || Math.round(cfg.baseHp * type.hpMult);
+  const opening = cfg.openingDelay;
   const enemy = {
-    kind: kind,      // "melee", "lunger", "elite", "boss"
-    type: type,      // 이 종류의 설정값 (CONFIG.enemy.types 안의 항목)
+    kind: kind,      // "melee", "lunger", "shooter", "eroder", "elite", "boss"
+    baseKind: type.baseKind || kind,   // 엘리트면 원래 종류(키운 종류), 아니면 kind와 같음
+    traits: type.traits || [],         // 엘리트의 특성들("swift", "trail")
+    type: type,      // 이 종류의 설정값 (CONFIG.enemy.types 안의 항목. 엘리트는 makeEliteType이 만든 것)
     radius: radius,  // 몸 크기(충돌 반지름)
-    group: group, body: body, mat: mat, bar: bar, barWidth: barWidth, marks: marks,
-    areaMark: areaMark,             // 장판 표시(장판 공격을 가진 종류만). 방에 직접 놓여 있어서 적을 지울 때 따로 치웁니다
+    group: group, body: body, mat: mat, bar: bar, barWidth: barWidth, marks: marks, traitLabel: traitLabel,
     hp: hp, maxHp: hp,
     // 한 대 맞히면 깎는 시간(초)의 기본값. 실제로는 위험도 단계의 배수를 곱합니다(penaltyOf)
     hitPenalty: options.hitPenalty || cfg.baseHitPenalty,
     state: "chase", timer: 0,  // 방에 들어오면 바로 쫓아옴
-    attack: null,              // 지금 준비 중이거나 하고 있는 공격: "melee" 또는 "lunge"
+    attack: null,              // 지금 준비 중이거나 하고 있는 공격: "melee", "lunge", "projectile", "erode"
     knock: new THREE.Vector3(),
     lungeDir: new THREE.Vector3(),  // 공격 방향 (예고를 시작하는 순간에 고정)
     lungeHit: false,                // 이번 돌진에서 이미 플레이어와 닿았는지
@@ -299,9 +317,8 @@ function spawnEnemy(kind, options = {}) {
     windupTotal: 0,                 // 지금 예고의 전체 시간(진행 정도를 계산하는 데 씀)
     comboLeft: 0,                   // 남은 연속 휘두르기 횟수
     redirectLeft: 0,                // 남은 방향 전환 돌진 횟수
-    cool: { area: 0, projectile: 0 },   // 장판·투사체를 다시 쓰기까지 남은 시간
-    areaPos: new THREE.Vector3(),   // 장판을 깐 자리
-    areaBlast: 0,                   // 장판이 터지는 번쩍임이 남은 시간
+    // 투사체·칸 침식을 다시 쓰기까지 남은 시간. 방에 들어오자마자 한꺼번에 쏘지 않게 처음에는 openingDelay 안에서 무작위로 시작합니다
+    cool: { projectile: rand(opening[0], opening[1]), erode: rand(opening[0], opening[1]) },
     flash: 0,
   };
   enemies.push(enemy);
@@ -327,19 +344,112 @@ export function flashEnemy(e, dt) {
   }
 }
 
+// ── 구간별 구성과 엘리트(2026-11-27. C-1단계) ──
+
+// 지금 방의 구간 번호(0부터). 바이옴 번호(game.dangerTier)이고 mix 표보다 높으면 표의 마지막 줄입니다
+function zoneIndex() {
+  return Math.max(0, Math.min(game.dangerTier, CONFIG.enemy.mix.length - 1));
+}
+
+// count마리를 zone 구간의 비율(CONFIG.enemy.mix)대로 나눠 종류 이름의 배열로 돌려줍니다.
+// 최대 나머지 방식: 비율 × 마리 수의 정수 부분을 먼저 주고, 남는 마리는 소수 부분이 큰 종류부터 하나씩(같으면 표의 앞 종류).
+// 무작위가 아니라서 같은 마리 수면 구성이 같고, 비율이 너무 작지 않은 한 표의 종류가 전부 한 마리 이상 나옵니다
+export function mixFor(count, zone) {
+  const table = CONFIG.enemy.mix[Math.min(zone, CONFIG.enemy.mix.length - 1)];
+  const kinds = Object.keys(table).filter(function (k) { return table[k] > 0; });
+  let total = 0;
+  for (const k of kinds) total += table[k];
+  const shares = kinds.map(function (k, i) {
+    const exact = table[k] / total * count;
+    return { kind: k, order: i, n: Math.floor(exact), rest: exact - Math.floor(exact) };
+  });
+  let left = count;
+  for (const s of shares) left -= s.n;
+  const byRest = shares.slice().sort(function (a, b) { return b.rest - a.rest || a.order - b.order; });
+  for (let i = 0; i < left; i++) byRest[i % byRest.length].n += 1;
+  const list = [];
+  for (const s of shares) for (let i = 0; i < s.n; i++) list.push(s.kind);
+  return list;
+}
+
+// zone 구간에 나오는 종류들(mix 표에서 비율이 0보다 큰 것)
+export function zoneKinds(zone) {
+  const table = CONFIG.enemy.mix[Math.min(zone, CONFIG.enemy.mix.length - 1)];
+  return Object.keys(table).filter(function (k) { return table[k] > 0; });
+}
+
+// zone 구간의 엘리트에게 붙일 특성을 무작위로 고릅니다(겹치지 않게. 수는 eliteTraits.countByZone)
+export function rollEliteTraits(zone) {
+  const cfg = CONFIG.enemy.eliteTraits;
+  const pool = Object.keys(cfg.list);
+  const count = cfg.countByZone[Math.min(zone, cfg.countByZone.length - 1)];
+  const picked = [];
+  while (picked.length < count && pool.length > 0) picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  return picked;
+}
+
+// 엘리트의 종류 설정을 만듭니다: baseKind 종류(CONFIG.enemy.types)를 복사해 키우고(CONFIG.enemy.elite) 특성을 얹습니다.
+// 공격의 종류와 예고 시간은 원래 종류 그대로입니다. 몸이 커진 만큼 휘두르기와 돌진의 거리를 늘립니다(elite.reachFromBody)
+export function makeEliteType(baseKind, traitIds) {
+  const cfg = CONFIG.enemy;
+  const ec = cfg.elite;
+  const base = cfg.types[baseKind];
+  const type = structuredClone(base);   // 원래 종류의 설정은 건드리지 않습니다(공격 수치까지 깊게 복사)
+  type.baseKind = baseKind;
+  // 특성은 목록(eliteTraits.list)의 차례로 둡니다(꼬리표가 늘 "신속 · 침식 흔적"처럼 같은 차례로 나오게)
+  const order = Object.keys(cfg.eliteTraits.list);
+  type.traits = traitIds.slice().sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
+  type.color = ec.color;
+  type.size = base.size.map(function (v) { return v * ec.scale; });
+  type.radius = ec.radius;
+  type.hpMult = ec.hpMult;
+  type.drops = ec.drops.slice();
+  type.knockbackMult = ec.knockbackMult;
+  const grow = ec.radius - (base.radius || cfg.radius);
+  if (ec.reachFromBody && grow > 0) {
+    if (type.melee) {
+      type.melee.start += grow;
+      type.melee.reach += grow;
+    }
+    if (type.lunge) type.lunge.start += grow;
+  }
+  for (const id of traitIds) {
+    if (id === "swift") {
+      const swift = cfg.eliteTraits.list.swift;
+      type.speed *= swift.speedMult;
+      type.recover *= swift.recoverMult;
+    }
+    // 침식 흔적(trail)은 수치를 바꾸지 않고 움직이는 동안 updateEnemies가 처리합니다
+  }
+  return type;
+}
+
 // 탑의 방 하나에 적을 채웁니다. roomKind는 이 방의 종류입니다.
 //   황금 상자 방("gold")과 침식 제단("altar")은 적이 없고, 엘리트 전투("elite")는 엘리트가 한 마리 더 나옵니다
 export function spawnRoomEnemies(roomKind) {
   if (roomKind === "gold" || roomKind === "altar") return;
 
   const cfg = CONFIG.enemy;
+  const zone = zoneIndex();
   const count = randInt(cfg.mobsPerRoom[0], cfg.mobsPerRoom[1]);   // 층과 관계없이 일정한 범위
-  // 이 방의 적 중 몇 마리를 돌진 몹으로 할지. 나머지는 근접 몹입니다
-  const lungerCount = Math.round(count * cfg.lungerRatio);
-  for (let i = 0; i < count; i++) {
-    spawnEnemy(i < lungerCount ? "lunger" : "melee");
+  for (const kind of mixFor(count, zone)) spawnEnemy(kind);
+  if (roomKind === "elite") {
+    // 엘리트: 그 구간에 나오는 종류 가운데 하나를 무작위로 골라 키우고 특성을 붙입니다
+    const kinds = zoneKinds(zone);
+    spawnElite(kinds[Math.floor(Math.random() * kinds.length)], rollEliteTraits(zone));
   }
-  if (roomKind === "elite") spawnEnemy("elite");
+}
+
+// 몹 한 마리(개발자 모드와 확인 도구도 씁니다). kind: CONFIG.enemy.types의 이름. position을 주면 그 자리에, 없으면 빈 곳에
+export function spawnMob(kind, position) {
+  return spawnEnemy(kind, position ? { position: position } : {});
+}
+
+// 엘리트 한 마리: baseKind 종류를 키우고 traitIds 특성을 붙입니다(개발자 모드와 확인 도구도 씁니다)
+export function spawnElite(baseKind, traitIds, position) {
+  const options = { type: makeEliteType(baseKind, traitIds) };
+  if (position) options.position = position;
+  return spawnEnemy("elite", options);
 }
 
 // 보스 한 마리를 방 위쪽 가운데에 놓습니다. 체력은 층과 관계없이 정해진 값입니다
@@ -376,10 +486,8 @@ export function removeEnemy(enemy) {
   if (index === -1) return;
   scene.remove(enemy.group);
   disposeObject(enemy.group);
-  if (enemy.areaMark) {
-    scene.remove(enemy.areaMark);
-    disposeObject(enemy.areaMark);
-  }
+  // 이 적이 만든 침식 칸(침식술사의 칸, 엘리트의 흔적)은 짧게 깜빡이며 꺼집니다(erosion.js)
+  releaseOwner(enemy);
   if (enemy.gapMark) {
     scene.remove(enemy.gapMark);
     disposeObject(enemy.gapMark);
@@ -388,18 +496,29 @@ export function removeEnemy(enemy) {
 }
 
 export function clearEnemies() {
+  clearErosion();   // 방을 통째로 치울 때는 침식 칸도 연출 없이 바로 지웁니다(꺼지는 연출이 새 방에 남지 않게)
   while (enemies.length > 0) removeEnemy(enemies[0]);
   while (projectiles.length > 0) removeProjectile(projectiles.length - 1);
 }
 
-// 지금 거리에서 시작할 공격을 고릅니다. 가까우면 휘두르기, 그보다 멀면 돌진, 더 멀면 (단계에 따라) 장판, 투사체, 없으면 null
-function chooseAttack(e, dist, tier) {
+// 지금 거리에서 시작할 공격을 고릅니다. 가까우면 휘두르기, 그보다 멀면 돌진, 더 멀면 투사체, 칸 침식. 없으면 null.
+// 투사체와 칸 침식은 그 종류의 기본 공격입니다(사수, 침식술사. 2026-11-27. 그전에는 위험도 단계의 추가 행동이었습니다)
+function chooseAttack(e, dist) {
   const type = e.type;
   if (type.melee && dist <= type.melee.start) return "melee";
   if (type.lunge && dist <= type.lunge.start) return "lunge";
-  if (uses(tier, type, "area") && e.cool.area <= 0 && dist <= type.area.start) return "area";
-  if (uses(tier, type, "projectile") && e.cool.projectile <= 0 && dist <= type.projectile.start) return "projectile";
+  if (type.projectile && e.cool.projectile <= 0 && dist <= type.projectile.start) return "projectile";
+  if (type.erode && e.cool.erode <= 0 && dist <= type.erode.start) return "erode";
   return null;
+}
+
+// 거리를 유지하는 종류(keep. 사수, 침식술사)의 걸음: 가까우면 물러나고, 멀면 다가가고, 그 사이면 그 자리에 섭니다.
+// 물러나다 벽에 막히면 벽을 따라 미끄러집니다(collide). 그러면 구석에 몰려 붙잡힙니다(근접 공격에 약하다는 역할)
+function keepDistance(e, pos, dir, dist, dt) {
+  const keep = e.type.keep;
+  const step = e.type.speed * dt;
+  if (dist < keep[0]) pos.addScaledVector(dir, -step);
+  else if (dist > keep[1]) pos.addScaledVector(dir, step);
 }
 
 // 지금 예고 중인 몹의 수(보스는 세지 않습니다)
@@ -420,11 +539,8 @@ function startWindup(e, attack, dir, tier) {
   e.timer = e.windupTotal;
   e.comboLeft = attack === "melee" && uses(tier, type, "combo") ? 1 : 0;
   e.redirectLeft = attack === "lunge" && uses(tier, type, "redirect") ? 1 : 0;
-  if (attack === "area") {
-    e.areaPos.set(player.position.x, 0, player.position.z);   // 플레이어가 지금 선 자리
-    e.cool.area = type.area.cooldown;
-  }
   if (attack === "projectile") e.cool.projectile = type.projectile.cooldown;
+  if (attack === "erode") e.cool.erode = type.erode.every;
 }
 
 // 이어지는 두 번째 예고(2연타, 방향 전환 돌진): 플레이어 쪽으로 돌아서서 짧게 예고합니다.
@@ -449,8 +565,8 @@ export function updateEnemies(frameDt) {
     const type = e.type;
     const pos = e.group.position;
     const tier = tierFor(e);
-    e.cool.area = Math.max(0, e.cool.area - dt);
     e.cool.projectile = Math.max(0, e.cool.projectile - dt);
+    e.cool.erode = Math.max(0, e.cool.erode - dt);
 
     // 넉백
     pos.addScaledVector(e.knock, dt);
@@ -464,9 +580,10 @@ export function updateEnemies(frameDt) {
 
     if (e.state === "chase") {
       e.group.rotation.y = Math.atan2(tmp.x, tmp.z);
-      const next = chooseAttack(e, dist, tier);
+      const next = chooseAttack(e, dist);
       if (next === null) {
-        pos.addScaledVector(tmp, type.speed * dt);
+        if (type.keep) keepDistance(e, pos, tmp, dist, dt);   // 사수, 침식술사: 거리를 유지
+        else pos.addScaledVector(tmp, type.speed * dt);
       } else if (windupCount() < tier.maxWindups) {
         startWindup(e, next, tmp, tier);
       }
@@ -474,11 +591,11 @@ export function updateEnemies(frameDt) {
     } else if (e.state === "windup") {
       e.timer -= dt;
       if (e.timer <= 0) {
-        if (e.attack === "area") {
-          // 장판이 터집니다: 그 순간 장판 안에 있으면 맞습니다
-          const inside = Math.hypot(player.position.x - e.areaPos.x, player.position.z - e.areaPos.z) < type.area.radius;
-          if (inside) hitPlayer(penaltyOf(e));
-          e.areaBlast = AREA_BLAST_TIME;
+        if (e.attack === "erode") {
+          // 칸 침식: 지금 플레이어 둘레(radius칸 안)의 칸을 cells개 골라 예고를 시작합니다. warnTime초 뒤에 침식되고 life초 동안 남습니다(erosion.js)
+          const er = type.erode;
+          warnCells(pickCells(player.position.x, player.position.z, er.radius, randInt(er.cells[0], er.cells[1])), e, er.life);
+          // (효과음 자리) 침식술사가 칸을 침식시킬 때
           e.state = "recover";
           e.timer = type.recover;
           e.gap = true;
@@ -557,6 +674,13 @@ export function updateEnemies(frameDt) {
     }
     collide(pos, e.radius);
 
+    // 엘리트의 침식 흔적: 지금 선 칸을 침식시킵니다(예고 없이 바로. 같은 칸에 서 있는 동안에는 남는 시간을 계속 새로 채웁니다).
+    // 떠나면 그 칸은 trail.life초 뒤에 흐려지며 사라집니다. 엘리트가 죽으면 흔적도 전부 꺼집니다(removeEnemy)
+    if (e.traits.indexOf("trail") !== -1) {
+      const cell = cellAt(pos.x, pos.z);
+      if (cell) erodeCells([cell], e, CONFIG.enemy.eliteTraits.list.trail.life);
+    }
+
     // 겉모습: 피격 시 흰색, 예고 중에는 보라색으로 부풀어 오름, 돌진 중에는 더 밝은 보라색
     // (색의 의미는 CONFIG.colors: 흰색 = 타격 순간, 보라 = 위험)
     // progress는 예고가 얼마나 진행됐는지 (0에서 시작해 1이 되면 공격)
@@ -597,23 +721,6 @@ export function updateEnemies(frameDt) {
       const mark = e.marks[key];
       mark.visible = inWindup && e.attack === key;
       mark.material.opacity = 0.15 + 0.4 * progress;
-    }
-    // 장판: 예고 중에는 보라색으로 진해지고, 터지는 순간 밝은 보라로 번쩍였다가 사라집니다
-    if (e.areaMark) {
-      const mark = e.areaMark;
-      e.areaBlast = Math.max(0, e.areaBlast - dt);
-      mark.position.set(e.areaPos.x, mark.position.y, e.areaPos.z);
-      if (e.areaBlast > 0) {
-        mark.visible = true;
-        mark.material.color.set(CONFIG.colors.dangerHot);
-        mark.material.opacity = 0.75 * e.areaBlast / AREA_BLAST_TIME;
-      } else if (inWindup && e.attack === "area") {
-        mark.visible = true;
-        mark.material.color.set(CONFIG.colors.danger);
-        mark.material.opacity = 0.15 + 0.45 * progress;
-      } else {
-        mark.visible = false;
-      }
     }
   }
 

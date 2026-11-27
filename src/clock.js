@@ -9,6 +9,8 @@ import { hudShown } from "./hudlayout.js";
 //   남은 시간의 고리  12시에서부터 시계 방향으로 깎여 나갑니다(래디얼 타이머). 가운데에 남은 시간 "2:14", 아래에 층수 "12 / 20"(지금 층 / 탑의 마지막 층. 디렉터, 2026-11-24. 그전 "12F")
 //   맞았을 때         시계 전체가 잠깐 번쩍이고, 깎인 만큼의 고리 조각이 떨어져 나가며 사라지고, 옆에 "-4s"가 떠오릅니다
 //   위기 상태         남은 시간이 CONFIG.hud.timerDangerSeconds 이하면 테두리가 위험색으로 바뀌어 맥동합니다(스타일은 index.html의 #clock.danger)
+//   침식된 칸 위      플레이어가 침식된 바닥 칸 위에 서 있는 동안(game.onErosion. erosion.js) 고리와 테두리가 보라로 빠르게 맥동합니다(#clock.eroding).
+//                     맞았을 때의 연출(번쩍임, 조각, "-15s")은 쓰지 않습니다: 피격이 아니라 지형이라서(디렉터, 2026-11-27)
 //
 // 그리는 방법: SVG 하나에 판 → 빈 고리 → 남은 시간 고리 → 떨어지는 조각 → 테두리 순서로 쌓습니다.
 // 남은 시간 고리는 "가득 찬 고리"를 그려 놓고 부채꼴 마스크로 잘라서 보여 줍니다. 그래서 고리를 그림 파일(CONFIG.hud.clock.fillImage)로
@@ -143,6 +145,7 @@ export function updateClock(rawDt) {
   setText(numberEl, formatTime(game.time));
   setText(floorEl, bossBadge ? "보스" : game.floor + " / " + CONFIG.run.maxFloor);
   clockEl.classList.toggle("danger", playing && game.time <= CONFIG.hud.timerDangerSeconds);
+  clockEl.classList.toggle("eroding", playing && game.onErosion);
 
   // 맞았는지: 횟수가 늘었으면 연출을 시작합니다(새 판을 시작해 0으로 돌아간 것은 연출 없이 따라갑니다)
   if (game.hitLossSeq !== lastSeq) {

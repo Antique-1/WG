@@ -211,7 +211,7 @@ async function main() {
       return {
         totalTime: CONFIG.run.totalTime, prices: CONFIG.workshop.prices, relics: CONFIG.relics.list, altarCost: CONFIG.altar.cost, altarBase: CONFIG.xp.altarBase,
         chestBase: CONFIG.xp.chestBase, chestMults: CONFIG.goldChest.grades.map(function (g) { return g.rewardMult; }),
-        need1: xpToNext(1), need2: xpToNext(2), eliteRarities: CONFIG.rooms.eliteRarities, eliteDrops: CONFIG.enemy.types.elite.drops,
+        need1: xpToNext(1), need2: xpToNext(2), eliteRarities: CONFIG.rooms.eliteRarities, eliteDrops: CONFIG.enemy.elite.drops,
       };
     });
 
@@ -633,6 +633,253 @@ async function main() {
     await page.waitForTimeout(300);
     await shoot("tower_lime");
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.paused = false; });
+
+    // ── 5-2) 새 몹과 바닥 칸 침식, 엘리트 특성(C-1단계. 2026-11-27) ──
+    console.log("5-2) 새 몹, 바닥 칸 침식, 엘리트 특성");
+    // 구간마다 나오는 종류: 방에 들어가 몹의 종류를 셉니다(몹 수는 4 ~ 5마리 무작위라 종류의 집합으로 봅니다)
+    const zoneSets = [];
+    for (const floor of [1, 6, 11, 16]) {
+      await goRoom(floor, "normal");
+      const kinds = await page.evaluate(async function () {
+        const { enemies } = await import("/src/state.js");
+        return enemies.map(function (e) { return e.kind; }).sort();
+      });
+      zoneSets.push(floor + ":" + Array.from(new Set(kinds)).sort().join("+") + "(" + kinds.length + ")");
+    }
+    check("구간마다 나오는 종류: 1구간 근접·돌진 / 2구간 + 사수 / 3구간 + 침식술사 / 4구간 네 종류",
+      zoneSets[0].indexOf("1:lunger+melee(") === 0 && zoneSets[1].indexOf("6:lunger+melee+shooter(") === 0 &&
+      zoneSets[2].indexOf("11:eroder+lunger+melee+shooter(") === 0 && zoneSets[3].indexOf("16:eroder+lunger+melee+shooter(") === 0, zoneSets);
+    const mixTable = await page.evaluate(async function () {
+      const { mixFor } = await import("/src/enemy.js");
+      const out = {};
+      for (let zone = 0; zone < 4; zone++) for (const n of [4, 5]) out[zone + "/" + n] = mixFor(n, zone).join(",");
+      return out;
+    });
+    check("구간별 구성표(최대 나머지 방식): 몹 수가 같으면 구성도 같음", mixTable["0/4"] === "melee,melee,lunger,lunger" && mixTable["3/4"] === "melee,lunger,shooter,eroder" && mixTable["2/5"] === "melee,melee,lunger,shooter,eroder", mixTable);
+    const removedPatterns = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const t = CONFIG.enemy.types;
+      return { meleeArea: !!t.melee.area, lungerProjectile: !!t.lunger.projectile, tiers: CONFIG.enemy.danger.tiers.map(function (x) { return x.patterns.join("+"); }), combo: !!t.melee.combo, redirect: !!t.lunger.redirect };
+    });
+    check("근접 몹의 장판과 돌진 몹의 투사체는 없고, 2연타와 방향 전환은 그대로", !removedPatterns.meleeArea && !removedPatterns.lungerProjectile && removedPatterns.combo && removedPatterns.redirect &&
+      removedPatterns.tiers.join(" ") === " combo+redirect combo+redirect", removedPatterns);
+
+    // 몹 하나만 남긴 방을 만듭니다(그 방의 몹을 치우고 kind를 at 자리에 놓음). 맞아서 시간을 잃지 않게 제단의 무적 버프를 겁니다(침식 칸은 지형이라 무적이어도 줍니다)
+    const soloRoom = async function (floor, kind, at) {
+      await goRoom(floor, "normal");
+      await page.evaluate(async function (args) {
+        const { game, enemies, room } = await import("/src/state.js");
+        const { removeEnemy, spawnMob } = await import("/src/enemy.js");
+        const { player } = await import("/src/player.js");
+        while (enemies.length > 0) removeEnemy(enemies[0]);
+        player.position.set(0, 0, 2);
+        game.buffs.invuln = 999;
+        window.__solo = spawnMob(args.kind, { x: args.x, y: 0, z: args.z });   // 자리는 x, y, z만 읽습니다(Vector3.copy)
+      }, { kind: kind, x: at[0], z: at[1] });
+    };
+    const soloDist = function () {
+      return page.evaluate(async function () {
+        const { player } = await import("/src/player.js");
+        const e = window.__solo;
+        return Math.hypot(e.group.position.x - player.position.x, e.group.position.z - player.position.z);
+      });
+    };
+
+    // 사수: 가까우면 물러나고, 예고선(보라 띠) 뒤 투사체를 쏩니다
+    await soloRoom(6, "shooter", [0, -1]);
+    const shooterStart = await soloDist();
+    let shooterWindup = null;
+    for (let i = 0; i < 40 && !shooterWindup; i++) {
+      await page.waitForTimeout(100);
+      shooterWindup = await page.evaluate(async function () {
+        const e = window.__solo;
+        if (e.state === "windup" && e.attack === "projectile" && e.marks.projectile.visible) {
+          const { game } = await import("/src/state.js");
+          game.paused = true;   // 예고선이 보이는 순간에 멈춰 찍습니다
+          return { dist: 0 };
+        }
+        return null;
+      });
+    }
+    if (shooterWindup) {
+      shooterWindup.dist = await soloDist();
+      await page.waitForTimeout(200);
+      await shoot("shooter_windup");
+      await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.paused = false; });
+    }
+    let shots = 0;
+    for (let i = 0; i < 20 && shots === 0; i++) {
+      await page.waitForTimeout(100);
+      shots = await page.evaluate(async function () { const { projectileCount } = await import("/src/enemy.js"); return projectileCount(); });
+    }
+    await page.waitForTimeout(1500);
+    const shooterEnd = await soloDist();
+    check("사수: 가까우면 물러나 거리를 벌림(3칸 → 6칸 가까이)", shooterStart <= 3.01 && shooterEnd >= 5.5, { start: shooterStart, end: shooterEnd });
+    check("사수: 보라 예고선(띠) 뒤에 투사체를 쏨", !!shooterWindup && shots > 0, { windup: shooterWindup, shots: shots });
+    const shooterInfo = await page.evaluate(function () { const e = window.__solo; return { hp: e.maxHp, color: e.type.color.toString(16) }; });
+    check("사수: 체력이 낮음(기본 20 × 0.8 = 16)", shooterInfo.hp === 16, shooterInfo);
+
+    // 침식술사: 멀리서 플레이어 둘레(반경 3칸)의 3 ~ 5칸을 예고 → 침식. 잡으면 그 칸들이 사라짐
+    await soloRoom(11, "eroder", [0, -7]);
+    let warned = [];
+    for (let i = 0; i < 50 && warned.length === 0; i++) {
+      await page.waitForTimeout(100);
+      warned = await page.evaluate(async function () {
+        const { erosionCells } = await import("/src/erosion.js");
+        const list = erosionCells().filter(function (c) { return c.state === "warn"; });
+        if (list.length > 0) { const { game } = await import("/src/state.js"); game.paused = true; }
+        return list;
+      });
+    }
+    const warnInfo = await page.evaluate(async function () {
+      const { player } = await import("/src/player.js");
+      const { erosionCells } = await import("/src/erosion.js");
+      const list = erosionCells();
+      return { n: list.length, far: Math.max.apply(null, list.map(function (c) { return Math.hypot(c.x - player.position.x, c.z - player.position.z); })), owner: list.map(function (c) { return c.owner; }) };
+    });
+    await page.evaluate(async function () { const { debugSetWarnAge } = await import("/src/erosion.js"); debugSetWarnAge(0.6); });
+    await page.waitForTimeout(200);
+    await shoot("eroder_warn");
+    check("침식술사: 플레이어 둘레 3칸 안의 3 ~ 5칸을 예고(테두리 깜빡임)", warnInfo.n >= 3 && warnInfo.n <= 5 && warnInfo.far <= 3.01 && warnInfo.owner.every(function (o) { return o === "eroder"; }), warnInfo);
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.paused = false; });
+    await page.waitForTimeout(1300);
+    const erodedNow = await page.evaluate(async function () {
+      const { erosionCells, erodedRatio } = await import("/src/erosion.js");
+      const { game } = await import("/src/state.js");
+      game.paused = true;
+      return { states: erosionCells().map(function (c) { return c.state; }), ratio: erodedRatio() };
+    });
+    await page.waitForTimeout(200);
+    await shoot("eroder_cells");
+    check("예고 1초 뒤 침식(보라 막과 테두리), 침식된 비율이 0보다 큼", erodedNow.states.indexOf("eroded") !== -1 && erodedNow.ratio > 0, erodedNow);
+    // 침식된 칸 위에 서면 초당 3초 + 시계 1초 = 초당 4초. 구르기 무적 중에도(지형이라서). 시계의 고리가 보라로 맥동
+    const onCell = await page.evaluate(async function () {
+      const { erosionCells } = await import("/src/erosion.js");
+      const { player } = await import("/src/player.js");
+      const cell = erosionCells().find(function (c) { return c.state === "eroded"; });
+      player.position.set(cell.x, 0, cell.z);
+      return cell;
+    });
+    const lossOf = async function (seconds, rolling) {
+      return page.evaluate(async function (args) {
+        const { game } = await import("/src/state.js");
+        const { player } = await import("/src/player.js");
+        const x = player.position.x, z = player.position.z;
+        game.paused = false;
+        const before = game.time;
+        const t0 = performance.now();
+        await new Promise(function (resolve) {
+          const tick = function () {
+            player.position.set(x, 0, z);   // 침식술사의 넉백이나 이동이 없게 자리를 붙잡아 둡니다
+            if (args.rolling) game.rollInvuln = 1;
+            if (performance.now() - t0 >= args.ms) resolve(); else requestAnimationFrame(tick);
+          };
+          tick();
+        });
+        const real = (performance.now() - t0) / 1000;
+        game.paused = true;
+        return { lost: before - game.time, real: real, eroding: document.getElementById("clock").classList.contains("eroding"), invuln: game.rollInvuln > 0 };
+      }, { ms: seconds * 1000, rolling: rolling });
+    };
+    const standing = await lossOf(1, false);
+    check("침식된 칸 위에 서 있는 동안 초당 3초를 더 잃음(시계 1초 + 침식 3초 ≈ 초당 4초), 시계 고리가 보라로 맥동", standing.lost / standing.real > 3.4 && standing.lost / standing.real < 4.4 && standing.eroding, standing);
+    const rollingLoss = await lossOf(0.6, true);
+    check("구르기 무적 중에도 침식 칸은 시간을 깎음(피격이 아니라 지형)", rollingLoss.lost / rollingLoss.real > 3.4 && rollingLoss.invuln, rollingLoss);
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.rollInvuln = 0; game.paused = false; });
+    // 잡는 순간의 칸 상태(꺼지는 연출은 0.35초라 같은 순간에 읽습니다)
+    const offState = await page.evaluate(async function () {
+      const { enemies } = await import("/src/state.js");
+      const { damageEnemy } = await import("/src/combat.js");
+      const { erosionCells } = await import("/src/erosion.js");
+      for (const e of enemies.slice()) if (e.kind === "eroder") damageEnemy(e, 999999, false);
+      return erosionCells().map(function (c) { return c.state; });
+    });
+    await page.waitForTimeout(600);
+    const afterKill = await page.evaluate(async function () {
+      const { erosionCells } = await import("/src/erosion.js");
+      const { game } = await import("/src/state.js");
+      return { left: erosionCells().length, onErosion: game.onErosion, eroding: document.getElementById("clock").classList.contains("eroding") };
+    });
+    check("침식술사를 잡으면 그가 만든 칸이 깜빡이며 꺼지고(off) 전부 사라짐", offState.length > 0 && offState.every(function (s) { return s === "off"; }) && afterKill.left === 0 && !afterKill.onErosion && !afterKill.eroding, { off: offState, after: afterKill });
+    const blockedOk = await page.evaluate(async function () {
+      const { pickCells, cellAt } = await import("/src/erosion.js");
+      const { room } = await import("/src/state.js");
+      const all = pickCells(0, 0, 999, 9999);
+      const total = Math.round(room.halfW) * Math.round(room.halfH);   // 칸 수 = (2halfW / 2) × (2halfH / 2)
+      return { picked: all.length, total: total, allFree: all.every(function (c) { const t = 2; return cellAt(-room.halfW + (c.ix + 0.5) * t, -room.halfH + (c.iz + 0.5) * t) !== null; }), pillars: room.pillars.length };
+    });
+    check("칸 고르기는 기둥에 걸친 칸과 문 앞 칸을 빼고 고름", blockedOk.allFree && blockedOk.picked < blockedOk.total, blockedOk);
+
+    // 엘리트: 그 구간의 종류 가운데 하나 + 특성(1 ~ 2구간 1개, 3 ~ 4구간 2개)
+    await goRoom(3, "elite");
+    const eliteLow = await page.evaluate(async function () {
+      const { enemies } = await import("/src/state.js");
+      const e = enemies.find(function (x) { return x.kind === "elite"; });
+      return { base: e.baseKind, traits: e.traits.slice(), hp: e.maxHp };
+    });
+    check("1구간의 엘리트: 근접 또는 돌진을 키운 것, 특성 1개, 체력 180", (eliteLow.base === "melee" || eliteLow.base === "lunger") && eliteLow.traits.length === 1 && eliteLow.hp === 180, eliteLow);
+    await goRoom(16, "elite");
+    const eliteHigh = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { enemies } = await import("/src/state.js");
+      const { player } = await import("/src/player.js");
+      const { game } = await import("/src/state.js");
+      const e = enemies.find(function (x) { return x.kind === "elite"; });
+      const base = CONFIG.enemy.types[e.baseKind];
+      // 엘리트만 남기고 플레이어 가까이(5칸 앞)에 둡니다. 맞아서 시간을 잃지 않게 무적 버프
+      for (const other of enemies.slice()) if (other !== e) { const { removeEnemy } = await import("/src/enemy.js"); removeEnemy(other); }
+      e.group.position.set(player.position.x + 3, 0, player.position.z - 5);
+      game.buffs.invuln = 999;
+      window.__elite = e;
+      return { base: e.baseKind, traits: e.traits.slice().sort(), speed: e.type.speed / base.speed, recover: e.type.recover / base.recover, size: e.type.size[1] / base.size[1],
+        label: e.traitLabel ? e.traitLabel.visible : false, color: e.type.color.toString(16) };
+    });
+    check("4구간의 엘리트: 특성 2개(신속 · 침식 흔적), 신속 = 이동 × 1.35 · 빈틈 × 0.7, 크기 × 1.6, 체력 막대 위에 특성 꼬리표",
+      eliteHigh.traits.join(",") === "swift,trail" && Math.abs(eliteHigh.speed - 1.35) < 1e-6 && Math.abs(eliteHigh.recover - 0.7) < 1e-6 && Math.abs(eliteHigh.size - 1.6) < 1e-6 && eliteHigh.label && eliteHigh.color === "b03a5a", eliteHigh);
+    await page.waitForTimeout(1800);
+    const trail = await page.evaluate(async function () {
+      const { erosionCells } = await import("/src/erosion.js");
+      const { game } = await import("/src/state.js");
+      game.paused = true;
+      return erosionCells().filter(function (c) { return c.owner === "elite"; }).map(function (c) { return c.state; });
+    });
+    await page.waitForTimeout(200);
+    await shoot("elite_traits");
+    check("침식 흔적: 엘리트가 지나간 칸이 예고 없이 침식됨", trail.length > 0 && trail.indexOf("eroded") !== -1, trail);
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.paused = false; });
+    await killAll("elite");
+    await page.waitForTimeout(700);
+    const trailAfter = await page.evaluate(async function () { const { erosionCells } = await import("/src/erosion.js"); return erosionCells().length; });
+    check("엘리트를 잡으면 흔적도 사라짐", trailAfter === 0, trailAfter);
+    await waitSettle();
+    await pickAll();
+
+    // 개발자 모드: 몹 종류별 소환, 엘리트 특성 골라 소환, 칸 침식 켜기
+    await goRoom(16, "normal");
+    await page.locator("#devToggle").click();
+    const devBeforeCount = await page.evaluate(async function () { const { enemies } = await import("/src/state.js"); return enemies.length; });
+    await page.locator("#devMobKind").selectOption("eroder");
+    await page.locator("#devMob").click();
+    await page.locator("#devTraitTrail").uncheck();
+    await page.locator("#devElite").click();
+    await page.locator("#devErosion").click();
+    await page.waitForTimeout(300);
+    const devSpawn = await page.evaluate(async function () {
+      const { enemies } = await import("/src/state.js");
+      const { erosionCells } = await import("/src/erosion.js");
+      const last = enemies.slice(-2);
+      return { count: enemies.length, kinds: last.map(function (e) { return e.kind + ":" + e.baseKind + ":" + e.traits.join("+"); }), cells: erosionCells().filter(function (c) { return c.owner === "dev"; }).length };
+    });
+    check("개발자 모드: 몹 소환(침식술사), 엘리트 소환(신속만 고름), 칸 침식 켜기", devSpawn.count === devBeforeCount + 2 && devSpawn.kinds[0] === "eroder:eroder:" && devSpawn.kinds[1] === "elite:eroder:swift" && devSpawn.cells >= 3, devSpawn);
+    await page.locator("#devErosion").click();
+    await page.waitForTimeout(600);
+    const devOff = await page.evaluate(async function () { const { erosionCells } = await import("/src/erosion.js"); return erosionCells().filter(function (c) { return c.owner === "dev"; }).length; });
+    check("개발자 모드: 칸 침식 끄기 → 그 칸들이 꺼짐", devOff === 0, devOff);
+    await page.locator("#devTraitTrail").check();
+    await page.locator("#devToggle").click();
+    await killAll();
+    await waitSettle();
+    await pickAll();
 
     // ── 6) 20층: 정비소로 가는 문 하나 ──
     console.log("6) 20층과 정비소");

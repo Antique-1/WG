@@ -5,6 +5,9 @@ import { refreshShop } from "./shop.js";
 import { addXp } from "./progress.js";
 import { availableRelics, takeRelic } from "./perk.js";
 import { showToast } from "./toast.js";
+import { player } from "./player.js";
+import { spawnMob, spawnElite } from "./enemy.js";
+import { pickCells, warnCells, releaseOwner } from "./erosion.js";
 
 // ─────────────────────────────────────────────
 // 개발자 모드(디렉터, 2026-11-23): 정비소와 보스전, 탑의 뒤쪽 층을 빨리 시험하려고 넣은 확인용 패널
@@ -18,6 +21,10 @@ import { showToast } from "./toast.js";
 //   경험치 더하기  탑 안에서 적은 만큼의 경험치를 더합니다(2026-11-27). 오른 레벨의 3택은 그 방을 끝낼 때 뜹니다
 //   유물 주기      가지지 않은 유물을 차례로 하나씩 줍니다(2026-11-27. B-2단계. 탑, 정비소, 보스전 어디서나)
 //                  (돈과 리롤권 칸은 2026-11-27에 재화·돈·리롤권과 같이 없앴습니다)
+//   몹 소환        탑 안에서 고른 종류의 몹 한 마리를 놓습니다(2026-11-27. C-1단계. enemy.js의 spawnMob. 플레이어에게서 떨어진 빈 곳에)
+//   엘리트 소환    고른 종류를 키우고 고른 특성(신속, 침식 흔적)을 붙인 엘리트 한 마리(enemy.js의 spawnElite)
+//   칸 침식 켜기   켜 두는 동안 CONFIG.erosion.devEvery초마다 캐릭터 둘레의 칸을 침식시킵니다(침식술사의 반경·칸 수·남는 시간과 같음).
+//                  끄면 그 칸들이 꺼집니다. 침식 칸의 겉모습과 시간 손실을 혼자 확인할 때 씁니다
 // 패널은 게임을 멈추지 않습니다. 패널 안의 키 입력과 클릭은 게임에 전해지지 않습니다(숫자를 적다가 캐릭터가 공격하거나 구르지 않게)
 // 켜고 끄는 값은 CONFIG.devMode. 꺼져 있으면 버튼도 키도 없습니다. 과제 제출 전에 끕니다
 // 값을 직접 바꾸는 확인용 기능이라 기록(record.js)에는 손대지 않습니다. 다만 이렇게 깬 판도 기록에는 남으니 제출용 기록을 남길 때는 쓰지 않습니다
@@ -36,6 +43,15 @@ const FIELDS = [
 const xpEl = document.getElementById("devXp");
 const xpAddEl = document.getElementById("devXpAdd");
 const relicEl = document.getElementById("devRelic");
+const mobKindEl = document.getElementById("devMobKind");
+const mobEl = document.getElementById("devMob");
+const eliteEl = document.getElementById("devElite");
+const swiftEl = document.getElementById("devTraitSwift");
+const trailEl = document.getElementById("devTraitTrail");
+const erosionEl = document.getElementById("devErosion");
+const DEV_OWNER = "dev";   // 개발자 모드가 만든 침식 칸의 주인(끌 때 이 이름으로 꺼집니다)
+let erosionOn = false;
+let erosionTimer = null;
 
 let open = false;
 
@@ -69,6 +85,17 @@ function sync() {
   const relicsLeft = availableRelics().length;
   relicEl.disabled = relicsLeft === 0 || game.phase === "result";
   relicEl.textContent = relicsLeft > 0 ? "유물 주기 (남은 " + relicsLeft + "개)" : "유물 주기 (전부 가짐)";
+  mobEl.disabled = !inTower;
+  eliteEl.disabled = !inTower;
+  erosionEl.textContent = erosionOn ? "칸 침식 끄기" : "칸 침식 켜기";
+}
+
+// 칸 침식 켜기: 침식술사가 하는 것처럼 캐릭터 둘레의 칸을 예고 → 침식시킵니다(탑과 보스전에서, 게임이 멈춰 있지 않을 때만)
+function devErode() {
+  if (game.paused || (game.phase !== "farming" && game.phase !== "boss")) return;
+  const er = CONFIG.enemy.types.eroder.erode;
+  const count = er.cells[0] + Math.floor(Math.random() * (er.cells[1] - er.cells[0] + 1));
+  warnCells(pickCells(player.position.x, player.position.z, er.radius, count), DEV_OWNER, er.life);
 }
 
 // 개발자 모드를 켭니다(main.js가 게임을 켤 때 한 번 부릅니다). CONFIG.devMode가 꺼져 있으면 아무것도 하지 않습니다
@@ -124,6 +151,42 @@ export function initDevMode() {
     takeRelic(left[0].id, null);
     showToast("개발자 모드: 유물 " + left[0].name);
     refreshShop();
+    sync();
+  });
+
+  // 몹 종류 목록: CONFIG.enemy.types에서 보스를 뺀 것(이름은 종류의 name)
+  for (const kind in CONFIG.enemy.types) {
+    if (kind === "boss") continue;
+    const option = document.createElement("option");
+    option.value = kind;
+    option.textContent = CONFIG.enemy.types[kind].name || kind;
+    mobKindEl.appendChild(option);
+  }
+  mobEl.addEventListener("click", function () {
+    if (game.phase !== "farming") return;
+    spawnMob(mobKindEl.value);
+    showToast("개발자 모드: " + CONFIG.enemy.types[mobKindEl.value].name + " 소환");
+    mobEl.blur();
+  });
+  eliteEl.addEventListener("click", function () {
+    if (game.phase !== "farming") return;
+    const traits = [];
+    if (swiftEl.checked) traits.push("swift");
+    if (trailEl.checked) traits.push("trail");
+    spawnElite(mobKindEl.value, traits);
+    showToast("개발자 모드: 엘리트 " + CONFIG.enemy.types[mobKindEl.value].name + (traits.length > 0 ? " · " + traits.map(function (id) { return CONFIG.enemy.eliteTraits.list[id].name; }).join(" · ") : ""));
+    eliteEl.blur();
+  });
+  erosionEl.addEventListener("click", function () {
+    erosionOn = !erosionOn;
+    if (erosionOn) {
+      devErode();
+      erosionTimer = setInterval(devErode, CONFIG.erosion.devEvery * 1000);
+    } else {
+      clearInterval(erosionTimer);
+      releaseOwner(DEV_OWNER);
+    }
+    erosionEl.blur();
     sync();
   });
 

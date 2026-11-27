@@ -60,6 +60,7 @@ function initialGame() {
     xpTotal: 0,         // 이번 판에 얻은 경험치의 합
     levelPaid: 1,       // 퍼크 3택을 이미 준 레벨. level - levelPaid = 아직 3택을 받지 않은 레벨업 수(HUD의 "+N". 방을 끝낼 때 그만큼 3택이 뜹니다. floor.js)
     xpPickups: [],      // 방금 주운 구슬들의 알림 { kind 구슬 id, value, x, y, z }. progress.js의 addXp가 적고, xpbar.js가 읽어서 날아가는 연출을 만든 뒤 비웁니다
+    onErosion: false,   // 플레이어가 지금 침식된 바닥 칸 위에 있는지(erosion.js가 매 프레임 적음). 시계(clock.js)가 그동안 고리를 보라로 맥동시킵니다
     hitLossSeq: 0,      // 맞아서 시간을 잃은 횟수. 값이 바뀌면 시계(clock.js)가 피격 연출을 냅니다(player.js의 hitPlayer가 올림)
     hitLossAmount: 0,   // 그때 잃은 시간(초)
     combatRoomsSinceChest: 0,   // 마지막 상자 방 뒤로 클리어한 일반 전투 방 수(상자 방 출현 확률표에 씀. reward.js)

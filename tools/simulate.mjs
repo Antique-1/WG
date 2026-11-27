@@ -128,7 +128,7 @@ export function simulateFarming(skill, charId, returnAt) {
       let pieces = mobs;
       let threats = mobs;   // 맞을 기회의 수
       if (kind === "elite") {
-        const elite = CONFIG.enemy.types.elite;
+        const elite = CONFIG.enemy.elite;   // 2026-11-27: 엘리트는 종류가 아니라 CONFIG.enemy.elite(이 코드는 실행되지 않습니다)
         swings += Math.ceil(hp * elite.hpMult / damage);
         pieces += randInt(elite.drops[0], elite.drops[1]);
         threats += 3;

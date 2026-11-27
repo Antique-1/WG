@@ -213,7 +213,7 @@ add("**화폐는 시간 하나다(2026-11-27). 환금 재화(동 / 은 / 금)와
 add();
 table(["구슬", "한 개의 경험치", "몹의 드랍 한 묶음의 평균 개수"], ORBS.map(function (o) { return [o.name, o.value, o.perBundle]; }));
 add("- 한 묶음의 평균 경험치: " + num(bundleValue(), 2) + ". 개수의 정수 부분은 확정이고 소수 부분은 그 확률로 1개 더다. 층이 올라도 같다");
-add("- 일반 몹은 " + CONFIG.enemy.types.melee.drops[0] + "묶음, 엘리트는 " + CONFIG.enemy.types.elite.drops[0] + " ~ " + CONFIG.enemy.types.elite.drops[1] + "묶음(`enemy.types`의 `drops`)");
+add("- 일반 몹은 " + CONFIG.enemy.types.melee.drops[0] + "묶음, 엘리트는 " + CONFIG.enemy.elite.drops[0] + " ~ " + CONFIG.enemy.elite.drops[1] + "묶음(`enemy.types`의 `drops`)");
 add();
 
 add("### 레벨 곡선");
@@ -251,7 +251,7 @@ add();
 add("레벨 곡선과 기준값을 정할 때 견줘 볼 숫자다. 고칠 곳은 `xp`(구슬, 기준값, 레벨 곡선), `goldChest`(황금 상자의 등급), `altar`(제단의 확률), `enemy`(몹 수와 묶음 수)");
 add();
 const mobsAvg = (CONFIG.enemy.mobsPerRoom[0] + CONFIG.enemy.mobsPerRoom[1]) / 2;   // 층과 관계없이 일정(범위의 가운데)
-const eliteAvg = (CONFIG.enemy.types.elite.drops[0] + CONFIG.enemy.types.elite.drops[1]) / 2;
+const eliteAvg = (CONFIG.enemy.elite.drops[0] + CONFIG.enemy.elite.drops[1]) / 2;
 const normalXp = bundleValue() * mobsAvg;
 table(["방", "평균 경험치", "일반 전투 방의 몇 배", "그 밖에 주는 것"], [
   ["일반 전투", num(normalXp, 1), "1", "(몹 " + mobsAvg + "마리)"],

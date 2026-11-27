@@ -36,7 +36,7 @@ export function tickRunLog(dt) {
 // 새 방에 들어왔을 때. tier는 그 방의 위험도 단계
 export function startRoomLog(floor, kind, tier) {
   if (current) current.stay = clock - current.start;
-  current = { floor: floor, kind: kind, tier: tier, start: clock, clear: null, stay: null, lost: 0, hits: 0, xp: 0, levelUps: 0, elitePick: false };
+  current = { floor: floor, kind: kind, tier: tier, start: clock, clear: null, stay: null, lost: 0, hits: 0, eroded: 0, xp: 0, levelUps: 0, elitePick: false };
   rows.push(current);
 }
 
@@ -65,6 +65,12 @@ export function addHitLoss(seconds) {
   current.hits += 1;
 }
 
+// 침식된 바닥 칸 위에 있어서 시간을 잃었을 때(erosion.js. 매 프레임 조금씩. 탑 안에서만 셉니다). 맞은 횟수에는 세지 않습니다(피격이 아니라 지형)
+export function addErosionLoss(seconds) {
+  if (game.phase !== "farming" || !current) return;
+  current.eroded += seconds;
+}
+
 const ROOM_NAMES = { normal: "일반 전투", elite: "엘리트 전투", gold: "황금 상자", altar: "침식 제단" };
 
 // 탑이 끝났을 때: 콘솔에 표로 찍고 기록을 닫습니다. 방 하나에 든 시간의 평균도 같이 찍습니다(전투 방만. 구조 변경 뒤의 밸런스를 볼 때 씁니다)
@@ -80,23 +86,26 @@ export function printRunLog() {
       "방에 머문 시간(초)": round(r.stay),
       "맞은 횟수": r.hits,
       "맞아서 잃은 시간(초)": round(r.lost),
+      "침식 칸에서 잃은 시간(초)": round(r.eroded),
       "얻은 경험치": r.xp,
       "레벨업 3택": r.levelUps,
       "엘리트 3택": r.elitePick ? 1 : 0,
     };
   });
   let lost = 0;
+  let eroded = 0;
   let levelUps = 0;
   let elitePicks = 0;
   for (const r of rows) {
     lost += r.lost;
+    eroded += r.eroded;
     levelUps += r.levelUps;
     if (r.elitePick) elitePicks += 1;
   }
   const fights = rows.filter(function (r) { return (r.kind === "normal" || r.kind === "elite") && r.clear !== null; });
   let fightTime = 0;
   for (const r of fights) fightTime += r.clear;
-  console.log("[판 기록] 탑 " + round(clock) + "초 · 방 " + rows.length + "개 · 맞아서 잃은 시간 합계 " + round(lost) + "초" +
+  console.log("[판 기록] 탑 " + round(clock) + "초 · 방 " + rows.length + "개 · 맞아서 잃은 시간 합계 " + round(lost) + "초 · 침식 칸에서 잃은 시간 합계 " + round(eroded) + "초" +
     (fights.length > 0 ? " · 전투 방 " + fights.length + "개의 클리어 시간 평균 " + round(fightTime / fights.length) + "초" : ""));
   console.log("[판 기록] 레벨 " + game.level + " · 얻은 경험치 " + game.xpTotal + " · 레벨업 3택 " + levelUps + "번 · 엘리트 3택 " + elitePicks + "번");
   if (endNote) console.log("[판 기록] " + endNote);
