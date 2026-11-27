@@ -714,7 +714,8 @@ async function main() {
     }
     await page.waitForTimeout(1500);
     const shooterEnd = await soloDist();
-    check("사수: 플레이어가 가까워도 물러나지 않음(3칸 그대로)", shooterStart <= 3.01 && shooterEnd <= 3.3, { start: shooterStart, end: shooterEnd });
+    // 처음 거리는 3칸으로 놓지만, 그 방의 기둥(판마다 자리가 다름)에 걸리면 조금 밀려 3.1칸쯤이 되기도 합니다. 그래서 "처음 거리에서 멀어지지 않았는지"로 봅니다
+    check("사수: 플레이어가 가까워도 물러나지 않음(3칸 그대로)", shooterStart <= 3.5 && shooterEnd <= shooterStart + 0.3, { start: shooterStart, end: shooterEnd });
     check("사수: 보라 예고선(띠) 뒤에 투사체를 쏨", !!shooterWindup && shots > 0, { windup: shooterWindup, shots: shots });
     const shooterInfo = await page.evaluate(function () { const e = window.__solo; return { hp: e.maxHp, color: e.type.color.toString(16) }; });
     // 멀리서는 다가오다 멈춤: 16칸 떨어뜨려 놓고 기다립니다(사수 stopAt 10칸, 침식술사 12칸)
