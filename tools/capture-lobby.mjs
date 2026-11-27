@@ -1770,10 +1770,19 @@ async function main() {
     await waitTransition();
     s = await state();
     check("(준비) 보스 방", s.phase === "boss");
+    // 용의 침식 칸을 깔아 둔 채로 잡습니다: 잡으면 칸이 꺼져야 합니다(결과 화면 뒤에 켜진 채 남던 것을 2026-11-28에 고침)
+    const cellsBeforeKill = await page.evaluate(async function () {
+      const { fillBossErosion } = await import("/src/boss.js");
+      const { erosionCells } = await import("/src/erosion.js");
+      fillBossErosion();
+      return erosionCells().length;
+    });
     await killAll("boss");
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(900);
     s = await state();
     check("보스 처치 → 결과 화면: 클리어와 남은 시간", s.phase === "result" && s.resultText.indexOf("보스 처치!") === 0 && s.resultText.indexOf("클리어") !== -1, s.resultText);
+    const cellsAfterKill = await page.evaluate(async function () { const { erosionCells } = await import("/src/erosion.js"); return erosionCells().length; });
+    check("보스 처치: 용의 침식 칸이 꺼짐(결과 화면 뒤에 남지 않음)", cellsBeforeKill > 0 && cellsAfterKill === 0, { before: cellsBeforeKill, after: cellsAfterKill });
     await shoot("result_win");
     record = await page.evaluate(async function () { const { loadRecords } = await import("/src/record.js"); return loadRecords().characters.sword; });
     check("기록: 클리어한 판과 남은 시간", record.runs === 3 && record.clears === 1 && record.lastRun.win === true && record.lastRun.timeLeft > 0 && record.bestTimeLeft === record.lastRun.timeLeft, record);

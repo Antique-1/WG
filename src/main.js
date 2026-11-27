@@ -179,6 +179,10 @@ function frame() {
       if (wantsAttack()) attack();
     }
     updateLobby(game.paused ? 0 : dt);
+  } else if (game.phase === "result") {
+    // 결과 화면: 용을 잡은 순간 바로 이 단계가 되므로, 용의 침식 칸이 깜빡이며 꺼지는 연출(erosion.js의 releaseOwner)을 여기서 끝까지 흘립니다.
+    // 이것이 없으면 칸이 켜진 채 결과 화면 뒤에 남았습니다(2026-11-28의 전체 점검에서 찾음). 이 단계에서는 시간이 줄지 않습니다(timer.js의 loseTime)
+    updateErosion(dt);
   }
   updateTransition(rawDt);   // 장소를 옮길 때의 연출(어두워짐 → 장소 바꿈 → 밝아짐. 판 실패는 그 앞에 느려짐)
 
