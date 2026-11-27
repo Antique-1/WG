@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
-import { randInt } from "./utils.js";
+import { randInt, pickWeighted } from "./utils.js";
 import { scene } from "./scene.js";
 import { markGlow } from "./postfx.js";
 import { addOutline } from "./outline.js";
@@ -17,19 +17,25 @@ import { igniteValue } from "./ui/ignite.js";
 // 지금은 패턴 셋과 페이즈가 있어서 이 파일이 따로 움직입니다. 피해, 넉백, 데미지 숫자, 체력 막대는 다른 적과 같습니다
 // (적 목록 enemies에 들어가 있고 combat.js가 그대로 때립니다. enemy.js의 updateEnemies는 보스를 건너뜁니다).
 //
-// 패턴(CONFIG.boss.patterns. 수치는 임시값). 거리로 고르고 같은 패턴을 연달아 쓰지 않습니다(choosePattern)
-//   할퀴기(claw)   가까울 때. 앞쪽 짧은 부채꼴을 예고 → 휘두름, 짧은 예고 뒤 한 번 더(2연타)
-//   브레스(breath) 중간 거리. 앞쪽 부채꼴을 보라로 예고 → 불길(밝은 보라). 불길이 나오는 동안 부채꼴 안에 있으면 맞습니다
+// 패턴(CONFIG.boss.patterns. 수치는 임시값). 거리와 "플레이어가 정면 쪽인지 뒤·옆인지"로 고르고 같은 패턴을 연달아 쓰지 않습니다(choosePattern의 표)
+//   할퀴기(claw)   가까울 때(정면 쪽). 앞쪽 짧은 부채꼴을 예고 → 휘두름, 짧은 예고 뒤 한 번 더(2연타)
+//   브레스(breath) 중간 거리, 또는 가까울 때 할퀴기 대신(그때는 먼저 백스텝). 앞쪽 부채꼴을 보라로 예고 → 불길(밝은 보라). 불길이 나오는 동안 부채꼴 안에 있으면 맞습니다
 //                  (연속 피격은 맞은 뒤 무적 시간이 막습니다: 지금 규칙). 2페이즈: 좁은 불길이 좌우로 휘씁니다(예고 = 휘쓸 범위 전체 + 방향 화살표)
-//   돌진(charge)   멀 때. 예고 띠 → 직선 돌진. 1페이즈 1번, 2페이즈 3번 연속(사이에 짧은 예고로 방향을 다시 잡음)
+//   돌진(charge)   멀 때만. 예고 띠 → 직선 돌진 한 번(1·2페이즈 같음. 2026-11-27의 C-2 수정: 그전에는 2페이즈에 3번 연속)
+//   꼬리 휩쓸기(tail) 플레이어가 용의 뒤나 옆에 가까이 있을 때(2026-11-27의 C-2 수정). 뒤쪽 220도를 예고 → 꼬리가 한쪽에서 다른 쪽으로 쓸고 지나감.
+//                  용은 돌지 않습니다. 2페이즈는 왕복 2번
+//   백스텝(backstep) 패턴이 아니라 브레스의 앞 동작: 플레이어가 가까우면 뒤로 물러난 뒤 예고를 시작합니다(판정 없음, 무적 아님. 벽·기둥까지만)
 // 모든 패턴 뒤에 빈틈(recover)이 있고 그동안 바닥에 흰 네모 테두리(enemy.js의 makeGapMark)가 켜집니다.
 //
 // 페이즈(CONFIG.boss.phase2): 체력이 50% 이하가 되는 순간 한 번 포효합니다(무적 roarTime초, 화면 흔들림, 몸의 자홍 빛이 점등 문법으로 다시 켜짐.
-//   시계는 흐릅니다). 그 뒤 2페이즈: 브레스가 휘쓸기로, 돌진이 3번, 바닥 칸 침식이 시작됩니다(CONFIG.boss.erosion. erosion.js의 침식 칸).
+//   시계는 흐릅니다). 그 뒤 2페이즈: 브레스가 휘쓸기로, 꼬리 휩쓸기가 왕복으로, 바닥 칸 침식이 시작됩니다(CONFIG.boss.erosion. erosion.js의 침식 칸).
 //   침식된 칸은 보스전이 끝날 때까지 남고(쌓임) 바닥의 40%에서 멈춥니다. 용이 서 있는 칸과 입구 칸은 고르지 않습니다.
 //
-// 상태(e.state): chase(다음 패턴까지 걸어감) → windup(예고) → 패턴마다: claw는 바로 판정 / breath(불길) / lunge(돌진) → recover(빈틈) → chase
-//               roar(2페이즈로 넘어가는 포효. 무적)
+// 상태(e.state): chase(다음 패턴까지 걸어감) → (브레스면 backstep) → windup(예고) → 패턴마다: claw는 바로 판정 / breath(불길) / lunge(돌진) / tail(꼬리)
+//               → recover(빈틈) → chase
+//               turn(꼬리 휩쓸기 뒤에도 플레이어가 뒤·옆이면 돌아섬) / roar(2페이즈로 넘어가는 포효. 무적)
+// 방향: chase 동안 용은 플레이어 쪽을 봅니다. 다만 플레이어가 뒤·옆으로 꼬리 거리 안에 붙어 있으면 돌지도 걷지도 않습니다(곧 꼬리를 씁니다).
+//   그래서 "뒤·옆"은 패턴이 끝난 뒤(예고 때 고정한 방향 그대로인 빈틈 동안) 플레이어가 돌아 들어갔을 때 생깁니다
 // ─────────────────────────────────────────────
 
 const cfg = CONFIG.boss;
@@ -110,14 +116,23 @@ function buildDragon(e) {
   for (const s of [-1, 1]) glowPart([0.22, 0.16, 0.12], s * h[0] * 0.28, look.headY + h[1] * 0.22, look.headZ + h[2] / 2 + 0.02);
   // 등줄기 셋
   for (let i = 0; i < 3; i++) glowPart([0.3, 0.35, 0.3], 0, t[1] + 0.35, t[2] * 0.3 - i * t[2] * 0.3);
-  // 꼬리: 뒤로 갈수록 작고 낮아집니다
+  // 꼬리: 뒤로 갈수록 작고 낮아집니다. 몸통 뒤 끝에 붙은 축(tail) 아래에 두어 꼬리 휩쓸기 때 통째로 들고 휘두릅니다
+  //   축의 회전 순서 YXZ: 먼저 드는 각도(x), 그다음 휘두르는 방향(y)
+  const tail = new THREE.Group();
+  const baseY = 0.9;
+  tail.position.set(0, baseY, -t[2] / 2 + 0.1);
+  tail.rotation.order = "YXZ";
+  e.group.add(tail);
   let size = look.tail.slice();
-  let z = -t[2] / 2 - size[2] / 2 + 0.1;
+  let z = -size[2] / 2;
   for (let i = 0; i < look.tailSegments; i++) {
-    part(size, 0, Math.max(size[1] / 2, 0.9 - i * 0.25), z, i === 0);
+    const seg = part(size, 0, Math.max(size[1] / 2, 0.9 - i * 0.25) - baseY, z, i === 0);
+    e.group.remove(seg);
+    tail.add(seg);
     z -= size[2] * 0.9;
     size = [size[0] * 0.72, size[1] * 0.8, size[2] * 0.9];
   }
+  e.tailPivot = tail;
   e.body = torso;
   e.mat = torso.material;
   e.bodyMats = bodyMats;
@@ -138,9 +153,14 @@ function buildMarks(e) {
     flameNarrow: fan(b.range, -s.arc / 2, s.arc / 2, CONFIG.colors.dangerHot, 0.07),
     charge: layFlat(new THREE.Mesh(new THREE.PlaneGeometry(e.radius * 2, pat.charge.speed * pat.charge.time), markMaterial(CONFIG.colors.danger)), 0.06),
     arrows: [sweepArrow(b.range * 0.62, -s.sweepAngle / 2, s.sweepAngle / 2, 1), sweepArrow(b.range * 0.62, -s.sweepAngle / 2, s.sweepAngle / 2, -1)],
+    // 꼬리 휩쓸기: 예고 = 뒤쪽(π)을 가운데로 한 넓은 부채꼴 / 쓸고 지나가는 꼬리 자리 = 좁은 밝은 보라 부채꼴(축 tailHot이 꼬리의 각도로 돎)
+    tail: fan(pat.tail.reach, Math.PI - pat.tail.arc / 2, Math.PI + pat.tail.arc / 2, CONFIG.colors.danger, 0.06),
+    tailHot: new THREE.Group(),
+    tailHotFan: fan(pat.tail.reach, -pat.tail.hotArc / 2, pat.tail.hotArc / 2, CONFIG.colors.dangerHot, 0.07),
   };
+  marks.tailHot.add(marks.tailHotFan);
   marks.charge.position.z = pat.charge.speed * pat.charge.time / 2;   // 몸 밑에서 앞쪽으로 뻗도록
-  for (const key of ["claw", "breath", "sweep", "flame", "flameNarrow", "charge"]) e.group.add(marks[key]);
+  for (const key of ["claw", "breath", "sweep", "flame", "flameNarrow", "charge", "tail", "tailHot"]) e.group.add(marks[key]);
   for (const arrow of marks.arrows) {
     for (const p of arrow.userData.parts) p.visible = false;
     e.group.add(arrow);
@@ -164,7 +184,10 @@ export function spawnDragon() {
   e.thinkLeft = pat.think;
   e.aimYaw = 0;
   e.hitsLeft = 0;
-  e.dashesLeft = 0;
+  e.tailLeft = 0;        // 남은 꼬리 휩쓸기 수(2페이즈 왕복)
+  e.tailDir = 1;         // 꼬리가 쓰는 방향(+1 / -1)
+  e.tailAngle = Math.PI; // 꼬리의 지금 각도(용의 정면에서 잰 것. π = 바로 뒤 = 쉬는 자리)
+  e.tailLift = 0;        // 꼬리를 든 각도
   e.sweepDir = 1;
   e.fireAge = 0;
   e.roarAge = -1;
@@ -195,29 +218,62 @@ function inCone(e, yaw, arc, range) {
   return Math.abs(diff) <= arc / 2;
 }
 
-// 이 거리에서 쓸 수 있는 패턴인지
-function allowed(name, dist) {
-  if (name === "claw") return dist <= pat.claw.start;
-  if (name === "breath") return dist <= pat.breath.maxDist;
-  return dist >= pat.charge.minDist;
+// -π ~ π로
+function wrapAngle(a) {
+  return Math.atan2(Math.sin(a), Math.cos(a));
 }
 
-// 다음 패턴: 거리로 먼저 고르고(가까우면 할퀴기, 중간이면 브레스, 멀면 돌진), 바로 앞 패턴과 같으면 그다음 후보. 쓸 것이 없으면 null(더 걸어감)
+// 플레이어가 용의 지금 방향(몸이 보는 쪽)에서 잰 각도(-π ~ π. 0 = 바로 앞, ±π = 바로 뒤)
+function sideAngle(e) {
+  return wrapAngle(yawTo(e) - e.group.rotation.y);
+}
+
+// 플레이어가 용의 뒤나 옆에 있는지(정면에서 tail.behind보다 뒤쪽)
+function isBehind(e) {
+  return Math.abs(sideAngle(e)) > pat.tail.behind;
+}
+
+// 다음 패턴(디렉터, 2026-11-27의 C-2 수정). 바로 앞 패턴과 같은 것은 고르지 않습니다. 쓸 것이 없으면 null(걸어가며 다시 봄)
+//   가까이(tail.range 안) + 뒤·옆        → 꼬리 휩쓸기. 바로 앞이 꼬리면 "turn"(돌아선 뒤 아래 줄로 다시 고름)
+//   가까이(claw.start 안) + 정면 쪽       → 할퀴기와 브레스(백스텝 → 브레스) 중 하나(closeChoice의 비율. 바로 앞 것은 빼고)
+//   중간 거리(breath.maxDist 안)          → 브레스(백스텝 없음). 바로 앞이 브레스면 null(더 다가와 할퀴기)
+//   멀리                                  → 돌진 한 번. 바로 앞이 돌진이면 null(걸어와서 중간 거리에서 브레스)
 function choosePattern(e, dist) {
-  let order;
-  if (dist <= pat.claw.start) order = ["claw", "breath", "charge"];
-  else if (dist <= pat.breath.maxDist) order = ["breath", "charge", "claw"];
-  else order = ["charge", "breath", "claw"];
-  for (const name of order) if (name !== e.lastPattern && allowed(name, dist)) return name;
-  return null;
+  const last = e.lastPattern;
+  if (dist <= pat.tail.range && isBehind(e)) return last === "tail" ? "turn" : "tail";
+  if (dist <= pat.claw.start) {
+    const options = ["claw", "breath"].filter(function (name) { return name !== last; })
+      .map(function (name) { return { name: name, weight: pat.closeChoice[name] }; });
+    return pickWeighted(options).name;
+  }
+  if (dist <= pat.breath.maxDist) return last === "breath" ? null : "breath";
+  return last === "charge" ? null : "charge";
 }
 
-// 예고를 시작합니다. 이 순간 플레이어 쪽을 향해 방향을 고정합니다
-function startPattern(e, name) {
-  e.attack = name;
-  e.lastPattern = name;
-  e.aimYaw = yawTo(e);
-  e.group.rotation.y = e.aimYaw;
+// 백스텝으로 dir 쪽으로 물러날 수 있는 거리(벽과 기둥까지. 최대 backstep.dist). 몸의 반지름만큼 떨어진 곳까지 STEP칸씩 짚어 봅니다
+const BACK_STEP = 0.1;   // 짚어 보는 간격(칸. 계산의 정밀도이고 밸런스 값이 아닙니다)
+function backRoom(e, dir) {
+  const p = e.group.position;
+  let d = 0;
+  while (d + BACK_STEP <= pat.backstep.dist + 1e-6) {
+    const x = p.x + dir.x * (d + BACK_STEP);
+    const z = p.z + dir.z * (d + BACK_STEP);
+    if (Math.abs(x) > room.halfW - e.radius || Math.abs(z) > room.halfH - e.radius) break;
+    if (room.pillars.some(function (q) { return Math.hypot(x - q.x, z - q.z) < e.radius + q.r; })) break;
+    d += BACK_STEP;
+  }
+  return d;
+}
+
+// 예고를 시작합니다. 이 순간 플레이어 쪽을 향해 방향을 고정합니다(꼬리 휩쓸기만 지금 방향 그대로: 뒤·옆을 쓸어야 해서)
+function beginWindup(e) {
+  const name = e.attack;
+  if (name !== "tail") {
+    e.aimYaw = yawTo(e);
+    e.group.rotation.y = e.aimYaw;
+  } else {
+    e.aimYaw = e.group.rotation.y;
+  }
   e.state = "windup";
   e.gap = false;
   if (name === "claw") {
@@ -227,15 +283,66 @@ function startPattern(e, name) {
     e.sweeping = e.phase >= 2 && cfg.phase2.sweep;
     e.windupTotal = e.sweeping ? pat.breath.sweep.windup : pat.breath.windup;
     e.sweepDir = Math.random() < 0.5 ? -1 : 1;
+  } else if (name === "tail") {
+    e.windupTotal = pat.tail.windup;
+    e.tailLeft = e.phase >= 2 ? cfg.phase2.tailCount : 1;
+    e.tailDir = Math.random() < 0.5 ? -1 : 1;
+    e.tailFrom = e.tailAngle;
+    e.liftFrom = e.tailLift;
   } else {
     e.windupTotal = pat.charge.windup;
-    e.dashesLeft = e.phase >= 2 ? cfg.phase2.chargeCount : pat.charge.count;
   }
   e.timer = e.windupTotal;
   // (효과음 자리) 용이 패턴을 예고할 때(패턴마다 다른 소리)
 }
 
-// 이어지는 예고(할퀴기의 두 번째, 돌진의 방향 다시 잡기): 플레이어 쪽으로 돌아서서 짧게
+// 패턴을 시작합니다. 브레스는 플레이어가 가까우면(backstep.near 안) 먼저 뒤로 물러나고, 예고는 물러난 뒤에 시작합니다
+function startPattern(e, name) {
+  e.attack = name;
+  e.lastPattern = name;
+  e.gap = false;
+  if (name === "breath" && distTo(e) <= pat.backstep.near) {
+    const dir = new THREE.Vector3(e.group.position.x - player.position.x, 0, e.group.position.z - player.position.z);
+    if (dir.lengthSq() < 1e-6) dir.set(-Math.sin(e.group.rotation.y), 0, -Math.cos(e.group.rotation.y));   // 겹쳐 있으면 보는 쪽의 반대로
+    dir.normalize();
+    const space = backRoom(e, dir);
+    if (space >= pat.backstep.minDist) {
+      e.state = "backstep";
+      e.timer = pat.backstep.time;
+      e.backDir = dir;
+      e.backSpeed = space / pat.backstep.time;
+      e.group.rotation.y = yawTo(e);
+      // (효과음 자리) 용이 뒤로 뛸 때
+      return;
+    }
+  }
+  beginWindup(e);
+}
+
+// 꼬리 휩쓸기 뒤에도 플레이어가 뒤·옆이면: turn초 동안 플레이어 쪽으로 돌아선 뒤 할퀴기나 브레스를 고릅니다
+function startTurn(e) {
+  e.state = "turn";
+  e.timer = pat.turn;
+  e.turnFrom = e.group.rotation.y;
+  e.gap = false;
+}
+
+// 꼬리가 쓰기 시작하는 각도와 끝나는 각도(용의 정면에서 잰 것. 뒤쪽 π를 가운데로 arc만큼)
+function tailStart(e) { return Math.PI - e.tailDir * pat.tail.arc / 2; }
+function tailEnd(e) { return Math.PI + e.tailDir * pat.tail.arc / 2; }
+
+// 꼬리가 a0 → a1로 쓸고 지나간 자리에 플레이어가 있는지(반지름 reach 안. 플레이어의 몸 폭만큼 각도를 넓혀 봅니다)
+function tailSwept(e, a0, a1) {
+  const dist = distTo(e);
+  if (dist > pat.tail.reach + CONFIG.player.radius) return false;
+  if (dist < e.radius) return true;
+  let rel = sideAngle(e);
+  if (rel < 0) rel += Math.PI * 2;   // 꼬리의 각도와 같은 0 ~ 2π로
+  const pad = Math.asin(Math.min(1, CONFIG.player.radius / dist));
+  return rel >= Math.min(a0, a1) - pad && rel <= Math.max(a0, a1) + pad;
+}
+
+// 이어지는 예고(할퀴기의 두 번째): 플레이어 쪽으로 돌아서서 짧게
 function continuePattern(e, windup) {
   e.aimYaw = yawTo(e);
   e.group.rotation.y = e.aimYaw;
@@ -303,7 +410,8 @@ function setMarks(e, progress) {
   m.breath.visible = windup && e.attack === "breath" && !e.sweeping;
   m.sweep.visible = windup && e.attack === "breath" && e.sweeping;
   m.charge.visible = windup && e.attack === "charge";
-  for (const key of ["claw", "breath", "sweep", "charge"]) m[key].material.opacity = telegraph;
+  m.tail.visible = windup && e.attack === "tail";
+  for (const key of ["claw", "breath", "sweep", "charge", "tail"]) m[key].material.opacity = telegraph;
   for (let i = 0; i < 2; i++) {
     const on = m.sweep.visible && (i === 0) === (e.sweepDir > 0);
     for (const p of m.arrows[i].userData.parts) {
@@ -319,6 +427,28 @@ function setMarks(e, progress) {
   const flicker = op[0] + (op[1] - op[0]) * (0.5 + 0.5 * Math.sin(e.fireAge * cfg.flame.flicker * Math.PI * 2));
   m.flame.material.opacity = flicker;
   m.flameNarrow.material.opacity = flicker;
+  // 꼬리 휩쓸기: 꼬리가 지나가는 자리(밝은 보라)가 꼬리의 각도를 따라 돕니다
+  m.tailHot.visible = e.state === "tail";
+  m.tailHot.rotation.y = e.tailAngle;
+  m.tailHotFan.visible = m.tailHot.visible;
+  m.tailHotFan.material.opacity = op[1];
+}
+
+// 꼬리의 자세: 예고 동안 쓸기 시작할 쪽으로 가며 들고, 쓰는 동안 조금 든 채 돌고, 그 밖에는 바로 뒤(π)로 천천히 돌아와 내려놓습니다
+function poseTail(e, progress, dt) {
+  const lift = cfg.look.tailLift;
+  if (e.state === "windup" && e.attack === "tail") {
+    e.tailAngle = e.tailFrom + (tailStart(e) - e.tailFrom) * progress;
+    e.tailLift = e.liftFrom + (lift - e.liftFrom) * progress;
+  } else if (e.state === "tail") {
+    e.tailLift = lift * 0.4;
+  } else {
+    const k = Math.min(1, dt * 8);
+    e.tailAngle += (Math.PI - e.tailAngle) * k;
+    e.tailLift += (0 - e.tailLift) * k;
+  }
+  e.tailPivot.rotation.y = e.tailAngle - Math.PI;   // 꼬리 도형은 바로 뒤(π)를 향해 만들어져 있습니다
+  e.tailPivot.rotation.x = e.tailLift;
 }
 
 function paintBody(e, progress, dt) {
@@ -327,7 +457,7 @@ function paintBody(e, progress, dt) {
   let intensity = 0;
   if (e.flash > 0) { color = CONFIG.colors.impact; intensity = 1; }
   else if (e.state === "windup") { color = CONFIG.colors.danger; intensity = 0.4 + 0.5 * progress; }
-  else if (e.state === "lunge" || e.state === "breath") { color = CONFIG.colors.dangerHot; intensity = 0.8; }
+  else if (e.state === "lunge" || e.state === "breath" || e.state === "tail") { color = CONFIG.colors.dangerHot; intensity = 0.8; }
   for (const mat of e.bodyMats) {
     if (color !== null) mat.emissive.set(color);
     mat.emissiveIntensity = intensity;
@@ -363,17 +493,38 @@ export function updateBoss(frameDt) {
       e.thinkLeft = pat.think;
     }
   } else if (e.state === "chase") {
-    e.group.rotation.y = yawTo(e);
-    e.thinkLeft -= dt;
-    // 할퀴기 거리보다 멀면 다가갑니다(바짝 붙지는 않습니다)
-    if (dist > pat.claw.start * 0.8) {
-      tmp.set(player.position.x - pos.x, 0, player.position.z - pos.z).normalize();
-      pos.addScaledVector(tmp, e.type.speed * dt);
+    // 플레이어가 뒤·옆으로 꼬리 거리 안에 붙어 있으면 돌지도 걷지도 않습니다(곧 꼬리 휩쓸기). 아니면 플레이어 쪽을 보고 다가갑니다
+    const planted = dist <= pat.tail.range && isBehind(e);
+    if (!planted) {
+      e.group.rotation.y = yawTo(e);
+      // 할퀴기 거리보다 멀면 다가갑니다(바짝 붙지는 않습니다)
+      if (dist > pat.claw.start * 0.8) {
+        tmp.set(player.position.x - pos.x, 0, player.position.z - pos.z).normalize();
+        pos.addScaledVector(tmp, e.type.speed * dt);
+      }
     }
+    e.thinkLeft -= dt;
     if (e.thinkLeft <= 0) {
       const next = choosePattern(e, dist);
-      if (next) startPattern(e, next);
+      if (next === "turn") startTurn(e);
+      else if (next) startPattern(e, next);
     }
+  } else if (e.state === "turn") {
+    // 돌아서기: turn초 동안 지금 플레이어 쪽으로(따라 돌면서). 끝나면 바로 다시 고릅니다(이제 정면이라 할퀴기나 브레스)
+    e.timer -= dt;
+    const u = Math.min(1, 1 - e.timer / pat.turn);
+    e.group.rotation.y = e.turnFrom + wrapAngle(yawTo(e) - e.turnFrom) * u;
+    if (e.timer <= 0) {
+      e.group.rotation.y = yawTo(e);
+      e.state = "chase";
+      e.thinkLeft = 0;
+    }
+  } else if (e.state === "backstep") {
+    // 백스텝: 플레이어 반대쪽으로 물러납니다(몸은 플레이어를 향함. 판정 없음, 무적 아님). 끝나면 물러난 자리에서 브레스의 예고
+    pos.addScaledVector(e.backDir, e.backSpeed * dt);
+    e.group.rotation.y = yawTo(e);
+    e.timer -= dt;
+    if (e.timer <= 0) beginWindup(e);
   } else if (e.state === "windup") {
     e.timer -= dt;
     if (e.timer <= 0) {
@@ -385,6 +536,10 @@ export function updateBoss(frameDt) {
       } else if (e.attack === "breath") {
         e.state = "breath";
         e.fireAge = 0;
+      } else if (e.attack === "tail") {
+        e.state = "tail";
+        e.timer = pat.tail.sweep;
+        e.tailAngle = tailStart(e);
       } else {
         e.state = "lunge";
         e.timer = pat.charge.time;
@@ -418,10 +573,27 @@ export function updateBoss(frameDt) {
       hitPlayer(e.hitPenalty);
     }
     e.timer -= dt;
+    if (e.timer <= 0) startRecover(e, pat.charge.recover);   // 한 번 뛰고 끝(1·2페이즈 같음)
+  } else if (e.state === "tail") {
+    // 꼬리 휩쓸기: 꼬리가 한쪽 끝에서 다른 쪽 끝으로 sweep초에 쓸고 지나갑니다. 이번 프레임에 지나간 자리에 있으면 맞습니다(용은 돌지 않음)
+    e.timer -= dt;
+    const u = Math.min(1, 1 - e.timer / pat.tail.sweep);
+    const before = e.tailAngle;
+    e.tailAngle = tailStart(e) + (tailEnd(e) - tailStart(e)) * u;
+    if (tailSwept(e, before, e.tailAngle)) hitPlayer(e.hitPenalty);
     if (e.timer <= 0) {
-      e.dashesLeft -= 1;
-      if (e.dashesLeft > 0) continuePattern(e, pat.charge.redirectWindup);
-      else startRecover(e, pat.charge.recover);
+      e.tailLeft -= 1;
+      if (e.tailLeft > 0) {
+        // 2페이즈 왕복: 짧은 예고 뒤 반대 방향으로 한 번 더(끝난 자리가 다음의 시작 자리)
+        e.tailDir = -e.tailDir;
+        e.state = "windup";
+        e.windupTotal = pat.tail.returnWindup;
+        e.timer = pat.tail.returnWindup;
+        e.tailFrom = e.tailAngle;
+        e.liftFrom = e.tailLift;
+      } else {
+        startRecover(e, pat.tail.recover);
+      }
     }
   } else if (e.state === "recover") {
     e.timer -= dt;
@@ -443,6 +615,7 @@ export function updateBoss(frameDt) {
 
   collide(pos, e.radius);
   const progress = e.state === "windup" ? 1 - e.timer / Math.max(1e-6, e.windupTotal) : 0;
+  poseTail(e, progress, dt);
   setMarks(e, progress);
   paintBody(e, progress, dt);
 
@@ -462,7 +635,8 @@ function theBoss() {
   return enemies.find(function (x) { return x.kind === "boss"; }) || null;
 }
 
-// 패턴 하나를 지금 바로 시작합니다(거리와 연속 방지를 무시). name: "claw" / "breath" / "charge"
+// 패턴 하나를 지금 바로 시작합니다(거리와 연속 방지를 무시). name: "claw" / "breath" / "charge" / "tail"
+// (브레스는 게임과 같이 플레이어가 가까우면 백스텝부터 합니다)
 export function forceBossPattern(name) {
   const e = theBoss();
   if (!e || e.state === "roar") return false;

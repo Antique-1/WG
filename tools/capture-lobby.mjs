@@ -1255,7 +1255,7 @@ async function main() {
     check("보스 방에서도 퍼크 목록과 유물 줄이 보이고 조작 안내와 경험치 막대는 없음", s.perkList && s.relicBar && s.relicSlots === s.relics.length && !s.hints && !s.xpBar, { perkList: s.perkList, relicBar: s.relicBar, hints: s.hints, xpBar: s.xpBar });
     await shoot("boss_relics");
 
-    // ── 7-2) 용(C-2단계. 2026-11-27): 패턴 셋의 예고와 판정, 페이즈 전환, 휘쓸기 브레스, 3연속 돌진, 바닥 칸 침식 ──
+    // ── 7-2) 용(C-2단계. 2026-11-27): 패턴 넷의 예고와 판정, 백스텝, 패턴 고르기 표, 페이즈 전환, 휘쓸기 브레스, 2페이즈의 한 번 돌진과 꼬리 왕복, 바닥 칸 침식 ──
     console.log("7-2) 용의 패턴과 페이즈");
     const bossBefore = await page.evaluate(async function () { const { game } = await import("/src/state.js"); const t = game.time; game.time = 900; return t; });   // 확인하는 동안 시계가 다 되지 않게(끝나면 되돌립니다)
     const bossInfo = function () {
@@ -1264,8 +1264,9 @@ async function main() {
         const e = enemies.find(function (x) { return x.kind === "boss"; });
         const m = e.bossMarks;
         return { state: e.state, attack: e.attack, phase: e.phase, hp: e.hp, maxHp: e.maxHp, gap: e.gap, gapMark: !!(e.gapMark && e.gapMark.visible), invulnerable: e.invulnerable,
-          sweeping: !!e.sweeping, dashesLeft: e.dashesLeft, yaw: e.group.rotation.y, hits: game.hitLossSeq, time: game.time, bossPhase: game.bossPhase, shake: game.shake,
+          sweeping: !!e.sweeping, tailLeft: e.tailLeft, x: e.group.position.x, z: e.group.position.z, yaw: e.group.rotation.y, hits: game.hitLossSeq, time: game.time, bossPhase: game.bossPhase, shake: game.shake,
           marks: { claw: m.claw.visible, breath: m.breath.visible, sweep: m.sweep.visible, charge: m.charge.visible, flame: m.flame.visible, flameNarrow: m.flameNarrow.visible,
+            tail: m.tail.visible, tailHot: m.tailHot.visible,
             arrow: m.arrows.some(function (a) { return a.userData.parts[0].visible; }) },
           name: document.getElementById("bossName").textContent, half: !!document.getElementById("bossHalf") };
       });
@@ -1307,10 +1308,56 @@ async function main() {
       }, ms);
     };
 
+    // 한 프레임도 놓치지 않고 용의 상태가 바뀌는 순간을 적습니다(백스텝은 0.25초뿐이라 50ms 간격의 확인으로는 놓칠 수 있어서). hold면 플레이어를 그 자리에 붙잡아 둡니다.
+    //   until: 이 상태에 들어가면(첫 기록 뒤) 멈춤 / pauseAt: 이 조건(e를 받는 식의 글)이 맞는 순간 게임을 멈추고 끝냄(그 순간을 찍으려고)
+    const traceBoss = function (ms, opts) {
+      return page.evaluate(async function (args) {
+        const { enemies, game } = await import("/src/state.js");
+        const { player } = await import("/src/player.js");
+        const e = enemies.find(function (x) { return x.kind === "boss"; });
+        const x0 = player.position.x, z0 = player.position.z;
+        const pauseAt = args.pauseAt ? new Function("e", "return " + args.pauseAt) : null;
+        const out = [];
+        let last = null;
+        const t0 = performance.now();
+        let prev = t0;
+        if (window.__traceClock === undefined) window.__traceClock = 0;
+        const note = function () {
+          const m = e.bossMarks;
+          return { state: e.state, attack: e.attack, x: e.group.position.x, z: e.group.position.z, yaw: e.group.rotation.y, hits: game.hitLossSeq, tailDir: e.tailDir, tailAngle: e.tailAngle,
+            t: window.__traceClock, marks: m.claw.visible || m.breath.visible || m.sweep.visible || m.charge.visible || m.tail.visible };
+        };
+        await new Promise(function (resolve) {
+          const tick = function () {
+            const now = performance.now();
+            if (!game.paused) window.__traceClock += (now - prev) / 1000;
+            prev = now;
+            if (args.hold) player.position.set(x0, 0, z0);
+            const key = e.state + "/" + e.attack;
+            if (key !== last) { out.push(note()); last = key; }
+            if (pauseAt && pauseAt(e)) { game.paused = true; out.push(note()); resolve(); return; }
+            if (performance.now() - t0 >= args.ms || (args.until && out.length > 1 && e.state === args.until)) { out.push(note()); resolve(); return; }
+            requestAnimationFrame(tick);
+          };
+          tick();
+        });
+        return out;
+      }, { ms: ms, hold: !!(opts && opts.hold), until: opts && opts.until, pauseAt: opts && opts.pauseAt });
+    };
+    // 같은 상태가 이어서 적힌 것(멈춘 순간의 기록, 다음 기록의 첫 줄)은 하나로
+    const dedupe = function (tr) { return tr.filter(function (x, i) { return i === 0 || x.state !== tr[i - 1].state || x.attack !== tr[i - 1].attack; }); };
+    const states = function (tr) { return dedupe(tr).map(function (x) { return x.state; }); };
+    // 용의 방향을 정합니다(0 = 아래(플레이어가 서는 쪽)를 봄, π = 위(벽 쪽)를 봄 = 플레이어가 바로 뒤)
+    const faceBoss = function (yaw) { return page.evaluate(async function (yaw) { const { enemies } = await import("/src/state.js"); enemies.find(function (x) { return x.kind === "boss"; }).group.rotation.y = yaw; }, yaw); };
+    // 용을 패턴을 고르기 직전으로(바로 앞 패턴 last). 다음 프레임에 게임의 choosePattern이 고릅니다
+    const letChoose = function (last) {
+      return page.evaluate(async function (last) { const { enemies } = await import("/src/state.js"); const e = enemies.find(function (x) { return x.kind === "boss"; }); e.lastPattern = last; e.thinkLeft = 0; }, last);
+    };
+
     let b = await bossInfo();
     check("용: 보스 체력 막대에 50% 표시, 이름 '용'", b.half && b.name === "용" && b.phase === 1 && b.bossPhase === 1, { name: b.name, phase: b.phase });
 
-    // 할퀴기: 가까이(2.5칸) → 부채꼴 예고 → 2연타. 맞음(연속 피격 방지 때문에 두 번째는 막힐 수 있음) → 빈틈과 흰 테두리
+    // 할퀴기: 가까이(2.5칸) → 부채꼴 예고 → 2연타. 그 자리에 서 있으면 두 번 다 맞음 → 빈틈과 흰 테두리. 백스텝은 하지 않음
     await bossSetup(2.5);
     let hits0 = (await bossInfo()).hits;
     await force("claw");
@@ -1325,11 +1372,12 @@ async function main() {
       const { CONFIG } = await import("/src/config.js");
       return getInvulnTime() < CONFIG.boss.patterns.claw.comboWindup ? 2 : 1;
     });
-    await holdPlayer(1300);   // 첫 타 0.45초 + 두 번째 예고 0.55초가 지나도록
-    b = await waitBoss(function (x) { return x.state === "recover"; }, 1500);
+    let tr = await traceBoss(2500, { hold: true, until: "recover" });
+    b = await bossInfo();
     check("할퀴기: 앞쪽 짧은 부채꼴 예고 → 2연타(그 자리에 서 있으면 두 번 다 맞음. 두 번째 예고 0.55초 > 맞은 뒤 무적 0.5초) → 빈틈과 흰 네모 테두리", clawWarn.marks.claw && b.hits - hits0 === clawExpect && b.state === "recover" && b.gap && b.gapMark, { warn: clawWarn.marks, hits: b.hits - hits0, expect: clawExpect, state: b.state, gap: b.gapMark });
+    check("할퀴기 앞에는 백스텝이 없음", states(tr).indexOf("backstep") === -1, states(tr));
 
-    // 브레스: 6칸 앞 → 부채꼴 예고 → 불길(밝은 보라). 불길 안에 있으면 맞음
+    // 브레스(중간 거리 6칸): 백스텝 없이 부채꼴 예고 → 불길(밝은 보라). 불길 안에 있으면 맞음
     await bossSetup(6);
     hits0 = (await bossInfo()).hits;
     await force("breath");
@@ -1345,7 +1393,7 @@ async function main() {
     const breathFire = b;
     await holdPlayer(700);
     b = await waitBoss(function (x) { return x.state === "recover"; }, 2000);
-    check("브레스: 앞쪽 부채꼴을 보라로 예고 → 불길(밝은 보라) 안에 있으면 맞음 → 빈틈", breathWarn.marks.breath && !breathWarn.sweeping && breathFire.marks.flame && b.hits > hits0 && b.gap,
+    check("브레스(중간 거리): 백스텝 없이 앞쪽 부채꼴을 보라로 예고 → 불길(밝은 보라) 안에 있으면 맞음 → 빈틈", breathWarn.marks.breath && !breathWarn.sweeping && breathFire.marks.flame && b.hits > hits0 && b.gap,
       { warn: breathWarn.marks.breath, flame: breathFire.marks.flame, hits: b.hits - hits0 });
     // 브레스의 방향은 예고를 시작할 때 고정: 예고 중에 옆으로 비키면 맞지 않음
     await bossSetup(6);
@@ -1360,44 +1408,160 @@ async function main() {
     b = await bossInfo();
     check("브레스: 예고를 시작할 때 방향이 고정되어, 옆으로 비키면 맞지 않음", b.hits === hits0, { hits: b.hits - hits0 });
 
-    // 돌진(1페이즈): 9칸보다 멀 때. 1번
-    await bossSetup(12);
+    // 백스텝 → 브레스(가까이 2.5칸): 플레이어 반대쪽으로 약 3칸을 0.25초에 물러난 뒤(그동안 예고 없음, 판정 없음) 물러난 자리에서 예고
+    await bossSetup(2.5);
     hits0 = (await bossInfo()).hits;
+    const z0 = (await bossInfo()).z;
+    await force("breath");
+    tr = await traceBoss(800, { hold: true, pauseAt: "e.state === 'backstep' && e.timer < 0.13" });
+    await shoot("boss_backstep");
+    await pause(false);
+    tr = tr.concat(await traceBoss(1200, { hold: true, pauseAt: "e.state === 'windup' && e.timer < 0.4" }));
+    await shoot("boss_backstep_warn");
+    await pause(false);
+    tr = dedupe(tr);
+    const backIn = tr.find(function (x) { return x.state === "backstep"; });
+    const backOut = tr.find(function (x) { return x.state === "windup"; });
+    const backHit = backOut ? backOut.hits - hits0 : -1;
+    check("가까울 때 브레스: 백스텝(약 3칸, 0.25초, 플레이어 쪽을 봄) → 예고(백스텝이 끝난 뒤) → 불길", backIn && backOut && backIn.attack === "breath" && !backIn.marks && backOut.marks &&
+      Math.abs((z0 - backOut.z) - 3) < 0.35 && backOut.t - backIn.t > 0.2 && backOut.t - backIn.t < 0.4 && backHit === 0,
+      { states: states(tr), moved: backOut && z0 - backOut.z, time: backOut && backIn && backOut.t - backIn.t, hits: backHit, marksDuringBack: backIn && backIn.marks });
+    await waitBoss(function (x) { return x.state === "recover"; }, 2500);
+    // 백스텝 중에는 판정이 없음(겹쳐 있어도 맞지 않음), 무적이 아님(때릴 수 있음)
+    await bossSetup(2.5);
+    hits0 = (await bossInfo()).hits;
+    await force("breath");
+    const backTouch = await page.evaluate(async function () {
+      const { enemies, game } = await import("/src/state.js");
+      const { player } = await import("/src/player.js");
+      const { damageEnemy } = await import("/src/combat.js");
+      const e = enemies.find(function (x) { return x.kind === "boss"; });
+      const hp = e.hp;
+      damageEnemy(e, 100, false);
+      const hits = game.hitLossSeq;
+      // 백스텝이 끝날 때까지 플레이어를 용의 몸에 붙여 둡니다
+      await new Promise(function (resolve) { const tick = function () { if (e.state !== "backstep") { resolve(); return; } player.position.set(e.group.position.x, 0, e.group.position.z + e.radius * 0.5); requestAnimationFrame(tick); }; tick(); });
+      return { state: e.state, damage: hp - e.hp, hits: game.hitLossSeq - hits };
+    });
+    check("백스텝 중에는 판정 없음(몸에 붙어 있어도 맞지 않음), 무적이 아님(맞으면 체력이 깎임)", backTouch.damage > 0 && backTouch.hits === 0, backTouch);
+    await bossSetup(6);
+    await waitBoss(function (x) { return x.state === "chase"; }, 200);
+    // 벽을 등졌을 때: 뒤에 0.5칸뿐이면 백스텝 없이 바로 예고 / 2칸이면 2칸만 물러남(벽을 뚫지 않음)
+    const wallBack = async function (room) {
+      await page.evaluate(async function (room) {
+        const { enemies, game } = await import("/src/state.js");
+        const { player } = await import("/src/player.js");
+        const st = await import("/src/state.js");
+        const e = enemies.find(function (x) { return x.kind === "boss"; });
+        const top = -st.room.halfH + e.radius + room;
+        e.group.position.set(0, 0, top);
+        e.knock.set(0, 0, 0);
+        e.state = "chase"; e.gap = false; e.thinkLeft = 999; e.lastPattern = null;
+        player.position.set(0, 0, top + 2.5);
+        game.invuln = 0;
+      }, room);
+      await page.waitForTimeout(60);
+      const zStart = (await bossInfo()).z;
+      await force("breath");
+      const t = await traceBoss(700, { hold: true, until: "windup" });
+      await waitBoss(function (x) { return x.state === "recover"; }, 2500);
+      const w = t.find(function (x) { return x.state === "windup"; });
+      return { states: states(t), moved: w ? zStart - w.z : null };
+    };
+    const wall05 = await wallBack(0.5);
+    const wall2 = await wallBack(2);
+    check("벽을 등졌을 때: 뒤가 1칸보다 짧으면 백스텝 없이 바로 예고, 2칸이면 벽까지(2칸)만 물러남", wall05.states.indexOf("backstep") === -1 && Math.abs(wall05.moved) < 0.05 &&
+      wall2.states.indexOf("backstep") !== -1 && Math.abs(wall2.moved - 2) < 0.15, { wall05: wall05, wall2: wall2 });
+
+    // 돌진(1페이즈): 9칸보다 멀 때. 1번. 앞에 백스텝 없음
+    await bossSetup(12);
     await force("charge");
     b = await waitBoss(function (x) { return x.state === "windup" && x.marks.charge; }, 600);
     const chargeWarn = b;
-    let dashes = 0;
-    let prev = b.state;
-    for (let i = 0; i < 40; i++) {
-      await page.waitForTimeout(50);
-      const x = await bossInfo();
-      if (x.state === "lunge" && prev !== "lunge") dashes += 1;
-      prev = x.state;
-      if (x.state === "recover") break;
-    }
-    check("돌진(1페이즈): 예고 띠 → 1번 돌진 → 빈틈", chargeWarn.marks.charge && dashes === 1 && prev === "recover", { warn: chargeWarn.marks.charge, dashes: dashes });
+    tr = dedupe(await traceBoss(2500, { until: "recover" }));
+    let dashes = states(tr).filter(function (s) { return s === "lunge"; }).length;
+    check("돌진(1페이즈): 예고 띠 → 1번 돌진 → 빈틈(백스텝 없음)", chargeWarn.marks.charge && dashes === 1 && tr[tr.length - 1].state === "recover" && states(tr).indexOf("backstep") === -1, { warn: chargeWarn.marks.charge, states: states(tr) });
 
-    // 패턴 고르기: 거리에 따라(가까우면 할퀴기, 중간이면 브레스, 멀면 돌진) + 같은 패턴 연속 방지
+    // 꼬리 휩쓸기: 플레이어가 용의 바로 뒤 3칸 → 용이 돌지 않고 꼬리 휩쓸기를 고름 → 뒤쪽 220도 예고(0.5초) → 꼬리가 쓸고 지나감(0.35초. 맞음) → 빈틈 0.9초
+    //   먼저 화면을 찍는 판(예고와 휩쓸기에서 멈춤), 그다음 멈추지 않고 시간과 맞은 횟수를 재는 판
+    await bossSetup(3);
+    await faceBoss(Math.PI);
+    await letChoose(null);
+    await traceBoss(600, { hold: true, pauseAt: "e.state === 'windup' && e.attack === 'tail' && e.timer < 0.15" });
+    await shoot("boss_tail_warn");
+    const tailWarn = await bossInfo();
+    await pause(false);
+    await traceBoss(600, { hold: true, pauseAt: "e.state === 'tail' && e.timer < 0.2" });
+    await shoot("boss_tail_sweep");
+    const tailSweep = await bossInfo();
+    await pause(false);
+    await waitBoss(function (x) { return x.state === "recover"; }, 1500);
+    await bossSetup(3);
+    await faceBoss(Math.PI);
+    hits0 = (await bossInfo()).hits;
+    await letChoose(null);
+    tr = dedupe(await traceBoss(3000, { hold: true, until: "chase" }));
+    const tailWin = tr.find(function (x) { return x.state === "windup" && x.attack === "tail"; });
+    const tailRun = tr.find(function (x) { return x.state === "tail"; });
+    const tailRec = tr.find(function (x) { return x.state === "recover"; });
+    const tailEnd = tr[tr.length - 1];
+    check("꼬리 휩쓸기: 뒤 3칸이면 고름(용은 돌지 않음) → 뒤쪽 220도를 보라로 예고 0.5초 → 꼬리가 쓸고 지나감(밝은 보라) 0.35초 → 맞음 → 빈틈 0.9초와 흰 테두리(백스텝 없음)",
+      tailWin && tailRun && tailRec && tailWarn.marks.tail && tailWarn.gap === false && tailSweep.marks.tailHot && Math.abs(tailWin.yaw - Math.PI) < 0.01 && Math.abs(tailRun.t - tailWin.t - 0.5) < 0.1 &&
+      Math.abs(tailRec.t - tailRun.t - 0.35) < 0.1 && tailEnd.state === "chase" && Math.abs(tailEnd.t - tailRec.t - 0.9) < 0.1 && tailEnd.hits - hits0 === 1 && tailSweep.gapMark === false && states(tr).indexOf("backstep") === -1,
+      { states: states(tr), windup: tailRun && tailWin && tailRun.t - tailWin.t, sweep: tailRec && tailRun && tailRec.t - tailRun.t, recover: tailRec && tailEnd.t - tailRec.t, hits: tailEnd.hits - hits0, yaw: tailWin && tailWin.yaw, warn: tailWarn.marks.tail, hot: tailSweep.marks.tailHot });
+    // 옆(정면에서 108도) 3칸이어도 꼬리 / 정면 쪽 3칸이면 꼬리를 쓰지 않음 / 뒤 5칸(꼬리 거리 밖)이면 돌아서서 브레스. 정면 3칸에서 꼬리를 쓰면(개발자 모드) 맞지 않음
     const choice = await page.evaluate(async function () {
       const { enemies, room } = await import("/src/state.js");
       const { player } = await import("/src/player.js");
+      const { updateBoss } = await import("/src/boss.js");
       const e = enemies.find(function (x) { return x.kind === "boss"; });
       const out = {};
-      for (const d of [2, 6, 12]) {
-        for (const last of [null, "claw", "breath", "charge"]) {
-          e.group.position.set(0, 0, -room.halfH + 5);
-          player.position.set(0, 0, -room.halfH + 5 + d);
-          e.state = "chase"; e.thinkLeft = 0; e.lastPattern = last;
-          const { updateBoss } = await import("/src/boss.js");
-          updateBoss(0.0001);
-          out[d + "/" + last] = e.state === "windup" ? e.attack : "(걸음)";
-          e.state = "chase"; e.thinkLeft = 999;
-        }
-      }
+      const one = function (d, yaw, last) {
+        e.group.position.set(0, 0, -room.halfH + 5);
+        player.position.set(0, 0, -room.halfH + 5 + d);
+        e.group.rotation.y = yaw;
+        e.state = "chase"; e.thinkLeft = 0; e.lastPattern = last;
+        updateBoss(0.0001);
+        const got = e.state === "windup" || e.state === "backstep" ? e.attack : e.state === "turn" ? "(돌아섬)" : "(걸음)";
+        e.state = "chase"; e.thinkLeft = 999;
+        return got;
+      };
+      // 용의 방향 yaw: 0 = 플레이어 쪽(정면), π = 플레이어가 바로 뒤, 0.6π = 플레이어가 옆(정면에서 108도)
+      for (const d of [2, 3, 6, 12]) for (const last of [null, "claw", "breath", "charge", "tail"]) out[d + "/front/" + last] = one(d, 0, last);
+      for (const last of [null, "claw", "tail"]) out["3/back/" + last] = one(3, Math.PI, last);
+      out["3/side/null"] = one(3, Math.PI * 0.6, null);
+      out["3/side80/null"] = one(3, Math.PI * 0.44, null);
+      out["5/back/null"] = one(5, Math.PI, null);
+      // 가까이 + 정면의 할퀴기 : 브레스(50 : 50)
+      const mix = { claw: 0, breath: 0 };
+      for (let i = 0; i < 40; i++) { const got = one(2, 0, null); mix[got] = (mix[got] || 0) + 1; }
+      out.mix = mix;
       return out;
     });
-    check("패턴 고르기: 2칸 할퀴기 · 6칸 브레스 · 12칸 돌진, 같은 패턴은 연달아 쓰지 않음",
-      choice["2/null"] === "claw" && choice["6/null"] === "breath" && choice["12/null"] === "charge" && choice["2/claw"] === "breath" && choice["6/breath"] === "charge" && choice["12/charge"] === "(걸음)", choice);
+    check("패턴 고르기: 가까이+정면 할퀴기·브레스(바로 앞 것은 빼고), 가까이(4칸)+뒤·옆 꼬리, 중간 브레스, 멀리 돌진, 같은 패턴은 연달아 쓰지 않음",
+      choice["2/front/claw"] === "breath" && choice["2/front/breath"] === "claw" && choice["2/front/charge"] !== undefined && choice["3/back/null"] === "tail" && choice["3/back/claw"] === "tail" &&
+      choice["3/side/null"] === "tail" && choice["3/side80/null"] !== "tail" && choice["5/back/null"] === "breath" && choice["6/front/null"] === "breath" && choice["6/front/breath"] === "(걸음)" &&
+      choice["6/front/charge"] === "breath" && choice["12/front/null"] === "charge" && choice["12/front/charge"] === "(걸음)" && choice["12/front/breath"] === "charge" &&
+      choice["3/back/tail"] === "(돌아섬)" && choice.mix.claw > 8 && choice.mix.breath > 8 && choice.mix.claw + choice.mix.breath === 40, choice);
+    // 꼬리 휩쓸기 뒤에도 플레이어가 뒤에 있으면: 0.3초 돌아선 뒤 할퀴기나 브레스(가까우니 브레스면 백스텝부터)
+    await bossSetup(3);
+    await faceBoss(Math.PI);
+    await letChoose("tail");
+    tr = dedupe(await traceBoss(1200, { hold: true, pauseAt: "e.state === 'windup' || e.state === 'backstep'" }));
+    await pause(false);
+    const turnIn = tr.find(function (x) { return x.state === "turn"; });
+    const turnOut = tr[tr.length - 1];
+    check("꼬리 휩쓸기 뒤에도 뒤에 있으면 0.3초 돌아선 뒤 할퀴기나 브레스", turnIn && (turnOut.attack === "claw" || turnOut.attack === "breath") && Math.abs(turnOut.t - turnIn.t - 0.3) < 0.1 && Math.abs(Math.cos(turnOut.yaw)) > 0.95 && Math.cos(turnOut.yaw) > 0,
+      { states: states(tr), turn: turnIn && turnOut.t - turnIn.t, then: turnOut.attack, yaw: turnOut.yaw });
+    await waitBoss(function (x) { return x.state === "recover"; }, 3000);
+    // 정면 쪽에서는 꼬리에 맞지 않음(꼬리는 뒤쪽 220도만 쓺)
+    await bossSetup(3);
+    await faceBoss(0);
+    hits0 = (await bossInfo()).hits;
+    await force("tail");
+    await traceBoss(1500, { hold: true, until: "recover" });
+    b = await bossInfo();
+    check("꼬리 휩쓸기는 정면 쪽(140도)에는 닿지 않음", b.hits === hits0, { hits: b.hits - hits0 });
 
     // 페이즈 전환: 체력 50% → 포효(무적 1.5초, 화면 흔들림, 자홍 빛 점등). 그동안 시계는 흐름
     await bossSetup(6);
@@ -1439,27 +1603,43 @@ async function main() {
     check("2페이즈 브레스: 휘쓸기(예고에 휘쓸 범위와 방향 화살표, 불길이 좌우로 돎)", sweepWarn.sweeping && sweepWarn.marks.sweep && sweepWarn.marks.arrow && sweepFire.marks.flameNarrow && Math.abs(sweepFire.yaw - yawA) > 0.4,
       { warn: sweepWarn.marks, turned: Math.abs(sweepFire.yaw - yawA) });
     await waitBoss(function (x) { return x.state === "recover"; }, 2500);
+    // 2페이즈 휘쓸기에도 가까우면 백스텝
+    await bossSetup(2.5);
+    const zs = (await bossInfo()).z;
+    await force("breath");
+    tr = await traceBoss(1000, { hold: true, pauseAt: "e.state === 'windup' && e.timer < 0.5" });
+    await shoot("boss_sweep_backstep");
+    b = await bossInfo();
+    await pause(false);
+    check("2페이즈 휘쓸기 브레스도 가까우면 백스텝 → 휘쓸기 예고", states(tr).indexOf("backstep") !== -1 && b.marks.sweep && b.sweeping && Math.abs(zs - b.z - 3) < 0.35, { states: states(tr), moved: zs - b.z });
+    await waitBoss(function (x) { return x.state === "recover"; }, 3000);
 
-    // 2페이즈 돌진: 3번 연속(사이에 짧은 예고로 방향을 다시 잡음)
+    // 2페이즈 돌진: 한 번만(연속 없음)
     await bossSetup(12);
     await force("charge");
-    dashes = 0;
-    prev = "windup";
-    let shot3 = false;
-    for (let i = 0; i < 80; i++) {
-      await page.waitForTimeout(40);
-      const x = await bossInfo();
-      if (x.state === "lunge" && prev !== "lunge") dashes += 1;
-      if (!shot3 && x.state === "windup" && dashes === 1) {
-        await pause(true);
-        await shoot("boss_charge3");
-        await pause(false);
-        shot3 = true;
-      }
-      prev = x.state;
-      if (x.state === "recover") break;
-    }
-    check("2페이즈 돌진: 3번 연속(사이에 방향을 다시 잡는 짧은 예고) → 빈틈", dashes === 3 && prev === "recover", { dashes: dashes });
+    tr = await traceBoss(1200, { pauseAt: "e.state === 'lunge' && e.timer < 0.35" });
+    await page.waitForTimeout(30);
+    await shoot("boss_charge_p2");
+    await pause(false);
+    tr = dedupe(tr.concat(await traceBoss(2500, { until: "recover" })));
+    dashes = states(tr).filter(function (s) { return s === "lunge"; }).length;
+    check("2페이즈 돌진: 한 번만(연속 없음) → 빈틈", dashes === 1 && tr[tr.length - 1].state === "recover" && states(tr).indexOf("windup") === states(tr).lastIndexOf("windup"), { states: states(tr) });
+
+    // 2페이즈 꼬리 휩쓸기: 왕복 2번(첫 번째 뒤 0.3초 예고 → 반대 방향). 빈틈은 두 번째 뒤에
+    await bossSetup(3);
+    await faceBoss(Math.PI);
+    hits0 = (await bossInfo()).hits;
+    await letChoose(null);
+    tr = await traceBoss(2000, { hold: true, pauseAt: "e.state === 'windup' && e.attack === 'tail' && e.tailLeft === 1 && e.timer < 0.12" });
+    await shoot("boss_tail2_return");
+    await pause(false);
+    tr = dedupe(tr.concat(await traceBoss(1500, { hold: true, until: "recover" })));
+    const sweeps = tr.filter(function (x) { return x.state === "tail"; });
+    const between = tr.filter(function (x) { return x.state === "windup" && x.attack === "tail"; });
+    const backWin = between.length >= 2 && sweeps.length >= 2 ? sweeps[1].t - between[1].t : null;
+    check("2페이즈 꼬리 휩쓸기: 왕복 2번(두 번째는 반대 방향, 사이에 0.3초 예고) → 그 뒤에 빈틈", sweeps.length === 2 && sweeps[0].tailDir === -sweeps[1].tailDir && backWin !== null && Math.abs(backWin - 0.3) < 0.1 &&
+      tr[tr.length - 1].state === "recover" && states(tr).filter(function (s) { return s === "recover"; }).length === 1,
+      { states: states(tr), dirs: sweeps.map(function (x) { return x.tailDir; }), returnWindup: backWin, hits: tr[tr.length - 1].hits - hits0 });
 
     // 2페이즈 바닥 칸 침식: 몇 초마다 4 ~ 6칸, 용이 선 칸과 입구 칸은 고르지 않음, 바닥의 40%에서 멈춤, 남아 쌓임
     await bossSetup(2);   // 2칸이면 용이 걷지 않습니다(할퀴기 거리 안). 고른 칸과 용의 자리를 같은 순간에 견주려고
