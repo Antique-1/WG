@@ -25,6 +25,7 @@ import { player, tryRoll, updatePlayer, wantsAttack, updateSwingEffect } from ".
 import { updateEnemies, cycleDangerTier, getDangerTier } from "./enemy.js";
 import { updateDrops } from "./drop.js";
 import { updateErosion } from "./erosion.js";
+import { updateBoss } from "./boss.js";
 import { updateChest } from "./chest.js";
 import { attack, resolveDodgeAreas, updateAreaFx } from "./combat.js";
 import { updateFloor } from "./floor.js";
@@ -145,6 +146,7 @@ function frame() {
     updatePlayer(dt);
     if (wantsAttack()) attack();
     updateEnemies(dt);
+    updateBoss(dt);        // 보스전의 용: 패턴(할퀴기, 브레스, 돌진), 2페이즈와 바닥 칸 침식(boss.js)
     updateErosion(dt);     // 바닥 칸 침식: 칸의 예고 → 침식 → 사라짐, 침식된 칸 위에 있으면 초당 시간을 잃음(erosion.js)
     resolveDodgeAreas();   // 이번 프레임에 무적으로 피한 자리가 있으면 그 자리의 범위 피해(잔영)
     updateDrops(dt);
@@ -164,6 +166,7 @@ function frame() {
     if (slow > 0) {
       updatePlayer(slow);
       updateEnemies(slow);
+      updateBoss(slow);
       updateErosion(slow);   // 칸의 연출만 이어집니다(이 단계에서는 시계가 줄지 않습니다)
       updateDrops(slow);
     }

@@ -108,6 +108,51 @@ export function pickCells(cx, cz, radius, count) {
   return picked;
 }
 
+// 가중치로 칸 고르기(용 보스의 2페이즈. 2026-11-27. C-2단계): 방 전체에서, 침식시킬 수 있고 지금 아무 상태도 없는 칸 가운데 count개까지.
+// weight(칸 { ix, iz, x, z })가 돌려주는 값에 비례해 뽑고(되돌려 넣지 않음), 0이면 그 칸은 고르지 않습니다
+export function pickCellsWeighted(count, weight) {
+  const g = gridSize();
+  const pool = [];
+  let total = 0;
+  for (let iz = 0; iz < g.nz; iz++) {
+    for (let ix = 0; ix < g.nx; ix++) {
+      if (cells.has(ix + "," + iz) || blocked(ix, iz)) continue;
+      const c = cellCenter(ix, iz);
+      const w = weight({ ix: ix, iz: iz, x: c.x, z: c.z });
+      if (w > 0) {
+        pool.push({ ix: ix, iz: iz, w: w });
+        total += w;
+      }
+    }
+  }
+  const picked = [];
+  while (picked.length < count && pool.length > 0) {
+    let point = Math.random() * total;
+    let index = pool.length - 1;
+    for (let i = 0; i < pool.length; i++) {
+      point -= pool[i].w;
+      if (point < 0) { index = i; break; }
+    }
+    const cell = pool.splice(index, 1)[0];
+    total -= cell.w;
+    picked.push({ ix: cell.ix, iz: cell.iz });
+  }
+  return picked;
+}
+
+// 방의 바닥 칸 수(침식시킬 수 없는 칸도 셉니다. "바닥의 몇 %"의 기준)
+export function cellTotal() {
+  const g = gridSize();
+  return g.nx * g.nz;
+}
+
+// owner가 만든 칸 가운데 예고 중이거나 침식된 칸의 수(꺼지는 중인 칸은 빼고)
+export function activeCount(owner) {
+  let count = 0;
+  for (const cell of cells.values()) if (cell.owner === owner && cell.state !== "off") count += 1;
+  return count;
+}
+
 // ── 칸 만들기와 치우기 ──
 
 function makeCell(ix, iz, owner, life, state) {
@@ -252,7 +297,8 @@ export function updateErosion(dt) {
   game.onErosion = on && (game.phase === "farming" || game.phase === "boss");
   if (game.onErosion && !game.settling && dt > 0) {
     const lost = cfg.lossPerSecond * dt;
-    addErosionLoss(lost);   // 확인용 판 기록(runlog.js)
+    addErosionLoss(lost);   // 확인용 판 기록(runlog.js. 탑 안에서만 셉니다)
+    if (game.phase === "boss") game.bossErosionLoss += lost;   // 보스전에서 침식 칸에 잃은 시간(결과 화면과 기록. 2026-11-27. C-2단계)
     loseTime(lost);
   }
 }

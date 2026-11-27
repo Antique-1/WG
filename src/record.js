@@ -89,6 +89,8 @@ export function saveRun(result) {
     level: result.level || 0, perkPicks: result.perkPicks || 0,
     // 유물, 정비소에서 쓴 시간, 보스전을 시작할 때의 시간(2026-11-27. B-2단계)
     relics: result.relics || [], spent: result.spent || null, bossStartTime: result.bossStartTime === undefined ? null : result.bossStartTime,
+    // 보스전(2026-11-27. C-2단계): 도달한 페이즈, 준 피해 비율, 침식 칸에서 잃은 시간
+    bossPhase: result.bossPhase || 0, bossDamagePct: result.bossDamagePct || 0, bossErosionLoss: result.bossErosionLoss || 0,
   };
 
   // 해금 확인. 조건은 { stat, value }이고, 결과의 그 항목이 value 이상이면 해금입니다.

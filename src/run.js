@@ -6,7 +6,8 @@ import { getDamage, getRollCharges } from "./progress.js";
 import { showResult, hideResult } from "./hud.js";
 import { buildRoom } from "./room.js";
 import { player, applyCharacterLook } from "./player.js";
-import { spawnBoss, clearEnemies } from "./enemy.js";
+import { clearEnemies } from "./enemy.js";
+import { spawnDragon } from "./boss.js";
 import { collectAllDrops } from "./drop.js";
 import { clearCenterObject, finishChest } from "./chest.js";
 import { closeAltar } from "./altar.js";
@@ -226,11 +227,12 @@ export function startBoss() {
   game.perkState = initialPerkState();   // 공격 횟수, 누적, 시간제 효과, 보호막을 쓴 횟수를 처음 상태로
   game.bossHpRatio = 1;
   game.bossStartTime = Math.floor(game.time);   // 보스전을 시작할 때의 시간 = 정비소에서 쓰고 남은 시간(결과 화면과 기록)
+  game.bossErosionLoss = 0;   // 보스전에서 침식 칸에 잃은 시간(erosion.js가 더함)
   game.rollCharges = getRollCharges();   // 회피 세트 1단계가 있으면 2번을 채운 채로 시작
 
   buildRoom({ boss: true });
   player.position.set(0, 0, room.halfH - 3);
-  spawnBoss();
+  spawnDragon();   // 용(boss.js. 2026-11-27. C-2단계)
 }
 
 // ── 판이 끝나는 길 1: 시계가 0(판 실패) ──
@@ -282,6 +284,8 @@ function showOutcome(win) {
     bossStartTime: game.bossStartTime,          // 보스전을 시작할 때의 시간(초). 보스 방에 가지 못했으면 null
     damage: getDamage(),
     bossDamagePct: Math.round((1 - game.bossHpRatio) * 100),   // 보스 체력을 몇 % 깎았는지(보스 방에 못 갔으면 0)
+    bossPhase: game.bossPhase,                  // 도달한 페이즈(0 = 보스 방에 못 감, 1, 2. 2026-11-27. C-2단계)
+    bossErosionLoss: Math.round(game.bossErosionLoss * 10) / 10,   // 보스전에서 침식 칸에 잃은 시간(초)
   };
   showResult(result, saveRun(result));
 }

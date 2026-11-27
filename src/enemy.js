@@ -18,7 +18,7 @@ import { cellAt, pickCells, warnCells, erodeCells, releaseOwner, clearErosion } 
 //   lunger   돌진 몹: 멀리서 방향을 정한 뒤 직선으로 돌진
 //   shooter  사수(2026-11-27. 2구간부터): 플레이어와 거리를 유지하며 보라 예고선 뒤 투사체를 쏨. 체력이 낮음
 //   eroder   침식술사(2026-11-27. 3구간부터): 사수보다 멀리서, 플레이어 둘레의 바닥 칸을 예고 → 침식시킴(erosion.js). 잡으면 그 칸들이 사라짐
-//   boss     보스: 가장 크고 휘두르기와 돌진을 씀
+//   boss     보스(용. 2026-11-27): 몸의 기본값만 이 종류에 있고 패턴과 페이즈는 boss.js가 움직입니다(updateEnemies는 건너뜀)
 //   elite    엘리트(2026-11-27): 따로 정의된 종류가 아니라, 그 구간에 나오는 종류 하나를 키우고(CONFIG.enemy.elite) 특성을 붙인 것입니다
 //            (makeEliteType). 적의 kind는 "elite"이고 원래 종류는 baseKind, 특성은 traits(신속, 침식 흔적)
 //   (그전의 elite 종류는 근접·돌진·장판·투사체를 전부 썼습니다)
@@ -251,7 +251,7 @@ function pickSpawnPosition(target, radius) {
 // 정하지 않으면 기본값을 씁니다. 체력과 맞았을 때 잃는 시간은 층과 관계없이 일정합니다(위험도 단계의 배수는 맞을 때 곱합니다)
 //   options.type  종류 설정을 직접 넘깁니다(CONFIG.enemy.types에 없는 것. 로비의 허수아비, 엘리트(makeEliteType)가 씁니다)
 // 만든 적(enemies에 넣은 항목)을 돌려줍니다
-function spawnEnemy(kind, options = {}) {
+export function spawnEnemy(kind, options = {}) {
   const cfg = CONFIG.enemy;
   const type = options.type || cfg.types[kind];
   const radius = type.radius || cfg.radius;
@@ -453,14 +453,7 @@ export function spawnElite(baseKind, traitIds, position) {
   return spawnEnemy("elite", options);
 }
 
-// 보스 한 마리를 방 위쪽 가운데에 놓습니다. 체력은 층과 관계없이 정해진 값입니다
-export function spawnBoss() {
-  spawnEnemy("boss", {
-    position: new THREE.Vector3(0, 0, -room.halfH + 5),
-    hp: CONFIG.boss.hp,
-    hitPenalty: CONFIG.boss.hitPenalty,
-  });
-}
+// (보스는 boss.js의 spawnDragon이 만듭니다. 2026-11-27. C-2단계: 용)
 
 // 빈틈 표시: 바닥에 놓이는 흰 네모 테두리(한 변 size, 선의 굵기 line. 칸). 원점이 가운데인 그룹을 돌려줍니다.
 // 보스(이 파일)와 로비의 허수아비(lobby.js)가 같이 씁니다. 흰색 = 때릴 기회(colors.impact). 빛 번짐이 걸립니다
@@ -560,6 +553,8 @@ export function updateEnemies(frameDt) {
   const slowDt = frameDt * (1 - getStat("enemySlow") / 100);
 
   for (const e of enemies) {
+    // 보스(용)는 패턴과 페이즈가 따로 있어서 boss.js의 updateBoss가 움직입니다(2026-11-27. C-2단계)
+    if (e.kind === "boss") continue;
     const dt = slowDt;
     const type = e.type;
     const pos = e.group.position;
@@ -699,20 +694,6 @@ export function updateEnemies(frameDt) {
     }
     const swell = e.state === "lunge" ? 1.3 : 1 + 0.3 * progress;
     e.body.scale.set(swell, swell, swell);
-
-    // 보스의 빈틈 표시: 빈틈인 동안 보스 둘레의 바닥에 흰 네모 테두리를 켭니다(처음 필요할 때 만들고, 보스를 따라다닙니다).
-    // 방에 직접 놓으므로(보스가 돌아도 같이 돌지 않게) 보스를 지울 때 removeEnemy가 따로 치웁니다
-    if (e.kind === "boss") {
-      if (!e.gapMark && e.gap) {
-        const mark = CONFIG.enemy.gapMark;
-        e.gapMark = makeGapMark(e.radius * 2 + mark.pad * 2, mark.line);
-        scene.add(e.gapMark);
-      }
-      if (e.gapMark) {
-        e.gapMark.visible = e.gap === true;
-        e.gapMark.position.set(pos.x, 0, pos.z);
-      }
-    }
 
     // 공격 범위 표시: 예고 중인 공격의 표시만 보이고, 공격이 가까워질수록 진해집니다
     for (const key in e.marks) {

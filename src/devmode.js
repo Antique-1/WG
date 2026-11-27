@@ -8,6 +8,7 @@ import { showToast } from "./toast.js";
 import { player } from "./player.js";
 import { spawnMob, spawnElite } from "./enemy.js";
 import { pickCells, warnCells, releaseOwner } from "./erosion.js";
+import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
 
 // ─────────────────────────────────────────────
 // 개발자 모드(디렉터, 2026-11-23): 정비소와 보스전, 탑의 뒤쪽 층을 빨리 시험하려고 넣은 확인용 패널
@@ -25,6 +26,8 @@ import { pickCells, warnCells, releaseOwner } from "./erosion.js";
 //   엘리트 소환    고른 종류를 키우고 고른 특성(신속, 침식 흔적)을 붙인 엘리트 한 마리(enemy.js의 spawnElite)
 //   칸 침식 켜기   켜 두는 동안 CONFIG.erosion.devEvery초마다 캐릭터 둘레의 칸을 침식시킵니다(침식술사의 반경·칸 수·남는 시간과 같음).
 //                  끄면 그 칸들이 꺼집니다. 침식 칸의 겉모습과 시간 손실을 혼자 확인할 때 씁니다
+//   용(보스전에서만. 2026-11-27. C-2단계): 패턴 실행(고른 패턴을 지금 바로. 거리와 연속 방지를 무시), 보스 체력 50%로(2페이즈로 넘어감),
+//                  침식 즉시 최대(바닥의 40%까지 예고 없이 바로 침식. boss.js의 forceBossPattern, setBossHalf, fillBossErosion)
 // 패널은 게임을 멈추지 않습니다. 패널 안의 키 입력과 클릭은 게임에 전해지지 않습니다(숫자를 적다가 캐릭터가 공격하거나 구르지 않게)
 // 켜고 끄는 값은 CONFIG.devMode. 꺼져 있으면 버튼도 키도 없습니다. 과제 제출 전에 끕니다
 // 값을 직접 바꾸는 확인용 기능이라 기록(record.js)에는 손대지 않습니다. 다만 이렇게 깬 판도 기록에는 남으니 제출용 기록을 남길 때는 쓰지 않습니다
@@ -49,6 +52,10 @@ const eliteEl = document.getElementById("devElite");
 const swiftEl = document.getElementById("devTraitSwift");
 const trailEl = document.getElementById("devTraitTrail");
 const erosionEl = document.getElementById("devErosion");
+const bossPatternEl = document.getElementById("devBossPattern");
+const bossForceEl = document.getElementById("devBossForce");
+const bossHalfEl = document.getElementById("devBossHalf");
+const bossErosionEl = document.getElementById("devBossErosion");
 const DEV_OWNER = "dev";   // 개발자 모드가 만든 침식 칸의 주인(끌 때 이 이름으로 꺼집니다)
 let erosionOn = false;
 let erosionTimer = null;
@@ -88,6 +95,10 @@ function sync() {
   mobEl.disabled = !inTower;
   eliteEl.disabled = !inTower;
   erosionEl.textContent = erosionOn ? "칸 침식 끄기" : "칸 침식 켜기";
+  const inBoss = game.phase === "boss";
+  bossForceEl.disabled = !inBoss;
+  bossHalfEl.disabled = !inBoss || game.bossPhase >= 2;
+  bossErosionEl.disabled = !inBoss;
 }
 
 // 칸 침식 켜기: 침식술사가 하는 것처럼 캐릭터 둘레의 칸을 예고 → 침식시킵니다(탑과 보스전에서, 게임이 멈춰 있지 않을 때만)
@@ -188,6 +199,23 @@ export function initDevMode() {
     }
     erosionEl.blur();
     sync();
+  });
+
+  // 용(보스전에서만)
+  bossForceEl.addEventListener("click", function () {
+    if (game.phase === "boss" && forceBossPattern(bossPatternEl.value)) showToast("개발자 모드: 용의 패턴 " + bossPatternEl.options[bossPatternEl.selectedIndex].text);
+    bossForceEl.blur();
+  });
+  bossHalfEl.addEventListener("click", function () {
+    if (game.phase === "boss" && setBossHalf()) showToast("개발자 모드: 보스 체력 50%");
+    bossHalfEl.blur();
+    sync();
+  });
+  bossErosionEl.addEventListener("click", function () {
+    if (game.phase !== "boss") return;
+    const added = fillBossErosion();
+    showToast("개발자 모드: 침식 칸 " + added + "칸 더함(바닥의 " + Math.round(CONFIG.boss.erosion.maxRatio * 100) + "%까지)");
+    bossErosionEl.blur();
   });
 
   jumpEl.addEventListener("click", function () {

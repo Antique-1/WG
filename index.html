@@ -155,6 +155,9 @@
     #bossName { font-size: 1.4vh; font-weight: 700; text-align: center; margin-bottom: 0.5vh; text-shadow: var(--outline); }
     #bossTrack { height: 1.4vh; box-sizing: border-box; background: var(--ui-gap); border: 0.14vh solid var(--ui-line); overflow: hidden; }
     #bossFill { height: 100%; width: 100%; background: var(--boss); transition: width 0.12s linear; }
+    /* 50% 자리의 표시(2026-11-27. C-2단계): 여기까지 깎으면 용이 2페이즈로 넘어갑니다. 막대 위아래로 조금 삐져나오는 가는 세로선(글자색) */
+    #bossTrack { position: relative; overflow: visible; }
+    #bossHalf { position: absolute; left: 50%; top: -0.4vh; bottom: -0.4vh; width: 0.2vh; margin-left: -0.1vh; background: var(--ui-ink); }
 
     /* 왼쪽 아래(2026-11-24): 퍼크 목록(#perkList)이 로비, 탑, 보스전 어디서나 보이고, 탑 1층에서만 그 위에 조작 안내(#hintList)가 쌓입니다.
        왼쪽 아래 모서리에 붙은 세로 줄입니다(아래에서 위로 쌓임). 퍼크 3택 창과 상인 창 위에 보여야 해서 마크업은 창들보다 뒤에 있습니다 */
@@ -460,7 +463,7 @@
     <div id="toast"></div>
     <div id="bossBar">
       <div id="bossName">보스</div>
-      <div id="bossTrack"><div id="bossFill"></div></div>
+      <div id="bossTrack"><div id="bossFill"></div><i id="bossHalf"></i></div>
     </div>
     <div id="hudBounds"></div>
 
@@ -527,7 +530,11 @@
       <div class="devTraits"><label><input type="checkbox" id="devTraitSwift" checked> 신속</label><label><input type="checkbox" id="devTraitTrail" checked> 침식 흔적</label></div>
       <button id="devElite">엘리트 소환</button>
       <button id="devErosion">칸 침식 켜기</button>
-      <p>남은 시간은 숫자를 적으면 바로 바뀝니다. 상인 창이 열려 있어도 됩니다.<br>경험치는 탑 안에서만 더합니다. 오른 레벨의 3택은 그 방을 끝낼 때 뜹니다.<br>유물 주기는 가지지 않은 유물을 차례로 하나씩 줍니다.<br>층 이동은 탑 안에서만(그 층의 일반 전투 방으로).<br>몹·엘리트 소환은 탑 안에서만. 엘리트는 위의 몹 종류를 키우고 고른 특성을 붙입니다.<br>칸 침식 켜기: 4초마다 캐릭터 둘레의 칸이 침식됩니다(침식술사와 같은 값).<br>끄기: config.js의 devMode</p>
+      <label>용의 패턴 <select id="devBossPattern"><option value="claw">할퀴기</option><option value="breath">브레스</option><option value="charge">돌진</option></select></label>
+      <button id="devBossForce">패턴 실행</button>
+      <button id="devBossHalf">보스 체력 50%로</button>
+      <button id="devBossErosion">침식 즉시 최대</button>
+      <p>남은 시간은 숫자를 적으면 바로 바뀝니다. 상인 창이 열려 있어도 됩니다.<br>경험치는 탑 안에서만 더합니다. 오른 레벨의 3택은 그 방을 끝낼 때 뜹니다.<br>유물 주기는 가지지 않은 유물을 차례로 하나씩 줍니다.<br>층 이동은 탑 안에서만(그 층의 일반 전투 방으로).<br>몹·엘리트 소환은 탑 안에서만. 엘리트는 위의 몹 종류를 키우고 고른 특성을 붙입니다.<br>칸 침식 켜기: 4초마다 캐릭터 둘레의 칸이 침식됩니다(침식술사와 같은 값).<br>용의 칸(패턴 실행, 체력 50%, 침식 즉시 최대)은 보스전에서만.<br>끄기: config.js의 devMode</p>
     </div>
   </div>
   <script type="module" src="/src/main.js"></script>

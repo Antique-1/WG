@@ -788,14 +788,17 @@ async function main() {
       const { player } = await import("/src/player.js");
       const { erosionCells } = await import("/src/erosion.js");
       const list = erosionCells();
-      return { n: list.length, far: Math.max.apply(null, list.map(function (c) { return Math.hypot(c.x - player.position.x, c.z - player.position.z); })), owner: list.map(function (c) { return c.owner; }) };
+      // 둘레에 기둥이 있으면 고를 칸이 모자랄 수 있습니다(방은 판마다 무작위): 그때는 남은 빈 칸이 없어야 맞습니다
+      const { pickCells } = await import("/src/erosion.js");
+      const free = pickCells(player.position.x, player.position.z, 3, 99).length;
+      return { n: list.length, free: free, far: Math.max.apply(null, list.map(function (c) { return Math.hypot(c.x - player.position.x, c.z - player.position.z); })), owner: list.map(function (c) { return c.owner; }) };
     });
     await page.evaluate(async function () { const { debugSetWarnAge } = await import("/src/erosion.js"); debugSetWarnAge(0.6); });
     await page.waitForTimeout(200);
     await shoot("eroder_warn");
     const eroderStay = await soloDist();
     check("침식술사: 12칸 안이면 그 자리에 섬(다가오지도 물러나지도 않음)", eroderStart < 12 && Math.abs(eroderStay - eroderStart) < 0.3, { start: eroderStart, stay: eroderStay });
-    check("침식술사: 플레이어 둘레 3칸 안의 3 ~ 5칸을 예고(테두리 깜빡임)", warnInfo.n >= 3 && warnInfo.n <= 5 && warnInfo.far <= 3.01 && warnInfo.owner.every(function (o) { return o === "eroder"; }), warnInfo);
+    check("침식술사: 플레이어 둘레 3칸 안의 3 ~ 5칸을 예고(테두리 깜빡임. 기둥 때문에 빈 칸이 모자라면 있는 만큼)", (warnInfo.n >= 3 || (warnInfo.n >= 1 && warnInfo.free === 0)) && warnInfo.n <= 5 && warnInfo.far <= 3.01 && warnInfo.owner.every(function (o) { return o === "eroder"; }), warnInfo);
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.paused = false; });
     await page.waitForTimeout(1300);
     const erodedNow = await page.evaluate(async function () {
@@ -1250,6 +1253,269 @@ async function main() {
     check("보스전은 정비소에서 쓰고 남은 시간에서 이어서 흐름(다시 채우지 않음)", s.time <= t3 && s.time > t3 - 3 && s.clockFloor === "보스" && s.bossStartTime === t3, { workshop: t3, boss: s.time, badge: s.clockFloor, start: s.bossStartTime });
     check("보스 방에서도 퍼크 목록과 유물 줄이 보이고 조작 안내와 경험치 막대는 없음", s.perkList && s.relicBar && s.relicSlots === s.relics.length && !s.hints && !s.xpBar, { perkList: s.perkList, relicBar: s.relicBar, hints: s.hints, xpBar: s.xpBar });
     await shoot("boss_relics");
+
+    // ── 7-2) 용(C-2단계. 2026-11-27): 패턴 셋의 예고와 판정, 페이즈 전환, 휘쓸기 브레스, 3연속 돌진, 바닥 칸 침식 ──
+    console.log("7-2) 용의 패턴과 페이즈");
+    const bossBefore = await page.evaluate(async function () { const { game } = await import("/src/state.js"); const t = game.time; game.time = 900; return t; });   // 확인하는 동안 시계가 다 되지 않게(끝나면 되돌립니다)
+    const bossInfo = function () {
+      return page.evaluate(async function () {
+        const { enemies, game } = await import("/src/state.js");
+        const e = enemies.find(function (x) { return x.kind === "boss"; });
+        const m = e.bossMarks;
+        return { state: e.state, attack: e.attack, phase: e.phase, hp: e.hp, maxHp: e.maxHp, gap: e.gap, gapMark: !!(e.gapMark && e.gapMark.visible), invulnerable: e.invulnerable,
+          sweeping: !!e.sweeping, dashesLeft: e.dashesLeft, yaw: e.group.rotation.y, hits: game.hitLossSeq, time: game.time, bossPhase: game.bossPhase, shake: game.shake,
+          marks: { claw: m.claw.visible, breath: m.breath.visible, sweep: m.sweep.visible, charge: m.charge.visible, flame: m.flame.visible, flameNarrow: m.flameNarrow.visible,
+            arrow: m.arrows.some(function (a) { return a.userData.parts[0].visible; }) },
+          name: document.getElementById("bossName").textContent, half: !!document.getElementById("bossHalf") };
+      });
+    };
+    // 용을 방 위쪽 가운데에 세우고 플레이어를 d칸 앞(아래)에 둡니다. 용은 패턴을 강제할 때까지 고르지 않게 붙잡아 둡니다
+    const bossSetup = async function (d) {
+      await page.evaluate(async function (d) {
+        const { enemies, game, room } = await import("/src/state.js");
+        const { player } = await import("/src/player.js");
+        const e = enemies.find(function (x) { return x.kind === "boss"; });
+        e.group.position.set(0, 0, -room.halfH + 5);
+        e.knock.set(0, 0, 0);
+        e.state = "chase"; e.gap = false; e.thinkLeft = 999; e.lastPattern = null;
+        player.position.set(0, 0, -room.halfH + 5 + d);
+        game.buffs.invuln = 0; game.invuln = 0; game.rollInvuln = 0;
+        game.paused = false;
+      }, d);
+      await page.waitForTimeout(100);
+    };
+    const force = function (name) { return page.evaluate(async function (name) { const { forceBossPattern } = await import("/src/boss.js"); return forceBossPattern(name); }, name); };
+    const pause = function (on) { return page.evaluate(async function (on) { const { game } = await import("/src/state.js"); game.paused = on; }, on); };
+    // 조건이 맞을 때까지 기다립니다(최대 ms). 맞으면 그때의 정보, 아니면 마지막 정보
+    const waitBoss = async function (test, ms) {
+      let info = null;
+      for (let i = 0; i < ms / 50; i++) {
+        info = await bossInfo();
+        if (test(info)) return info;
+        await page.waitForTimeout(50);
+      }
+      return info;
+    };
+    // 플레이어를 그 자리에 붙잡아 두는 동안(용의 넉백 없이) 기다립니다
+    const holdPlayer = function (ms) {
+      return page.evaluate(async function (ms) {
+        const { player } = await import("/src/player.js");
+        const x = player.position.x, z = player.position.z;
+        const t0 = performance.now();
+        await new Promise(function (resolve) { const tick = function () { player.position.set(x, 0, z); if (performance.now() - t0 >= ms) resolve(); else requestAnimationFrame(tick); }; tick(); });
+      }, ms);
+    };
+
+    let b = await bossInfo();
+    check("용: 보스 체력 막대에 50% 표시, 이름 '용'", b.half && b.name === "용" && b.phase === 1 && b.bossPhase === 1, { name: b.name, phase: b.phase });
+
+    // 할퀴기: 가까이(2.5칸) → 부채꼴 예고 → 2연타. 맞음(연속 피격 방지 때문에 두 번째는 막힐 수 있음) → 빈틈과 흰 테두리
+    await bossSetup(2.5);
+    let hits0 = (await bossInfo()).hits;
+    await force("claw");
+    b = await waitBoss(function (x) { return x.state === "windup" && x.marks.claw; }, 600);
+    await pause(true);
+    await shoot("boss_claw");
+    await pause(false);
+    const clawWarn = b;
+    await holdPlayer(900);
+    b = await waitBoss(function (x) { return x.state === "recover"; }, 1500);
+    check("할퀴기: 앞쪽 짧은 부채꼴 예고 → 휘두름(맞음), 2연타 뒤 빈틈과 흰 네모 테두리", clawWarn.marks.claw && b.hits > hits0 && b.state === "recover" && b.gap && b.gapMark, { warn: clawWarn.marks, hits: b.hits - hits0, state: b.state, gap: b.gapMark });
+
+    // 브레스: 6칸 앞 → 부채꼴 예고 → 불길(밝은 보라). 불길 안에 있으면 맞음
+    await bossSetup(6);
+    hits0 = (await bossInfo()).hits;
+    await force("breath");
+    b = await waitBoss(function (x) { return x.state === "windup" && x.marks.breath; }, 600);
+    await pause(true);
+    await shoot("boss_breath_warn");
+    await pause(false);
+    const breathWarn = b;
+    b = await waitBoss(function (x) { return x.state === "breath"; }, 1500);
+    await pause(true);
+    await shoot("boss_breath_fire");
+    await pause(false);
+    const breathFire = b;
+    await holdPlayer(700);
+    b = await waitBoss(function (x) { return x.state === "recover"; }, 2000);
+    check("브레스: 앞쪽 부채꼴을 보라로 예고 → 불길(밝은 보라) 안에 있으면 맞음 → 빈틈", breathWarn.marks.breath && !breathWarn.sweeping && breathFire.marks.flame && b.hits > hits0 && b.gap,
+      { warn: breathWarn.marks.breath, flame: breathFire.marks.flame, hits: b.hits - hits0 });
+    // 브레스의 방향은 예고를 시작할 때 고정: 예고 중에 옆으로 비키면 맞지 않음
+    await bossSetup(6);
+    hits0 = (await bossInfo()).hits;
+    await force("breath");
+    await page.evaluate(async function () {
+      const { player } = await import("/src/player.js");
+      const { room } = await import("/src/state.js");
+      player.position.set(7, 0, -room.halfH + 5);   // 용의 옆 7칸(부채꼴 밖)
+    });
+    await holdPlayer(2000);
+    b = await bossInfo();
+    check("브레스: 예고를 시작할 때 방향이 고정되어, 옆으로 비키면 맞지 않음", b.hits === hits0, { hits: b.hits - hits0 });
+
+    // 돌진(1페이즈): 9칸보다 멀 때. 1번
+    await bossSetup(12);
+    hits0 = (await bossInfo()).hits;
+    await force("charge");
+    b = await waitBoss(function (x) { return x.state === "windup" && x.marks.charge; }, 600);
+    const chargeWarn = b;
+    let dashes = 0;
+    let prev = b.state;
+    for (let i = 0; i < 40; i++) {
+      await page.waitForTimeout(50);
+      const x = await bossInfo();
+      if (x.state === "lunge" && prev !== "lunge") dashes += 1;
+      prev = x.state;
+      if (x.state === "recover") break;
+    }
+    check("돌진(1페이즈): 예고 띠 → 1번 돌진 → 빈틈", chargeWarn.marks.charge && dashes === 1 && prev === "recover", { warn: chargeWarn.marks.charge, dashes: dashes });
+
+    // 패턴 고르기: 거리에 따라(가까우면 할퀴기, 중간이면 브레스, 멀면 돌진) + 같은 패턴 연속 방지
+    const choice = await page.evaluate(async function () {
+      const { enemies, room } = await import("/src/state.js");
+      const { player } = await import("/src/player.js");
+      const e = enemies.find(function (x) { return x.kind === "boss"; });
+      const out = {};
+      for (const d of [2, 6, 12]) {
+        for (const last of [null, "claw", "breath", "charge"]) {
+          e.group.position.set(0, 0, -room.halfH + 5);
+          player.position.set(0, 0, -room.halfH + 5 + d);
+          e.state = "chase"; e.thinkLeft = 0; e.lastPattern = last;
+          const { updateBoss } = await import("/src/boss.js");
+          updateBoss(0.0001);
+          out[d + "/" + last] = e.state === "windup" ? e.attack : "(걸음)";
+          e.state = "chase"; e.thinkLeft = 999;
+        }
+      }
+      return out;
+    });
+    check("패턴 고르기: 2칸 할퀴기 · 6칸 브레스 · 12칸 돌진, 같은 패턴은 연달아 쓰지 않음",
+      choice["2/null"] === "claw" && choice["6/null"] === "breath" && choice["12/null"] === "charge" && choice["2/claw"] === "breath" && choice["6/breath"] === "charge" && choice["12/charge"] === "(걸음)", choice);
+
+    // 페이즈 전환: 체력 50% → 포효(무적 1.5초, 화면 흔들림, 자홍 빛 점등). 그동안 시계는 흐름
+    await bossSetup(6);
+    await page.evaluate(async function () { const { setBossHalf } = await import("/src/boss.js"); setBossHalf(); });
+    b = await waitBoss(function (x) { return x.state === "roar"; }, 500);
+    const roarStart = b;
+    await page.waitForTimeout(120);
+    await pause(true);
+    await shoot("boss_roar");
+    await pause(false);
+    const roarHit = await page.evaluate(async function () {
+      const { enemies } = await import("/src/state.js");
+      const { damageEnemy } = await import("/src/combat.js");
+      const e = enemies.find(function (x) { return x.kind === "boss"; });
+      const hp = e.hp;
+      damageEnemy(e, 500, false);
+      return hp - e.hp;
+    });
+    b = await waitBoss(function (x) { return x.state !== "roar"; }, 2500);
+    check("페이즈 전환: 체력 50%에서 포효(무적이라 맞지 않음, 화면 흔들림), 이름 '용 · 2페이즈'", roarStart.state === "roar" && roarStart.invulnerable && roarStart.shake > 0.3 && roarHit === 0 &&
+      b.phase === 2 && !b.invulnerable && b.name === "용 · 2페이즈" && b.bossPhase === 2, { roar: roarStart.state, shake: roarStart.shake, damage: roarHit, phase: b.phase, name: b.name });
+    check("포효하는 동안 시계는 흐름", roarStart.time - b.time > 1.2, { flowed: roarStart.time - b.time });
+
+    // 2페이즈 브레스: 휘쓸기(좁은 부채꼴이 돎). 예고 = 휘쓸 범위 + 방향 화살표
+    await bossSetup(6);
+    await force("breath");
+    b = await waitBoss(function (x) { return x.state === "windup" && x.marks.sweep; }, 600);
+    await pause(true);
+    await shoot("boss_sweep_warn");
+    await pause(false);
+    const sweepWarn = b;
+    b = await waitBoss(function (x) { return x.state === "breath"; }, 1500);
+    const yawA = b.yaw;
+    await page.waitForTimeout(500);
+    await pause(true);
+    const sweepFire = await bossInfo();
+    await shoot("boss_sweep_fire");
+    await pause(false);
+    check("2페이즈 브레스: 휘쓸기(예고에 휘쓸 범위와 방향 화살표, 불길이 좌우로 돎)", sweepWarn.sweeping && sweepWarn.marks.sweep && sweepWarn.marks.arrow && sweepFire.marks.flameNarrow && Math.abs(sweepFire.yaw - yawA) > 0.4,
+      { warn: sweepWarn.marks, turned: Math.abs(sweepFire.yaw - yawA) });
+    await waitBoss(function (x) { return x.state === "recover"; }, 2500);
+
+    // 2페이즈 돌진: 3번 연속(사이에 짧은 예고로 방향을 다시 잡음)
+    await bossSetup(12);
+    await force("charge");
+    dashes = 0;
+    prev = "windup";
+    let shot3 = false;
+    for (let i = 0; i < 80; i++) {
+      await page.waitForTimeout(40);
+      const x = await bossInfo();
+      if (x.state === "lunge" && prev !== "lunge") dashes += 1;
+      if (!shot3 && x.state === "windup" && dashes === 1) {
+        await pause(true);
+        await shoot("boss_charge3");
+        await pause(false);
+        shot3 = true;
+      }
+      prev = x.state;
+      if (x.state === "recover") break;
+    }
+    check("2페이즈 돌진: 3번 연속(사이에 방향을 다시 잡는 짧은 예고) → 빈틈", dashes === 3 && prev === "recover", { dashes: dashes });
+
+    // 2페이즈 바닥 칸 침식: 몇 초마다 4 ~ 6칸, 용이 선 칸과 입구 칸은 고르지 않음, 바닥의 40%에서 멈춤, 남아 쌓임
+    await bossSetup(2);   // 2칸이면 용이 걷지 않습니다(할퀴기 거리 안). 고른 칸과 용의 자리를 같은 순간에 견주려고
+    await page.evaluate(async function () {
+      const { enemies } = await import("/src/state.js");
+      const { clearErosion } = await import("/src/erosion.js");
+      clearErosion();   // 앞의 확인 동안 쌓인 칸을 비우고 한 번만 봅니다
+      const e = enemies.find(function (x) { return x.kind === "boss"; });
+      e.erodeClock = 0.05;   // 곧바로 한 번
+    });
+    await page.waitForTimeout(400);
+    const firstCast = await page.evaluate(async function () {
+      const { erosionCells } = await import("/src/erosion.js");
+      const { enemies, room } = await import("/src/state.js");
+      const e = enemies.find(function (x) { return x.kind === "boss"; });
+      const mine = erosionCells().filter(function (c) { return c.owner === "boss"; });
+      const t = 2;
+      const underBoss = mine.filter(function (c) { const dx = Math.max(Math.abs(e.group.position.x - c.x) - 1, 0), dz = Math.max(Math.abs(e.group.position.z - c.z) - 1, 0); return dx * dx + dz * dz < e.radius * e.radius; }).length;
+      const entrance = mine.filter(function (c) { return c.z > room.halfH - t && Math.abs(c.x) <= 3; }).length;
+      return { n: mine.length, underBoss: underBoss, entrance: entrance };
+    });
+    check("2페이즈 침식: 한 번에 4 ~ 6칸 예고 → 침식, 용이 선 칸과 입구 칸은 고르지 않음", firstCast.n >= 4 && firstCast.n <= 6 && firstCast.underBoss === 0 && firstCast.entrance === 0, firstCast);
+    const filled = await page.evaluate(async function () {
+      const { fillBossErosion } = await import("/src/boss.js");
+      const { erosionCells, cellTotal } = await import("/src/erosion.js");
+      fillBossErosion();
+      const mine = erosionCells().filter(function (c) { return c.owner === "boss"; });
+      return { n: mine.length, total: cellTotal(), ratio: mine.length / cellTotal() };
+    });
+    await page.evaluate(async function () {
+      const { enemies } = await import("/src/state.js");
+      const e = enemies.find(function (x) { return x.kind === "boss"; });
+      e.erodeClock = 0.05;
+    });
+    await page.waitForTimeout(1500);
+    const capped = await page.evaluate(async function () {
+      const { erosionCells, cellTotal } = await import("/src/erosion.js");
+      const mine = erosionCells().filter(function (c) { return c.owner === "boss"; });
+      return { n: mine.length, eroded: mine.filter(function (c) { return c.state === "eroded"; }).length, ratio: mine.length / cellTotal() };
+    });
+    check("침식 칸은 쌓이고 바닥의 40%에서 멈춤(그 뒤로는 새로 침식하지 않음)", filled.ratio <= 0.4 && filled.ratio > 0.37 && capped.n === filled.n && capped.eroded === capped.n, { filled: filled, after: capped });
+    // 침식 칸 위에 서면 보스전의 침식 손실이 쌓임(결과 화면과 기록)
+    await page.evaluate(async function () {
+      const { erosionCells } = await import("/src/erosion.js");
+      const { player } = await import("/src/player.js");
+      const cell = erosionCells().find(function (c) { return c.owner === "boss" && c.state === "eroded"; });
+      player.position.set(cell.x, 0, cell.z);
+    });
+    await holdPlayer(600);
+    const bossLoss = await page.evaluate(async function () { const { game } = await import("/src/state.js"); return game.bossErosionLoss; });
+    check("보스전에서 침식 칸에 잃은 시간이 쌓임", bossLoss > 1, bossLoss);
+    await page.evaluate(async function () {
+      const { game, room, enemies } = await import("/src/state.js");
+      const { player } = await import("/src/player.js");
+      const e = enemies.find(function (x) { return x.kind === "boss"; });
+      player.position.set(0, 0, room.halfH - 3);
+      e.group.position.set(0, 0, -room.halfH + 5);
+      e.state = "recover"; e.timer = 0.6; e.gap = true;
+      game.paused = true;
+    });
+    await page.waitForTimeout(300);
+    await shoot("boss_phase2_erosion");
+    await page.evaluate(async function (t) { const { game } = await import("/src/state.js"); game.time = t; game.paused = false; }, bossBefore);
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.time = 0.4; });
     await page.waitForTimeout(550);
     s = await state();
@@ -1265,8 +1531,10 @@ async function main() {
       s.resultText.indexOf("보스전을 시작한 시간 " + t3 + "초") !== -1 && !s.relicBar, { spent: s.spent, text: s.resultText.slice(-170) });
     await shoot("result_eroded_boss");
     let record = await page.evaluate(async function () { const { loadRecords } = await import("/src/record.js"); return loadRecords().characters.sword; });
+    check("결과 화면: 보스의 도달한 페이즈, 준 피해, 침식 칸에서 잃은 시간", /보스: 2페이즈 도달 · 준 피해 5\d% · 침식 칸에서 잃은 시간 \d/.test(s.resultText), s.resultText.slice(-160));
     check("기록: 클리어 여부, 도달한 층, 남은 시간, 레벨, 고른 퍼크 수", record.runs === 1 && record.clears === 0 && record.bossFails === 1 && record.lastRun.win === false && record.lastRun.floor === 20 && record.lastRun.timeLeft === 0 &&
       record.lastRun.failedIn === "boss" && record.lastRun.level === s.level && record.lastRun.perkPicks === s.perkPicks && record.bestLevel === s.level, record);
+    check("기록: 보스의 페이즈, 준 피해, 침식 칸에서 잃은 시간", record.lastRun.bossPhase === 2 && record.lastRun.bossDamagePct >= 50 && record.lastRun.bossErosionLoss > 1, { phase: record.lastRun.bossPhase, dmg: record.lastRun.bossDamagePct, loss: record.lastRun.bossErosionLoss });
     check("기록: 유물, 정비소에서 쓴 시간, 보스전을 시작한 시간", record.lastRun.relics.length === s.relics.length && record.lastRun.spent.relic === s.spent.relic && record.lastRun.spent.upgrade === s.spent.upgrade && record.lastRun.bossStartTime === t3, record.lastRun);
 
     // ── 8) 새 판: 탑에서 시계 0 ──

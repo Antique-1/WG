@@ -19,6 +19,7 @@ const el = {
   toast: document.getElementById("toast"),
   bossBar: document.getElementById("bossBar"),
   bossFill: document.getElementById("bossFill"),
+  bossName: document.getElementById("bossName"),
   goal: document.getElementById("lobbyGoal"),
   buffLine: document.getElementById("buffLine"),
   result: document.getElementById("result"),
@@ -81,6 +82,8 @@ export function updateHud(rawDt) {
   // 보스 체력 막대 (보스전에서만)
   el.bossBar.classList.toggle("show", inBoss);
   el.bossFill.style.width = game.bossHpRatio * 100 + "%";
+  // 보스의 이름과 페이즈(2026-11-27. C-2단계): "용" / 2페이즈면 "용 · 2페이즈"(막대의 50% 자리에 넘어가는 표시가 있습니다. index.html의 #bossHalf)
+  setText(el.bossName, CONFIG.enemy.types.boss.name + (game.bossPhase >= 2 ? " · 2페이즈" : ""));
 }
 
 // 결과 화면. result는 run.js의 showOutcome이 만든 요약(win 클리어 여부, failedIn 실패한 곳 "tower" / "boss", floor 도달한 층, timeLeft 끝났을 때 남은 시간 …),
@@ -115,6 +118,10 @@ export function showResult(result, saved) {
   const spentTotal = spent.draw + spent.upgrade + spent.swap + spent.reroll + spent.relic;
   lines.push("정비소에서 쓴 시간 " + spentTotal + "초(뽑기 " + spent.draw + " · 등급 " + spent.upgrade + " · 교체 " + spent.swap + " · 리롤 " + spent.reroll + " · 유물 " + spent.relic + ")" +
     (result.bossStartTime !== null ? " · 보스전을 시작한 시간 " + result.bossStartTime + "초" : ""));
+  // 보스전(2026-11-27. C-2단계): 도달한 페이즈, 보스에게 준 피해 비율, 침식 칸에서 잃은 시간
+  if (result.bossTried) {
+    lines.push("보스: " + result.bossPhase + "페이즈 도달 · 준 피해 " + result.bossDamagePct + "% · 침식 칸에서 잃은 시간 " + result.bossErosionLoss + "초");
+  }
   lines.push("무적 구르기로 피한 횟수 " + result.dodges + "번");
   // 이번 판으로 새로 해금된 캐릭터가 있으면 알려 줍니다
   for (const id of saved.unlockedNow) {

@@ -580,6 +580,52 @@ export const CONFIG = {
     hitPenalty: 15,            // 보스에게 한 대 맞으면 깎이는 시간(초). 2026-11-23: 6 → 15(디렉터: 탑의 몹과 같게. 그전에 8 → 6으로 내렸던 값)
     roomW: 32,                 // 보스 방의 크기(칸). 2026-11-18에 탑의 방과 같이 타일 한 칸씩 늘렸습니다(그전 30 × 22)
     roomH: 24,
+
+    // ── 용(디렉터, 2026-11-27. C-2단계. src/boss.js. 수치는 전부 임시값) ──
+    // 보스는 용입니다. 패턴 셋(할퀴기, 브레스, 돌진)을 거리로 고르고(같은 패턴을 연달아 쓰지 않음), 체력 50% 이하에서 2페이즈(강화 + 바닥 칸 침식).
+    // 모든 패턴 뒤에 빈틈(recover)이 있고 그동안 바닥에 흰 네모 테두리(enemy.gapMark)가 켜집니다. 큰 패턴일수록 빈틈이 깁니다.
+    // 거리(dist)는 용의 몸 가운데에서 플레이어까지(칸). 용의 몸 반지름은 enemy.types.boss.radius(1.4)
+    // (그전 보스: enemy.types.boss의 휘두르기 melee { start 2.8, windup 0.45, reach 3.8, arc 0.8π }와 돌진 lunge { start 9, windup 0.6, speed 20, time 0.5 }, 빈틈 0.6)
+    patterns: {
+      // 할퀴기: 앞쪽 짧은 부채꼴 2연타(그전 보스의 휘두르기 + combo). 가까울 때(dist ≤ start)
+      claw: { start: 3.4, windup: 0.45, reach: 4.0, arc: Math.PI * 0.8, comboWindup: 0.3, hits: 2, recover: 0.8 },
+      // 브레스: 보라 예고(부채꼴을 바닥에) → 앞쪽 부채꼴에 불길. 불길이 나오는 동안 범위 안에 있으면 맞습니다(연속 피격 방지는 지금 규칙: 맞은 뒤 무적 player.invulnTime).
+      //   중간 거리(claw.start < dist ≤ maxDist). range 불길이 닿는 거리 / arc 부채꼴 각도 / fire 불길이 나오는 시간
+      //   2페이즈(sweep): 머리를 좌우로 휘두르며 뿜습니다. 좁은 부채꼴(arc)이 sweepAngle만큼 한쪽에서 다른 쪽으로 돕니다(fire초 동안). 예고에 휘쓰는 방향의 화살표
+      breath: { maxDist: 9, windup: 0.8, range: 9, arc: Math.PI * 0.45, fire: 1.0, recover: 1.3,
+                sweep: { windup: 0.9, arc: Math.PI * 0.3, sweepAngle: Math.PI * 0.75, fire: 1.4 } },
+      // 돌진: 그전 보스의 돌진 그대로. 멀 때(dist > breath.maxDist). 1페이즈 1번, 2페이즈 3번 연속(사이에 짧은 예고로 방향을 다시 잡음 = redirect)
+      //   minDist 이보다 가까우면 돌진을 고르지 않습니다(같은 패턴 연속 방지로 다른 패턴을 찾을 때)
+      charge: { minDist: 4, windup: 0.6, speed: 20, time: 0.5, count: 1, redirectWindup: 0.35, recover: 1.0 },
+      think: 0.3,              // 빈틈이 끝난 뒤 다음 패턴을 고르기까지 플레이어 쪽으로 걷는 최소 시간(초)
+    },
+    // 2페이즈(체력 ratio 이하에서 한 번): 용이 멈추고 포효합니다(무적 roarTime초. 시계는 흐름). 화면이 짧게 흔들리고(roarShake) 몸의 자홍 빛이 점등 문법으로 다시 켜집니다
+    phase2: {
+      ratio: 0.5,
+      roarTime: 1.5,
+      roarShake: 0.6,
+      chargeCount: 3,          // 2페이즈의 돌진 횟수(연속)
+      sweep: true,             // 2페이즈의 브레스는 휘쓸기(breath.sweep)
+      glowBoost: 1.8,          // 2페이즈에서 몸의 자홍 빛의 세기(1페이즈 1). 점등이 끝난 뒤의 값
+    },
+    // 2페이즈의 바닥 칸 침식(src/erosion.js. C-1의 침식 칸 그대로: 1초 예고 → 침식, 닿는 동안 초당 erosion.lossPerSecond).
+    //   every초마다 cells [최소, 최대]칸을 무작위로 고릅니다. 플레이어에게서 nearRadius칸 안의 칸은 nearWeight배 자주 고릅니다.
+    //   침식된 칸은 보스전이 끝날 때까지 남고(쌓임) 바닥의 maxRatio까지. 그 뒤로는 새로 침식하지 않습니다.
+    //   고르지 않는 칸: 용이 서 있는 칸(몸에 걸친 칸), 보스 방의 입구 칸(플레이어가 들어선 앞쪽 벽 첫 줄의 가운데 entranceHalf칸 안)
+    erosion: { every: 6, first: 1.5, cells: [4, 6], nearRadius: 5, nearWeight: 3, maxRatio: 0.4, entranceRows: 1, entranceHalf: 3 },
+    // 겉모습(임시 도형): 몸통, 목과 머리(앞), 꼬리(뒤)로 어느 쪽을 보는지 보이게. 색은 enemy.types.boss.color(검붉은색),
+    //   빛나는 곳(눈, 등줄기)은 자홍(colors.roomType.boss. 보스 전용 색)이고 블룸이 걸립니다
+    look: {
+      torso: [2.6, 1.7, 3.0],  // 몸통의 가로, 높이, 세로(칸)
+      head: [1.2, 1.0, 1.5],   // 머리
+      headY: 2.0,              // 머리의 높이(가운데)
+      headZ: 2.4,              // 몸 가운데에서 머리 가운데까지(앞쪽)
+      tail: [1.0, 0.8, 1.6],   // 꼬리 첫 마디(뒤로 갈수록 작아집니다)
+      tailSegments: 3,
+      glow: 0.9,               // 1페이즈에서 눈과 등줄기의 빛 세기
+    },
+    // 브레스의 불길: 실제로 뿜는 순간의 부채꼴(밝은 보라 colors.dangerHot = 적이 실제로 공격하는 순간). 예고는 보라(colors.danger)
+    flame: { opacity: [0.35, 0.6], flicker: 14 },   // 불투명도 [가장 옅게, 가장 진하게]와 일렁이는 횟수(초당). 0.5 ~ 0.8에서 낮춤: 불길 밑의 바닥과 캐릭터가 덜 가려지게
   },
 
   // 난이도 곡선(디렉터, 2026-11-18): 몹 수와 체력은 층과 관계없이 일정하고, 난이도는 바이옴(구간)마다 공격 패턴과 피격 대가로만 오릅니다.
@@ -714,8 +760,9 @@ export const CONFIG = {
         erode: { start: 14, windup: 0.4, every: 4, radius: 3, cells: [3, 5], life: 8 },   // 4초마다 반경 3칸 안의 3 ~ 5칸, 8초 동안(디렉터)
       },
       // 보스: 체력은 CONFIG.boss.hp를 씁니다(층에 따라 변하지 않음). 두 공격을 다 씀 (임시값)
+      // 보스(용. 2026-11-27. C-2단계): 이 항목은 몸의 기본값(색, 크기, 몸 반지름, 이동 속도, 넉백, 경직)만 씁니다. 패턴은 CONFIG.boss.patterns(boss.js)
       boss: {
-        name: "보스",
+        name: "용",
         color: 0x7a1f2e,       // 검붉은색
         size: [2.6, 3.2, 2.6],
         radius: 1.4,
@@ -726,8 +773,7 @@ export const CONFIG = {
         // 보스는 맞아도 멈칫하지 않습니다. 멈칫하게 두면 공격 간격이 멈칫 시간(hitStun)보다 짧아졌을 때
         // 보스가 계속 멈춰 있어서 한 대도 못 때리게 됩니다(쌍검에 공격 간격 감소를 모으면 일어남)
         stunMult: 0,
-        melee: { start: 2.8, windup: 0.45, reach: 3.8, arc: Math.PI * 0.8 },
-        lunge: { start: 9, windup: 0.6, speed: 20, time: 0.5 },
+        // (휘두르기 melee와 돌진 lunge는 2026-11-27에 boss.patterns의 할퀴기와 돌진으로 옮겼습니다)
       },
     },
 

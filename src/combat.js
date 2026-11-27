@@ -45,6 +45,8 @@ export function damageEnemy(e, damage, crit) {
   // 이미 죽은 적은 다시 맞지 않습니다. 지금은 그런 경로가 없지만, 한 번에 여러 번 피해를 주는 기능
   // (지속 피해, 겹치는 범위 공격)을 넣을 때 죽은 적이 구슬을 두 번 떨어뜨리는 것을 미리 막습니다
   if (e.hp <= 0) return;
+  // 무적인 적(용 보스가 2페이즈로 넘어가며 포효하는 동안. boss.js)은 맞지 않습니다
+  if (e.invulnerable) return;
   const dx = e.group.position.x - player.position.x;
   const dz = e.group.position.z - player.position.z;
   const dist = Math.hypot(dx, dz);
