@@ -1538,9 +1538,9 @@ async function main() {
       out.mix = mix;
       return out;
     });
-    check("패턴 고르기: 가까이+정면 할퀴기·브레스(바로 앞 것은 빼고), 가까이(4칸)+뒤·옆 꼬리, 중간 브레스, 멀리 돌진, 같은 패턴은 연달아 쓰지 않음",
+    check("패턴 고르기: 가까이+정면 할퀴기·브레스(바로 앞 것은 빼고), 가까이(4칸)+뒤·옆 꼬리, 중간 브레스(바로 앞이 브레스면 돌진), 멀리 돌진, 같은 패턴은 연달아 쓰지 않음",
       choice["2/front/claw"] === "breath" && choice["2/front/breath"] === "claw" && choice["2/front/charge"] !== undefined && choice["3/back/null"] === "tail" && choice["3/back/claw"] === "tail" &&
-      choice["3/side/null"] === "tail" && choice["3/side80/null"] !== "tail" && choice["5/back/null"] === "breath" && choice["6/front/null"] === "breath" && choice["6/front/breath"] === "(걸음)" &&
+      choice["3/side/null"] === "tail" && choice["3/side80/null"] !== "tail" && choice["5/back/null"] === "breath" && choice["6/front/null"] === "breath" && choice["6/front/breath"] === "charge" &&
       choice["6/front/charge"] === "breath" && choice["12/front/null"] === "charge" && choice["12/front/charge"] === "(걸음)" && choice["12/front/breath"] === "charge" &&
       choice["3/back/tail"] === "(돌아섬)" && choice.mix.claw > 8 && choice.mix.breath > 8 && choice.mix.claw + choice.mix.breath === 40, choice);
     // 꼬리 휩쓸기 뒤에도 플레이어가 뒤에 있으면: 0.3초 돌아선 뒤 할퀴기나 브레스(가까우니 브레스면 백스텝부터)

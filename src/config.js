@@ -597,7 +597,7 @@ export const CONFIG = {
       //   2페이즈(sweep): 머리를 좌우로 휘두르며 뿜습니다. 좁은 부채꼴(arc)이 sweepAngle만큼 한쪽에서 다른 쪽으로 돕니다(fire초 동안). 예고에 휘쓰는 방향의 화살표
       breath: { maxDist: 9, windup: 0.8, range: 9, arc: Math.PI * 0.45, fire: 1.0, recover: 1.3,
                 sweep: { windup: 0.9, arc: Math.PI * 0.3, sweepAngle: Math.PI * 0.75, fire: 1.4 } },
-      // 돌진: 그전 보스의 돌진 그대로. 멀 때만(dist > breath.maxDist) 한 번 뛰고 끝. 1페이즈와 2페이즈가 같습니다
+      // 돌진: 그전 보스의 돌진 그대로. 멀 때(dist > breath.maxDist), 그리고 중간 거리에서 바로 앞 패턴이 브레스였을 때(디렉터, 2026-11-28) 한 번 뛰고 끝. 1페이즈와 2페이즈가 같습니다
       //   (디렉터, 2026-11-27: 돌진이 잦고 2페이즈에 3번 연달아 나오면 용이 멀리 가 버려서 다시 쫓아가야 하고 템포가 늦어집니다.
       //    그래서 2페이즈의 3연속 돌진(chargeCount 3)과 방향 다시 잡기(redirectWindup 0.35), 가까울 때 다른 패턴 대신 돌진을 쓰던 minDist 4를 없앴습니다)
       charge: { windup: 0.6, speed: 20, time: 0.5, recover: 1.0 },

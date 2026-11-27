@@ -21,7 +21,7 @@ import { igniteValue } from "./ui/ignite.js";
 //   할퀴기(claw)   가까울 때(정면 쪽). 앞쪽 짧은 부채꼴을 예고 → 휘두름, 짧은 예고 뒤 한 번 더(2연타)
 //   브레스(breath) 중간 거리, 또는 가까울 때 할퀴기 대신(그때는 먼저 백스텝). 앞쪽 부채꼴을 보라로 예고 → 불길(밝은 보라). 불길이 나오는 동안 부채꼴 안에 있으면 맞습니다
 //                  (연속 피격은 맞은 뒤 무적 시간이 막습니다: 지금 규칙). 2페이즈: 좁은 불길이 좌우로 휘씁니다(예고 = 휘쓸 범위 전체 + 방향 화살표)
-//   돌진(charge)   멀 때만. 예고 띠 → 직선 돌진 한 번(1·2페이즈 같음. 2026-11-27의 C-2 수정: 그전에는 2페이즈에 3번 연속)
+//   돌진(charge)   멀 때, 그리고 중간 거리에서 바로 앞이 브레스였을 때. 예고 띠 → 직선 돌진 한 번(1·2페이즈 같음. 2026-11-27의 C-2 수정: 그전에는 2페이즈에 3번 연속)
 //   꼬리 휩쓸기(tail) 플레이어가 용의 뒤나 옆에 가까이 있을 때(2026-11-27의 C-2 수정). 뒤쪽 220도를 예고 → 꼬리가 한쪽에서 다른 쪽으로 쓸고 지나감.
 //                  용은 돌지 않습니다. 2페이즈는 왕복 2번
 //   백스텝(backstep) 패턴이 아니라 브레스의 앞 동작: 플레이어가 가까우면 뒤로 물러난 뒤 예고를 시작합니다(판정 없음, 무적 아님. 벽·기둥까지만)
@@ -236,7 +236,8 @@ function isBehind(e) {
 // 다음 패턴(디렉터, 2026-11-27의 C-2 수정). 바로 앞 패턴과 같은 것은 고르지 않습니다. 쓸 것이 없으면 null(걸어가며 다시 봄)
 //   가까이(tail.range 안) + 뒤·옆        → 꼬리 휩쓸기. 바로 앞이 꼬리면 "turn"(돌아선 뒤 아래 줄로 다시 고름)
 //   가까이(claw.start 안) + 정면 쪽       → 할퀴기와 브레스(백스텝 → 브레스) 중 하나(closeChoice의 비율. 바로 앞 것은 빼고)
-//   중간 거리(breath.maxDist 안)          → 브레스(백스텝 없음). 바로 앞이 브레스면 null(더 다가와 할퀴기)
+//   중간 거리(breath.maxDist 안)          → 브레스(백스텝 없음). 바로 앞이 브레스면 돌진 한 번(디렉터, 2026-11-28. 처음에는 "걸어옴"이었는데,
+//                                           용이 플레이어보다 느려서 중간 거리를 돌면 브레스 한 번 뒤로 아무 공격도 하지 않았습니다: 창병은 그 거리에서 때릴 수 있습니다)
 //   멀리                                  → 돌진 한 번. 바로 앞이 돌진이면 null(걸어와서 중간 거리에서 브레스)
 function choosePattern(e, dist) {
   const last = e.lastPattern;
@@ -246,7 +247,7 @@ function choosePattern(e, dist) {
       .map(function (name) { return { name: name, weight: pat.closeChoice[name] }; });
     return pickWeighted(options).name;
   }
-  if (dist <= pat.breath.maxDist) return last === "breath" ? null : "breath";
+  if (dist <= pat.breath.maxDist) return last === "breath" ? "charge" : "breath";
   return last === "charge" ? null : "charge";
 }
 
