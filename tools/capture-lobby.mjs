@@ -685,7 +685,7 @@ async function main() {
       });
     };
 
-    // 사수: 가까우면 물러나고, 예고선(보라 띠) 뒤 투사체를 쏩니다
+    // 사수: 가까이 있어도 물러나지 않고(디렉터, 2026-11-27: 몹은 도망치지 않는다), 예고선(보라 띠) 뒤 투사체를 쏩니다
     await soloRoom(6, "shooter", [0, -1]);
     const shooterStart = await soloDist();
     let shooterWindup = null;
@@ -714,13 +714,66 @@ async function main() {
     }
     await page.waitForTimeout(1500);
     const shooterEnd = await soloDist();
-    check("사수: 가까우면 물러나 거리를 벌림(3칸 → 6칸 가까이)", shooterStart <= 3.01 && shooterEnd >= 5.5, { start: shooterStart, end: shooterEnd });
+    check("사수: 플레이어가 가까워도 물러나지 않음(3칸 그대로)", shooterStart <= 3.01 && shooterEnd <= 3.3, { start: shooterStart, end: shooterEnd });
     check("사수: 보라 예고선(띠) 뒤에 투사체를 쏨", !!shooterWindup && shots > 0, { windup: shooterWindup, shots: shots });
     const shooterInfo = await page.evaluate(function () { const e = window.__solo; return { hp: e.maxHp, color: e.type.color.toString(16) }; });
+    // 멀리서는 다가오다 멈춤: 16칸 떨어뜨려 놓고 기다립니다(사수 stopAt 10칸, 침식술사 12칸)
+    const farApproach = async function (floor, kind) {
+      await soloRoom(floor, kind, [0, 0]);
+      const start = await page.evaluate(async function () {
+        const { room } = await import("/src/state.js");
+        const { player } = await import("/src/player.js");
+        // 플레이어는 방의 앞쪽 가운데, 몹은 그 앞(뒤쪽 벽 방향) 16칸(방이 짧으면 뒤쪽 벽 앞까지)
+        player.position.set(0, 0, room.halfH - 1.5);
+        const z = Math.max(-room.halfH + 1.5, room.halfH - 1.5 - 16);
+        window.__solo.group.position.set(0, 0, z);
+        return room.halfH - 1.5 - z;
+      });
+      await page.waitForTimeout(4500);
+      const end = await soloDist();
+      await page.waitForTimeout(800);
+      const later = await soloDist();
+      return { start: start, end: end, later: later };
+    };
+    const shooterFar = await farApproach(6, "shooter");
+    check("사수: 멀리서는 다가오다 10칸에서 멈춤", shooterFar.start > 12 && shooterFar.end <= 10.2 && shooterFar.end >= 9.4 && Math.abs(shooterFar.later - shooterFar.end) < 0.2, shooterFar);
+    const eroderFar = await farApproach(11, "eroder");
+    check("침식술사: 멀리서는 다가오다 12칸에서 멈춤", eroderFar.start > 13 && eroderFar.end <= 12.2 && eroderFar.end >= 11.4 && Math.abs(eroderFar.later - eroderFar.end) < 0.2, eroderFar);
+    await page.evaluate(async function () { const { clearErosion } = await import("/src/erosion.js"); clearErosion(); });
+
+    // 구슬과 3택의 빠르기(디렉터, 2026-11-27: 구슬 약 2배, 3택 전 틈 0.15초): 레벨업 하나를 걸어 두고 가까운 몹 한 마리를 잡아,
+    // 잡은 순간 → 구슬을 다 받은 순간 → 3택이 뜬 순간을 잽니다(실제 시간)
+    await soloRoom(1, "melee", [0, -1]);
+    const pace = await page.evaluate(async function () {
+      const { game, enemies } = await import("/src/state.js");
+      const { addXp } = await import("/src/progress.js");
+      const { xpToNext } = await import("/src/xp.js");
+      const { damageEnemy } = await import("/src/combat.js");
+      const { dropsLeft } = await import("/src/drop.js");
+      addXp(xpToNext(game.level) - game.xp, null, null);   // 레벨업 하나(3택이 방을 끝낼 때 뜨게)
+      const shop = document.getElementById("shop");
+      const t0 = performance.now();
+      damageEnemy(enemies[0], 999999, false);
+      return await new Promise(function (resolve) {
+        let t1 = null;
+        const tick = function () {
+          const now = performance.now();
+          if (t1 === null && dropsLeft() === 0) t1 = now;
+          if (shop.classList.contains("show")) { resolve({ orbs: (t1 - t0) / 1000, pick: (now - t1) / 1000 }); return; }
+          if (now - t0 > 5000) { resolve({ orbs: t1 ? (t1 - t0) / 1000 : -1, pick: -1 }); return; }
+          requestAnimationFrame(tick);
+        };
+        tick();
+      });
+    });
+    check("구슬이 빨리 들어옴(잡고 나서 다 받기까지 0.5초 안. 그전 값으로는 0.54 ~ 0.66초를 쟀음)", pace.orbs > 0 && pace.orbs < 0.5, pace);
+    check("구슬을 다 받고 3택이 뜨기까지 0.3초 안(pickDelay 0.15초)", pace.pick >= 0 && pace.pick < 0.3, pace);
+    await pickAll();
     check("사수: 체력이 낮음(기본 20 × 0.8 = 16)", shooterInfo.hp === 16, shooterInfo);
 
     // 침식술사: 멀리서 플레이어 둘레(반경 3칸)의 3 ~ 5칸을 예고 → 침식. 잡으면 그 칸들이 사라짐
     await soloRoom(11, "eroder", [0, -7]);
+    const eroderStart = await soloDist();
     let warned = [];
     for (let i = 0; i < 50 && warned.length === 0; i++) {
       await page.waitForTimeout(100);
@@ -740,6 +793,8 @@ async function main() {
     await page.evaluate(async function () { const { debugSetWarnAge } = await import("/src/erosion.js"); debugSetWarnAge(0.6); });
     await page.waitForTimeout(200);
     await shoot("eroder_warn");
+    const eroderStay = await soloDist();
+    check("침식술사: 12칸 안이면 그 자리에 섬(다가오지도 물러나지도 않음)", eroderStart < 12 && Math.abs(eroderStay - eroderStart) < 0.3, { start: eroderStart, stay: eroderStay });
     check("침식술사: 플레이어 둘레 3칸 안의 3 ~ 5칸을 예고(테두리 깜빡임)", warnInfo.n >= 3 && warnInfo.n <= 5 && warnInfo.far <= 3.01 && warnInfo.owner.every(function (o) { return o === "eroder"; }), warnInfo);
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.paused = false; });
     await page.waitForTimeout(1300);

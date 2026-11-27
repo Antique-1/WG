@@ -27,7 +27,8 @@ import { cellAt, pickCells, warnCells, erodeCells, releaseOwner, clearErosion } 
 //
 // 공격 방식은 넷이고 종류의 설정에 적힌 공격만 씁니다: melee(휘두르기), lunge(돌진), projectile(투사체), erode(칸 침식).
 // 여럿을 가진 종류는 가까운 공격부터 고릅니다. 투사체와 칸 침식은 한 번 쓰면 cooldown(침식은 every) 동안 다시 쓰지 않습니다.
-// keep이 있는 종류(사수, 침식술사)는 공격하지 않는 동안 플레이어에게 다가가지 않고 그 거리를 유지합니다(가까우면 물러나고 멀면 다가감)
+// stopAt이 있는 종류(사수, 침식술사)는 그 거리까지 다가오면 그 자리에 서서 공격합니다. 플레이어가 가까워져도 물러나지 않습니다
+// (디렉터, 2026-11-27: 몹은 도망치지 않는다. 그전에는 keep 범위를 유지하려고 물러나서 쫓아다녀야 했고 전투가 늘어졌습니다)
 //
 // 위험도 단계(dangerTier. CONFIG.enemy.danger): 몹 수와 체력은 층과 관계없이 일정하고, 바이옴(구간)마다 단계가 오르면서
 //   맞았을 때 잃는 시간, 예고 시간, 동시에 예고할 수 있는 몹의 수, 추가 행동이 달라집니다.
@@ -38,7 +39,7 @@ import { cellAt, pickCells, warnCells, erodeCells, releaseOwner, clearErosion } 
 //   보스는 단계와 관계없이 0단계처럼 행동합니다
 //
 // 적은 항상 아래 상태 중 하나이고, 상태마다 하는 일과 다음 상태로 넘어가는 조건이 다릅니다.
-//   chase   추적: 플레이어에게 걸어감(keep이 있으면 거리를 유지) → 쓸 수 있는 공격의 시작 거리 안에 들어오면 windup
+//   chase   추적: 플레이어에게 걸어감(stopAt이 있으면 그 거리에서 섬) → 쓸 수 있는 공격의 시작 거리 안에 들어오면 windup
 //   windup  예고: 방향을 고정하고 멈춰서 공격 준비 → 휘두르기면 그 자리에서 치고 recover(2연타면 한 번 더 windup)
 //                                                   돌진이면 lunge, 투사체면 쏘고 recover, 칸 침식이면 칸들의 예고를 시작하고 recover
 //           동시에 예고할 수 있는 몹의 수가 단계마다 정해져 있어서, 자리가 없으면 chase에서 그 자리에 멈춰 기다립니다
@@ -512,13 +513,11 @@ function chooseAttack(e, dist) {
   return null;
 }
 
-// 거리를 유지하는 종류(keep. 사수, 침식술사)의 걸음: 가까우면 물러나고, 멀면 다가가고, 그 사이면 그 자리에 섭니다.
-// 물러나다 벽에 막히면 벽을 따라 미끄러집니다(collide). 그러면 구석에 몰려 붙잡힙니다(근접 공격에 약하다는 역할)
-function keepDistance(e, pos, dir, dist, dt) {
-  const keep = e.type.keep;
-  const step = e.type.speed * dt;
-  if (dist < keep[0]) pos.addScaledVector(dir, -step);
-  else if (dist > keep[1]) pos.addScaledVector(dir, step);
+// 추적의 걸음: 플레이어에게 다가갑니다. stopAt이 있는 종류(사수, 침식술사)는 그 거리 안이면 그 자리에 섭니다(물러나지 않습니다)
+function approach(e, pos, dir, dist, dt) {
+  const stopAt = e.type.stopAt;
+  if (stopAt !== undefined && dist <= stopAt) return;
+  pos.addScaledVector(dir, e.type.speed * dt);
 }
 
 // 지금 예고 중인 몹의 수(보스는 세지 않습니다)
@@ -582,8 +581,7 @@ export function updateEnemies(frameDt) {
       e.group.rotation.y = Math.atan2(tmp.x, tmp.z);
       const next = chooseAttack(e, dist);
       if (next === null) {
-        if (type.keep) keepDistance(e, pos, tmp, dist, dt);   // 사수, 침식술사: 거리를 유지
-        else pos.addScaledVector(tmp, type.speed * dt);
+        approach(e, pos, tmp, dist, dt);   // 사수와 침식술사는 stopAt에서 섭니다
       } else if (windupCount() < tier.maxWindups) {
         startWindup(e, next, tmp, tier);
       }
