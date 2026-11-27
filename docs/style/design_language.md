@@ -354,7 +354,7 @@ UI 전체에 적용할 규칙(맵의 측정값에서)
 - 구현: `src/ui/ignite.js`(`igniteValue`, `igniteKeyframes`, `startIgnite`). 화면: `compare/ignite_door.png`, `ignite_bossgate.png`, `ignite_set.png`(0.1초 간격의 연속 사진. `node tools/capture-ignite.mjs`)
 
 
-### 6-6. 바닥 칸 침식의 표현 (2026-11-27. C-1단계. 디렉터의 승인을 기다리는 중)
+### 6-6. 바닥 칸 침식의 표현 (2026-11-27. C-1단계. 디렉터 승인)
 
 바닥 타일 한 칸이 침식되는 것(`src/erosion.js`. 값은 `CONFIG.erosion.look`). 색은 전부 신호색 보라 `#9b5cff`(침식·위험)이고 뜻을 바꾸지 않는다. 직각이다(칸 모양 그대로).
 
