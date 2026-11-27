@@ -585,7 +585,14 @@ export const CONFIG = {
     // 보스는 용입니다. 패턴 넷(할퀴기, 브레스, 돌진, 꼬리 휩쓸기. 꼬리는 2026-11-27의 C-2 수정)을 거리와 플레이어가 정면 쪽인지 뒤·옆인지로 고르고
     // (같은 패턴을 연달아 쓰지 않음. 표는 boss.js의 choosePattern), 체력 50% 이하에서 2페이즈(강화 + 바닥 칸 침식).
     // 모든 패턴 뒤에 빈틈(recover)이 있고 그동안 바닥에 흰 네모 테두리(enemy.gapMark)가 켜집니다. 큰 패턴일수록 빈틈이 깁니다.
-    // 거리(dist)는 용의 몸 가운데에서 플레이어까지(칸). 용의 몸 반지름은 enemy.types.boss.radius(1.4)
+    // 거리(dist)는 용의 몸 가운데에서 플레이어까지(칸). 용의 몸 반지름은 enemy.types.boss.radius(2.1)
+    // ★ 1.5배(디렉터, 2026-11-28: "보스몹 사이즈나 범위 다 크게, 1.5배 정도로"): 용의 몸(look.scale, enemy.types.boss의 size·radius)과
+    //   패턴의 "길이" 값을 전부 1.5배로 올렸습니다. 시간(예고, 빈틈, 불길, 휩쓸기)과 각도는 그대로입니다.
+    //   바뀐 값(그전 → 지금): claw.start 3.4 → 5.1, claw.reach 5.0 → 7.5 / breath.maxDist·range 9 → 13.5 / charge.speed 20 → 30(시간 0.5초는 그대로: 거리 10 → 15칸) /
+    //   tail.range 4 → 6, tail.reach 4.5 → 6.75 / backstep.near 3.4 → 5.1, dist 3 → 4.5, minDist 1 → 1.5 / 몸 반지름 1.4 → 2.1.
+    //   바꾸지 않은 것: 걷는 속도(enemy.types.boss.speed 3.4), 보스 방의 크기(32 × 24), 2페이즈 침식(nearRadius는 플레이어 둘레라서)
+    //   다른 배율로 바꿀 때는 위의 "그전" 값에 새 배율을 곱해 넣고 look.scale, enemy.types.boss의 size·radius를 같이 고칩니다
+    spawnBack: 7,              // 용이 처음 서는 자리: 뒤쪽 벽에서 이만큼 앞(칸). 그전 5(boss.js에 직접 적혀 있던 값). 몸이 1.5배가 되어 꼬리가 벽에 덜 묻히게 7로(플레이어와의 거리 14칸 = 브레스 거리 13.5보다 멀어 첫 패턴은 그대로 돌진)
     // (그전 보스: enemy.types.boss의 휘두르기 melee { start 2.8, windup 0.45, reach 3.8, arc 0.8π }와 돌진 lunge { start 9, windup 0.6, speed 20, time 0.5 }, 빈틈 0.6)
     patterns: {
       // 할퀴기: 앞쪽 짧은 부채꼴 2연타(그전 보스의 휘두르기 + combo). 가까울 때(dist ≤ start)
@@ -593,28 +600,33 @@ export const CONFIG = {
       //   (디렉터, 2026-11-27: 0.3 → 0.55. 0.3이면 첫 타를 맞은 뒤의 무적에 두 번째가 늘 막혔습니다)
       //   방향은 첫 예고 때 고정하고 두 번째도 그 방향 그대로입니다(디렉터, 2026-11-28: 할퀴기 도중에 용이 돌아서지 않게. 그전에는 두 번째 앞에 플레이어 쪽으로 다시 돌았습니다)
       //   reach 4.0 → 5.0(디렉터, 2026-11-28: 각도는 그대로 두고 범위를 더 늘림. 5.0은 임시값). start(할퀴기를 고르는 거리)는 그대로 3.4
-      claw: { start: 3.4, windup: 0.45, reach: 5.0, arc: Math.PI * 0.8, comboWindup: 0.55, hits: 2, recover: 0.8 },
+      //   1.5배(2026-11-28): start 3.4 → 5.1, reach 5.0 → 7.5
+      claw: { start: 5.1, windup: 0.45, reach: 7.5, arc: Math.PI * 0.8, comboWindup: 0.55, hits: 2, recover: 0.8 },
       // 브레스: 보라 예고(부채꼴을 바닥에) → 앞쪽 부채꼴에 불길. 불길이 나오는 동안 범위 안에 있으면 맞습니다(연속 피격 방지는 지금 규칙: 맞은 뒤 무적 player.invulnTime).
       //   중간 거리(claw.start < dist ≤ maxDist). range 불길이 닿는 거리 / arc 부채꼴 각도 / fire 불길이 나오는 시간
       //   2페이즈(sweep): 머리를 좌우로 휘두르며 뿜습니다. 좁은 부채꼴(arc)이 sweepAngle만큼 한쪽에서 다른 쪽으로 돕니다(fire초 동안). 예고에 휘쓰는 방향의 화살표
-      breath: { maxDist: 9, windup: 0.8, range: 9, arc: Math.PI * 0.45, fire: 1.0, recover: 1.3,
+      //   1.5배(2026-11-28): maxDist 9 → 13.5, range 9 → 13.5
+      breath: { maxDist: 13.5, windup: 0.8, range: 13.5, arc: Math.PI * 0.45, fire: 1.0, recover: 1.3,
                 sweep: { windup: 0.9, arc: Math.PI * 0.3, sweepAngle: Math.PI * 0.75, fire: 1.4 } },
       // 돌진: 그전 보스의 돌진 그대로. 멀 때(dist > breath.maxDist), 그리고 중간 거리에서 바로 앞 패턴이 브레스였을 때(디렉터, 2026-11-28) 한 번 뛰고 끝. 1페이즈와 2페이즈가 같습니다
       //   (디렉터, 2026-11-27: 돌진이 잦고 2페이즈에 3번 연달아 나오면 용이 멀리 가 버려서 다시 쫓아가야 하고 템포가 늦어집니다.
       //    그래서 2페이즈의 3연속 돌진(chargeCount 3)과 방향 다시 잡기(redirectWindup 0.35), 가까울 때 다른 패턴 대신 돌진을 쓰던 minDist 4를 없앴습니다)
-      charge: { windup: 0.6, speed: 20, time: 0.5, recover: 1.0 },
+      //   1.5배(2026-11-28): speed 20 → 30. 뛰는 시간은 그대로라 거리가 10 → 15칸(브레스 거리 13.5칸 밖에서 뛰어도 닿게). 띠의 폭은 몸 지름(4.2칸)
+      charge: { windup: 0.6, speed: 30, time: 0.5, recover: 1.0 },
       // 꼬리 휩쓸기(디렉터, 2026-11-27. 임시값): 플레이어가 용의 뒤나 옆에 붙었을 때(정면에서 behind보다 뒤쪽, range칸 안).
       //   예고 windup초: 휩쓸 범위(용의 뒤쪽을 가운데로 arc, 반지름 reach)를 바닥에 보라로 + 꼬리를 드는 동작(꼬리가 쓸기 시작할 쪽으로 감)
       //   휩쓸기 sweep초: 꼬리가 범위의 한쪽 끝에서 다른 쪽 끝으로 쓸고 지나가고, 지나가는 자리에 판정(맞으면 boss.hitPenalty). 용은 돌지 않습니다
       //   2페이즈는 왕복(phase2.tailCount번): 첫 번째가 끝나면 returnWindup초 예고 뒤 반대 방향으로 한 번 더. 빈틈 recover는 마지막 뒤에
       //   hotArc 쓸고 지나가는 꼬리 자리의 밝은 보라 부채꼴의 폭(겉모습만. 판정은 지나간 자리 전체)
-      tail: { range: 4, behind: Math.PI / 2, windup: 0.5, arc: Math.PI * 220 / 180, reach: 4.5, sweep: 0.35, returnWindup: 0.3, recover: 0.9, hotArc: Math.PI * 0.12 },
+      //   1.5배(2026-11-28): range 4 → 6, reach 4.5 → 6.75
+      tail: { range: 6, behind: Math.PI / 2, windup: 0.5, arc: Math.PI * 220 / 180, reach: 6.75, sweep: 0.35, returnWindup: 0.3, recover: 0.9, hotArc: Math.PI * 0.12 },
       // 백스텝(디렉터, 2026-11-27. 임시값): 브레스(1페이즈 브레스, 2페이즈 휘쓸기)를 쏠 때만, 플레이어가 near칸 안일 때만 먼저 뒤로 물러납니다.
       //   플레이어 반대쪽으로 dist칸을 time초에. 뛰는 동안 몸은 플레이어를 향합니다. 판정 없음(부딪혀도 맞지 않음), 무적 아님(때릴 수 있음)
       //   뒤에 벽이나 기둥이 있으면 거기까지만. 물러날 수 있는 거리가 minDist보다 짧으면 백스텝 없이 바로 예고
       //   예고(바닥의 보라 부채꼴)는 백스텝이 끝난 뒤, 물러난 자리에서 그때의 플레이어 방향으로 시작합니다. near = 할퀴기를 고르는 거리(claw.start)
       //   dist: 3 → 2 → 3(디렉터, 2026-11-28: 2칸으로 줄였다가 같은 날 3칸으로 되돌림. 2칸으로 줄여도 봇으로 잰 "붙어 있는 비율"은 거의 같았습니다)
-      backstep: { near: 3.4, dist: 3, time: 0.25, minDist: 1 },
+      //   1.5배(2026-11-28): near 3.4 → 5.1, dist 3 → 4.5(시간 0.25초는 그대로), minDist 1 → 1.5
+      backstep: { near: 5.1, dist: 4.5, time: 0.25, minDist: 1.5 },
       // 가까이(dist ≤ claw.start) + 플레이어가 정면 쪽일 때 할퀴기와 브레스(백스텝 → 브레스)의 비율. 바로 앞 패턴과 같은 것은 빼고 고릅니다
       closeChoice: { claw: 50, breath: 50 },
       turn: 0.3,               // 꼬리 휩쓸기 뒤에도 플레이어가 뒤나 옆에 있으면 용이 이 시간(초) 동안 돌아선 뒤 할퀴기나 브레스를 고릅니다
@@ -637,6 +649,7 @@ export const CONFIG = {
     // 겉모습(임시 도형): 몸통, 목과 머리(앞), 꼬리(뒤)로 어느 쪽을 보는지 보이게. 색은 enemy.types.boss.color(검붉은색),
     //   빛나는 곳(눈, 등줄기)은 자홍(colors.roomType.boss. 보스 전용 색)이고 블룸이 걸립니다
     look: {
+      scale: 1.5,              // 몸 전체의 배율(디렉터, 2026-11-28: 1.5배). 아래의 치수는 배율을 곱하기 전의 값이고 boss.js의 buildDragon이 모든 치수와 자리에 곱합니다
       torso: [2.6, 1.7, 3.0],  // 몸통의 가로, 높이, 세로(칸)
       head: [1.2, 1.0, 1.5],   // 머리
       headY: 2.0,              // 머리의 높이(가운데)
@@ -786,8 +799,8 @@ export const CONFIG = {
       boss: {
         name: "용",
         color: 0x7a1f2e,       // 검붉은색
-        size: [2.6, 3.2, 2.6],
-        radius: 1.4,
+        size: [3.9, 4.8, 3.9],   // 1.5배(디렉터, 2026-11-28. 그전 [2.6, 3.2, 2.6]). 데미지 숫자와 화면 밖 화살표의 높이에 씁니다(몸의 모양은 boss.look)
+        radius: 2.1,             // 1.5배(그전 1.4). 몸이 막히는 범위, 맞는 판정, 돌진 띠의 폭, 빈틈 테두리의 크기가 따라갑니다
         speed: 3.4,
         recover: 0.6,
         hpMult: 1,

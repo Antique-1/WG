@@ -1271,16 +1271,18 @@ async function main() {
           name: document.getElementById("bossName").textContent, half: !!document.getElementById("bossHalf") };
       });
     };
-    // 용을 방 위쪽 가운데에 세우고 플레이어를 d칸 앞(아래)에 둡니다. 용은 패턴을 강제할 때까지 고르지 않게 붙잡아 둡니다
+    // 용을 방 위쪽 가운데(뒤쪽 벽에서 8칸: 백스텝 4.5칸을 다 물러날 자리가 있게)에 세우고 플레이어를 d칸 앞(아래)에 둡니다.
+    //   거리는 용이 1.5배가 된 뒤의 값입니다(디렉터, 2026-11-28): 가까이 3.5 / 뒤·옆 4.5 / 중간 9 / 멀리 15(할퀴기 5.1, 꼬리 6, 브레스 13.5칸)
+    // 용은 패턴을 강제할 때까지 고르지 않게 붙잡아 둡니다
     const bossSetup = async function (d) {
       await page.evaluate(async function (d) {
         const { enemies, game, room } = await import("/src/state.js");
         const { player } = await import("/src/player.js");
         const e = enemies.find(function (x) { return x.kind === "boss"; });
-        e.group.position.set(0, 0, -room.halfH + 5);
+        e.group.position.set(0, 0, -room.halfH + 8);
         e.knock.set(0, 0, 0);
         e.state = "chase"; e.gap = false; e.thinkLeft = 999; e.lastPattern = null;
-        player.position.set(0, 0, -room.halfH + 5 + d);
+        player.position.set(0, 0, -room.halfH + 8 + d);
         game.buffs.invuln = 0; game.invuln = 0; game.rollInvuln = 0;
         game.paused = false;
       }, d);
@@ -1357,8 +1359,8 @@ async function main() {
     let b = await bossInfo();
     check("용: 보스 체력 막대에 50% 표시, 이름 '용'", b.half && b.name === "용" && b.phase === 1 && b.bossPhase === 1, { name: b.name, phase: b.phase });
 
-    // 할퀴기: 가까이(2.5칸) → 부채꼴 예고 → 2연타. 그 자리에 서 있으면 두 번 다 맞음 → 빈틈과 흰 테두리. 백스텝은 하지 않음
-    await bossSetup(2.5);
+    // 할퀴기: 가까이(3.5칸) → 부채꼴 예고 → 2연타. 그 자리에 서 있으면 두 번 다 맞음 → 빈틈과 흰 테두리. 백스텝은 하지 않음
+    await bossSetup(3.5);
     let hits0 = (await bossInfo()).hits;
     await force("claw");
     b = await waitBoss(function (x) { return x.state === "windup" && x.marks.claw; }, 600);
@@ -1377,8 +1379,8 @@ async function main() {
     check("할퀴기: 앞쪽 짧은 부채꼴 예고 → 2연타(그 자리에 서 있으면 두 번 다 맞음. 두 번째 예고 0.55초 > 맞은 뒤 무적 0.5초) → 빈틈과 흰 네모 테두리", clawWarn.marks.claw && b.hits - hits0 === clawExpect && b.state === "recover" && b.gap && b.gapMark, { warn: clawWarn.marks, hits: b.hits - hits0, expect: clawExpect, state: b.state, gap: b.gapMark });
     check("할퀴기 앞에는 백스텝이 없음", states(tr).indexOf("backstep") === -1, states(tr));
     // 할퀴기 도중에는 용이 돌아서지 않음(디렉터, 2026-11-28): 첫 타를 맞은 뒤 용의 뒤로 빠지면 두 번째는 같은 방향이라 맞지 않습니다.
-    //   닿는 거리는 5칸(각도 144도는 그대로): 그전의 닿는 거리 4칸보다 먼 곳에서도 맞습니다
-    await bossSetup(4.9);
+    //   닿는 거리는 7.5칸(각도 144도는 그대로. 1.5배 전에는 5칸): 5칸보다 먼 곳에서도 맞습니다
+    await bossSetup(7.3);
     await force("claw");
     const clawTurn = await page.evaluate(async function () {
       const { enemies, game } = await import("/src/state.js");
@@ -1392,8 +1394,8 @@ async function main() {
         const tick = function () {
           turned = Math.max(turned, Math.abs(e.group.rotation.y - yaw0));
           if (!moved && e.hitsLeft === 1) { moved = true; firstHits = game.hitLossSeq - hits; }   // 첫 타가 끝난 순간
-          // 첫 타까지는 그 자리(4.9칸에 놓고 용이 조금 다가온 자리), 그 뒤로는 용의 바로 뒤 2.5칸
-          if (moved) player.position.set(e.group.position.x - Math.sin(yaw0) * 2.5, 0, e.group.position.z - Math.cos(yaw0) * 2.5);
+          // 첫 타까지는 그 자리(7.3칸에 놓고 용이 조금 다가온 자리), 그 뒤로는 용의 바로 뒤 3.5칸
+          if (moved) player.position.set(e.group.position.x - Math.sin(yaw0) * 3.5, 0, e.group.position.z - Math.cos(yaw0) * 3.5);
           else player.position.set(x0, 0, z0);
           if (e.state === "recover" || performance.now() - t0 > 3000) resolve(); else requestAnimationFrame(tick);
         };
@@ -1401,10 +1403,10 @@ async function main() {
       });
       return { turned: turned, first: firstHits, total: game.hitLossSeq - hits, state: e.state };
     });
-    check("할퀴기: 4칸보다 먼 곳에서도 맞고(닿는 거리 5칸), 두 번째 앞에 용이 돌아서지 않아 뒤로 빠지면 두 번째는 맞지 않음", clawTurn.first === 1 && clawTurn.total === 1 && clawTurn.turned < 0.001 && clawTurn.state === "recover", clawTurn);
+    check("할퀴기: 5칸보다 먼 곳에서도 맞고(닿는 거리 7.5칸), 두 번째 앞에 용이 돌아서지 않아 뒤로 빠지면 두 번째는 맞지 않음", clawTurn.first === 1 && clawTurn.total === 1 && clawTurn.turned < 0.001 && clawTurn.state === "recover", clawTurn);
 
-    // 브레스(중간 거리 6칸): 백스텝 없이 부채꼴 예고 → 불길(밝은 보라). 불길 안에 있으면 맞음
-    await bossSetup(6);
+    // 브레스(중간 거리 9칸): 백스텝 없이 부채꼴 예고 → 불길(밝은 보라). 불길 안에 있으면 맞음
+    await bossSetup(9);
     hits0 = (await bossInfo()).hits;
     await force("breath");
     b = await waitBoss(function (x) { return x.state === "windup" && x.marks.breath; }, 600);
@@ -1422,20 +1424,20 @@ async function main() {
     check("브레스(중간 거리): 백스텝 없이 앞쪽 부채꼴을 보라로 예고 → 불길(밝은 보라) 안에 있으면 맞음 → 빈틈", breathWarn.marks.breath && !breathWarn.sweeping && breathFire.marks.flame && b.hits > hits0 && b.gap,
       { warn: breathWarn.marks.breath, flame: breathFire.marks.flame, hits: b.hits - hits0 });
     // 브레스의 방향은 예고를 시작할 때 고정: 예고 중에 옆으로 비키면 맞지 않음
-    await bossSetup(6);
+    await bossSetup(9);
     hits0 = (await bossInfo()).hits;
     await force("breath");
     await page.evaluate(async function () {
       const { player } = await import("/src/player.js");
       const { room } = await import("/src/state.js");
-      player.position.set(7, 0, -room.halfH + 5);   // 용의 옆 7칸(부채꼴 밖)
+      player.position.set(7, 0, -room.halfH + 8);   // 용의 옆 7칸(부채꼴 밖)
     });
     await holdPlayer(2000);
     b = await bossInfo();
     check("브레스: 예고를 시작할 때 방향이 고정되어, 옆으로 비키면 맞지 않음", b.hits === hits0, { hits: b.hits - hits0 });
 
-    // 백스텝 → 브레스(가까이 2.5칸): 플레이어 반대쪽으로 3칸(backstep.dist)을 0.25초에 물러난 뒤(그동안 예고 없음, 판정 없음) 물러난 자리에서 예고
-    await bossSetup(2.5);
+    // 백스텝 → 브레스(가까이 3.5칸): 플레이어 반대쪽으로 4.5칸(backstep.dist)을 0.25초에 물러난 뒤(그동안 예고 없음, 판정 없음) 물러난 자리에서 예고
+    await bossSetup(3.5);
     hits0 = (await bossInfo()).hits;
     const z0 = (await bossInfo()).z;
     await force("breath");
@@ -1449,12 +1451,12 @@ async function main() {
     const backIn = tr.find(function (x) { return x.state === "backstep"; });
     const backOut = tr.find(function (x) { return x.state === "windup"; });
     const backHit = backOut ? backOut.hits - hits0 : -1;
-    check("가까울 때 브레스: 백스텝(3칸, 0.25초, 플레이어 쪽을 봄) → 예고(백스텝이 끝난 뒤) → 불길", backIn && backOut && backIn.attack === "breath" && !backIn.marks && backOut.marks &&
-      Math.abs((z0 - backOut.z) - 3) < 0.35 && backOut.t - backIn.t > 0.2 && backOut.t - backIn.t < 0.4 && backHit === 0,
+    check("가까울 때 브레스: 백스텝(4.5칸, 0.25초, 플레이어 쪽을 봄) → 예고(백스텝이 끝난 뒤) → 불길", backIn && backOut && backIn.attack === "breath" && !backIn.marks && backOut.marks &&
+      Math.abs((z0 - backOut.z) - 4.5) < 0.35 && backOut.t - backIn.t > 0.2 && backOut.t - backIn.t < 0.4 && backHit === 0,
       { states: states(tr), moved: backOut && z0 - backOut.z, time: backOut && backIn && backOut.t - backIn.t, hits: backHit, marksDuringBack: backIn && backIn.marks });
     await waitBoss(function (x) { return x.state === "recover"; }, 2500);
     // 백스텝 중에는 판정이 없음(겹쳐 있어도 맞지 않음), 무적이 아님(때릴 수 있음)
-    await bossSetup(2.5);
+    await bossSetup(3.5);
     hits0 = (await bossInfo()).hits;
     await force("breath");
     const backTouch = await page.evaluate(async function () {
@@ -1470,9 +1472,9 @@ async function main() {
       return { state: e.state, damage: hp - e.hp, hits: game.hitLossSeq - hits };
     });
     check("백스텝 중에는 판정 없음(몸에 붙어 있어도 맞지 않음), 무적이 아님(맞으면 체력이 깎임)", backTouch.damage > 0 && backTouch.hits === 0, backTouch);
-    await bossSetup(6);
+    await bossSetup(9);
     await waitBoss(function (x) { return x.state === "chase"; }, 200);
-    // 벽을 등졌을 때: 뒤에 0.5칸뿐이면 백스텝 없이 바로 예고 / 2칸이면 2칸만 물러남(벽을 뚫지 않음. 백스텝은 3칸)
+    // 벽을 등졌을 때: 뒤에 1.2칸뿐이면(minDist 1.5칸보다 짧음) 백스텝 없이 바로 예고 / 2칸이면 2칸만 물러남(벽을 뚫지 않음. 백스텝은 4.5칸)
     const wallBack = async function (room) {
       await page.evaluate(async function (room) {
         const { enemies, game } = await import("/src/state.js");
@@ -1483,7 +1485,7 @@ async function main() {
         e.group.position.set(0, 0, top);
         e.knock.set(0, 0, 0);
         e.state = "chase"; e.gap = false; e.thinkLeft = 999; e.lastPattern = null;
-        player.position.set(0, 0, top + 2.5);
+        player.position.set(0, 0, top + 3.5);
         game.invuln = 0;
       }, room);
       await page.waitForTimeout(60);
@@ -1494,13 +1496,13 @@ async function main() {
       const w = t.find(function (x) { return x.state === "windup"; });
       return { states: states(t), moved: w ? zStart - w.z : null };
     };
-    const wall05 = await wallBack(0.5);
+    const wall05 = await wallBack(1.2);
     const wall2 = await wallBack(2);
-    check("벽을 등졌을 때: 뒤가 1칸보다 짧으면 백스텝 없이 바로 예고, 2칸이면 벽까지(2칸)만 물러남", wall05.states.indexOf("backstep") === -1 && Math.abs(wall05.moved) < 0.05 &&
+    check("벽을 등졌을 때: 뒤가 1.5칸보다 짧으면(1.2칸) 백스텝 없이 바로 예고, 2칸이면 벽까지(2칸)만 물러남", wall05.states.indexOf("backstep") === -1 && Math.abs(wall05.moved) < 0.05 &&
       wall2.states.indexOf("backstep") !== -1 && Math.abs(wall2.moved - 2) < 0.15, { wall05: wall05, wall2: wall2 });
 
-    // 돌진(1페이즈): 9칸보다 멀 때. 1번. 앞에 백스텝 없음
-    await bossSetup(12);
+    // 돌진(1페이즈): 13.5칸보다 멀 때. 1번. 앞에 백스텝 없음
+    await bossSetup(15);
     await force("charge");
     b = await waitBoss(function (x) { return x.state === "windup" && x.marks.charge; }, 600);
     const chargeWarn = b;
@@ -1508,9 +1510,9 @@ async function main() {
     let dashes = states(tr).filter(function (s) { return s === "lunge"; }).length;
     check("돌진(1페이즈): 예고 띠 → 1번 돌진 → 빈틈(백스텝 없음)", chargeWarn.marks.charge && dashes === 1 && tr[tr.length - 1].state === "recover" && states(tr).indexOf("backstep") === -1, { warn: chargeWarn.marks.charge, states: states(tr) });
 
-    // 꼬리 휩쓸기: 플레이어가 용의 바로 뒤 3칸 → 용이 돌지 않고 꼬리 휩쓸기를 고름 → 뒤쪽 220도 예고(0.5초) → 꼬리가 쓸고 지나감(0.35초. 맞음) → 빈틈 0.9초
+    // 꼬리 휩쓸기: 플레이어가 용의 바로 뒤 4.5칸 → 용이 돌지 않고 꼬리 휩쓸기를 고름 → 뒤쪽 220도 예고(0.5초) → 꼬리가 쓸고 지나감(0.35초. 맞음) → 빈틈 0.9초
     //   먼저 화면을 찍는 판(예고와 휩쓸기에서 멈춤), 그다음 멈추지 않고 시간과 맞은 횟수를 재는 판
-    await bossSetup(3);
+    await bossSetup(4.5);
     await faceBoss(Math.PI);
     await letChoose(null);
     await traceBoss(600, { hold: true, pauseAt: "e.state === 'windup' && e.attack === 'tail' && e.timer < 0.15" });
@@ -1522,7 +1524,7 @@ async function main() {
     const tailSweep = await bossInfo();
     await pause(false);
     await waitBoss(function (x) { return x.state === "recover"; }, 1500);
-    await bossSetup(3);
+    await bossSetup(4.5);
     await faceBoss(Math.PI);
     hits0 = (await bossInfo()).hits;
     await letChoose(null);
@@ -1531,11 +1533,11 @@ async function main() {
     const tailRun = tr.find(function (x) { return x.state === "tail"; });
     const tailRec = tr.find(function (x) { return x.state === "recover"; });
     const tailEnd = tr[tr.length - 1];
-    check("꼬리 휩쓸기: 뒤 3칸이면 고름(용은 돌지 않음) → 뒤쪽 220도를 보라로 예고 0.5초 → 꼬리가 쓸고 지나감(밝은 보라) 0.35초 → 맞음 → 빈틈 0.9초와 흰 테두리(백스텝 없음)",
+    check("꼬리 휩쓸기: 뒤 4.5칸이면 고름(용은 돌지 않음) → 뒤쪽 220도를 보라로 예고 0.5초 → 꼬리가 쓸고 지나감(밝은 보라) 0.35초 → 맞음 → 빈틈 0.9초와 흰 테두리(백스텝 없음)",
       tailWin && tailRun && tailRec && tailWarn.marks.tail && tailWarn.gap === false && tailSweep.marks.tailHot && Math.abs(tailWin.yaw - Math.PI) < 0.01 && Math.abs(tailRun.t - tailWin.t - 0.5) < 0.1 &&
       Math.abs(tailRec.t - tailRun.t - 0.35) < 0.1 && tailEnd.state === "chase" && Math.abs(tailEnd.t - tailRec.t - 0.9) < 0.1 && tailEnd.hits - hits0 === 1 && tailSweep.gapMark === false && states(tr).indexOf("backstep") === -1,
       { states: states(tr), windup: tailRun && tailWin && tailRun.t - tailWin.t, sweep: tailRec && tailRun && tailRec.t - tailRun.t, recover: tailRec && tailEnd.t - tailRec.t, hits: tailEnd.hits - hits0, yaw: tailWin && tailWin.yaw, warn: tailWarn.marks.tail, hot: tailSweep.marks.tailHot });
-    // 옆(정면에서 108도) 3칸이어도 꼬리 / 정면 쪽 3칸이면 꼬리를 쓰지 않음 / 뒤 5칸(꼬리 거리 밖)이면 돌아서서 브레스. 정면 3칸에서 꼬리를 쓰면(개발자 모드) 맞지 않음
+    // 옆(정면에서 108도) 4.5칸이어도 꼬리 / 정면 쪽 4.5칸이면 꼬리를 쓰지 않음 / 뒤 7.5칸(꼬리 거리 6칸 밖)이면 돌아서서 브레스. 정면 4.5칸에서 꼬리를 쓰면(개발자 모드) 맞지 않음
     const choice = await page.evaluate(async function () {
       const { enemies, room } = await import("/src/state.js");
       const { player } = await import("/src/player.js");
@@ -1543,8 +1545,8 @@ async function main() {
       const e = enemies.find(function (x) { return x.kind === "boss"; });
       const out = {};
       const one = function (d, yaw, last) {
-        e.group.position.set(0, 0, -room.halfH + 5);
-        player.position.set(0, 0, -room.halfH + 5 + d);
+        e.group.position.set(0, 0, -room.halfH + 8);
+        player.position.set(0, 0, -room.halfH + 8 + d);
         e.group.rotation.y = yaw;
         e.state = "chase"; e.thinkLeft = 0; e.lastPattern = last;
         updateBoss(0.0001);
@@ -1553,24 +1555,24 @@ async function main() {
         return got;
       };
       // 용의 방향 yaw: 0 = 플레이어 쪽(정면), π = 플레이어가 바로 뒤, 0.6π = 플레이어가 옆(정면에서 108도)
-      for (const d of [2, 3, 6, 12]) for (const last of [null, "claw", "breath", "charge", "tail"]) out[d + "/front/" + last] = one(d, 0, last);
-      for (const last of [null, "claw", "tail"]) out["3/back/" + last] = one(3, Math.PI, last);
-      out["3/side/null"] = one(3, Math.PI * 0.6, null);
-      out["3/side80/null"] = one(3, Math.PI * 0.44, null);
-      out["5/back/null"] = one(5, Math.PI, null);
+      for (const d of [3, 4.5, 9, 15]) for (const last of [null, "claw", "breath", "charge", "tail"]) out[d + "/front/" + last] = one(d, 0, last);
+      for (const last of [null, "claw", "tail"]) out["4.5/back/" + last] = one(4.5, Math.PI, last);
+      out["4.5/side/null"] = one(4.5, Math.PI * 0.6, null);
+      out["4.5/side80/null"] = one(4.5, Math.PI * 0.44, null);
+      out["7.5/back/null"] = one(7.5, Math.PI, null);
       // 가까이 + 정면의 할퀴기 : 브레스(50 : 50)
       const mix = { claw: 0, breath: 0 };
-      for (let i = 0; i < 40; i++) { const got = one(2, 0, null); mix[got] = (mix[got] || 0) + 1; }
+      for (let i = 0; i < 40; i++) { const got = one(3, 0, null); mix[got] = (mix[got] || 0) + 1; }
       out.mix = mix;
       return out;
     });
-    check("패턴 고르기: 가까이+정면 할퀴기·브레스(바로 앞 것은 빼고), 가까이(4칸)+뒤·옆 꼬리, 중간 브레스(바로 앞이 브레스면 돌진), 멀리 돌진, 같은 패턴은 연달아 쓰지 않음",
-      choice["2/front/claw"] === "breath" && choice["2/front/breath"] === "claw" && choice["2/front/charge"] !== undefined && choice["3/back/null"] === "tail" && choice["3/back/claw"] === "tail" &&
-      choice["3/side/null"] === "tail" && choice["3/side80/null"] !== "tail" && choice["5/back/null"] === "breath" && choice["6/front/null"] === "breath" && choice["6/front/breath"] === "charge" &&
-      choice["6/front/charge"] === "breath" && choice["12/front/null"] === "charge" && choice["12/front/charge"] === "(걸음)" && choice["12/front/breath"] === "charge" &&
-      choice["3/back/tail"] === "(돌아섬)" && choice.mix.claw > 8 && choice.mix.breath > 8 && choice.mix.claw + choice.mix.breath === 40, choice);
+    check("패턴 고르기: 가까이+정면 할퀴기·브레스(바로 앞 것은 빼고), 가까이(6칸)+뒤·옆 꼬리, 중간 브레스(바로 앞이 브레스면 돌진), 멀리 돌진, 같은 패턴은 연달아 쓰지 않음",
+      choice["3/front/claw"] === "breath" && choice["3/front/breath"] === "claw" && choice["3/front/charge"] !== undefined && choice["4.5/back/null"] === "tail" && choice["4.5/back/claw"] === "tail" &&
+      choice["4.5/side/null"] === "tail" && choice["4.5/side80/null"] !== "tail" && choice["7.5/back/null"] === "breath" && choice["9/front/null"] === "breath" && choice["9/front/breath"] === "charge" &&
+      choice["9/front/charge"] === "breath" && choice["15/front/null"] === "charge" && choice["15/front/charge"] === "(걸음)" && choice["15/front/breath"] === "charge" &&
+      choice["4.5/back/tail"] === "(돌아섬)" && choice.mix.claw > 8 && choice.mix.breath > 8 && choice.mix.claw + choice.mix.breath === 40, choice);
     // 꼬리 휩쓸기 뒤에도 플레이어가 뒤에 있으면: 0.3초 돌아선 뒤 할퀴기나 브레스(가까우니 브레스면 백스텝부터)
-    await bossSetup(3);
+    await bossSetup(4.5);
     await faceBoss(Math.PI);
     await letChoose("tail");
     tr = dedupe(await traceBoss(1200, { hold: true, pauseAt: "e.state === 'windup' || e.state === 'backstep'" }));
@@ -1581,7 +1583,7 @@ async function main() {
       { states: states(tr), turn: turnIn && turnOut.t - turnIn.t, then: turnOut.attack, yaw: turnOut.yaw });
     await waitBoss(function (x) { return x.state === "recover"; }, 3000);
     // 정면 쪽에서는 꼬리에 맞지 않음(꼬리는 뒤쪽 220도만 쓺)
-    await bossSetup(3);
+    await bossSetup(4.5);
     await faceBoss(0);
     hits0 = (await bossInfo()).hits;
     await force("tail");
@@ -1590,7 +1592,7 @@ async function main() {
     check("꼬리 휩쓸기는 정면 쪽(140도)에는 닿지 않음", b.hits === hits0, { hits: b.hits - hits0 });
 
     // 페이즈 전환: 체력 50% → 포효(무적 1.5초, 화면 흔들림, 자홍 빛 점등). 그동안 시계는 흐름
-    await bossSetup(6);
+    await bossSetup(9);
     await page.evaluate(async function () { const { setBossHalf } = await import("/src/boss.js"); setBossHalf(); });
     b = await waitBoss(function (x) { return x.state === "roar"; }, 500);
     const roarStart = b;
@@ -1612,7 +1614,7 @@ async function main() {
     check("포효하는 동안 시계는 흐름", roarStart.time - b.time > 1.2, { flowed: roarStart.time - b.time });
 
     // 2페이즈 브레스: 휘쓸기(좁은 부채꼴이 돎). 예고 = 휘쓸 범위 + 방향 화살표
-    await bossSetup(6);
+    await bossSetup(9);
     await force("breath");
     b = await waitBoss(function (x) { return x.state === "windup" && x.marks.sweep; }, 600);
     await pause(true);
@@ -1630,18 +1632,18 @@ async function main() {
       { warn: sweepWarn.marks, turned: Math.abs(sweepFire.yaw - yawA) });
     await waitBoss(function (x) { return x.state === "recover"; }, 2500);
     // 2페이즈 휘쓸기에도 가까우면 백스텝
-    await bossSetup(2.5);
+    await bossSetup(3.5);
     const zs = (await bossInfo()).z;
     await force("breath");
     tr = await traceBoss(1000, { hold: true, pauseAt: "e.state === 'windup' && e.timer < 0.5" });
     await shoot("boss_sweep_backstep");
     b = await bossInfo();
     await pause(false);
-    check("2페이즈 휘쓸기 브레스도 가까우면 백스텝 → 휘쓸기 예고", states(tr).indexOf("backstep") !== -1 && b.marks.sweep && b.sweeping && Math.abs(zs - b.z - 3) < 0.35, { states: states(tr), moved: zs - b.z });
+    check("2페이즈 휘쓸기 브레스도 가까우면 백스텝 → 휘쓸기 예고", states(tr).indexOf("backstep") !== -1 && b.marks.sweep && b.sweeping && Math.abs(zs - b.z - 4.5) < 0.35, { states: states(tr), moved: zs - b.z });
     await waitBoss(function (x) { return x.state === "recover"; }, 3000);
 
     // 2페이즈 돌진: 한 번만(연속 없음)
-    await bossSetup(12);
+    await bossSetup(15);
     await force("charge");
     tr = await traceBoss(1200, { pauseAt: "e.state === 'lunge' && e.timer < 0.35" });
     await page.waitForTimeout(30);
@@ -1652,7 +1654,7 @@ async function main() {
     check("2페이즈 돌진: 한 번만(연속 없음) → 빈틈", dashes === 1 && tr[tr.length - 1].state === "recover" && states(tr).indexOf("windup") === states(tr).lastIndexOf("windup"), { states: states(tr) });
 
     // 2페이즈 꼬리 휩쓸기: 왕복 2번(첫 번째 뒤 0.3초 예고 → 반대 방향). 빈틈은 두 번째 뒤에
-    await bossSetup(3);
+    await bossSetup(4.5);
     await faceBoss(Math.PI);
     hits0 = (await bossInfo()).hits;
     await letChoose(null);
@@ -1668,7 +1670,7 @@ async function main() {
       { states: states(tr), dirs: sweeps.map(function (x) { return x.tailDir; }), returnWindup: backWin, hits: tr[tr.length - 1].hits - hits0 });
 
     // 2페이즈 바닥 칸 침식: 몇 초마다 4 ~ 6칸, 용이 선 칸과 입구 칸은 고르지 않음, 바닥의 40%에서 멈춤, 남아 쌓임
-    await bossSetup(2);   // 2칸이면 용이 걷지 않습니다(할퀴기 거리 안). 고른 칸과 용의 자리를 같은 순간에 견주려고
+    await bossSetup(3.5);   // 3.5칸이면 용이 걷지 않습니다(할퀴기 거리 안). 고른 칸과 용의 자리를 같은 순간에 견주려고
     await page.evaluate(async function () {
       const { enemies } = await import("/src/state.js");
       const { clearErosion } = await import("/src/erosion.js");
@@ -1722,7 +1724,7 @@ async function main() {
       const { player } = await import("/src/player.js");
       const e = enemies.find(function (x) { return x.kind === "boss"; });
       player.position.set(0, 0, room.halfH - 3);
-      e.group.position.set(0, 0, -room.halfH + 5);
+      e.group.position.set(0, 0, -room.halfH + 8);
       e.state = "recover"; e.timer = 0.6; e.gap = true;
       game.paused = true;
     });

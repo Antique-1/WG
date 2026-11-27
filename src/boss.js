@@ -89,10 +89,12 @@ function buildDragon(e) {
   const type = e.type;
   const bodyMats = [];
   const glowMats = [];
+  // 몸 전체의 배율(look.scale): 모든 치수와 자리에 곱합니다. 그룹을 통째로 키우지 않는 이유: 바닥 표시(buildMarks)가 같은 그룹의 자식이라 같이 커지면 판정과 어긋납니다
+  const k = look.scale;
   const part = function (size, x, y, z, outline) {
     const mat = new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.6 });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]), mat);
-    mesh.position.set(x, y, z);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0] * k, size[1] * k, size[2] * k), mat);
+    mesh.position.set(x * k, y * k, z * k);
     mesh.castShadow = true;
     if (outline) addOutline(mesh, "box");
     e.group.add(mesh);
@@ -101,8 +103,8 @@ function buildDragon(e) {
   };
   const glowPart = function (size, x, y, z) {
     const mat = new THREE.MeshStandardMaterial({ color: CONFIG.colors.roomType.boss, emissive: CONFIG.colors.roomType.boss, emissiveIntensity: look.glow, roughness: 0.4 });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]), mat);
-    mesh.position.set(x, y, z);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0] * k, size[1] * k, size[2] * k), mat);
+    mesh.position.set(x * k, y * k, z * k);
     markGlow(mesh);
     e.group.add(mesh);
     glowMats.push(mat);
@@ -120,7 +122,7 @@ function buildDragon(e) {
   //   축의 회전 순서 YXZ: 먼저 드는 각도(x), 그다음 휘두르는 방향(y)
   const tail = new THREE.Group();
   const baseY = 0.9;
-  tail.position.set(0, baseY, -t[2] / 2 + 0.1);
+  tail.position.set(0, baseY * k, (-t[2] / 2 + 0.1) * k);
   tail.rotation.order = "YXZ";
   e.group.add(tail);
   let size = look.tail.slice();
@@ -172,7 +174,7 @@ function buildMarks(e) {
 
 // 보스 방의 위쪽 가운데에 용을 놓습니다(run.js의 startBoss). 체력과 맞았을 때 잃는 시간은 CONFIG.boss
 export function spawnDragon() {
-  const e = spawnEnemy("boss", { position: { x: 0, y: 0, z: -room.halfH + 5 }, hp: cfg.hp, hitPenalty: cfg.hitPenalty });
+  const e = spawnEnemy("boss", { position: { x: 0, y: 0, z: -room.halfH + cfg.spawnBack }, hp: cfg.hp, hitPenalty: cfg.hitPenalty });
   // spawnEnemy가 만든 상자 몸은 치우고 용의 몸을 붙입니다
   e.group.remove(e.body);
   e.body.geometry.dispose();
