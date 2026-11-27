@@ -1408,7 +1408,7 @@ async function main() {
     b = await bossInfo();
     check("브레스: 예고를 시작할 때 방향이 고정되어, 옆으로 비키면 맞지 않음", b.hits === hits0, { hits: b.hits - hits0 });
 
-    // 백스텝 → 브레스(가까이 2.5칸): 플레이어 반대쪽으로 약 3칸을 0.25초에 물러난 뒤(그동안 예고 없음, 판정 없음) 물러난 자리에서 예고
+    // 백스텝 → 브레스(가까이 2.5칸): 플레이어 반대쪽으로 2칸(backstep.dist)을 0.25초에 물러난 뒤(그동안 예고 없음, 판정 없음) 물러난 자리에서 예고
     await bossSetup(2.5);
     hits0 = (await bossInfo()).hits;
     const z0 = (await bossInfo()).z;
@@ -1423,8 +1423,8 @@ async function main() {
     const backIn = tr.find(function (x) { return x.state === "backstep"; });
     const backOut = tr.find(function (x) { return x.state === "windup"; });
     const backHit = backOut ? backOut.hits - hits0 : -1;
-    check("가까울 때 브레스: 백스텝(약 3칸, 0.25초, 플레이어 쪽을 봄) → 예고(백스텝이 끝난 뒤) → 불길", backIn && backOut && backIn.attack === "breath" && !backIn.marks && backOut.marks &&
-      Math.abs((z0 - backOut.z) - 3) < 0.35 && backOut.t - backIn.t > 0.2 && backOut.t - backIn.t < 0.4 && backHit === 0,
+    check("가까울 때 브레스: 백스텝(2칸, 0.25초, 플레이어 쪽을 봄) → 예고(백스텝이 끝난 뒤) → 불길", backIn && backOut && backIn.attack === "breath" && !backIn.marks && backOut.marks &&
+      Math.abs((z0 - backOut.z) - 2) < 0.3 && backOut.t - backIn.t > 0.2 && backOut.t - backIn.t < 0.4 && backHit === 0,
       { states: states(tr), moved: backOut && z0 - backOut.z, time: backOut && backIn && backOut.t - backIn.t, hits: backHit, marksDuringBack: backIn && backIn.marks });
     await waitBoss(function (x) { return x.state === "recover"; }, 2500);
     // 백스텝 중에는 판정이 없음(겹쳐 있어도 맞지 않음), 무적이 아님(때릴 수 있음)
@@ -1446,7 +1446,7 @@ async function main() {
     check("백스텝 중에는 판정 없음(몸에 붙어 있어도 맞지 않음), 무적이 아님(맞으면 체력이 깎임)", backTouch.damage > 0 && backTouch.hits === 0, backTouch);
     await bossSetup(6);
     await waitBoss(function (x) { return x.state === "chase"; }, 200);
-    // 벽을 등졌을 때: 뒤에 0.5칸뿐이면 백스텝 없이 바로 예고 / 2칸이면 2칸만 물러남(벽을 뚫지 않음)
+    // 벽을 등졌을 때: 뒤에 0.5칸뿐이면 백스텝 없이 바로 예고 / 1.5칸이면 1.5칸만 물러남(벽을 뚫지 않음. 백스텝은 2칸)
     const wallBack = async function (room) {
       await page.evaluate(async function (room) {
         const { enemies, game } = await import("/src/state.js");
@@ -1469,9 +1469,9 @@ async function main() {
       return { states: states(t), moved: w ? zStart - w.z : null };
     };
     const wall05 = await wallBack(0.5);
-    const wall2 = await wallBack(2);
-    check("벽을 등졌을 때: 뒤가 1칸보다 짧으면 백스텝 없이 바로 예고, 2칸이면 벽까지(2칸)만 물러남", wall05.states.indexOf("backstep") === -1 && Math.abs(wall05.moved) < 0.05 &&
-      wall2.states.indexOf("backstep") !== -1 && Math.abs(wall2.moved - 2) < 0.15, { wall05: wall05, wall2: wall2 });
+    const wall2 = await wallBack(1.5);
+    check("벽을 등졌을 때: 뒤가 1칸보다 짧으면 백스텝 없이 바로 예고, 1.5칸이면 벽까지(1.5칸)만 물러남", wall05.states.indexOf("backstep") === -1 && Math.abs(wall05.moved) < 0.05 &&
+      wall2.states.indexOf("backstep") !== -1 && Math.abs(wall2.moved - 1.5) < 0.15, { wall05: wall05, wall15: wall2 });
 
     // 돌진(1페이즈): 9칸보다 멀 때. 1번. 앞에 백스텝 없음
     await bossSetup(12);
@@ -1611,7 +1611,7 @@ async function main() {
     await shoot("boss_sweep_backstep");
     b = await bossInfo();
     await pause(false);
-    check("2페이즈 휘쓸기 브레스도 가까우면 백스텝 → 휘쓸기 예고", states(tr).indexOf("backstep") !== -1 && b.marks.sweep && b.sweeping && Math.abs(zs - b.z - 3) < 0.35, { states: states(tr), moved: zs - b.z });
+    check("2페이즈 휘쓸기 브레스도 가까우면 백스텝 → 휘쓸기 예고", states(tr).indexOf("backstep") !== -1 && b.marks.sweep && b.sweeping && Math.abs(zs - b.z - 2) < 0.3, { states: states(tr), moved: zs - b.z });
     await waitBoss(function (x) { return x.state === "recover"; }, 3000);
 
     // 2페이즈 돌진: 한 번만(연속 없음)
