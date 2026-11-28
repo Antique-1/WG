@@ -7,6 +7,7 @@ import { addOutline } from "./outline.js";
 import { game, room, enemies } from "./state.js";
 import { collide, makeLabel } from "./room.js";
 import { player, hitPlayer } from "./player.js";
+import { getStat } from "./perk.js";
 import { cellAt, pickCells, warnCells, erodeCells, releaseOwner, clearErosion } from "./erosion.js";
 
 // ─────────────────────────────────────────────
@@ -299,7 +300,9 @@ export function spawnEnemy(kind, options = {}) {
   else pickSpawnPosition(group.position, radius);
 
   scene.add(group);
-  const hp = options.hp || Math.round(cfg.baseHp * type.hpMult);
+  // 체력: 기본값 × 종류의 배수. 유물 "굶주린 탑"(mobHp. %)이 있으면 탑의 몹과 엘리트가 그만큼 더 단단합니다.
+  // 용과 허수아비는 체력을 직접 받으므로(options.hp) 이 유물과 관계없습니다
+  const hp = options.hp || Math.round(cfg.baseHp * type.hpMult * (1 + getStat("mobHp") / 100));
   const opening = cfg.openingDelay;
   const enemy = {
     kind: kind,      // "melee", "lunger", "shooter", "eroder", "elite", "boss"

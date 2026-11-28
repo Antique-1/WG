@@ -738,29 +738,67 @@ export const CONFIG = {
   //     swap     교체: 가진 퍼크 하나를 버리고 같은 계열의 다른 퍼크 3택을 받습니다(그 퍼크 자신은 나오지 않습니다)
   //     reroll   리롤: 정비소에서 뜬 3택(뽑기, 교체)의 3장을 다시 뽑습니다. 횟수 제한 없음. **등반 중의 3택에는 리롤이 없습니다**
   //     discard  버리기: 무료
-  //   유물의 값은 유물마다 아래 relics.list의 price에 있습니다(20 ~ 40초)
+  //   유물의 값은 유물마다 아래 relics.list의 price에 있습니다(정비소 묶음만)
+  //   유물 "단골손님"이 있으면 위의 값과 유물의 값이 전부 20% 내려갑니다(초 단위로 올림. perk.js의 workshopPrice). "무료 재추첨"은 리롤 처음 3번이 무료
   workshop: {
     prices: { draw: 15, upgrade: 10, swap: 5, reroll: 3, discard: 0 },
-    relicSlots: 3,             // 상점에 진열하는 유물의 수. 정비소에 들어올 때 가지지 않은 것 가운데 무작위로 뽑고, 산 칸은 비웁니다(다시 뽑는 기능은 없습니다)
+    relicSlots: 2,             // 유물 상인의 진열 칸 수 = 정비소 유물의 수(디렉터, 2026-11-29. D-3단계: 가지지 않은 정비소 유물을 전부 진열합니다. 그전에는 무작위 3개). 산 칸은 비웁니다
   },
 
-  // 유물(디렉터, 2026-11-27. B-2단계): 패시브 장비. 칸 제한이 없고 같은 유물은 하나만 가집니다.
-  //   얻는 곳: 엘리트(rooms.eliteRelicChance), 침식 제단(altar.outcomes의 relic), 정비소의 상점(시간으로 삽니다. price)
-  //   효과는 퍼크와 같은 "조건(when) × 효과(stat)" 부품이고 같은 계산(perk.js의 getStat)에 더해집니다. 탑과 보스전 모두에서 발동합니다.
-  //   **시간을 늘리거나 되돌려 주는 유물은 만들지 않습니다.**
-  //   list의 한 줄: id, name, text 효과문(퍼크와 같은 문법: 조건으로 시작해 수치로 끝나는 한 문장. [키워드], <수치>), price 상점의 값(초),
-  //                 when 조건, stat 수치의 이름, value 그 수치
-  //     유물만 쓰는 조건: "fullHp" 맞는 적의 체력이 가득일 때(한 대의 피해처럼 적마다 따지는 수치에만 듣습니다)
-  //     유물만 쓰는 수치: knockback 넉백 증가(%) / invulnTime 피격 뒤 무적 시간 증가(초) / rollDist 구르기 거리 증가(%)
-  //   **지금의 넷은 틀을 시험하려고 Claude가 정한 임시 유물입니다(이름 끝의 "(임시)"). 진짜 목록은 D단계에서 디렉터가 정합니다.**
-  //   퍼크의 계열(연타, 강타, 회피, 집념)에 없는 효과로, 눈에 바로 띄는 단순한 것으로 골랐습니다
+  // 유물(디렉터, 2026-11-27의 틀 → 2026-11-29. D-3단계의 진짜 목록): **판의 규칙을 바꾸는 것**입니다(퍼크 = 어떻게 싸우나 / 유물 = 판의 규칙).
+  //   패시브이고 칸 제한이 없으며 같은 유물은 하나만 가집니다. 등급은 없습니다. **값은 전부 임시값입니다(밸런스 단계).**
+  //   **시간을 늘리거나 되돌려 주는 유물은 만들지 않습니다**(금고 열쇠는 시계를 느리게 할 뿐이고, 비늘 조각은 막을 뿐입니다).
+  //   묶음 셋(얻는 곳. 한 줄의 group. 둘에 다 들어 있는 유물도 있습니다: 행운의 주사위, 금고 열쇠)
+  //     start  시작 유물: 시작 로비의 유물 진열대에서 하나를 무료로 고릅니다(고르지 않아도 됩니다. 대문에 들어가기 전까지 바꿀 수 있습니다).
+  //            고른 유물은 가진 유물이라 그 판의 드랍에서 빠집니다
+  //     climb  등반 중: 엘리트(rooms.eliteRelicChance)와 침식 제단(altar.outcomes의 relic)이 가지지 않은 것 가운데 하나를 줍니다
+  //     shop   정비소: 유물 상인이 시간으로 팝니다(price. 가지지 않은 것을 전부 진열)
+  //   list의 한 줄: id, name, group 묶음들, text 효과문(퍼크와 같은 문법: [키워드], <수치>), price 정비소의 값(초. shop 묶음만), 그리고 효과:
+  //     stats        { 수치 이름: 값 }. 가지고 있는 동안 언제나 더해집니다. 퍼크와 같은 계산(perk.js의 getStat)으로 읽습니다. 같은 수치는 더합니다(갈증 + 굶주린 탑 = +130%)
+  //                    xpGain 경험치 증가(%) / mobHp 탑의 몹 체력 증가(%. 엘리트 포함. 용과 허수아비는 아님) / hitLoss 피격으로 잃는 시간 증가(%)
+  //                    erosionCut 침식된 칸에서 잃는 시간 감소(%) / priceCut 정비소의 모든 값 감소(%. 초 단위로 올림) / freeRerolls 정비소의 무료 리롤 횟수
+  //                    chestClock 황금 상자가 서 있는 동안 시계가 느려지는 정도(%. 50 = 절반 속도) / chestUp 상자를 때릴 때 등급이 오를 확률 증가(%. 50 = 1.5배)
+  //                    bossBlocks 용의 피격을 막아 주는 횟수
+  //     rarityShift  3택의 등급 가중치에 더하는 값 [일반, 레어, 전설, 신화](기본값 base.rarities나 rooms.eliteRarities에 더합니다. 0 아래로는 내려가지 않습니다).
+  //     shiftAt      그것이 듣는 3택: "level" 레벨업 / "elite" 엘리트 / "shop" 정비소의 뽑기와 교체. 여러 유물의 것은 더합니다(주사위 + 연금술)
+  //     rareOnly     그 3택에서 일반 등급이 나오지 않습니다(레어 : 전설 : 신화의 비율은 그대로). 여러 유물이 같은 3택에 걸어도 한 번입니다
+  //     choices      { 3택의 종류: 카드 수 }(넓은 시야: 레벨업 3택이 4장)
+  //     familyWeight 3택에서 이미 가진 계열의 퍼크가 뽑힐 가중치의 배수
+  //     startPerk    시작 유물로 골랐을 때 일반 등급으로 가지고 시작하는 퍼크(레벨업으로 얻은 것과 똑같이 다룹니다: 등급 올리기, 버리기)
+  //     timeCut      시작 유물로 골랐을 때 전체 시간에서 빼는 초
+  //   (2026-11-29에 없앤 것: 틀을 시험하던 임시 유물 넷(무거운 추, 선제 일격, 두꺼운 가죽, 긴 구르기)과 그것만 쓰던 수치 knockback, invulnTime, rollDist, 조건 fullHp)
   relics: {
     list: [
-      { id: "heavyWeight", name: "무거운 추(임시)",   text: "넉백 <+80%>",                          price: 20, when: "always", stat: "knockback",  value: 80 },
-      { id: "firstBlood",  name: "선제 일격(임시)",   text: "체력이 가득한 적에게 피해 <+50%>",     price: 30, when: "fullHp", stat: "damage",     value: 50 },
-      { id: "thickHide",   name: "두꺼운 가죽(임시)", text: "[피격] 뒤 무적 시간 <+1초>",           price: 30, when: "always", stat: "invulnTime", value: 1 },
-      { id: "longRoll",    name: "긴 구르기(임시)",   text: "[구르기] 거리 <+40%>",                 price: 40, when: "always", stat: "rollDist",   value: 40 },
+      // ── 시작 유물 ──
+      { id: "bladeOath",   name: "칼날의 서약",    group: ["start"], text: "[마법 칼날]을 <일반> 등급으로 가지고 시작", startPerk: "magicBlade" },
+      { id: "shadowOath",  name: "그림자의 서약",  group: ["start"], text: "[그림자 펫]을 <일반> 등급으로 가지고 시작", startPerk: "shadowPet" },
+      { id: "shortGlass",  name: "짧은 모래시계",  group: ["start"], text: "전체 시간 <-60초>, 레벨업 3택이 전부 <레어 이상>", timeCut: 60, rareOnly: ["level"] },
+      { id: "hungryTower", name: "굶주린 탑",      group: ["start"], text: "탑의 몹 체력 <+50%>, 경험치 <2배>", stats: { mobHp: 50, xpGain: 100 } },
+      // ── 시작 유물로도 고를 수 있고 등반 중에도 나오는 것 ──
+      { id: "luckyDice",   name: "행운의 주사위",  group: ["start", "climb"], text: "모든 3택의 등급 확률: 일반 <-20>, 레어 <+10>, 전설 <+7>, 신화 <+3>",
+        rarityShift: [-20, 10, 7, 3], shiftAt: ["level", "elite", "shop"] },
+      { id: "vaultKey",    name: "금고 열쇠",      group: ["start", "climb"], text: "황금 상자가 열릴 때까지 시계가 <절반 속도>, 때릴 때 등급이 오를 확률 <1.5배>",
+        stats: { chestClock: 50, chestUp: 50 } },
+      // ── 등반 중 ──
+      { id: "wideView",    name: "넓은 시야",      group: ["climb"], text: "레벨업 3택의 카드가 <4장>", choices: { level: 4 } },
+      { id: "thirst",      name: "갈증",           group: ["climb"], text: "경험치 <+30%>", stats: { xpGain: 30 } },
+      { id: "oneWay",      name: "한 방향",        group: ["climb"], text: "3택에서 이미 가진 계열의 퍼크가 나올 가중치 <2배>", familyWeight: 2 },
+      { id: "glassCannon", name: "유리 대포",      group: ["climb"], text: "[피격]으로 잃는 시간 <+50%>, 레벨업·엘리트 3택이 전부 <레어 이상>",
+        stats: { hitLoss: 50 }, rareOnly: ["level", "elite"] },
+      { id: "regular",     name: "단골손님",       group: ["climb"], text: "정비소의 모든 값 <-20%>(초 단위로 올림)", stats: { priceCut: 20 } },
+      { id: "freeReroll",  name: "무료 재추첨",    group: ["climb"], text: "정비소의 리롤 처음 <3번> 무료", stats: { freeRerolls: 3 } },
+      { id: "alchemy",     name: "연금술",         group: ["climb"], text: "정비소의 3택(뽑기·교체)의 등급 확률: 일반 <-20>, 레어 <+10>, 전설 <+7>, 신화 <+3>",
+        rarityShift: [-20, 10, 7, 3], shiftAt: ["shop"] },
+      // ── 정비소 ──
+      { id: "dragonScale", name: "용의 비늘 조각", group: ["shop"], price: 30, text: "용에게 처음 맞는 <3번>은 시간을 잃지 않음", stats: { bossBlocks: 3 } },
+      { id: "erosionWard", name: "침식 내성",      group: ["shop"], price: 25, text: "침식된 바닥 칸에서 잃는 시간 <-50%>", stats: { erosionCut: 50 } },
     ],
+    // 묶음의 이름(상점 데이터 시트, 개발자 모드, 결과 화면)
+    groups: { start: "시작", climb: "등반 중", shop: "정비소" },
+    // 얻은 곳의 이름(결과 화면과 기록. perk.js의 takeRelic이 game.relicFrom에 적는 값)
+    sources: { start: "시작", elite: "엘리트", altar: "제단", shop: "정비소", dev: "개발자 모드" },
+    // 용의 비늘 조각이 막았을 때 캐릭터 둘레에 퍼지는 고리(플레이어 편 색. allyfx.js의 ringFx): 반지름(칸)과 시간(초)
+    scaleFlash: { radius: 1.3, life: 0.35 },
     // 바닥에 떨어진 유물(엘리트). 임시 도형: 금색 상자가 제자리에서 돕니다. 구슬처럼 빨려 오지 않고, 다가가면 얻습니다
     drop: {
       size: 0.55,              // 상자의 한 변(칸)
@@ -1162,6 +1200,9 @@ export const CONFIG = {
       // 유물 상인(디렉터, 2026-11-27: 상점을 둘로 나눕니다. 퍼크 상인 = 퍼크 뽑기와 가진 퍼크 관리 / 유물 상인 = 유물). 정비소에만 있습니다.
       // 자리는 임시입니다: 퍼크 상인의 왼쪽 옆(가운데 세로 통로를 비워 두는 규칙을 지키고, 허수아비 쪽은 휘두를 자리를 남깁니다)
       relicMerchant: { name: "유물 상인", x: -12.4, z: -6, w: 2.6, d: 1.5, h: 0.75 },
+      // 유물 진열대(디렉터, 2026-11-29. D-3단계): 시작 로비에만 있습니다. 자리는 퍼크 상인의 자리(시작 로비에서는 상인이 없어 비어 있습니다).
+      // E로 시작 유물의 목록 창을 엽니다(shop.js의 openStartRelics). 겉모습은 임시 도형: 낮은 진열대 위에 받침과 물건(시작 유물마다 하나)
+      relicStand: { name: "유물 진열대", x: -8, z: -6, w: 3.4, d: 1.5, h: 0.75 },
       // 위 줄 오른쪽은 허수아비입니다(아래 dummy). 그 자리에 있던 환전소는 없앴습니다(디렉터, 2026-11-22: 재화는 로비에 들어설 때 자동으로 돈이 됩니다).
       // 없앤 환전소의 값: { name: "환전소", w: 3.0, d: 1.3, h: 1.0 }, 빛은 art.lights의 exchange { power: 1.0, range: 2.4 }
     },
@@ -1252,6 +1293,7 @@ export const CONFIG = {
         // (환전소의 그릇 { power: 1.0, range: 2.4 }은 환전소와 같이 없앴습니다)
         merchant: { power: 0.6, range: 2.2 },   // 상인의 등 하나마다(둘). 겹쳐서 가장 밝은 곳 2
         rack: { power: 0.3, range: 1.6 },       // 캐릭터 거치대(판 시작 전에만. 지금 캐릭터의 칸)
+        stand: { power: 0.5, range: 2.0 },      // 유물 진열대의 등 하나마다(둘. 시작 로비에만)
       },
       // 캐릭터 거치대의 무기(칸마다 하나. 차례는 CONFIG.characters의 차례). 치수는 칸: [가로, 세로]
       weapons: {

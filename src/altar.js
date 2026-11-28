@@ -11,7 +11,7 @@ import { availableRelics, randomRelic, takeRelic, plainEffect } from "./perk.js"
 //                  (디렉터, 2026-11-27. B-1단계: 그전의 재화 결과를 같은 확률, 같은 배수의 경험치로 바꿨습니다)
 //   이동 속도(speed), 무적(invuln)  정해진 시간 동안의 버프. game.buffs에 남은 시간을 적습니다(시간을 줄이는 것은 player.js, 효과는 progress.js와 player.js).
 //                  탑 안에서만 가고 탑을 나가면 사라집니다. 같은 버프를 다시 받으면 남은 시간을 새 시간으로 바꿉니다
-//   유물(relic)    가지지 않은 유물 하나(디렉터, 2026-11-27. B-2단계. 10%). 바로 얻고 HUD의 유물 줄로 날아갑니다.
+//   유물(relic)    등반 중 묶음에서 가지지 않은 유물 하나(디렉터, 2026-11-27. B-2단계. 10%. 묶음은 2026-11-29). 바로 얻고 HUD의 유물 줄로 날아갑니다.
 //                  유물을 전부 가졌으면 이 결과는 뽑히지 않고 확률표에서도 빠집니다(남은 결과끼리 비율대로 나눕니다)
 // 바칠지 말지는 플레이어가 고릅니다. 한 방에서 한 번만 바칠 수 있습니다.
 // 창이 열려 있는 동안에는 game.paused가 true라서 게임과 타이머가 멈춥니다.
@@ -29,7 +29,7 @@ function canOffer() {
 
 // 지금 뽑힐 수 있는 결과들: 확률이 0보다 크고, 유물 결과는 가지지 않은 유물이 남아 있을 때만
 function liveOutcomes() {
-  const relicLeft = availableRelics().length > 0;
+  const relicLeft = availableRelics("climb").length > 0;   // 제단이 주는 것은 등반 중 묶음의 유물입니다
   return CONFIG.altar.outcomes.filter(function (o) { return o.chance > 0 && (o.kind !== "relic" || relicLeft); });
 }
 
@@ -74,7 +74,7 @@ function offer() {
     lastResult = outcome.mult + "배! 경험치 +" + value;
   } else if (outcome.kind === "relic") {
     const relic = randomRelic();
-    if (relic && takeRelic(relic.id, { x: 0, y: 1, z: 0 })) lastResult = "유물! " + relic.name + " — " + plainEffect(relic.text);
+    if (relic && takeRelic(relic.id, { x: 0, y: 1, z: 0 }, "altar")) lastResult = "유물! " + relic.name + " — " + plainEffect(relic.text);
   }
   // (효과음 자리) 제단에 바쳤을 때. 경험치는 배수가 클수록 크게, 버프는 다른 소리
   render();

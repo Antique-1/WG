@@ -26,7 +26,7 @@ import { updateEnemies, cycleDangerTier, getDangerTier } from "./enemy.js";
 import { updateDrops } from "./drop.js";
 import { updateErosion } from "./erosion.js";
 import { updateBoss } from "./boss.js";
-import { updateChest } from "./chest.js";
+import { updateChest, chestClockRate } from "./chest.js";
 import { attack, resolveDodgeAreas, updateAreaFx } from "./combat.js";
 import { updateMagic } from "./magic.js";
 import { updatePets } from "./pet.js";
@@ -164,6 +164,7 @@ function frame() {
     updateRun();
     // 방의 할 일을 끝내고 구슬이 들어오기를 기다리는 동안(game.settling)에는 시계를 멈춥니다: 구슬이 들어오는 연출 때문에 시간을 잃지 않게(floor.js)
     if (!game.settling) {
+      game.clockRate = chestClockRate();   // 금고 열쇠: 황금 상자가 서 있는 동안 절반 속도(보통은 1)
       updateTimer(dt);
       tickRunLog(dt);   // 확인용 판 기록의 시간
     }

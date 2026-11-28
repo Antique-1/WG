@@ -42,19 +42,19 @@ export function getAttackArc() {
 }
 
 // 때렸을 때 적을 밀어내는 세기 (캐릭터마다 다름. 큰 적이 덜 밀리는 것은 combat.js에서 곱합니다)
-// 유물의 "넉백 증가"(knockback. %)가 있으면 그만큼 더 밀어냅니다(2026-11-27. 퍼크에는 이 수치가 없습니다)
+// (이 값과 아래 둘을 바꾸던 임시 유물 "무거운 추", "긴 구르기", "두꺼운 가죽"은 2026-11-29에 없앴습니다. 지금은 기본값 그대로입니다)
 export function getKnockback() {
-  return getCharacter().knockback * (1 + getStat("knockback") / 100);
+  return getCharacter().knockback;
 }
 
-// 구르기의 이동 속도(= 거리. 구르는 시간은 그대로입니다). 유물의 "구르기 거리 증가"(rollDist. %)가 있으면 그만큼 빠릅니다
+// 구르기의 이동 속도(= 거리. 구르는 시간은 그대로입니다)
 export function getRollSpeed() {
-  return CONFIG.player.rollSpeed * (1 + getStat("rollDist") / 100);
+  return CONFIG.player.rollSpeed;
 }
 
-// 맞은 뒤의 무적 시간(초). 유물의 "피격 뒤 무적 시간 증가"(invulnTime. 초)를 더합니다
+// 맞은 뒤의 무적 시간(초)
 export function getInvulnTime() {
-  return CONFIG.player.invulnTime + getStat("invulnTime");
+  return CONFIG.player.invulnTime;
 }
 
 // 치명타가 났을 때 피해가 몇 배가 되는지. 강타 세트 1단계가 열리면 더 커집니다
@@ -97,7 +97,13 @@ export function getChestHits() {
 //   position  얻은 자리(세계 좌표 { x, y, z }). 경험치 막대로 날아가는 연출의 출발점입니다
 // 레벨이 올라도 여기서는 아무 일도 일어나지 않습니다: 방을 끝냈을 때 floor.js가 game.level - game.levelPaid만큼 퍼크 3택을 띄웁니다.
 // 연출은 여기서 만들지 않고 "주웠다"는 알림만 game.xpPickups에 적어 둡니다. 그리는 것은 xpbar.js가 합니다(로직과 연출을 나눔)
+//
+// 유물의 경험치 증가(xpGain. 갈증 +30%, 굶주린 탑 +100%. 둘 다 있으면 합)가 있으면 여기서 곱합니다: 구슬, 황금 상자, 침식 제단의 경험치가 전부 이 함수를 지납니다.
+// 경험치는 언제나 정수입니다: 곱하고 남은 소수는 game.xpCarry에 모아 다음 구슬에 얹습니다(작은 구슬 1 × 1.3 = 1, 1, 1, 2, …)
 export function addXp(value, kind, position) {
+  const boosted = value * (1 + getStat("xpGain") / 100) + game.xpCarry;
+  value = Math.floor(boosted + 1e-9);
+  game.xpCarry = boosted - value;
   game.xpTotal += value;
   game.xp += value;
   while (game.xp >= xpToNext(game.level)) {

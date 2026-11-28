@@ -76,6 +76,11 @@
 #store .stRelicText .num { color: var(--ui-ink); font-weight: 800; }
 #store .stRelicText .kw { font-weight: 800; border-bottom: 0.1vh dotted var(--ui-dim); }
 #store .stMine { margin-top: auto; }
+/* 시작 유물 고르기(시작 로비. 2026-11-29): 같은 칸을 3칸씩 두 줄로. 고른 칸은 색을 바꾸지 않고 슬롯의 선만 밝게(.is-glow), 이름 옆에 "고름" 꼬리표 */
+#store.start .stRelics { flex: 0 0 136vh; }
+#store .stStartGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.4vh 2vh; }
+#store .stStartGrid .stRelic:nth-child(3n) { padding-right: 0; border-right: 0; }
+#store .stStartGrid .stRelic b .uk-tag { font-size: 1.2vh; font-weight: 700; vertical-align: middle; margin-left: 0.6vh; }
 
 #store .stSummary { width: 150vh; max-width: 100%; text-align: center; }
 #store .stClose { min-width: 18vh; }

@@ -281,6 +281,8 @@ function showOutcome(win) {
     elitePicks: game.elitePicks,                // 그 가운데 엘리트 3택
     shopPicks: game.shopPicks,                  // 그 가운데 정비소의 상점(뽑기와 교체)
     relics: Object.keys(game.relics),           // 가진 유물의 id들(얻은 차례)
+    startRelic: game.startRelic,                // 시작 로비에서 고른 시작 유물(고르지 않았으면 null. 2026-11-29. D-3단계)
+    relicFrom: Object.keys(game.relics).reduce(function (map, id) { if (game.relicFrom[id]) map[id] = game.relicFrom[id]; return map; }, {}),   // 가진 유물마다 얻은 곳: start 시작 / elite 엘리트 / altar 제단 / shop 정비소 / dev 개발자 모드
     spent: Object.assign({}, game.spent),       // 정비소에서 쓴 시간(초): draw 뽑기 / upgrade 등급 올리기 / swap 교체 / reroll 리롤 / relic 유물
     bossStartTime: game.bossStartTime,          // 보스전을 시작할 때의 시간(초). 보스 방에 가지 못했으면 null
     damage: getDamage(),

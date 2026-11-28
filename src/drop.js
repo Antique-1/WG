@@ -115,7 +115,7 @@ export function spawnXp(position, total) {
 }
 
 // 엘리트가 죽었을 때: CONFIG.rooms.eliteRelicChance의 확률로 유물 하나를 position 자리에 떨어뜨립니다.
-// 가지지 않은 것(과 지금 바닥에 떨어져 있지 않은 것) 가운데 무작위입니다. 떨어뜨렸으면 그 유물의 id, 아니면 null.
+// 등반 중 묶음에서 가지지 않은 것(과 지금 바닥에 떨어져 있지 않은 것) 가운데 무작위입니다(perk.js의 randomRelic). 떨어뜨렸으면 그 유물의 id, 아니면 null.
 // forceId를 주면 확률을 굴리지 않고 그 유물을 떨어뜨립니다(확인 도구용)
 export function spawnRelicDrop(position, forceId) {
   let id = forceId || null;
@@ -139,7 +139,7 @@ export function spawnRelicDrop(position, forceId) {
 // 바닥의 유물 하나를 얻습니다
 function collectRelic(piece) {
   const relic = relicById(piece.id);
-  if (takeRelic(piece.id, piece.mesh.position) && relic) showToast("유물 획득: " + relic.name);
+  if (takeRelic(piece.id, piece.mesh.position, "elite") && relic) showToast("유물 획득: " + relic.name);
   // (효과음 자리) 유물을 얻었을 때
   scene.remove(piece.mesh);
   relicPieces.splice(relicPieces.indexOf(piece), 1);

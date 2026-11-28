@@ -63,6 +63,9 @@ async function main() {
     // 그래서 처음부터 꺼 두고, 펫을 확인하는 구간에서만 켭니다
     const petsOn = function (on) { return page.evaluate(async function (on) { const { debugPetsOff } = await import("/src/pet.js"); debugPetsOff(!on); }, on); };
     await petsOn(false);
+    // 엘리트의 유물 드랍(10%)도 꺼 둡니다(D-3단계. 2026-11-29): 유물이 판의 규칙을 바꾸므로(경험치 +30%, 3택이 4장, 피격 +50% …)
+    // 우연히 떨어지면 뒤의 확인의 숫자가 달라집니다. 드랍을 확인하는 구간에서만 확률을 올리고, 진짜 값은 window.__realRelicChance에 적어 둡니다
+    await page.evaluate(async function () { const { CONFIG } = await import("/src/config.js"); window.__realRelicChance = CONFIG.rooms.eliteRelicChance; CONFIG.rooms.eliteRelicChance = 0; });
     // 게임 상태를 읽습니다
     const state = function () {
       return page.evaluate(async function () {
@@ -82,7 +85,7 @@ async function main() {
           perks: Object.keys(game.perks).length, perkPicks: game.perkPicks, levelPicks: game.levelPicks, elitePicks: game.elitePicks, shopPicks: game.shopPicks,
           gateUnsealed: game.gateUnsealed,
           labels: lobbyLabels(),
-          relics: Object.keys(game.relics), spent: Object.assign({}, game.spent), shopRelics: game.shopRelics ? game.shopRelics.slice() : null, bossStartTime: game.bossStartTime,
+          relics: Object.keys(game.relics), startRelic: game.startRelic, relicFrom: Object.assign({}, game.relicFrom), startMarks: document.querySelectorAll("#relicBar .relicSlot.start").length, spent: Object.assign({}, game.spent), shopRelics: game.shopRelics ? game.shopRelics.slice() : null, bossStartTime: game.bossStartTime,
           store: document.getElementById("store").classList.contains("show"), storeText: document.getElementById("store").textContent,
           storeHeads: Array.from(document.querySelectorAll("#store h2")).map(function (el) { return el.textContent; }),
           storePerks: Array.from(document.querySelectorAll("#store .stPerk")).map(function (el) { return el.dataset.id + ":" + el.dataset.index; }),
@@ -233,10 +236,104 @@ async function main() {
     check("캐릭터 넷이 조건 없이 전부 열려 있음", Object.keys(unlocked).length === 4 && Object.values(unlocked).every(function (v) { return v === true; }), unlocked);
     await shoot("start_lobby");
 
-    await standAt(spots.merchant.x, spots.merchant.z);
-    await pressE();
+    // 유물 진열대(D-3단계. 2026-11-29): 퍼크 상인의 자리에 서 있고 E로 시작 유물을 고릅니다
+    console.log("1-2) 시작 유물");
+    const startList = cfg.relics.filter(function (r) { return r.group.indexOf("start") !== -1; });
+    const startIndex = function (id) { return startList.findIndex(function (r) { return r.id === id; }); };
+    const startInfo = function () {
+      return page.evaluate(async function () {
+        const { game } = await import("/src/state.js");
+        const perk = await import("/src/perk.js");
+        return {
+          names: Array.from(document.querySelectorAll("#store .stRelic .stRelicText > b")).map(function (el) { return el.childNodes[0].textContent.trim(); }),
+          buttons: Array.from(document.querySelectorAll("#store .stRelic button")).map(function (el) { return el.textContent; }),
+          perks: JSON.stringify(game.perks), timeMax: game.timeMax,
+          climbLeft: perk.availableRelics("climb").map(function (r) { return r.id; }),
+          level: perk.rarityWeights("level").join(),
+          bladeBlock: game.perks.magicBlade ? perk.upgradeBlock("magicBlade", 0) : null,
+        };
+      });
+    };
+    await standAt(spots.relicStand.x, spots.relicStand.z);
+    await page.waitForTimeout(400);
     s = await state();
-    check("시작 로비: 상인 자리에서 E를 눌러도 아무 창도 열리지 않음", !s.shop && !s.paused, { shop: s.shop });
+    check("시작 로비: 퍼크 상인의 자리에 유물 진열대(꼬리표에 '고르지 않음'), 상인은 없음", s.labels.indexOf("[E] 유물 진열대 · 고르지 않음") !== -1 && !s.labels.some(function (l) { return l.indexOf("상인") !== -1; }), s.labels);
+    await shoot("start_relic_stand");
+    await pressE();
+    await page.waitForTimeout(400);
+    s = await state();
+    let si = await startInfo();
+    check("유물 진열대에서 E: 시작 유물의 목록 창(시작 묶음 " + startList.length + "개, 전부 '고르기'), 캐릭터가 멈춤",
+      s.store && s.paused && s.storeText.indexOf("유물 진열대") === 0 && startList.length === 6 && si.names.join() === startList.map(function (r) { return r.name; }).join() &&
+      si.buttons.every(function (b) { return b === "고르기"; }) && s.storeText.indexOf("고른 시작 유물이 없습니다") !== -1, { names: si.names, buttons: si.buttons });
+    // 짧은 모래시계: 전체 시간 -60초
+    await page.locator("#stStart" + startIndex("shortGlass")).click();
+    await page.waitForTimeout(1900);   // 아이콘이 유물 줄로 날아와 켜질 때까지
+    s = await state();
+    si = await startInfo();
+    check("짧은 모래시계를 고르면 바로 가짐: 전체 시간 " + (cfg.totalTime - 60) + "초, 유물 줄에 들어오고 시작 유물의 표시가 붙음",
+      s.startRelic === "shortGlass" && s.relics.join() === "shortGlass" && s.relicFrom.shortGlass === "start" && Math.round(s.time) === cfg.totalTime - 60 && si.timeMax === cfg.totalTime - 60 &&
+      s.relicBar && s.relicSlots === 1 && s.startMarks === 1 && s.storeText.indexOf("고른 시작 유물: 짧은 모래시계 · 이 판의 시간 " + (cfg.totalTime - 60) + "초") !== -1 && si.buttons[startIndex("shortGlass")] === "내려놓기",
+      { start: s.startRelic, time: s.time, slots: s.relicSlots, marks: s.startMarks, buttons: si.buttons });
+    check("짧은 모래시계: 레벨업 3택이 전부 레어 이상(일반의 가중치 0, 나머지의 비율은 그대로)", si.level === "0,29,9,2", si.level);
+    await shoot("start_relic_window");
+    // 그림자의 서약으로 바꿈: 그전 것의 효과는 걷힘
+    await page.locator("#stStart" + startIndex("shadowOath")).click();
+    await page.waitForTimeout(1900);
+    s = await state();
+    si = await startInfo();
+    check("다른 유물을 누르면 바뀜(그림자의 서약): 시간은 " + cfg.totalTime + "초로 돌아오고 그림자 펫을 일반 등급으로 가짐. 고른 퍼크 수에는 세지 않음",
+      s.startRelic === "shadowOath" && s.relics.join() === "shadowOath" && Math.round(s.time) === cfg.totalTime && si.perks === JSON.stringify({ shadowPet: { rarity: 0, total: 50, picks: 1, each: [0] } }) &&
+      s.perkPicks === 0 && s.relicSlots === 1 && s.startMarks === 1, { start: s.startRelic, time: s.time, perks: si.perks, picks: s.perkPicks });
+    await page.locator("#stClose").click();
+    await petsOn(true);
+    await page.waitForTimeout(900);
+    s = await state();
+    const lobbyPets = await page.evaluate(async function () { const { petInfo } = await import("/src/pet.js"); return petInfo().length; });
+    check("창을 닫으면 다시 움직이고, 꼬리표에 고른 유물의 이름, 그림자 펫이 곁에 나타남", !s.store && !s.paused && s.labels.indexOf("[E] 유물 진열대 · 그림자의 서약") !== -1 && lobbyPets === 1 &&
+      s.goal === "로비 · 탑 1층부터 · " + cfg.totalTime + "초", { labels: s.labels, pets: lobbyPets, goal: s.goal });
+    // 화면은 진열대에서 조금 물러나서 찍습니다(펫이 캐릭터 뒤쪽에 서서 진열대에 가려집니다). 찍은 뒤 돌아와 다시 엽니다
+    await standAt(spots.relicStand.x + 1.2, spots.relicStand.z + 2.2);
+    await page.waitForTimeout(1200);
+    await shoot("start_relic_chosen");
+    await petsOn(false);
+    await standAt(spots.relicStand.x, spots.relicStand.z);
+    await page.waitForTimeout(300);
+    await pressE();
+    await page.waitForTimeout(400);
+    // 칼날의 서약: 마법 칼날. 레벨업으로 얻은 것과 같은 기록이라 등급을 올릴 수 있습니다
+    await page.locator("#stStart" + startIndex("bladeOath")).click();
+    await page.waitForTimeout(500);
+    s = await state();
+    si = await startInfo();
+    check("칼날의 서약으로 바꾸면 그림자 펫은 사라지고 마법 칼날(일반)을 가짐. 등급 올리기를 막는 것이 없음",
+      s.startRelic === "bladeOath" && si.perks === JSON.stringify({ magicBlade: { rarity: 0, total: 25, picks: 1, each: [0] } }) && si.bladeBlock === "", { perks: si.perks, block: si.bladeBlock });
+    // 행운의 주사위(시작과 등반 중 둘 다에 있는 유물): 시작 유물로 고르면 그 판의 드랍에서 빠집니다
+    await page.locator("#stStart" + startIndex("luckyDice")).click();
+    await page.waitForTimeout(500);
+    s = await state();
+    si = await startInfo();
+    const climbAll = cfg.relics.filter(function (r) { return r.group.indexOf("climb") !== -1; }).length;
+    const neverDice = await page.evaluate(async function () {
+      const { randomRelic } = await import("/src/perk.js");
+      for (let i = 0; i < 400; i++) if (randomRelic().id === "luckyDice") return false;
+      return true;
+    });
+    check("행운의 주사위를 시작 유물로 고르면 그 판의 드랍(등반 중 묶음 " + climbAll + "개)에서 빠짐. 퍼크는 없음",
+      s.startRelic === "luckyDice" && si.perks === "{}" && si.climbLeft.length === climbAll - 1 && si.climbLeft.indexOf("luckyDice") === -1 && neverDice, { left: si.climbLeft, never: neverDice });
+    check("행운의 주사위: 레벨업 3택의 등급 가중치 60 / 29 / 9 / 2 → 40 / 39 / 16 / 5", si.level === "40,39,16,5", si.level);
+    // 고른 것을 다시 누르면 내려놓습니다(고르지 않고 시작할 수 있습니다)
+    await page.locator("#stStart" + startIndex("luckyDice")).click();
+    await page.waitForTimeout(500);
+    s = await state();
+    si = await startInfo();
+    check("고른 유물을 다시 누르면 내려놓음: 시작 유물 없음, 유물 줄이 비고 시계는 " + cfg.totalTime + "초",
+      s.startRelic === null && s.relics.length === 0 && !s.relicBar && Math.round(s.time) === cfg.totalTime && si.perks === "{}" && si.level === "60,29,9,2" && si.buttons.every(function (b) { return b === "고르기"; }),
+      { start: s.startRelic, relics: s.relics, time: s.time });
+    await page.locator("#stClose").click();
+    await page.waitForTimeout(300);
+    s = await state();
+    check("고르지 않고 닫아도 됨(꼬리표는 다시 '고르지 않음')", !s.store && !s.paused && s.labels.indexOf("[E] 유물 진열대 · 고르지 않음") !== -1, s.labels);
 
     await standAt(spots.stairs.x, spots.stairs.z);
     await pressE();
@@ -263,6 +360,7 @@ async function main() {
     s = await state();
     check("대문으로 들어가면 탑 1층", s.phase === "farming" && s.floor === 1 && s.title.indexOf("탑 1층") === 0, { phase: s.phase, floor: s.floor, title: s.title });
     check("층수 배지는 'N / 20'", s.clockFloor === "1 / 20" && s.clock, s.clockFloor);
+    check("시작 유물을 고르지 않고 들어가도 됨(유물 없음, 시계는 " + cfg.totalTime + "초에서 시작)", s.startRelic === null && s.relics.length === 0 && s.time > cfg.totalTime - 5 && s.time <= cfg.totalTime, { start: s.startRelic, time: s.time });
     check("1층: 조작 안내와 퍼크 목록이 같이 보임", s.hints && s.perkList, { hints: s.hints, perkList: s.perkList });
     check("문 둘이 닫혀 있음", s.doors.length === 2 && s.doors.every(function (d) { return !d.open; }), s.doors);
     check("1 ~ 5층은 첫 바이옴(하늘색)", s.biome === "blue" && s.tier === 0, { biome: s.biome, tier: s.tier });
@@ -538,12 +636,14 @@ async function main() {
     await standAt(dropSpots[0].x, dropSpots[0].z);
     await page.waitForTimeout(1500);
     s = await state();
+    check("제단과 엘리트가 주는 유물은 등반 중 묶음의 것이고 얻은 곳이 남음(제단 / 엘리트)", s.relics.every(function (id) { return cfg.relics.find(function (r) { return r.id === id; }).group.indexOf("climb") !== -1; }) &&
+      s.relicFrom[s.relics[0]] === "altar" && s.relicFrom[dropSpots[0].id] === "elite" && s.startMarks === 0, { relics: s.relics, from: s.relicFrom });
     check("다가가면 자동으로 얻음(알림, 유물 줄 2칸)", s.relics.length === 2 && s.relics.indexOf(dropSpots[0].id) !== -1 && s.toast.indexOf("유물 획득: ") === 0 && s.relicSlots === 2, { relics: s.relics, toast: s.toast, slots: s.relicSlots });
     // 줍지 않고 방을 나가면 놓칩니다(디렉터, 2026-11-27): 유물 하나를 바닥에 놓고 다음 방으로 갑니다
     const leftBehind = await page.evaluate(async function () {
       const { spawnRelicDrop, relicsOnFloor } = await import("/src/drop.js");
       const { availableRelics } = await import("/src/perk.js");
-      const id = spawnRelicDrop({ x: 6, z: 6 }, availableRelics()[0].id);
+      const id = spawnRelicDrop({ x: 6, z: 6 }, availableRelics("climb")[0].id);
       return { id: id, onFloor: relicsOnFloor() };
     });
     await goRoom(8, "normal");
@@ -556,43 +656,178 @@ async function main() {
       { left: leftBehind, after: afterLeave });
     const chanceCheck = await page.evaluate(async function () {
       const { CONFIG } = await import("/src/config.js");
-      return { elite: CONFIG.rooms.eliteRelicChance, altar: CONFIG.altar.outcomes.filter(function (o) { return o.kind === "relic"; })[0].chance,
+      return { elite: window.__realRelicChance, altar: CONFIG.altar.outcomes.filter(function (o) { return o.kind === "relic"; })[0].chance,
         sum: CONFIG.altar.outcomes.reduce(function (t, o) { return t + o.chance; }, 0) };
     });
     check("유물의 확률: 엘리트 10%, 제단 10%(제단 결과의 합은 1)", chanceCheck.elite === 0.1 && chanceCheck.altar === 0.1 && Math.abs(chanceCheck.sum - 1) < 0.0001, chanceCheck);
 
-    // 유물의 효과는 퍼크와 같은 계산에 더해집니다(넷을 다 쥐고 수치를 확인한 뒤 원래대로 돌려놓습니다)
-    const relicEffects = await page.evaluate(async function () {
+    // 유물의 규칙(D-3단계. 2026-11-29): 유물을 쥐었다 놓으며 값을 확인한 뒤 유물이 없는 상태로 돌려놓습니다(뒤의 확인이 유물의 영향을 받지 않게)
+    const relicRules = await page.evaluate(async function () {
       const { CONFIG } = await import("/src/config.js");
-      const { game, enemies } = await import("/src/state.js");
-      const { getStat } = await import("/src/perk.js");
-      const { getKnockback, getRollSpeed, getInvulnTime, getCharacter } = await import("/src/progress.js");
-      const { startFloor } = await import("/src/floor.js");
-      game.floor = 8;
-      startFloor("normal");
-      const kept = game.relics;
+      const { game } = await import("/src/state.js");
+      const perk = await import("/src/perk.js");
+      const { addXp } = await import("/src/progress.js");
+      const { hitPlayer } = await import("/src/player.js");
+      const { spawnMob, spawnElite, removeEnemy } = await import("/src/enemy.js");
+      const kept = { perks: game.perks, xp: game.xp, xpTotal: game.xpTotal, level: game.level, time: game.time };
+      const own = function (ids) { game.relics = {}; for (const id of ids) game.relics[id] = true; };
+      const out = {};
+      // 1) 3택의 등급 가중치
+      const w = function (ids, kind) { own(ids); return perk.rarityWeights(kind).join(); };
+      out.w = {
+        base: w([], "level"), baseElite: w([], "elite"), baseShop: w([], "shop"),
+        dice: w(["luckyDice"], "level"), diceElite: w(["luckyDice"], "elite"), diceShop: w(["luckyDice"], "shop"),
+        alchemyShop: w(["alchemy"], "shop"), alchemyLevel: w(["alchemy"], "level"), alchemyElite: w(["alchemy"], "elite"), both: w(["luckyDice", "alchemy"], "shop"),
+        glass: w(["glassCannon"], "level"), glassElite: w(["glassCannon"], "elite"), glassShop: w(["glassCannon"], "shop"),
+        short: w(["shortGlass"], "level"), shortElite: w(["shortGlass"], "elite"),
+        twice: w(["glassCannon", "shortGlass"], "level"), diceGlass: w(["luckyDice", "glassCannon"], "level"),
+      };
+      // 2) 넓은 시야: 레벨업 3택만 4장
+      game.perks = {};
+      own(["wideView"]);
+      out.choices = [perk.choiceCount("level"), perk.choiceCount("elite"), perk.choiceCount("shop")].join();
+      const four = perk.rollChoices(perk.rarityWeights("level"), null, perk.choiceCount("level"));
+      out.four = four.length + ":" + new Set(four.map(function (c) { return c.perk.id; })).size;
+      // 3) 레어 이상: 일반이 한 번도 나오지 않음
+      own(["glassCannon"]);
+      out.commons = 0;
+      for (let i = 0; i < 300; i++) for (const c of perk.rollChoices(perk.rarityWeights("level"))) if (c.rarity === 0) out.commons += 1;
+      // 4) 한 방향: 가진 계열(연타)의 퍼크가 나오는 비율
+      perk.takePerk(perk.perkById("quickHands"), 0);
+      const share = function () {
+        let hit = 0, all = 0;
+        for (let i = 0; i < 1200; i++) for (const c of perk.rollChoices(perk.rarityWeights("level"))) { all += 1; if (c.perk.family === "combo") hit += 1; }
+        return hit / all;
+      };
+      own([]);
+      out.plainShare = share();
+      own(["oneWay"]);
+      out.pushedShare = share();
+      game.perks = {};
+      // 5) 경험치: 갈증 +30%, 굶주린 탑 2배, 둘 다면 합(+130%). 소수는 다음 구슬에 얹음(작은 구슬 10개 = 13)
+      const gain = function (ids, list) { own(ids); game.xpCarry = 0; const before = game.xpTotal; for (const v of list) addXp(v, null, null); return game.xpTotal - before; };
+      out.xp = [gain([], [10]), gain(["thirst"], [10]), gain(["hungryTower"], [10]), gain(["thirst", "hungryTower"], [10]), gain(["thirst"], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1])].join();
+      game.xp = kept.xp; game.xpTotal = kept.xpTotal; game.level = kept.level; game.xpCarry = 0;
+      // 6) 굶주린 탑: 탑의 몹과 엘리트의 체력 +50%
+      own([]);
+      const m0 = spawnMob("melee", { x: 8, y: 0, z: 8 });
+      const e0 = spawnElite("melee", [], { x: 9, y: 0, z: 8 });
+      own(["hungryTower"]);
+      const m1 = spawnMob("melee", { x: 10, y: 0, z: 8 });
+      const e1 = spawnElite("melee", [], { x: 11, y: 0, z: 8 });
+      out.hp = [m0.maxHp, m1.maxHp, e0.maxHp, e1.maxHp].join();
+      out.hpWant = [CONFIG.enemy.baseHp, Math.round(CONFIG.enemy.baseHp * 1.5), e0.maxHp, Math.round(e0.maxHp * 1.5)].join();
+      for (const e of [m0, e0, m1, e1]) removeEnemy(e);
+      // 7) 유리 대포: 피격으로 잃는 시간 +50%
+      const hurt = function (ids) {
+        own(ids);
+        game.invuln = 0; game.rollInvuln = 0; game.buffs.invuln = 0;
+        const before = game.time;
+        hitPlayer(10, null);
+        return Math.round((before - game.time) * 100) / 100;
+      };
+      out.hurt = [hurt([]), hurt(["glassCannon"])].join();
+      game.invuln = 0;
+      game.time = kept.time;
+      // 8) 정비소: 단골손님의 값(초 단위로 올림), 무료 재추첨의 횟수
+      const prices = [CONFIG.workshop.prices.draw, CONFIG.workshop.prices.upgrade, CONFIG.workshop.prices.swap, CONFIG.workshop.prices.reroll, 30, 25];
+      own([]);
+      out.pricesBase = prices.map(perk.workshopPrice).join();
+      own(["regular"]);
+      out.pricesCut = prices.map(perk.workshopPrice).join();
+      own(["freeReroll"]);
+      game.freeRerollsUsed = 0;
+      out.free = perk.freeRerollsLeft();
+      own([]);
+      out.freeNone = perk.freeRerollsLeft();
+      game.perks = kept.perks;
       game.relics = {};
-      const none = { knock: getKnockback(), roll: getRollSpeed(), invuln: getInvulnTime(), full: getStat("damage", enemies[0]) };
-      game.relics = { heavyWeight: true, firstBlood: true, thickHide: true, longRoll: true };
-      const full = getStat("damage", enemies[0]);
-      enemies[0].hp -= 1;
-      const hurt = getStat("damage", enemies[0]);
-      enemies[0].hp += 1;
-      const all = { knock: getKnockback(), roll: getRollSpeed(), invuln: getInvulnTime(), full: full, hurt: hurt, noTarget: getStat("damage") };
-      game.relics = kept;
-      return { base: { knock: getCharacter().knockback, roll: CONFIG.player.rollSpeed, invuln: CONFIG.player.invulnTime }, none: none, all: all };
+      game.relicFrom = {};
+      game.relicPickups.length = 0;
+      return out;
     });
-    check("유물의 효과: 넉백 +80%, 체력이 가득한 적에게만 피해 +50%, 무적 시간 +1초, 구르기 거리 +40%",
-      Math.abs(relicEffects.all.knock - relicEffects.base.knock * 1.8) < 0.001 && relicEffects.all.full === relicEffects.none.full + 50 && relicEffects.all.hurt === relicEffects.none.full && relicEffects.all.noTarget === relicEffects.none.full &&
-      Math.abs(relicEffects.all.invuln - (relicEffects.base.invuln + 1)) < 0.001 && Math.abs(relicEffects.all.roll - relicEffects.base.roll * 1.4) < 0.001 &&
-      relicEffects.none.knock === relicEffects.base.knock, relicEffects);   // 피해 증가는 그때 가진 퍼크의 값(none.full)에 더해진 만큼을 봅니다
+    check("유물의 등급 가중치: 기본 60 / 29 / 9 / 2, 엘리트 0 / 60 / 30 / 10", relicRules.w.base === "60,29,9,2" && relicRules.w.baseElite === "0,60,30,10" && relicRules.w.baseShop === "60,29,9,2", relicRules.w);
+    check("행운의 주사위: 모든 3택(레벨업, 엘리트, 정비소)에 일반 -20, 레어 +10, 전설 +7, 신화 +3(0 아래로는 안 내려감)",
+      relicRules.w.dice === "40,39,16,5" && relicRules.w.diceElite === "0,70,37,13" && relicRules.w.diceShop === "40,39,16,5", relicRules.w);
+    check("연금술: 정비소의 3택에만 같은 값, 주사위와는 더해짐(20 / 49 / 23 / 8)", relicRules.w.alchemyShop === "40,39,16,5" && relicRules.w.alchemyLevel === "60,29,9,2" && relicRules.w.alchemyElite === "0,60,30,10" && relicRules.w.both === "20,49,23,8", relicRules.w);
+    check("유리 대포: 레벨업·엘리트 3택이 레어 이상(나머지의 비율 그대로), 정비소의 3택은 그대로 / 짧은 모래시계: 레벨업만",
+      relicRules.w.glass === "0,29,9,2" && relicRules.w.glassElite === "0,60,30,10" && relicRules.w.glassShop === "60,29,9,2" && relicRules.w.short === "0,29,9,2" && relicRules.w.shortElite === "0,60,30,10" && relicRules.commons === 0,
+      { w: relicRules.w, commons: relicRules.commons });
+    check("같은 효과가 겹치면 한 번만(유리 대포 + 짧은 모래시계 = 하나일 때와 같음). 주사위 + 유리 대포 = 0 / 39 / 16 / 5", relicRules.w.twice === relicRules.w.glass && relicRules.w.diceGlass === "0,39,16,5", relicRules.w);
+    check("넓은 시야: 레벨업 3택만 4장(엘리트와 정비소는 3장), 4장은 서로 다른 퍼크", relicRules.choices === "4,3,3" && relicRules.four === "4:4", { choices: relicRules.choices, four: relicRules.four });
+    check("한 방향: 이미 가진 계열의 퍼크가 더 잘 나옴(가중치 2배)", relicRules.pushedShare > relicRules.plainShare * 1.35 && relicRules.pushedShare < relicRules.plainShare * 2.05,
+      { plain: Math.round(relicRules.plainShare * 1000) / 1000, pushed: Math.round(relicRules.pushedShare * 1000) / 1000 });
+    check("경험치: 갈증 +30%, 굶주린 탑 2배, 둘 다면 +130%, 소수는 다음 구슬에 얹어 정수로(작은 구슬 10개 = 13)", relicRules.xp === "10,13,20,23,13", relicRules.xp);
+    check("굶주린 탑: 탑의 몹과 엘리트의 체력 +50%", relicRules.hp === relicRules.hpWant, { hp: relicRules.hp, want: relicRules.hpWant });
+    check("유리 대포: 피격으로 잃는 시간 +50%(10초 → 15초)", relicRules.hurt === "10,15", relicRules.hurt);
+    check("단골손님: 정비소의 값 -20%, 초 단위로 올림(15 / 10 / 5 / 3 / 30 / 25 → 12 / 8 / 4 / 3 / 24 / 20)", relicRules.pricesBase === "15,10,5,3,30,25" && relicRules.pricesCut === "12,8,4,3,24,20", { base: relicRules.pricesBase, cut: relicRules.pricesCut });
+    check("무료 재추첨: 무료 리롤 3번(없으면 0번)", relicRules.free === 3 && relicRules.freeNone === 0, { free: relicRules.free, none: relicRules.freeNone });
+
+    // 넓은 시야를 쥐고 레벨업 3택을 실제로 띄웁니다: 카드 4장
+    await goRoom(8, "normal");
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.relics = { wideView: true }; });
+    await addXp(200);
+    await killAll();
+    await waitSettle();
+    await page.waitForTimeout(3200);
+    s = await state();
+    check("넓은 시야: 레벨업 3택 창에 카드가 4장", s.shop && s.cards === 4 && s.shopTitle.indexOf("레벨 업") === 0, { cards: s.cards, title: s.shopTitle });
+    await shoot("relic_wide_view");
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.relics = {}; });
+    await pickAll();
+
+    // 금고 열쇠: 황금 상자가 서 있는 동안 시계가 절반 속도, 때릴 때 등급이 오를 확률 1.5배
+    await goRoom(9, "gold");
+    const vault = await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      const { hitChest, chestClockRate } = await import("/src/chest.js");
+      const rate = function (ms) {
+        return new Promise(function (resolve) {
+          const before = game.time;
+          const t0 = performance.now();
+          const tick = function () {
+            if (performance.now() - t0 >= ms) resolve((before - game.time) / ((performance.now() - t0) / 1000)); else requestAnimationFrame(tick);
+          };
+          tick();
+        });
+      };
+      const out = {};
+      game.relics = {};
+      game.paused = false;
+      out.rateNone = chestClockRate();
+      out.lossNone = await rate(1200);
+      out.labelNone = document.getElementById("clockFrozen").textContent;
+      game.relics = { vaultKey: true };
+      out.rateKey = chestClockRate();
+      out.lossKey = await rate(1200);
+      out.labelKey = document.getElementById("clockFrozen").textContent;
+      // 등급 승급: 난수를 0.09로 고정합니다(검의 기본 확률 0.074보다 크고 1.5배인 0.111보다 작습니다). 열쇠가 없으면 안 오르고 있으면 오릅니다
+      const keep = Math.random;
+      Math.random = function () { return 0.09; };
+      game.relics = {};
+      game.toast = "";
+      hitChest({ x: 0, z: 3 });
+      out.upNone = game.toast.indexOf("등급으로 상승") !== -1;
+      game.relics = { vaultKey: true };
+      hitChest({ x: 0, z: 3 });
+      out.upKey = game.toast.indexOf("등급으로 상승") !== -1;
+      Math.random = keep;
+      game.relics = {};
+      return out;
+    });
+    check("금고 열쇠: 황금 상자가 서 있는 동안 시계가 절반 속도(없으면 보통 속도), 시계 아래에 '느리게 ×0.5'",
+      vault.rateNone === 1 && vault.rateKey === 0.5 && vault.lossNone > 0.8 && vault.lossNone < 1.2 && vault.lossKey > 0.38 && vault.lossKey < 0.62 && vault.labelNone === "" && vault.labelKey === "느리게 ×0.5", vault);
+    check("금고 열쇠: 상자를 때릴 때 등급이 오를 확률 1.5배(같은 난수에서 열쇠가 있을 때만 오름)", !vault.upNone && vault.upKey, vault);
+    await goRoom(9, "normal");
+    const afterChest = await page.evaluate(async function () { const { game } = await import("/src/state.js"); const { chestClockRate } = await import("/src/chest.js"); game.relics = { vaultKey: true }; const r = chestClockRate(); game.relics = {}; return r; });
+    check("금고 열쇠: 황금 상자가 없는 방에서는 시계가 보통 속도", afterChest === 1, afterChest);
 
     // 엘리트 3택의 등급: 여러 번 뽑아 일반이 한 번도 없는지
     const eliteRoll = await page.evaluate(async function () {
       const { CONFIG } = await import("/src/config.js");
       const { rollChoices } = await import("/src/perk.js");
       const count = [0, 0, 0, 0];
-      for (let i = 0; i < 400; i++) for (const c of rollChoices(CONFIG.rooms.eliteRarities)) count[c.rarity] += 1;
+      for (let i = 0; i < 400; i++) for (const c of rollChoices(CONFIG.rooms.eliteRarities)) count[c.rarity] += 1;   // 유물이 없으면 rarityWeights("elite")가 이 값입니다(위의 확인)
       return count;
     });
     check("엘리트 3택의 등급: 일반은 나오지 않고 레어 > 전설 > 신화", eliteRoll[0] === 0 && eliteRoll[1] > eliteRoll[2] && eliteRoll[2] > eliteRoll[3] && eliteRoll[3] > 0, eliteRoll);
@@ -627,7 +862,37 @@ async function main() {
     await page.locator("#devRelic").click();
     await page.waitForTimeout(200);
     s = await state();
-    check("개발자 모드의 유물 주기(+1)", s.relics.length === devRelics + 1, { relics: s.relics, toast: s.toast });
+    check("개발자 모드의 유물 주기(+1. 묶음의 기본은 등반 중: 목록의 첫 번째)", s.relics.length === devRelics + 1 && s.relics.indexOf("luckyDice") !== -1 && s.relicFrom.luckyDice === "dev", { relics: s.relics, toast: s.toast });
+    await page.locator("#devRelicGroup").selectOption("shop");
+    await page.locator("#devRelic").click();
+    await page.waitForTimeout(200);
+    s = await state();
+    check("개발자 모드: 묶음을 정비소로 바꾸면 정비소 유물을 줌", s.relics.indexOf("dragonScale") !== -1, s.relics);
+    // 시작 유물 바꾸기: 없음 → 시작 유물을 차례로(이미 가진 행운의 주사위는 건너뜀) → 없음. 탑 안에서는 시계를 건드리지 않습니다
+    // (버튼을 한 번의 평가 안에서 잇달아 눌러 그사이에 시간이 흐르지 않게 합니다: 방의 몹에게 맞으면 시계가 줄어 "시계가 그대로"를 볼 수 없습니다)
+    const devStartKept = await page.evaluate(async function () { const { game } = await import("/src/state.js"); return { perks: JSON.stringify(game.perks), time: game.time }; });
+    const devStarts = await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      const seen = [];
+      for (let i = 0; i < 6; i++) {
+        document.getElementById("devStartRelic").click();
+        seen.push(String(game.startRelic));
+      }
+      return seen;
+    });
+    const devStartAfter = await page.evaluate(async function (kept) {
+      const { game } = await import("/src/state.js");
+      const out = { blade: !!game.perks.magicBlade, pet: !!game.perks.shadowPet, timeDiff: Math.abs(game.time - kept.time), relics: Object.keys(game.relics) };
+      game.perks = JSON.parse(kept.perks);   // 서약이 준 퍼크와 개발자 모드로 준 유물을 걷어 냅니다(뒤의 확인이 유물의 영향을 받지 않게)
+      game.relics = {};
+      game.relicFrom = {};
+      game.startRelic = null;
+      return out;
+    }, devStartKept);
+    check("개발자 모드의 시작 유물 바꾸기: 차례로 바뀌고 끝에는 없음(가진 주사위는 건너뜀). 서약은 퍼크를 주고, 탑 안에서는 시계가 그대로",
+      devStarts.join() === "bladeOath,shadowOath,shortGlass,hungryTower,vaultKey,null" && devStartAfter.blade && devStartAfter.pet && devStartAfter.timeDiff < 0.5 && devStartAfter.relics.join() === "luckyDice,dragonScale",
+      { seen: devStarts, after: devStartAfter });
+    await page.locator("#devRelicGroup").selectOption("climb");
     await page.locator("#devToggle").click();
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.paused = true; });   // 몹이 움직이지 않게 멈춰 두고 찍습니다
     await page.waitForTimeout(300);
@@ -846,6 +1111,11 @@ async function main() {
     check("침식된 칸 위에 서 있는 동안 초당 3초를 더 잃음(시계 1초 + 침식 3초 ≈ 초당 4초), 시계 고리가 보라로 맥동", standing.lost / standing.real > 3.4 && standing.lost / standing.real < 4.4 && standing.eroding, standing);
     const rollingLoss = await lossOf(0.6, true);
     check("구르기 무적 중에도 침식 칸은 시간을 깎음(피격이 아니라 지형)", rollingLoss.lost / rollingLoss.real > 3.4 && rollingLoss.invuln, rollingLoss);
+    // 유물 "침식 내성": 침식 칸에서 잃는 시간 -50%(시계 1초 + 침식 1.5초 ≈ 초당 2.5초)
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.relics = { erosionWard: true }; });
+    const wardLoss = await lossOf(1, false);
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.relics = {}; });
+    check("침식 내성: 침식된 칸에서 잃는 시간 -50%(초당 4초 → 약 2.5초)", wardLoss.lost / wardLoss.real > 2.1 && wardLoss.lost / wardLoss.real < 2.9 && wardLoss.eroding, wardLoss);
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.rollInvuln = 0; game.paused = false; });
     // 잡는 순간의 칸 상태(꺼지는 연출은 0.35초라 같은 순간에 읽습니다)
     const offState = await page.evaluate(async function () {
@@ -1588,6 +1858,61 @@ async function main() {
 
     // ── 상점: 시간으로 삽니다(퍼크 뽑기, 리롤, 가진 퍼크 관리, 유물) ──
     console.log("6-2) 정비소의 시간 상점");
+    // 유물이 바꾸는 정비소의 값(D-3단계): 단골손님(값 -20%, 초 단위로 올림)과 무료 재추첨(리롤 처음 3번 무료)을 쥐고 실제로 삽니다.
+    // 끝나면 쓴 시간과 고른 횟수를 0으로 돌려놓습니다(아래의 확인이 처음 상태에서 시작하게)
+    await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      window.__shopKept = { perks: JSON.stringify(game.perks), time: game.time, perkPicks: game.perkPicks };
+      game.relics = { regular: true, freeReroll: true };
+      game.freeRerollsUsed = 0;
+      game.time = 200;
+    });
+    await standAt(spots.merchant.x, spots.merchant.z);
+    await pressE();
+    await page.waitForTimeout(500);
+    s = await state();
+    check("단골손님: 퍼크 상인의 값이 내려감(뽑기 12초, 리롤 3초는 올림이라 그대로), 무료 재추첨이 몇 번 남았는지 보임",
+      s.store && s.storeText.indexOf("퍼크 뽑기12초") !== -1 && s.storeText.indexOf("시간 12초를 내고") !== -1 && s.storeText.indexOf("리롤 3초") !== -1 && s.storeText.indexOf("무료 재추첨: 3번 남음") !== -1, s.storeText.slice(0, 200));
+    await page.locator("#stDraw").click();
+    await page.waitForTimeout(3000);
+    s = await state();
+    check("단골손님: 뽑기를 누르면 12초가 빠짐. 3택의 리롤 버튼은 '무료'", Math.abs(s.time - 188) < 0.01 && s.spent.draw === 12 && s.shop && s.shopText.indexOf("다시 뽑기 무료") !== -1 && s.shopText.indexOf("무료 재추첨: 3번 남음") !== -1, { time: s.time, text: s.shopText.slice(-60) });
+    for (let i = 0; i < 3; i++) {
+      await page.locator("#shopReroll").click();
+      await page.waitForTimeout(900);
+    }
+    s = await state();
+    const freeUsed = await page.evaluate(async function () { const { game } = await import("/src/state.js"); return game.freeRerollsUsed; });
+    check("무료 재추첨: 리롤 세 번은 시간이 빠지지 않음. 넷째부터는 값(3초)", Math.abs(s.time - 188) < 0.01 && s.spent.reroll === 0 && freeUsed === 3 && s.shopText.indexOf("다시 뽑기 3초") !== -1 && s.shopText.indexOf("무료 재추첨") === -1,
+      { time: s.time, used: freeUsed, text: s.shopText.slice(-40) });
+    await shoot("relic_free_reroll");
+    await page.locator("#shopReroll").click();
+    await page.waitForTimeout(900);
+    s = await state();
+    check("무료를 다 쓴 뒤의 리롤: 3초가 빠짐", Math.abs(s.time - 185) < 0.01 && s.spent.reroll === 3, { time: s.time, spent: s.spent });
+    await pickCard();
+    await page.waitForTimeout(400);
+    await page.locator("#stClose").click();
+    await page.waitForTimeout(300);
+    await standAt(spots.relicMerchant.x, spots.relicMerchant.z);
+    await pressE();
+    await page.waitForTimeout(500);
+    s = await state();
+    check("단골손님: 유물 상인의 값도 내려감(30 → 24초, 25 → 20초)", s.store && s.storeText.indexOf("사기24초") !== -1 && s.storeText.indexOf("사기20초") !== -1, s.storeText.slice(0, 260));
+    await page.locator("#stClose").click();
+    await page.waitForTimeout(300);
+    await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      game.perks = JSON.parse(window.__shopKept.perks);
+      game.time = window.__shopKept.time;
+      game.perkPicks = window.__shopKept.perkPicks;
+      game.shopPicks = 0;
+      game.spent = { draw: 0, upgrade: 0, swap: 0, reroll: 0, relic: 0 };
+      game.freeRerollsUsed = 0;
+      game.shopRelics = null;
+      game.relics = {};
+    });
+
     // 확인이 한결같게 가진 퍼크를 정해 둡니다: "날 세우기" 일반 두 번(여러 번 고르면 합산), "빈틈 노리기" 전설, "급소" 신화(전부 강타 = 4개), "빠른 손" 일반(연타)
     await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
@@ -1599,8 +1924,8 @@ async function main() {
       takePerk(perkById("vitalSpot"), 3);
       takePerk(perkById("quickHands"), 0);
       game.time = 200;
-      // 유물은 하나만 가진 상태로 맞춥니다(나머지 셋이 진열되게). 진열은 상점을 처음 열 때 정해집니다
-      game.relics = { heavyWeight: true };
+      // 유물은 정비소와 보스전에 영향이 없는 것 하나만 가진 상태로 맞춥니다(금고 열쇠: 황금 상자 방에서만 듣습니다). 진열은 유물 상인을 처음 열 때 정해집니다
+      game.relics = { vaultKey: true };
       game.shopRelics = null;
     });
     await standAt(spots.merchant.x, spots.merchant.z);
@@ -1805,7 +2130,9 @@ async function main() {
     s = await state();
     check("유물 상인과 상호작용하면 유물의 창: 남은 시간과 유물만(퍼크 뽑기와 관리는 없음)", s.store && s.paused && s.storeText.indexOf("유물 상인") === 0 && s.storeText.indexOf("남은 시간 100초") !== -1 &&
       s.storeHeads.join(",") === "유물" && s.storePerks.length === 0, { store: s.store, heads: s.storeHeads });
-    check("유물 칸: 가지지 않은 것 가운데 진열, 칸마다 값", s.shopRelics.length > 0 && s.shopRelics.every(function (id) { return s.relics.indexOf(id) === -1; }) && s.storeText.indexOf("사기") !== -1, { stock: s.shopRelics, owned: s.relics });
+    check("유물 칸: 정비소 묶음의 유물을 전부 진열(용의 비늘 조각 30초, 침식 내성 25초). 등반 중 묶음의 유물은 팔지 않음",
+      s.shopRelics.join() === "dragonScale,erosionWard" && s.storeText.indexOf("용의 비늘 조각") !== -1 && s.storeText.indexOf("사기30초") !== -1 && s.storeText.indexOf("침식 내성") !== -1 && s.storeText.indexOf("사기25초") !== -1,
+      { stock: s.shopRelics, owned: s.relics });
     await shoot("relicstore");
     // 유물 사기: 값만큼 시간이 빠지고 그 칸이 비며 유물 줄에 들어옵니다
     const stock = s.shopRelics.slice();
@@ -1833,7 +2160,9 @@ async function main() {
     await page.waitForTimeout(300);
     s = await state();
     check("유물 상인의 창을 닫으면 다시 움직이고, 진열은 다시 열어도 그대로(산 칸은 빈 채)", !s.store && !s.paused && s.shopRelics[buyIndex] === null && s.shopRelics.length === stock.length, { stock: s.shopRelics });
-    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.time = 60; });   // 아래 보스 방의 확인을 위해 시간을 맞춰 둡니다
+    check("산 유물의 얻은 곳은 정비소", s.relicFrom[bought.id] === "shop", s.relicFrom);
+    // 아래 보스 방의 확인을 위해 시간을 맞추고, 산 유물(용의 비늘 조각: 용의 피격을 막음)을 내려놓습니다. 비늘 조각은 보스 방에서 따로 확인합니다
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.time = 60; delete game.relics.dragonScale; delete game.relics.erosionWard; });
     const t3 = 60;
     await page.waitForTimeout(800);
     s = await state();
@@ -1879,9 +2208,20 @@ async function main() {
 
     // ── 7) 보스 방: 남은 시간에서 이어서, 0초면 판 실패 ──
     console.log("7) 보스 방에서 시계 0");
+    // 굶주린 탑(탑의 몹 체력 +50%)을 쥐고 들어갑니다: 용의 체력은 그대로여야 합니다(확인한 뒤 내려놓습니다)
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.relics.hungryTower = true; });
     await standAt(spots.mainGate.x, spots.mainGate.z);
     await pressE();
     await waitTransition();
+    const dragonHp = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { game, enemies } = await import("/src/state.js");
+      const boss = enemies.find(function (e) { return e.kind === "boss"; });
+      delete game.relics.hungryTower;
+      return { hp: boss.maxHp, want: CONFIG.boss.hp };
+    });
+    check("굶주린 탑은 용의 체력을 올리지 않음", dragonHp.hp === dragonHp.want, dragonHp);
+    await page.waitForTimeout(300);
     s = await state();
     check("정비소의 대문으로 들어가면 보스 방", s.phase === "boss" && s.kinds[0] === "boss" && s.title.indexOf("보스") === 0, { phase: s.phase, kinds: s.kinds, title: s.title });
     check("보스전은 정비소에서 쓰고 남은 시간에서 이어서 흐름(다시 채우지 않음)", s.time <= t3 && s.time > t3 - 3 && s.clockFloor === "보스" && s.bossStartTime === t3, { workshop: t3, boss: s.time, badge: s.clockFloor, start: s.bossStartTime });
@@ -2516,6 +2856,34 @@ async function main() {
       return out;
     });
     check("브레스에 맞는 판정은 그대로: 구르지 않고 불길 안에 있으면 맞은 뒤 무적이 끝날 때마다 맞음(불길 한 번에 2번)", breathHits.hits === 2 && breathHits.dodges === 0, breathHits);
+    // 용의 비늘 조각(유물): 용에게 처음 맞는 3번은 시간을 잃지 않습니다. 몹의 공격과 넷째 피격은 그대로입니다
+    const scale = await page.evaluate(async function () {
+      const { game, enemies } = await import("/src/state.js");
+      const { hitPlayer } = await import("/src/player.js");
+      const { scaleBlocksLeft } = await import("/src/perk.js");
+      const boss = enemies.find(function (x) { return x.kind === "boss"; });
+      const kept = { perks: game.perks, relics: game.relics, time: game.time, used: game.scaleUsed };
+      game.perks = {};
+      game.relics = { dragonScale: true };
+      game.scaleUsed = 0;
+      const hit = function (source) {
+        game.invuln = 0; game.rollInvuln = 0; game.buffs.invuln = 0;
+        const before = game.time;
+        const seq = game.hitLossSeq;
+        hitPlayer(15, source);
+        return Math.round((before - game.time) * 10) / 10 + ":" + (game.hitLossSeq - seq) + ":" + scaleBlocksLeft();
+      };
+      const out = { mob: hit({ kind: "melee" }), boss: [hit(boss), hit(boss), hit(boss), hit(boss)], toast: game.toast, invulnAfter: 0 };
+      game.invuln = 0;
+      game.scaleUsed = 0;
+      hitPlayer(15, boss);
+      out.invulnAfter = game.invuln;   // 막은 뒤에도 맞은 뒤의 무적이 걸림(불길이 세 번을 한꺼번에 쓰지 않게)
+      out.toast = game.toast;
+      game.perks = kept.perks; game.relics = kept.relics; game.time = kept.time; game.scaleUsed = kept.used; game.invuln = 0;
+      return out;
+    });
+    check("용의 비늘 조각: 몹의 공격은 막지 않고(15초 잃음), 용의 피격은 처음 3번을 막고(시간 손실 없음, 피격으로 치지 않음) 넷째부터는 그대로",
+      scale.mob === "15:1:3" && scale.boss.join() === "0:0:2,0:0:1,0:0:0,15:1:0" && scale.invulnAfter > 0 && scale.toast.indexOf("용의 비늘 조각이 막았습니다") === 0, scale);
     await page.evaluate(async function (t) { const { game } = await import("/src/state.js"); game.time = t; game.paused = false; }, bossBefore);
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.time = 0.4; });
     await page.waitForTimeout(550);
@@ -2527,7 +2895,7 @@ async function main() {
       s.phase === "result" && s.result && s.resultText.indexOf("실패") === 0 && s.resultText.indexOf("침식됨") !== -1 && s.resultText.indexOf("도달한 층 20 / 20") !== -1 &&
       s.resultText.indexOf("레벨 " + s.level + " · 고른 퍼크 " + s.perkPicks + "번(레벨업 " + s.levelPicks + " · 엘리트 " + s.elitePicks + " · 상인 " + s.shopPicks + ")") !== -1, s.resultText);
     const spentSum = s.spent.draw + s.spent.upgrade + s.spent.swap + s.spent.reroll + s.spent.relic;
-    check("결과 화면: 가진 유물, 정비소에서 쓴 시간(종류별), 보스전을 시작한 시간", s.resultText.indexOf("유물 " + s.relics.length + "개: ") !== -1 &&
+    check("결과 화면: 시작 유물(고르지 않음), 가진 유물, 정비소에서 쓴 시간(종류별), 보스전을 시작한 시간", s.resultText.indexOf("시작 유물: 고르지 않음 · 유물 " + s.relics.length + "개: ") !== -1 &&
       s.resultText.indexOf("정비소에서 쓴 시간 " + spentSum + "초(뽑기 " + s.spent.draw + " · 등급 " + s.spent.upgrade + " · 교체 " + s.spent.swap + " · 리롤 " + s.spent.reroll + " · 유물 " + s.spent.relic + ")") !== -1 &&
       s.resultText.indexOf("보스전을 시작한 시간 " + t3 + "초") !== -1 && !s.relicBar, { spent: s.spent, text: s.resultText.slice(-170) });
     check("결과 화면: 시간 연소로 쓴 시간과 시간 동결로 멈춘 시간을 따로 적음", s.resultText.indexOf("시간 연소로 쓴 시간 12.4초 · 시간 동결로 시계가 멈춘 시간 3.2초") !== -1, s.resultText.slice(-120));
@@ -2546,9 +2914,20 @@ async function main() {
     s = await state();
     check("R: 새 판은 시작 로비에서(시계 가득, 퍼크·유물 없음, 레벨 1, 경험치 0)", s.phase === "lobby" && s.stage === "start" && Math.round(s.time) === cfg.totalTime && s.perks === 0 && s.relics.length === 0 && !s.relicBar && s.shopRelics === null && s.level === 1 && s.xpTotal === 0 && s.perkPicks === 0 && !s.result,
       { phase: s.phase, time: s.time, perks: s.perks, level: s.level, xp: s.xpTotal });
+    // 이번 판은 시작 유물을 고르고 들어갑니다(짧은 모래시계): 탑의 시계가 420초에서 시작하고, 결과 화면과 기록에 남습니다
+    await standAt(spots.relicStand.x, spots.relicStand.z);
+    await pressE();
+    await page.waitForTimeout(400);
+    await page.locator("#stStart" + startIndex("shortGlass")).click();
+    await page.waitForTimeout(300);
+    await page.locator("#stClose").click();
+    await page.waitForTimeout(300);
     await standAt(spots.mainGate.x, spots.mainGate.z);
     await pressE();
     await waitTransition();
+    s = await state();
+    check("짧은 모래시계를 고르고 들어가면 탑의 시계가 " + (cfg.totalTime - 60) + "초에서 시작(유물 줄에 시작 유물의 표시)", s.phase === "farming" && s.time <= cfg.totalTime - 60 && s.time > cfg.totalTime - 65 && s.startRelic === "shortGlass" && s.relicBar && s.startMarks === 1,
+      { time: s.time, start: s.startRelic, marks: s.startMarks });
     await goRoom(7, "normal");
     await addXp(50);
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.time = 0.4; });
@@ -2559,11 +2938,15 @@ async function main() {
     await shoot("result_eroded_tower");
     record = await page.evaluate(async function () { const { loadRecords } = await import("/src/record.js"); return loadRecords().characters.sword; });
     check("기록: 탑에서 침식된 판", record.runs === 2 && record.eroded === 1 && record.lastRun.floor === 7 && record.lastRun.failedIn === "tower" && record.lastRun.level === 2, record);
+    check("결과 화면과 기록: 고른 시작 유물, 유물마다 얻은 곳", s.resultText.indexOf("시작 유물: 짧은 모래시계 · 유물 1개: 짧은 모래시계(시작)") !== -1 && record.lastRun.startRelic === "shortGlass" &&
+      record.lastRun.relicFrom.shortGlass === "start" && record.lastRun.relics.join() === "shortGlass", { text: s.resultText.slice(-200), last: record.lastRun });
 
     // ── 9) 새 판: 개발자 모드로 탑을 건너뛰고 보스 처치 ──
     console.log("9) 보스 처치");
     await page.keyboard.press("KeyR");
     await page.waitForTimeout(600);
+    s = await state();
+    check("새 판: 시작 유물은 이어지지 않음(고르지 않은 상태, 시계 " + cfg.totalTime + "초)", s.startRelic === null && s.relics.length === 0 && Math.round(s.time) === cfg.totalTime && s.labels.indexOf("유물 진열대 · 고르지 않음") !== -1, { start: s.startRelic, time: s.time, labels: s.labels });
     const jumpInLobby = await page.evaluate(async function () { const { jumpToFloor } = await import("/src/run.js"); return jumpToFloor(10); });
     check("층 이동은 시작 로비에서는 못 씀", jumpInLobby === false);
     await standAt(spots.mainGate.x, spots.mainGate.z);

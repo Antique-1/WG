@@ -268,6 +268,8 @@
       position: relative; width: var(--relicIcon); height: var(--relicIcon); font-size: var(--relicIcon);
       background: var(--ui-face); border-top: 0.14vh solid var(--ui-panel-top); color: var(--ui-ink); pointer-events: auto;
     }
+    /* 시작 유물(시작 로비에서 고른 것): 왼쪽 위 귀퉁이의 작은 네모(글자색. 직각) */
+    .relicSlot.start::before { content: ""; position: absolute; left: 0; top: 0; width: 0.24em; height: 0.24em; background: var(--ui-ink); }
     .relicSlot.wait .relicIcon { visibility: hidden; }   /* 아이콘이 날아와 도착할 때까지 비어 있습니다 */
     /* 유물을 얻은 순간: 아이콘이 깜빡이며 켜집니다(점등 문법. 곡선은 relicbar.js가 공용 값에서 만든 relicIgnite) */
     .relicSlot.ignite .relicIcon { animation: relicIgnite var(--igniteTime, 1.1s) steps(1, end) both; }
@@ -530,7 +532,9 @@
       <label>남은 시간(초) <input id="devTime" type="number" min="1" step="10"></label>
       <label>경험치 더하기 <input id="devXp" type="number" min="1" step="10" value="50"></label>
       <button id="devXpAdd">경험치 더하기</button>
+      <label>유물 묶음 <select id="devRelicGroup"></select></label>
       <button id="devRelic">유물 주기</button>
+      <button id="devStartRelic">시작 유물 바꾸기</button>
       <label>퍼크 <select id="devPerk"></select></label>
       <label>등급 <select id="devPerkGrade"></select></label>
       <button id="devPerkGive">퍼크 주기 / 등급 바꾸기</button>

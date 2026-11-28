@@ -112,8 +112,13 @@ export function showResult(result, saved) {
   // 레벨과 고른 퍼크(2026-11-27): 레벨은 탑에서 모은 경험치로 오른 것이고, 퍼크는 레벨업 3택, 엘리트 3택, 정비소의 상인(시간)에게서 고른 것입니다
   lines.push("레벨 " + result.level + " · 고른 퍼크 " + result.perkPicks + "번(레벨업 " + result.levelPicks + " · 엘리트 " + result.elitePicks + " · 상인 " + result.shopPicks + ") · 가진 퍼크 " + result.perkCount + "종");
   // 유물과 정비소에서 쓴 시간(2026-11-27. B-2단계): 화폐가 시간이라 무엇에 얼마를 썼는지와 보스전을 시작한 시간을 같이 적습니다
-  const relicNames = result.relics.map(function (id) { return relicById(id) ? relicById(id).name : id; });
-  lines.push("유물 " + relicNames.length + "개" + (relicNames.length > 0 ? ": " + relicNames.join(", ") : ""));
+  // 유물마다 얻은 곳을 괄호로 적고, 시작 유물을 따로 적습니다(2026-11-29. D-3단계)
+  const relicNames = result.relics.map(function (id) {
+    const from = CONFIG.relics.sources[result.relicFrom[id]];
+    return (relicById(id) ? relicById(id).name : id) + (from ? "(" + from + ")" : "");
+  });
+  const startRelic = result.startRelic ? relicById(result.startRelic) : null;
+  lines.push("시작 유물: " + (startRelic ? startRelic.name : "고르지 않음") + " · 유물 " + relicNames.length + "개" + (relicNames.length > 0 ? ": " + relicNames.join(", ") : ""));
   const spent = result.spent;
   const spentTotal = spent.draw + spent.upgrade + spent.swap + spent.reroll + spent.relic;
   lines.push("정비소에서 쓴 시간 " + spentTotal + "초(뽑기 " + spent.draw + " · 등급 " + spent.upgrade + " · 교체 " + spent.swap + " · 리롤 " + spent.reroll + " · 유물 " + spent.relic + ")" +

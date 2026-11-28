@@ -4,6 +4,7 @@ import { disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
 import { showToast } from "./toast.js";
 import { getChestHits } from "./progress.js";
+import { getStat } from "./perk.js";
 import { collide } from "./room.js";
 import { player } from "./player.js";
 import { spawnXp } from "./drop.js";
@@ -175,6 +176,13 @@ export function centerObjectKind() {
   return current ? current.kind : null;
 }
 
+// 지금 시계가 흐르는 빠르기(1 = 보통). 유물 "금고 열쇠"(chestClock. %)가 있으면 황금 상자가 방에 서 있는 동안(들어와서 열릴 때까지) 느려집니다(50 = 절반 속도).
+// 상자가 열리면 current가 비므로 바로 1로 돌아옵니다. 메인 루프가 매 프레임 game.clockRate에 적습니다(timer.js와 clock.js가 읽습니다)
+export function chestClockRate() {
+  if (!current || current.kind !== "gold") return 1;
+  return Math.max(0, 1 - getStat("chestClock") / 100);
+}
+
 // 매 프레임 호출: 플레이어가 침식 제단에 닿았으면 제단을 치우고 true를 돌려줍니다
 export function touchedAltar() {
   if (!current || current.kind !== "altar") return false;
@@ -222,7 +230,8 @@ export function hitChest(from) {
 
   // 1) 등급 승급 굴림. 확률은 "기준 타격 수(검)일 때의 확률 × (기준 타격 수 ÷ 이 캐릭터의 타격 수)"입니다.
   //    적게 때리는 캐릭터는 한 번에 오를 확률이 높아져서, 다 열었을 때의 기대 등급이 비슷해집니다
-  const chance = grade.upChance * (cfg.baseHits / getChestHits());
+  //    유물 "금고 열쇠"(chestUp. %)가 있으면 그 확률이 1.5배입니다
+  const chance = grade.upChance * (cfg.baseHits / getChestHits()) * (1 + getStat("chestUp") / 100);
   if (Math.random() < chance) {
     current.grade += 1;
     current.flash = cfg.flashTime;

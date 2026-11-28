@@ -6,7 +6,9 @@ import { game } from "./state.js";
 import { collide } from "./room.js";
 import { mouse, readMoveInput } from "./input.js";
 import { loseTime } from "./timer.js";
-import { getStat, setValue, onRoll, onDodge, onHurt, useFreeHit, ownedEffect } from "./perk.js";
+import { getStat, setValue, onRoll, onDodge, onHurt, useFreeHit, ownedEffect, scaleBlocksLeft } from "./perk.js";
+import { showToast } from "./toast.js";
+import { ringFx } from "./allyfx.js";
 import { getRollCooldown, getRollCharges, getMoveSpeed, getRollSpeed, getInvulnTime } from "./progress.js";
 import { addHitLoss } from "./runlog.js";
 
@@ -99,7 +101,7 @@ export function updatePlayer(dt) {
 
   if (rolling) {
     // 구르는 동안에는 이동 키를 무시하고 처음 정한 방향으로만 움직입니다
-    const rollSpeed = getRollSpeed();   // 기본 속도 × 유물의 구르기 거리 증가
+    const rollSpeed = getRollSpeed();
     player.position.x += game.rollDirX * rollSpeed * dt;
     player.position.z += game.rollDirZ * rollSpeed * dt;
   } else {
@@ -197,6 +199,18 @@ export function hitPlayer(timeLoss, source) {
   if (game.buffs.invuln > 0) return;
   // 맞은 직후의 무적 중에는 맞지 않습니다
   if (game.invuln > 0) return;
+  // 용의 비늘 조각(유물. 2026-11-29): 용에게 처음 맞는 3번은 시간을 잃지 않습니다. 용의 공격(할퀴기, 브레스, 돌진, 꼬리)만이고 침식된 칸은 피격이 아니라 지형이라 막지 않습니다.
+  // 펫의 대신 맞기보다 먼저 씁니다("처음 3번"). 대신 맞기처럼 "피격"으로 치지 않고 맞은 뒤의 무적은 줍니다(불길이 세 번을 한꺼번에 쓰지 않게).
+  // 막는 순간 캐릭터 둘레에 플레이어 편 색(민트)의 고리가 짧게 퍼집니다. **막을 뿐입니다. 시간을 늘리거나 돌려주지 않습니다**
+  if (source && source.kind === "boss" && scaleBlocksLeft() > 0) {
+    game.scaleUsed += 1;
+    game.invuln = getInvulnTime();
+    const flash = CONFIG.relics.scaleFlash;
+    ringFx(player.position.x, player.position.z, flash.radius, flash.life);
+    showToast("용의 비늘 조각이 막았습니다 (남은 " + scaleBlocksLeft() + "번)");
+    // (효과음 자리) 비늘 조각이 막았을 때
+    return;
+  }
   // 대신 맞기(소환 계열. 2026-11-28): 나와 있는 펫이 있으면 펫 하나가 대신 맞습니다(그 펫은 한동안 빠집니다: pet.js). 시간을 잃지 않고 "피격"으로도 치지 않습니다
   // (분노 같은 "피격되면" 퍼크가 켜지지 않고 적중 누적도 그대로). 맞은 뒤의 무적은 줍니다: 용의 불길처럼 여러 프레임에 걸친 공격이 펫을 한꺼번에 다 쓰지 않게.
   // 그 펫을 실제로 치우는 것은 pet.js가 game.petBlockSeq가 오른 것을 보고 합니다(이 파일이 pet.js를 부르면 서로 물립니다)
@@ -209,15 +223,15 @@ export function hitPlayer(timeLoss, source) {
     // (효과음 자리) 펫이 대신 맞았을 때
     return;
   }
-  game.invuln = getInvulnTime();   // 기본 무적 시간 + 유물의 무적 시간 증가
+  game.invuln = getInvulnTime();
   game.shake = Math.max(game.shake, 0.45);
   onHurt();   // 기지 선택지에 "맞았다"를 알림
   // (효과음 자리) 맞았을 때
 
   // 집념 계열 보너스: 보스전에서 처음 맞는 한 대는 시간을 잃지 않습니다
   if (useFreeHit()) return;
-  // 선택지 "굳은살"만큼 잃는 시간이 줄어듭니다
-  const lost = timeLoss * (1 - getStat("guard") / 100);
+  // 선택지 "굳은살"만큼 잃는 시간이 줄어들고, 유물 "유리 대포"(hitLoss. %)만큼 늘어납니다(둘을 곱합니다)
+  const lost = timeLoss * (1 + getStat("hitLoss") / 100) * (1 - getStat("guard") / 100);
   addHitLoss(lost);   // 확인용 판 기록(runlog.js)
   // 시계(clock.js)에 "맞아서 이만큼 잃었다"를 알립니다. 시계는 횟수가 바뀐 것을 보고 번쩍임과 "-4s"를 냅니다.
   // loseTime보다 먼저 적습니다(시간이 0이 되면 loseTime 안에서 단계가 바뀝니다)

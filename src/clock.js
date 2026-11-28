@@ -152,7 +152,9 @@ export function updateClock(rawDt) {
   // 시간 동결: 정지 시간이 남아 있는 동안. 남은 초를 소수 첫째 자리까지 적습니다
   const frozen = playing && game.freeze > 0;
   clockEl.classList.toggle("frozen", frozen);
-  setText(frozenEl, frozen ? "정지 " + game.freeze.toFixed(1) : "");
+  // 금고 열쇠: 시계가 느리게 흐르는 동안(황금 상자가 서 있는 동안) 같은 자리에 "느리게 ×0.5"를 적습니다(색과 고리는 그대로)
+  const slow = playing && !frozen && game.phase === "farming" && game.clockRate < 1;
+  setText(frozenEl, frozen ? "정지 " + game.freeze.toFixed(1) : slow ? "느리게 ×" + game.clockRate : "");
 
   // 맞았는지: 횟수가 늘었으면 연출을 시작합니다(새 판을 시작해 0으로 돌아간 것은 연출 없이 따라갑니다)
   if (game.hitLossSeq !== lastSeq) {

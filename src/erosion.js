@@ -5,6 +5,7 @@ import { markGlow } from "./postfx.js";
 import { game, room } from "./state.js";
 import { player } from "./player.js";
 import { loseTime } from "./timer.js";
+import { getStat } from "./perk.js";
 import { igniteValue, igniteStableAt } from "./ui/ignite.js";
 import { addErosionLoss } from "./runlog.js";
 
@@ -296,7 +297,8 @@ export function updateErosion(dt) {
   const on = touchingEroded(player.position.x, player.position.z, cfg.footRadius);
   game.onErosion = on && (game.phase === "farming" || game.phase === "boss");
   if (game.onErosion && !game.settling && dt > 0) {
-    const lost = cfg.lossPerSecond * dt;
+    // 유물 "침식 내성"(erosionCut. %)이 있으면 그만큼 덜 잃습니다(탑과 보스전 모두)
+    const lost = cfg.lossPerSecond * dt * Math.max(0, 1 - getStat("erosionCut") / 100);
     addErosionLoss(lost);   // 확인용 판 기록(runlog.js. 탑 안에서만 셉니다)
     if (game.phase === "boss") game.bossErosionLoss += lost;   // 보스전에서 침식 칸에 잃은 시간(결과 화면과 기록. 2026-11-27. C-2단계)
     loseTime(lost);

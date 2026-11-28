@@ -3,7 +3,7 @@ import { game } from "./state.js";
 import { spendTime, canSpendTime } from "./timer.js";
 import {
   perkById, perkEffect, plainEffect, effectHtml, familyProgress, ownedEntries, upgradeBlock, upgradeEntry, discardEntry, canReplace, isGate,
-  relicById, ownedRelics, availableRelics, takeRelic,
+  relicById, ownedRelics, availableRelics, takeRelic, startRelics, setStartRelic, workshopPrice, freeRerollsLeft, runTotalTime,
 } from "./perk.js";
 import { getDamage, getAttackInterval, getRollCooldown } from "./progress.js";
 import { openPicker, refreshPicker, closePicker, resetPicker, pickerOpen } from "./perkpick.js";
@@ -30,8 +30,13 @@ import "./ui/store.css";
 //                      버리기(무료)            그 하나를 없앱니다. 세트 진행도도 그만큼 줄어듭니다.
 //                                              무료이고 되돌릴 수 없어서 한 번 더 묻습니다(디렉터, 2026-11-27): 버튼이 "버립니다 / 취소"로 바뀝니다
 //                    "항상" 퍼크를 여러 번 골랐으면 고른 한 번 한 번이 목록에 따로따로 있고, 고른 그 하나만 바뀝니다(perk.js의 each)
-//   유물             유물 상인을 처음 열 때 가지지 않은 유물 가운데 무작위 relicSlots개를 진열합니다. 산 칸은 비고, 다시 뽑는 기능은 없습니다
+//   유물             유물 상인을 처음 열 때 가지지 않은 정비소 유물(group "shop")을 전부 진열합니다(relicSlots칸. 디렉터, 2026-11-29). 산 칸은 빕니다
 // 살 수 없는 버튼은 흐리게 하고 이유를 꼬리표로 붙입니다("시간이 모자랍니다" 등).
+// 유물이 바꾸는 값(2026-11-29. D-3단계): "단골손님"이 있으면 모든 값이 20% 내려가고(초 단위로 올림. 아래 price), "무료 재추첨"이 있으면 리롤 처음 3번이 무료입니다(rerollCost)
+//
+// **시작 유물 고르기(openStartRelics. 디렉터, 2026-11-29)**: 시작 로비의 유물 진열대가 여는 창. 상점이 아니지만(전부 무료) 같은 요소와 같은 부품을 써서 여기에 있습니다(mode "start").
+//   시작 유물의 목록에서 하나를 고릅니다. 고른 것을 다시 누르면 내려놓고, 다른 것을 누르면 바꿉니다. 고르지 않고 닫아도 됩니다.
+//   고르는 순간 바로 가집니다(유물 줄, 퍼크, 전체 시간. perk.js의 setStartRelic). 대문에 들어가면 이 창을 열 수 없으므로 그때 정해집니다
 //
 // 겉모습은 UI 키트(ui/kit.css의 패널, 버튼, 슬롯, 꼬리표)와 로비 토큰입니다. 이 창만의 배치는 ui/store.css. 완전 직각이고 큰 패널의 귀퉁이에 回.
 // 뽑기 규칙과 가진 퍼크의 기록을 바꾸는 일은 perk.js, 3택 창의 화면은 perkpick.js에 있습니다. 창을 여는 것은 lobby.js(상인 시설)입니다.
@@ -41,7 +46,7 @@ const prices = CONFIG.workshop.prices;
 const storeEl = document.getElementById("store");
 bindKeywordTips(storeEl);   // 효과문의 키워드에 마우스를 올리면 용어의 뜻이 뜹니다
 
-let mode = "perk";        // 지금 열린 상점: "perk" 퍼크 상인 / "relic" 유물 상인
+let mode = "perk";        // 지금 열린 창: "perk" 퍼크 상인 / "relic" 유물 상인 / "start" 시작 유물 고르기(시작 로비)
 let onDone = null;        // 창을 닫았을 때 부를 함수(lobby.js가 캐릭터를 다시 움직이게 합니다)
 let selected = null;      // 관리 칸에서 고른 것 { id 퍼크, index 그 퍼크의 몇 번째 것 }. 없으면 null
 let cardMode = "none";    // 고른 퍼크의 카드를 다음에 그릴 때의 등장 연출("full" = 방금 등급이 올라 점등 / "none")
@@ -55,15 +60,33 @@ function pay(kind, seconds) {
   return true;
 }
 
-// 진열할 유물을 정합니다(이번 판에 상점을 처음 열 때 한 번). 가지지 않은 것 가운데 무작위
+// 지금의 값(초): 기본값에 유물 "단골손님"의 할인을 넣습니다(kind: prices의 이름)
+function price(kind) {
+  return workshopPrice(prices[kind]);
+}
+
+// 지금 리롤 한 번의 값: 유물 "무료 재추첨"의 무료 횟수가 남아 있으면 0
+function rerollCost() {
+  return freeRerollsLeft() > 0 ? 0 : price("reroll");
+}
+
+// 리롤 버튼 옆의 글(무료가 남아 있을 때만)
+function rerollNote() {
+  const left = freeRerollsLeft();
+  return left > 0 ? "무료 재추첨: " + left + "번 남음" : "";
+}
+
+// 3택 창에서 리롤했을 때: 시간을 냈으면 쓴 시간에 적고, 무료였으면 무료 횟수를 하나 씁니다
+function noteReroll(kind, seconds) {
+  if (kind !== "reroll") return;
+  if (seconds > 0) game.spent.reroll += seconds;
+  else game.freeRerollsUsed += 1;
+}
+
+// 진열할 유물을 정합니다(이번 판에 유물 상인을 처음 열 때 한 번): 가지지 않은 정비소 유물을 목록의 차례대로, relicSlots칸까지
 function stockRelics() {
   if (game.shopRelics !== null) return;
-  const pool = availableRelics();
-  const picked = [];
-  while (picked.length < CONFIG.workshop.relicSlots && pool.length > 0) {
-    picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0].id);
-  }
-  game.shopRelics = picked;
+  game.shopRelics = availableRelics("shop").slice(0, CONFIG.workshop.relicSlots).map(function (r) { return r.id; });
 }
 
 // 값이 적힌 버튼 하나. why: 살 수 없는 이유(있으면 버튼을 흐리게 하고 꼬리표로 붙입니다)
@@ -91,10 +114,11 @@ function selectedEntry() {
 function drawPanelHtml() {
   let html = '<section class="uk-panel big stCol stDraw"><h2>퍼크 뽑기</h2>';
   // 지금 시간으로 몇 번 뽑을 수 있는지: 내고 나서도 시간이 남아야 하므로(spendTime) 딱 나누어떨어지면 한 번이 빠집니다
-  const draws = Math.max(0, Math.ceil(game.time / prices.draw) - 1);
-  html += '<p class="stText">시간 ' + prices.draw + "초를 내고 3장 가운데 하나를 고릅니다 (지금 시간으로 " + draws + "번 뽑을 수 있음)</p>";
-  html += buttonHtml("stDraw", "퍼크 뽑기", prices.draw, timeWhy(prices.draw));
-  html += '<p class="stText dim">리롤 ' + prices.reroll + "초: 뽑기와 교체에서 나온 3장을 다시 뽑습니다</p>";
+  const draw = price("draw");
+  const draws = Math.max(0, Math.ceil(game.time / draw) - 1);
+  html += '<p class="stText">시간 ' + draw + "초를 내고 3장 가운데 하나를 고릅니다 (지금 시간으로 " + draws + "번 뽑을 수 있음)</p>";
+  html += buttonHtml("stDraw", "퍼크 뽑기", draw, timeWhy(draw));
+  html += '<p class="stText dim">리롤 ' + price("reroll") + "초: 뽑기와 교체에서 나온 3장을 다시 뽑습니다" + (rerollNote() ? " · " + rerollNote() : "") + "</p>";
   return html + "</section>";
 }
 
@@ -130,29 +154,29 @@ function managePanelHtml() {
   // 등급 올리기: 지금 값 → 다음 값을 같이 적습니다
   const last = grade.name.charCodeAt(grade.name.length - 1);
   const josa = (last - 0xac00) % 28 === 0 ? "가" : "이";   // 받침이 있으면 "이"(전설이), 없으면 "가"(신화가)
-  let upWhy = block === "max" ? grade.name + josa + " 끝입니다" : block === "cap" ? "합친 값이 상한입니다" : timeWhy(prices.upgrade);
+  let upWhy = block === "max" ? grade.name + josa + " 끝입니다" : block === "cap" ? "합친 값이 상한입니다" : timeWhy(price("upgrade"));
   html += '<p class="stText"><span style="color:' + grade.css + '">' + grade.name + "</span>" +
     (next ? ' → <span style="color:' + next.css + '">' + next.name + "</span> · " + plainEffect(perkEffect(entry.perk, entry.perk.values[entry.rarity + 1])) : " · 가장 높은 등급") + "</p>";
-  html += buttonHtml("stUpgrade", "등급 올리기", prices.upgrade, upWhy);
+  html += buttonHtml("stUpgrade", "등급 올리기", price("upgrade"), upWhy);
   // 교체: 같은 계열에서 대신 나올 퍼크가 있어야 합니다
   // 계열의 문을 여는 간판 퍼크(그림자 펫)는 교체할 수 없습니다(바꾸면 그 계열의 나머지가 쓸모없어집니다. 버리기는 됩니다. 2026-11-28)
-  const swapWhy = isGate(entry.perk.id) ? "간판 퍼크는 교체할 수 없습니다" : !canReplace(entry.perk.id) ? "바꿀 퍼크가 없습니다" : timeWhy(prices.swap);
+  const swapWhy = isGate(entry.perk.id) ? "간판 퍼크는 교체할 수 없습니다" : !canReplace(entry.perk.id) ? "바꿀 퍼크가 없습니다" : timeWhy(price("swap"));
   html += '<p class="stText">같은 계열(' + CONFIG.base.families[entry.perk.family].name + ")의 다른 퍼크 3장 가운데 하나로 바꿉니다</p>";
-  html += buttonHtml("stSwap", "교체", prices.swap, swapWhy);
+  html += buttonHtml("stSwap", "교체", price("swap"), swapWhy);
   // 버리기: 무료이고 되돌릴 수 없어서 한 번 더 묻습니다. 새 창을 띄우지 않고 그 자리의 버튼이 "버립니다 / 취소"로 바뀝니다
   if (confirming) {
     html += '<p class="stText"><b>정말 버릴까요?</b> 버릴 퍼크: ' + entry.perk.name + " · 되돌릴 수 없고 세트 진행도가 하나 줄어듭니다</p>";
     html += '<div class="stBuy"><button class="uk-btn" id="stDiscardYes">버립니다</button><button class="uk-btn" id="stDiscardNo">취소</button></div>';
   } else {
     html += '<p class="stText">이 퍼크를 없앱니다. 세트 진행도가 하나 줄어듭니다</p>';
-    html += buttonHtml("stDiscard", "버리기", prices.discard, "");
+    html += buttonHtml("stDiscard", "버리기", price("discard"), "");
   }
   return html + "</div></div></section>";
 }
 
 function relicPanelHtml() {
   let html = '<section class="uk-panel big stCol stRelics"><h2>유물</h2>';
-  html += '<p class="stText dim">패시브 장비. 칸 제한이 없고 탑과 보스전 모두에서 듣습니다</p><div class="stShelf">';
+  html += '<p class="stText dim">판의 규칙을 바꾸는 패시브. 칸 제한이 없고 같은 유물은 하나만 가집니다</p><div class="stShelf">';
   const stock = game.shopRelics || [];
   for (let i = 0; i < CONFIG.workshop.relicSlots; i++) {
     const relic = stock[i] ? relicById(stock[i]) : null;
@@ -162,7 +186,7 @@ function relicPanelHtml() {
       continue;
     }
     html += '<div class="stRelic"><span class="uk-slot">' + relicIconHtml(relic) + '</span><span class="stRelicText"><b>' + relic.name + "</b><span>" + effectHtml(relic.text) + "</span></span>" +
-      buttonHtml("stRelic" + i, "사기", relic.price, timeWhy(relic.price)) + "</div>";
+      buttonHtml("stRelic" + i, "사기", workshopPrice(relic.price), timeWhy(workshopPrice(relic.price))) + "</div>";
   }
   html += "</div>";
   // 가진 유물
@@ -171,9 +195,46 @@ function relicPanelHtml() {
   return html + "</section>";
 }
 
+// 시작 유물 고르기(시작 로비의 유물 진열대): 시작 유물의 목록을 3칸씩 놓습니다. 칸마다 아이콘, 이름, 효과문, 버튼(고르기 / 내려놓기). 전부 무료
+function startPanelHtml() {
+  const list = startRelics();
+  const mine = game.startRelic ? relicById(game.startRelic) : null;
+  let html = '<section class="uk-panel big stCol stRelics"><h2>시작 유물</h2>';
+  html += '<p class="stText dim">판의 규칙을 바꾸는 유물 하나를 가지고 시작합니다. 고른 유물은 이 판의 탑에서 다시 나오지 않습니다</p><div class="stShelf stStartGrid">';
+  for (let i = 0; i < list.length; i++) {
+    const relic = list[i];
+    const on = mine === relic;
+    html += '<div class="stRelic' + (on ? " on" : "") + '"><span class="uk-slot' + (on ? " is-glow" : "") + '">' + relicIconHtml(relic) + '</span><span class="stRelicText"><b>' + relic.name +
+      (on ? ' <span class="uk-tag">고름</span>' : "") + "</b><span>" + effectHtml(relic.text) + "</span></span>" +
+      '<div class="stBuy"><button class="uk-btn" id="stStart' + i + '">' + (on ? "내려놓기" : "고르기") + "</button></div></div>";
+  }
+  html += "</div>";
+  html += '<p class="stText dim stMine">' + (mine ? "고른 시작 유물: " + mine.name : "고른 시작 유물이 없습니다(고르지 않고 탑에 들어가도 됩니다)") + " · 이 판의 시간 " + runTotalTime() + "초</p>";
+  return html + "</section>";
+}
+
+function renderStart() {
+  storeEl.classList.add("relics");
+  storeEl.classList.add("start");   // 칸이 셋씩 두 줄이라 패널을 조금 넓힙니다(ui/store.css)
+  let html = '<div class="stHead"><h1>유물 진열대</h1><div class="stTime"><b>시작 유물 하나 · 무료</b><span>대문에 들어가기 전까지 바꿀 수 있습니다</span></div></div>';
+  html += '<div class="stCols">' + startPanelHtml() + "</div>";
+  html += '<button class="uk-btn stClose" id="stClose">닫기</button>';
+  storeEl.innerHTML = html;
+  document.getElementById("stClose").addEventListener("click", finish);
+  const list = startRelics();
+  for (let i = 0; i < list.length; i++) {
+    document.getElementById("stStart" + i).addEventListener("click", function (event) { pickStart(list[i].id, event.currentTarget); });
+  }
+}
+
 function render() {
   hideKeywordTip();
+  if (mode === "start") {
+    renderStart();
+    return;
+  }
   const relicShop = mode === "relic";
+  storeEl.classList.remove("start");
   storeEl.classList.toggle("relics", relicShop);
   let html = '<div class="stHead"><h1>' + (relicShop ? "유물 상인" : "퍼크 상인") + '</h1><div class="stTime"><b>남은 시간 ' + Math.floor(game.time) + "초</b><span>여기서 쓰고 남은 시간이 보스전의 시간입니다</span></div></div>";
   html += '<div class="stCols">' + (relicShop ? relicPanelHtml() : drawPanelHtml() + managePanelHtml()) + "</div>";
@@ -218,7 +279,7 @@ function hide() {
 
 // 퍼크 뽑기: **누르는 순간 draw초를 내고** 3택 창으로 넘어갑니다. 반드시 하나를 고르고, 고르면 이 창으로 돌아옵니다
 function drawPerks() {
-  if (timeWhy(prices.draw) || !pay("draw", prices.draw)) return;
+  if (timeWhy(price("draw")) || !pay("draw", price("draw"))) return;
   // (효과음 자리) 퍼크를 뽑았을 때
   hide();
   if (!openDraw(show)) show();   // 내놓을 것이 없으면 그냥 돌아옵니다(퍼크는 언제나 다시 고를 수 있어서 오지 않는 길입니다)
@@ -227,10 +288,10 @@ function drawPerks() {
 // 뽑기의 3택 창을 엽니다(perkpick.js). 값은 이미 냈으므로 고를 때는 시간이 빠지지 않습니다. 닫기 버튼이 없습니다. 리롤은 됩니다
 function openDraw(onClose) {
   return openPicker({
-    key: "shop", rerollPrice: prices.reroll,
+    key: "shop", kind: "shop", rerollPrice: rerollCost, rerollNote: rerollNote,
     title: "퍼크 뽑기",
-    lead: function () { return "시간 " + prices.draw + "초를 냈습니다. 3장 가운데 하나를 고르세요 (남은 시간 " + Math.floor(game.time) + "초)"; },
-    onSpend: function (kind, seconds) { if (kind === "reroll") game.spent.reroll += seconds; },
+    lead: function () { return "시간 " + price("draw") + "초를 냈습니다. 3장 가운데 하나를 고르세요 (남은 시간 " + Math.floor(game.time) + "초)"; },
+    onSpend: noteReroll,
     onPick: function () { game.shopPicks += 1; },
     onClose: onClose,
   });
@@ -239,7 +300,7 @@ function openDraw(onClose) {
 // 등급 올리기: 고른 그 하나의 등급을 한 단계 올립니다. 카드가 새 등급의 색으로 점등합니다(점등 문법)
 function upgrade() {
   const entry = selectedEntry();
-  if (!entry || upgradeBlock(entry.perk.id, entry.index) !== "" || !pay("upgrade", prices.upgrade)) return;
+  if (!entry || upgradeBlock(entry.perk.id, entry.index) !== "" || !pay("upgrade", price("upgrade"))) return;
   upgradeEntry(entry.perk.id, entry.index);
   confirming = false;
   cardMode = "full";
@@ -262,18 +323,18 @@ function discard() {
 // 값을 낸 뒤라서 3택은 닫을 수 없고 반드시 하나를 고릅니다(무료). 리롤은 됩니다
 function swap() {
   const entry = selectedEntry();
-  if (!entry || !canReplace(entry.perk.id) || !pay("swap", prices.swap)) return;
+  if (!entry || !canReplace(entry.perk.id) || !pay("swap", price("swap"))) return;
   const perk = entry.perk;
   discardEntry(perk.id, entry.index);
   confirming = false;
   selected = null;
   hide();
   const opened = openPicker({
-    key: "swap", rerollPrice: prices.reroll,
+    key: "swap", kind: "shop", rerollPrice: rerollCost, rerollNote: rerollNote,
     only: function (other) { return other.family === perk.family && other.id !== perk.id; },
     title: "퍼크 교체",
     lead: function () { return "버린 퍼크: " + perk.name + " · " + CONFIG.base.families[perk.family].name + " 계열의 다른 퍼크 가운데 하나를 고르세요 (남은 시간 " + Math.floor(game.time) + "초)"; },
-    onSpend: function (kind, seconds) { if (kind === "reroll") game.spent.reroll += seconds; },
+    onSpend: noteReroll,
     onPick: function () { game.shopPicks += 1; },
     onClose: show,
   });
@@ -284,12 +345,20 @@ function swap() {
 function buyRelic(index, button) {
   const id = game.shopRelics ? game.shopRelics[index] : null;
   const relic = id ? relicById(id) : null;
-  if (!relic || !pay("relic", relic.price)) return;
+  if (!relic || !pay("relic", workshopPrice(relic.price))) return;
   // 날아가는 연출의 출발점: 그 칸의 아이콘 자리(화면 좌표)
   const slot = button.closest(".stRelic").querySelector(".uk-slot").getBoundingClientRect();
-  takeRelic(id, { sx: (slot.left + slot.right) / 2, sy: (slot.top + slot.bottom) / 2 });
+  takeRelic(id, { sx: (slot.left + slot.right) / 2, sy: (slot.top + slot.bottom) / 2 }, "shop");
   game.shopRelics[index] = null;
   // (효과음 자리) 유물을 샀을 때
+  render();
+}
+
+// 시작 유물을 고릅니다(시작 로비). 고른 것을 다시 누르면 내려놓습니다. 무료이고 대문에 들어가기 전까지 몇 번이든 바꿀 수 있습니다
+function pickStart(id, button) {
+  const slot = button.closest(".stRelic").querySelector(".uk-slot").getBoundingClientRect();
+  setStartRelic(game.startRelic === id ? null : id, { sx: (slot.left + slot.right) / 2, sy: (slot.top + slot.bottom) / 2 });
+  // (효과음 자리) 시작 유물을 골랐을 때 / 내려놓았을 때
   render();
 }
 
@@ -318,6 +387,13 @@ export function openRelicShop(done) {
   mode = "relic";
   onDone = done;
   stockRelics();
+  show();
+}
+
+// 시작 유물 고르기 창을 엽니다(시작 로비의 유물 진열대. lobby.js). done은 "닫기"를 눌렀을 때 부를 함수
+export function openStartRelics(done) {
+  mode = "start";
+  onDone = done;
   show();
 }
 

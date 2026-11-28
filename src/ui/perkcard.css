@@ -170,6 +170,8 @@
 /* 고르는 순간: 고른 카드는 번짐이 가장 밝아지고, 나머지는 0.2초 동안 어두워집니다 */
 .pc.picked .pcHalo { animation: none; opacity: 1; }
 .pcRow.choosing .pc:not(.picked) { filter: brightness(0.3); pointer-events: none; }
+/* 카드 4장(유물 "넓은 시야"의 레벨업 3택): 카드를 줄여 왼쪽 아래의 퍼크 목록과 겹치지 않게 합니다 */
+.pcRow.wide .pc { --pcW: 26vh; }
 .pcRow { display: flex; gap: calc(30vh * 0.11); justify-content: center; align-items: flex-start; padding: 1.2vh 0 calc(30vh * 0.1); }
 
 /* 키워드 툴팁(용어의 뜻). 로비의 UI 토큰과 키트의 패널 처방 */

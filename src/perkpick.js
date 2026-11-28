@@ -1,7 +1,7 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
 import { spendTime, canSpendTime } from "./timer.js";
-import { rollChoices, takePerk, perkById } from "./perk.js";
+import { rollChoices, takePerk, perkById, rarityWeights, choiceCount } from "./perk.js";
 import { perkCardHtml, revealTimes, tierReachedBy, bindKeywordTips, hideKeywordTip } from "./ui/perkcard.js";
 
 // ─────────────────────────────────────────────
@@ -26,15 +26,19 @@ import { perkCardHtml, revealTimes, tierReachedBy, bindKeywordTips, hideKeywordT
 //   무언가 때문에 창을 다시 그릴 때는 이미 본 카드의 등장 연출을 되풀이하지 않습니다
 // 리롤(디렉터, 2026-11-27. B-2단계): 정비소에서 뜬 3택(뽑기, 교체)에서만 쓸 수 있습니다. 시간(rerollPrice초)을 내고 3장을 다시 뽑습니다. 횟수 제한 없음.
 // **등반 중의 3택(레벨업, 엘리트)에는 리롤이 없습니다**(rerollPrice를 주지 않습니다). 그전의 리롤권은 B-1단계에서 없앴습니다
+// 유물(디렉터, 2026-11-29. D-3단계): 등급 가중치와 카드 수는 3택의 종류(kind)로 perk.js에 묻습니다(rarityWeights, choiceCount).
+//   행운의 주사위·연금술이 가중치를 옮기고, 유리 대포·짧은 모래시계가 일반 등급을 빼고, 넓은 시야가 레벨업 3택을 4장으로 만듭니다.
+//   리롤의 값은 숫자나 함수입니다: 정비소가 "무료 재추첨"(처음 3번 0초)과 "단골손님"(할인)을 넣은 지금 값을 돌려줍니다(shop.js)
 // ─────────────────────────────────────────────
 const windowEl = document.getElementById("shop");
 bindKeywordTips(windowEl);   // 효과문의 키워드에 마우스를 올리면 용어의 뜻이 뜹니다
 
 // 지금 열려 있는 창의 설정(openPicker에 넘긴 값). 닫혀 있으면 null
 //   key       창의 이름("shop" 정비소의 뽑기 / "swap" 정비소의 교체 / "reward" 탑의 보상). 나와 있는 선택지를 이 이름의 칸에 적어 둡니다
-//   rarities  등급마다의 가중치(없으면 base.rarities. 엘리트 3택이 줍니다)
+//   kind      3택의 종류("level" 레벨업 / "elite" 엘리트 / "shop" 정비소의 뽑기와 교체). 등급 가중치와 카드 수를 이것으로 정합니다(perk.js)
 //   only      나올 수 있는 퍼크를 거르는 함수(없으면 전부. 교체가 "같은 계열의 다른 퍼크"만 뽑을 때 줍니다)
-//   rerollPrice  리롤 한 번의 시간(초). 주면 카드 아래에 "다시 뽑기" 버튼이 나옵니다(정비소의 3택만 줍니다)
+//   rerollPrice  리롤 한 번의 시간(초. 숫자나 지금 값을 돌려주는 함수). 주면 카드 아래에 "다시 뽑기" 버튼이 나옵니다(정비소의 3택만 줍니다). 0이면 무료
+//   rerollNote() 리롤 버튼 옆에 적을 글(무료 리롤이 몇 번 남았는지). 없어도 됩니다
 //   onSpend(kind, seconds)  이 창에서 시간을 썼을 때(kind는 "reroll" 하나). 상점이 쓴 시간을 종류별로 적어 둡니다
 //   intro     창이 뜰 때 나오는 3장의 등장 연출: "full"(기본) / "quick"(탑에서 여러 번 이어 고를 때의 둘째부터)
 //   step      창 위에 적을 차례("2 / 3"). 한 방에서 여러 번 고를 때만 줍니다
@@ -69,20 +73,29 @@ function markNewOffer(mode) {
 
 // 선택지 3개를 새로 내놓습니다. mode: 등장 연출("full" 또는 "quick")
 function nextOffer(mode) {
-  const rolled = rollChoices(session.rarities, session.only);
+  const rolled = rollChoices(rarityWeights(session.kind), session.only, choiceCount(session.kind));
   offers[session.key] = rolled && rolled.length > 0 ? rolled : null;
   markNewOffer(mode);
 }
 
-// 리롤을 할 수 있는지: 정비소의 3택이고(rerollPrice), 선택지가 나와 있고, 리롤하고 나서도 시간이 남는지
-function canReroll() {
-  return session.rerollPrice !== undefined && !!currentOffer() && canSpendTime(session.rerollPrice);
+// 지금 리롤 한 번의 값(초). 정비소가 함수로 주면 그때그때 묻습니다(무료 리롤이 남아 있으면 0)
+function rerollPrice() {
+  return typeof session.rerollPrice === "function" ? session.rerollPrice() : session.rerollPrice;
 }
 
-// 리롤: 시간을 내고 나와 있는 3장을 다시 뽑습니다(짧은 등장 연출)
+// 리롤을 할 수 있는지: 정비소의 3택이고(rerollPrice), 선택지가 나와 있고, 무료이거나 리롤하고 나서도 시간이 남는지
+function canReroll() {
+  if (session.rerollPrice === undefined || !currentOffer()) return false;
+  const price = rerollPrice();
+  return price <= 0 || canSpendTime(price);
+}
+
+// 리롤: 시간을 내고(무료면 그냥) 나와 있는 3장을 다시 뽑습니다(짧은 등장 연출)
 function reroll() {
-  if (!session || choosing || !canReroll() || !spendTime(session.rerollPrice)) return;
-  if (session.onSpend) session.onSpend("reroll", session.rerollPrice);
+  if (!session || choosing || !canReroll()) return;
+  const price = rerollPrice();
+  if (price > 0 && !spendTime(price)) return;
+  if (session.onSpend) session.onSpend("reroll", price);
   // (효과음 자리) 리롤했을 때
   nextOffer("quick");
   render();
@@ -151,15 +164,18 @@ function render() {
   html += "<h1>" + session.title + "</h1>";
   if (offer) {
     html += "<p>" + session.lead() + "</p>";
-    html += '<div class="pcRow">';
+    // 카드가 4장이면(유물 "넓은 시야") 카드를 조금 줄입니다: 그대로면 맨 왼쪽 카드가 왼쪽 아래의 퍼크 목록에 걸칩니다(ui/perkcard.css의 .pcRow.wide)
+    html += '<div class="pcRow' + (offer.length > 3 ? " wide" : "") + '">';
     for (let i = 0; i < offer.length; i++) html += perkCardHtml(offer[i], i, mode);
     html += "</div>";
   }
   // 리롤(정비소의 3택만): 버튼에 값을 적고, 시간이 모자라면 흐리게 하고 이유를 꼬리표로 붙입니다
   if (session.rerollPrice !== undefined && offer) {
     const ok = canReroll();
-    html += '<div class="shopReroll"><button id="shopReroll"' + (ok ? "" : " disabled") + ">다시 뽑기 <b>" + session.rerollPrice + "초</b></button>" +
-      (ok ? "" : '<span class="shopWhy">시간이 모자랍니다</span>') + "</div>";
+    const price = rerollPrice();
+    const note = session.rerollNote ? session.rerollNote() : "";
+    html += '<div class="shopReroll"><button id="shopReroll"' + (ok ? "" : " disabled") + ">다시 뽑기 <b>" + (price > 0 ? price + "초" : "무료") + "</b></button>" +
+      (ok ? (note ? '<span class="shopWhy">' + note + "</span>" : "") : '<span class="shopWhy">시간이 모자랍니다</span>') + "</div>";
   }
   if (session.foot) html += session.foot();
   // (닫기 버튼은 없습니다: 어느 창이든 반드시 하나를 고릅니다)
@@ -198,7 +214,7 @@ export function openPerkReward(reward, onDone) {
   const elite = reward.kind === "elite";
   return openPicker({
     key: "reward",
-    rarities: elite ? CONFIG.rooms.eliteRarities : null,
+    kind: elite ? "elite" : "level",
     intro: reward.index > 1 ? "quick" : "full",
     step: reward.total > 1 ? reward.index + " / " + reward.total : "",
     title: elite ? "엘리트 보상" : "레벨 업 · Lv " + reward.level,

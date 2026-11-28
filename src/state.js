@@ -95,7 +95,14 @@ function initialGame() {
     // 유물(디렉터, 2026-11-27. B-2단계. 계산은 perk.js): 패시브 장비. 칸 제한이 없고 같은 유물은 하나만 가집니다. 판 안에서만 갑니다
     relics: {},         // 가진 유물 { 유물 id: true }. 얻은 차례대로 들어 있습니다
     relicPickups: [],   // 방금 얻은 유물들의 알림 { id, from 얻은 자리 }. perk.js의 takeRelic이 적고, relicbar.js가 읽어서 날아오는 연출을 만든 뒤 비웁니다
-    shopRelics: null,   // 정비소의 상점에 진열된 유물 [id, id, null(산 칸), …]. 상점을 처음 열 때 뽑습니다(shop.js). 아직 열지 않았으면 null
+    shopRelics: null,   // 정비소의 상점에 진열된 유물 [id, id, null(산 칸), …]. 상점을 처음 열 때 정합니다(shop.js). 아직 열지 않았으면 null
+    // 유물의 규칙(디렉터, 2026-11-29. D-3단계)
+    startRelic: null,   // 시작 로비에서 고른 시작 유물의 id(고르지 않았으면 null. perk.js의 setStartRelic)
+    relicFrom: {},      // 유물마다 얻은 곳 { 유물 id: "start" / "elite" / "altar" / "shop" / "dev" }(결과 화면과 기록)
+    freeRerollsUsed: 0, // 정비소에서 쓴 무료 리롤의 수(유물 "무료 재추첨")
+    scaleUsed: 0,       // 용의 비늘 조각이 막은 횟수
+    xpCarry: 0,         // 경험치 배수(갈증, 굶주린 탑)를 곱하고 남은 소수(다음 구슬에 얹습니다. 경험치는 언제나 정수입니다)
+    clockRate: 1,       // 지금 시계가 흐르는 빠르기(1 = 보통. 금고 열쇠: 황금 상자가 서 있는 동안 0.5). 메인 루프가 매 프레임 적고 timer.js와 clock.js가 읽습니다
 
     // 정비소에서 쓴 시간(초. shop.js가 적습니다. 결과 화면과 기록): 뽑기 / 등급 올리기 / 교체 / 리롤 / 유물
     spent: { draw: 0, upgrade: 0, swap: 0, reroll: 0, relic: 0 },

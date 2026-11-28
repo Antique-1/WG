@@ -11,6 +11,7 @@ import { CONFIG } from "./config.js";
 //               bestTimeLeft 보스를 잡았을 때 남은 시간의 최고값(초), bestLevel 한 판에 오른 최고 레벨(2026-11-27),
 //               lastRun 마지막 판 { win 클리어 여부, floor 도달한 층, timeLeft 끝났을 때 남은 시간(초), failedIn 실패한 곳("tower" / "boss" / null),
 //                                  level 레벨, perkPicks 고른 퍼크 수(레벨업 + 엘리트 + 상인),
+//                                  startRelic 고른 시작 유물의 id(없으면 null), relicFrom 유물마다 얻은 곳 { id: "start" / "elite" / "altar" / "shop" },
 //                                  relics 가진 유물의 id들, spent 정비소에서 쓴 시간 { draw, upgrade, swap, reroll, relic }(초),
 //                                  bossStartTime 보스전을 시작할 때의 시간(초. 보스 방에 못 갔으면 null) } }, ... }
 //   unlocked    캐릭터별 해금 여부. { sword: true, spear: false, ... }
@@ -88,6 +89,7 @@ export function saveRun(result) {
     win: result.win === true, floor: result.floor, timeLeft: Math.floor(result.timeLeft), failedIn: result.failedIn || null,
     level: result.level || 0, perkPicks: result.perkPicks || 0,
     // 유물, 정비소에서 쓴 시간, 보스전을 시작할 때의 시간(2026-11-27. B-2단계)
+    startRelic: result.startRelic || null, relicFrom: result.relicFrom || {},   // 시작 유물, 유물마다 얻은 곳(2026-11-29. D-3단계)
     relics: result.relics || [], spent: result.spent || null, bossStartTime: result.bossStartTime === undefined ? null : result.bossStartTime,
     // 보스전(2026-11-27. C-2단계): 도달한 페이즈, 준 피해 비율, 침식 칸에서 잃은 시간
     bossPhase: result.bossPhase || 0, bossDamagePct: result.bossDamagePct || 0, bossErosionLoss: result.bossErosionLoss || 0,

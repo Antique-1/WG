@@ -2,8 +2,9 @@ import { CONFIG } from "./config.js";
 import { game } from "./state.js";
 import { skipTower, jumpToFloor } from "./run.js";
 import { refreshShop } from "./shop.js";
+import { refreshRelicStand } from "./lobby.js";
 import { addXp } from "./progress.js";
-import { availableRelics, takeRelic, perkById } from "./perk.js";
+import { availableRelics, takeRelic, perkById, startRelics, setStartRelic, relicById } from "./perk.js";
 import { showToast } from "./toast.js";
 import { player } from "./player.js";
 import { spawnMob, spawnElite } from "./enemy.js";
@@ -53,6 +54,8 @@ const FIELDS = [
 const xpEl = document.getElementById("devXp");
 const xpAddEl = document.getElementById("devXpAdd");
 const relicEl = document.getElementById("devRelic");
+const relicGroupEl = document.getElementById("devRelicGroup");
+const startRelicEl = document.getElementById("devStartRelic");
 const perkEl = document.getElementById("devPerk");
 const perkGradeEl = document.getElementById("devPerkGrade");
 const perkGiveEl = document.getElementById("devPerkGive");
@@ -101,9 +104,12 @@ function sync() {
   jumpEl.textContent = inTower ? "그 층으로 이동 (1 ~ " + CONFIG.run.maxFloor + ")" : "층 이동 (탑 안에서만)";
   xpAddEl.disabled = !inTower;
   xpAddEl.textContent = inTower ? "경험치 더하기 (지금 Lv " + game.level + ")" : "경험치 더하기 (탑 안에서만)";
-  const relicsLeft = availableRelics().length;
+  const relicsLeft = availableRelics(relicGroupEl.value).length;
   relicEl.disabled = relicsLeft === 0 || game.phase === "result";
-  relicEl.textContent = relicsLeft > 0 ? "유물 주기 (남은 " + relicsLeft + "개)" : "유물 주기 (전부 가짐)";
+  relicEl.textContent = relicsLeft > 0 ? "유물 주기 (이 묶음에 남은 " + relicsLeft + "개)" : "유물 주기 (이 묶음은 전부 가짐)";
+  const startRelic = game.startRelic ? relicById(game.startRelic) : null;
+  startRelicEl.disabled = game.phase === "result";
+  startRelicEl.textContent = "시작 유물 바꾸기 (지금 " + (startRelic ? startRelic.name : "없음") + ")";
   allyEl.textContent = "플레이어 편 색: " + CONFIG.colors.allyVariants[CONFIG.colors.allyVariant].name + " (눌러서 다음)";
   petsEl.textContent = "펫 수 바꾸기 (지금 " + devPetCount() + "마리)";
   mobEl.disabled = !inTower;
@@ -175,14 +181,46 @@ export function initDevMode() {
     sync();
   });
 
-  // 유물 주기: 가지지 않은 것 가운데 목록의 첫 번째를 줍니다(HUD의 유물 줄로 날아갑니다)
+  // 유물 주기(묶음별로. 2026-11-29): 고른 묶음에서 가지지 않은 것 가운데 목록의 첫 번째를 줍니다(HUD의 유물 줄로 날아갑니다).
+  // 시작 묶음의 유물을 이렇게 주면 "가진 유물"이 될 뿐입니다: 시작할 때만 하는 일(퍼크를 줌, 전체 시간을 줄임)은 아래의 "시작 유물 바꾸기"가 합니다
+  for (const key in CONFIG.relics.groups) {
+    const option = document.createElement("option");
+    option.value = key;
+    option.textContent = CONFIG.relics.groups[key];
+    relicGroupEl.appendChild(option);
+  }
+  relicGroupEl.value = "climb";
+  relicGroupEl.addEventListener("change", function () {
+    sync();
+    relicGroupEl.blur();
+  });
   relicEl.addEventListener("click", function () {
-    const left = availableRelics();
+    const left = availableRelics(relicGroupEl.value);
     if (left.length === 0) return;
-    takeRelic(left[0].id, null);
+    takeRelic(left[0].id, null, "dev");
     showToast("개발자 모드: 유물 " + left[0].name);
     refreshShop();
     sync();
+    relicEl.blur();
+  });
+
+  // 시작 유물 바꾸기: 없음 → 시작 유물을 차례로 → 없음. 시작 로비에서는 진열대에서 고른 것과 똑같습니다(퍼크, 전체 시간까지).
+  // 탑이나 정비소에서는 유물만 바뀝니다(그전 유물이 준 퍼크와 시계는 그대로. perk.js의 setStartRelic)
+  startRelicEl.addEventListener("click", function () {
+    const list = startRelics();
+    let index = list.findIndex(function (r) { return r.id === game.startRelic; });
+    let next = null;
+    for (let step = 0; step < list.length; step++) {
+      index += 1;
+      if (index >= list.length) break;                // 끝까지 갔으면 "없음"
+      if (!game.relics[list[index].id]) { next = list[index]; break; }   // 등반 중에 이미 얻은 것은 건너뜁니다
+    }
+    setStartRelic(next ? next.id : null, null);
+    showToast("개발자 모드: 시작 유물 " + (next ? next.name : "없음"));
+    refreshRelicStand();
+    refreshShop();
+    sync();
+    startRelicEl.blur();
   });
 
   // 퍼크 주기 / 등급 바꾸기: 목록은 소환 계열을 맨 앞에, 그다음 눈에 보이는 퍼크(effect가 있는 것), 나머지를 뒤에

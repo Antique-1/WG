@@ -15,7 +15,8 @@ import { loadRecords } from "./record.js";
 import { getAttackInterval } from "./progress.js";
 import { player, applyCharacterLook } from "./player.js";
 import { spawnDummy, flashEnemy, removeEnemy, makeGapMark } from "./enemy.js";
-import { openShop, openRelicShop, closeShop } from "./shop.js";
+import { relicById, startRelics } from "./perk.js";
+import { openShop, openRelicShop, openStartRelics, closeShop } from "./shop.js";
 import { openCharacterSelect, closeCharacterSelect } from "./character.js";
 
 // ─────────────────────────────────────────────
@@ -40,6 +41,8 @@ import { openCharacterSelect, closeCharacterSelect } from "./character.js";
 //   퍼크 상인(merchant)     시간으로 퍼크를 뽑고, 가진 퍼크의 등급을 올리거나 바꾸거나 버리는 창을 엽니다(shop.js의 openShop). 정비소에만 있습니다
 //   유물 상인(relicMerchant) 시간으로 유물을 사는 창을 엽니다(shop.js의 openRelicShop. 2026-11-27에 상인에서 갈라 냈습니다). 정비소에만 있습니다
 //   캐릭터 교체(character)  캐릭터를 고르는 창을 엽니다(character.js). 시작 로비에서만 쓸 수 있습니다
+//   유물 진열대(relicStand) 시작 유물 하나를 고르는 창을 엽니다(shop.js의 openStartRelics. 디렉터, 2026-11-29. D-3단계). 시작 로비에만 있습니다(퍼크 상인의 자리).
+//                           꼬리표에 고른 유물의 이름이 붙고, 진열대 위에서 고른 유물의 물건이 빛납니다. 대문에 들어가기 전까지 바꿀 수 있습니다
 //   안내판(guide)           게임 설명 창을 엽니다(글은 CONFIG.lobby.guideText. 언제나 쓸 수 있습니다)
 //   대문(mainGate)          시작 로비: 탑 1층으로 / 정비소: 보스 방으로. 겉모습과 색(자홍)은 그전의 "보스 문" 그대로입니다(아트 단계에서 다시 정합니다)
 //   아래쪽의 계단           그전의 "탑 입구". 지금은 언제나 닫힌 모습(덮개와 자물쇠)의 장식이고 상호작용이 없습니다
@@ -64,6 +67,7 @@ let facilities = [];      // 지금 놓인 시설들: { id, name, rect { x0, x1,
 let nearId = null;        // 지금 캐릭터가 쓸 수 있는 거리에 있는 시설(없으면 null)
 let towerBiome = null;    // 로비에 들어오기 전의 바이옴 이름(로비를 닫을 때 되돌립니다)
 let rackGroup = null;     // 캐릭터 거치대(캐릭터를 바꾸면 이것만 다시 그립니다)
+let standGroup = null;    // 유물 진열대 위의 물건들(시작 유물을 바꾸면 이것만 다시 그립니다)
 let walls = [];           // 몸이 막히는 벽 덩어리(통로 양옆)의 바닥 범위 [{ x0, x1, z0, z1 }]
 let gapMark = null;       // 허수아비가 빈틈일 때 켜지는 바닥의 네모 테두리
 // 대문의 봉인 해제(디렉터, 2026-11-23. 점등 문법): 정비소에 막 들어섰을 때는 문이 아직 봉인된 모습이고, 조금 뒤에 깜빡이며 열립니다(시작 로비에서는 처음부터 열려 있습니다)
@@ -181,6 +185,10 @@ function facilityLights() {
     const ch = cfg.facilities.character;
     const chRect = footprint(ch);
     lights.push({ x: ch.x, z: chRect.z1, power: power.rack.power, range: power.rack.range });
+    // 유물 진열대의 등 둘(시작 로비에만)
+    const st = cfg.facilities.relicStand;
+    const stRect = footprint(st);
+    for (const x of lanternXs(st)) lights.push({ x: x, z: stRect.z1 - 0.45, power: power.stand.power, range: power.stand.range });
   }
   return lights;
 }
@@ -366,6 +374,52 @@ function buildMerchant(id) {
   addFacility(id, rect, { x: me.x, y: cfg.labelHeight, z: z });
 }
 
+// 유물 진열대(시작 로비. 임시 도형): 상인이 없는 낮은 진열대 + 양 끝의 등 둘 + 진열대 위에 시작 유물마다 받침과 물건 하나.
+// 상인의 진열대와 같은 꼴이라 "여기서 무언가를 고른다"로 읽힙니다. 사람이 없고 물건이 여럿인 것으로 구분합니다
+function buildRelicStand() {
+  const me = cfg.facilities.relicStand;
+  const rect = footprint(me);
+  const t = tokens();
+  const standZ = rect.z1 - 0.45;
+  addContact(lobbyGroup, rect);
+  addBlock(lobbyGroup, me.x, standZ, me.w, me.h, 0.9);
+  addFlat(lobbyGroup, me.x, me.h - 0.15, rect.z1 + 0.011, me.w - 0.6, 0.06, 0.02, shade(t.trim, cfg.art.lineBright));
+  for (const x of lanternXs(me)) {
+    addBlock(lobbyGroup, x, standZ, 0.2, 1.05, 0.2, me.h);
+    addFlat(lobbyGroup, x, me.h + 1.05 + 0.2, standZ, 0.4, 0.4, 0.4, glowColor(), true);
+    addFlat(lobbyGroup, x, me.h + 1.05 + 0.2, standZ + 0.201, 0.18, 0.18, 0.01, t.flameCore, true);
+    addFlat(lobbyGroup, x, me.h + 1.05 + 0.401, standZ, 0.18, 0.01, 0.18, t.flameCore, true);
+    addBlock(lobbyGroup, x, standZ, 0.52, 0.08, 0.52, me.h + 1.47);
+  }
+  buildStandItems();
+  addFacility("relicStand", rect, { x: me.x, y: cfg.labelHeight, z: (rect.z0 + rect.z1) / 2 });
+}
+
+// 진열대 위의 물건들: 시작 유물마다 받침 하나와 물건 하나. 고른 유물의 물건은 빛나고 받침 앞에 빛나는 선이 붙습니다(캐릭터 거치대의 "지금 캐릭터"와 같은 표시).
+// 시작 유물을 바꾸면 이 함수만 다시 부릅니다
+function buildStandItems() {
+  if (standGroup) {
+    lobbyGroup.remove(standGroup);
+    disposeObject(standGroup);
+  }
+  standGroup = new THREE.Group();
+  lobbyGroup.add(standGroup);
+  const me = cfg.facilities.relicStand;
+  const rect = footprint(me);
+  const t = tokens();
+  const standZ = rect.z1 - 0.45;
+  const list = startRelics();
+  const inner = me.w - 0.9;                 // 등 둘의 안쪽
+  const slot = inner / list.length;
+  list.forEach(function (relic, index) {
+    const x = me.x - inner / 2 + slot * (index + 0.5);
+    const on = game.startRelic === relic.id;
+    addFlat(standGroup, x, me.h + 0.06, standZ, 0.3, 0.12, 0.34, shade(t.trim, 0.6));                                   // 받침
+    addFlat(standGroup, x, me.h + 0.29, standZ, 0.2, 0.34, 0.2, on ? glowColor() : shade(t.trim, 0.9), on);            // 물건(고른 것은 빛납니다)
+    if (on) addFlat(standGroup, x, me.h + 0.02, standZ + 0.42, slot - 0.1, 0.04, 0.06, glowColor(), true);             // 고른 칸 앞의 빛나는 선
+  });
+}
+
 // 거치대의 무기 하나(임시 도형). 날이 위를 보게 세웁니다. (x, z) 세우는 자리, y0 밑동의 높이
 function addWeapon(group, id, x, y0, z, color) {
   const w = cfg.art.weapons[id];
@@ -465,6 +519,9 @@ function buildFacilities() {
     // 상인 둘은 정비소에만 있습니다(시작 로비에서는 숨깁니다. 디렉터, 2026-11-24. 둘로 나눈 것은 2026-11-27)
     buildMerchant("merchant");
     buildMerchant("relicMerchant");
+  } else {
+    // 유물 진열대는 시작 로비에만 있습니다(퍼크 상인의 자리. 디렉터, 2026-11-29)
+    buildRelicStand();
   }
   buildGuide();
   const rack = buildRack();
@@ -488,6 +545,11 @@ function facilityState(id) {
   const name = cfg.facilities[id].name;
   if (id === "merchant" || id === "relicMerchant") return { ok: true, text: name };   // 상인 둘은 정비소에만 놓입니다
   if (id === "guide") return { ok: true, text: name };      // 안내판은 언제나 읽을 수 있습니다
+  // 유물 진열대(시작 로비에만 놓입니다): 꼬리표에 고른 시작 유물의 이름을 붙입니다
+  if (id === "relicStand") {
+    const mine = game.startRelic ? relicById(game.startRelic) : null;
+    return { ok: true, text: name + " · " + (mine ? mine.name : "고르지 않음") };
+  }
   // 캐릭터 교체: 시작 로비에서만
   if (after) return { ok: false, text: name + " (잠김)", why: "캐릭터 교체는 탑에 들어가기 전에만 할 수 있습니다" };
   return { ok: true, text: name };
@@ -566,6 +628,15 @@ function useRelicMerchant() {
   openRelicShop(resume);
 }
 
+// 유물 진열대: 시작 유물을 고르는 창. 닫으면 진열대 위의 물건과 꼬리표를 고른 것에 맞춥니다
+function useRelicStand() {
+  game.paused = true;
+  openStartRelics(function () {
+    buildStandItems();
+    resume();
+  });
+}
+
 function useCharacter() {
   game.paused = true;
   openCharacterSelect(function (id) {
@@ -613,6 +684,7 @@ export function interactLobby() {
   // (효과음 자리) 시설을 열었을 때
   if (nearId === "merchant") useMerchant();
   else if (nearId === "relicMerchant") useRelicMerchant();
+  else if (nearId === "relicStand") useRelicStand();
   else if (nearId === "character") useCharacter();
   else if (nearId === "guide") useGuide();
   else if (nearId === "mainGate") leave();       // 대문: 시작 로비에서는 탑 1층으로, 정비소에서는 보스 방으로(어디로 가는지는 run.js가 정합니다)
@@ -750,6 +822,11 @@ export function lobbySpots() {
   return spots;
 }
 
+// 시작 유물이 창 밖에서 바뀌었을 때(개발자 모드): 진열대 위의 물건을 다시 그립니다. 꼬리표는 updateLobby가 따라갑니다
+export function refreshRelicStand() {
+  if (built && standGroup) buildStandItems();
+}
+
 // 도구용: 지금 놓인 시설들의 꼬리표의 글(쓸 수 있는 거리에 있으면 "[E] "가 붙어 있습니다)
 export function lobbyLabels() {
   return facilities.map(function (f) { return f.labelKey.split("|")[0]; });
@@ -833,6 +910,7 @@ export function closeLobby() {
   disposeObject(lobbyGroup);
   lobbyGroup.clear();
   rackGroup = null;
+  standGroup = null;
   gapMark = null;
   walls = [];
   facilities = [];

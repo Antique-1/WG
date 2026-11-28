@@ -19,8 +19,12 @@ import { game, enemies } from "./state.js";
 //
 // 가진 선택지는 game.perks에, 조건의 상태(몇 번째 공격인지, 버프 남은 시간 등)는 game.perkState에 있습니다
 //
-// 유물(디렉터, 2026-11-27. B-2단계)도 이 파일이 계산합니다: 유물은 퍼크와 같은 "조건 × 효과" 부품이고(CONFIG.relics.list) 같은 getStat에 더해집니다.
-// 가진 유물은 game.relics에 있습니다({ 유물 id: true }). 칸 제한이 없고 같은 유물은 하나만 가집니다.
+// 유물(디렉터, 2026-11-27. B-2단계의 틀 → 2026-11-29. D-3단계의 진짜 목록)도 이 파일이 계산합니다: **유물은 판의 규칙을 바꾸는 것**입니다(CONFIG.relics.list).
+// 가진 유물은 game.relics에 있습니다({ 유물 id: true }). 칸 제한이 없고 같은 유물은 하나만 가집니다. 묶음은 셋입니다(시작 / 등반 중 / 정비소: 한 줄의 group).
+//   수치로 된 효과(stats)는 퍼크와 같은 getStat에 더해집니다: 쓰는 쪽은 getStat("xpGain")처럼 묻습니다(경험치 progress.js, 몹 체력 enemy.js,
+//     피격으로 잃는 시간과 비늘 조각 player.js, 침식 칸 erosion.js, 황금 상자 chest.js, 정비소의 값과 무료 리롤 shop.js)
+//   3택을 바꾸는 효과(등급 가중치, 레어 이상, 카드 수, 가진 계열의 가중치)는 아래의 rarityWeights, choiceCount, rollChoices가 봅니다
+//   시작 유물(퍼크를 가지고 시작, 전체 시간을 줄임)은 setStartRelic이 맡습니다
 // 정비소의 "가진 퍼크 관리"(등급 올리기, 버리기, 교체)도 이 파일의 함수로 합니다(화면은 shop.js)
 //
 // 눈에 보이는 퍼크(디렉터, 2026-11-28. D-1단계): 마법 칼날, 연쇄 번개, 균열, 질주 베기, 흘리기, 시간 동결은 수치(stat)가 아니라 효과(effect)를 가집니다.
@@ -47,25 +51,124 @@ export function ownedRelics() {
   return Object.keys(game.relics).map(relicById).filter(Boolean);
 }
 
-// 아직 가지지 않은 유물의 목록. exclude: 여기서도 빼고 싶은 유물 id들(바닥에 떨어져 있는 것, 상점에 진열된 것)
-export function availableRelics(exclude) {
-  return CONFIG.relics.list.filter(function (r) { return !game.relics[r.id] && !(exclude && exclude.indexOf(r.id) !== -1); });
+// group 묶음("start" 시작 / "climb" 등반 중 / "shop" 정비소)의 유물 목록(가졌는지와 관계없이)
+export function relicsOf(group) {
+  return CONFIG.relics.list.filter(function (r) { return r.group.indexOf(group) !== -1; });
 }
 
-// 가지지 않은 유물 가운데 하나를 무작위로 고릅니다(없으면 null). 엘리트의 드랍과 침식 제단이 씁니다
+// group 묶음에서 아직 가지지 않은 유물의 목록. exclude: 여기서도 빼고 싶은 유물 id들(바닥에 떨어져 있는 것)
+//   **시작 유물로 고른 것은 가진 유물이라 여기서 빠집니다**(행운의 주사위, 금고 열쇠를 시작 유물로 골랐으면 그 판의 드랍에 나오지 않습니다)
+export function availableRelics(group, exclude) {
+  return relicsOf(group).filter(function (r) { return !game.relics[r.id] && !(exclude && exclude.indexOf(r.id) !== -1); });
+}
+
+// 등반 중 묶음에서 가지지 않은 유물 하나를 무작위로 고릅니다(없으면 null). 엘리트의 드랍과 침식 제단이 씁니다
 export function randomRelic(exclude) {
-  const pool = availableRelics(exclude);
+  const pool = availableRelics("climb", exclude);
   return pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : null;
 }
 
 // 유물을 가집니다. 이미 가졌거나 없는 유물이면 false.
-//   from  얻은 자리. 세계 좌표 { x, y, z }(바닥에서 주웠을 때, 제단) 또는 화면 좌표 { sx, sy }(상점에서 샀을 때). 없으면 화면 한가운데.
-//         HUD의 유물 줄로 날아가는 연출의 출발점입니다(그리는 것은 relicbar.js. 여기서는 알림만 game.relicPickups에 적어 둡니다)
-export function takeRelic(id, from) {
+//   from    얻은 자리. 세계 좌표 { x, y, z }(바닥에서 주웠을 때, 제단) 또는 화면 좌표 { sx, sy }(창에서 얻었을 때). 없으면 화면 한가운데.
+//           HUD의 유물 줄로 날아가는 연출의 출발점입니다(그리는 것은 relicbar.js. 여기서는 알림만 game.relicPickups에 적어 둡니다)
+//   source  얻은 곳("start" 시작 유물 / "elite" 엘리트 / "altar" 제단 / "shop" 정비소 / "dev" 개발자 모드). 결과 화면과 기록에 남깁니다
+export function takeRelic(id, from, source) {
   if (!relicById(id) || game.relics[id]) return false;
   game.relics[id] = true;
+  game.relicFrom[id] = source || "dev";
   game.relicPickups.push({ id: id, from: from || null });
   return true;
+}
+
+// ── 시작 유물(디렉터, 2026-11-29. D-3단계) ──
+// 시작 로비의 유물 진열대에서 하나를 고릅니다(무료. 고르지 않아도 됩니다). 대문에 들어가기 전까지 바꿀 수 있습니다.
+// 고르는 순간에 바로 가집니다: 유물 줄에 들어오고, 퍼크를 주는 유물이면 그 퍼크가 생기고(그림자 펫이 곁에 나타납니다),
+// 전체 시간을 줄이는 유물이면 시계가 줄어든 값으로 바뀝니다. 바꾸면 그전 것의 효과를 걷어 냅니다
+// (시작 로비에서는 다른 퍼크가 없고 시계가 가득이라 "처음 상태 + 지금 고른 것"으로 다시 맞추면 됩니다).
+
+// 시작 유물로 고를 수 있는 목록
+export function startRelics() {
+  return relicsOf("start");
+}
+
+// 시작 유물을 id로 바꿉니다(null이면 고르지 않은 상태로). from: 유물 줄로 날아갈 출발점(takeRelic과 같음).
+// 시작 로비 밖에서 부르면(개발자 모드) 유물만 바꿉니다: 그전 유물이 준 퍼크는 그대로 두고 시계도 건드리지 않습니다(새 유물이 주는 퍼크는 없으면 줍니다)
+export function setStartRelic(id, from) {
+  const inStartLobby = game.phase === "lobby" && game.lobbyStage === "start";
+  const before = game.startRelic ? relicById(game.startRelic) : null;
+  if (before) {
+    delete game.relics[before.id];
+    delete game.relicFrom[before.id];
+    if (inStartLobby && before.startPerk) delete game.perks[before.startPerk];
+  }
+  game.startRelic = null;
+  const relic = id ? relicById(id) : null;
+  if (relic && relic.group.indexOf("start") !== -1 && takeRelic(relic.id, from, "start")) {
+    game.startRelic = relic.id;
+    // 가지고 시작하는 퍼크: 일반 등급. 레벨업으로 얻은 것과 똑같은 기록입니다(정비소에서 등급을 올리거나 버릴 수 있습니다). "고른 퍼크 수"에는 세지 않습니다
+    if (relic.startPerk && !game.perks[relic.startPerk]) takePerk(perkById(relic.startPerk), 0);
+  }
+  if (inStartLobby) {
+    game.timeMax = runTotalTime();
+    game.time = game.timeMax;
+  }
+}
+
+// 이번 판의 전체 시간(초): CONFIG.run.totalTime에서 시작 유물이 줄이는 만큼을 뺀 값(짧은 모래시계)
+export function runTotalTime() {
+  let total = CONFIG.run.totalTime;
+  for (const relic of ownedRelics()) total -= relic.timeCut || 0;
+  return total;
+}
+
+// ── 유물이 바꾸는 3택과 정비소의 규칙 ──
+
+// kind 3택("level" 레벨업 / "elite" 엘리트 / "shop" 정비소의 뽑기와 교체)의 등급 가중치 [일반, 레어, 전설, 신화].
+// 기본값(레벨업과 정비소 = base.rarities, 엘리트 = rooms.eliteRarities)에 가진 유물의 rarityShift를 더하고(여럿이면 합. 0 아래로는 내려가지 않습니다),
+// "레어 이상"(rareOnly)이 하나라도 걸려 있으면 일반의 가중치를 0으로 합니다(레어 : 전설 : 신화의 비율은 그대로. 여러 유물이 걸어도 결과는 같습니다)
+export function rarityWeights(kind) {
+  const weights = kind === "elite" ? CONFIG.rooms.eliteRarities.slice() : cfg.rarities.map(function (r) { return r.weight; });
+  let rareOnly = false;
+  for (const relic of ownedRelics()) {
+    if (relic.rarityShift && relic.shiftAt.indexOf(kind) !== -1) {
+      for (let i = 0; i < weights.length; i++) weights[i] += relic.rarityShift[i] || 0;
+    }
+    if (relic.rareOnly && relic.rareOnly.indexOf(kind) !== -1) rareOnly = true;
+  }
+  for (let i = 0; i < weights.length; i++) weights[i] = Math.max(0, weights[i]);
+  if (rareOnly) weights[0] = 0;
+  return weights;
+}
+
+// kind 3택에 나오는 카드의 수(기본 base.choices장. 넓은 시야: 레벨업 3택이 4장)
+export function choiceCount(kind) {
+  let count = cfg.choices;
+  for (const relic of ownedRelics()) if (relic.choices && relic.choices[kind]) count = Math.max(count, relic.choices[kind]);
+  return count;
+}
+
+// 3택에서 perk가 뽑힐 가중치의 배수(한 방향: 이미 가진 계열의 퍼크가 2배)
+function familyWeight(perk) {
+  let mult = 1;
+  if (!perk.family || familyCount(perk.family) === 0) return mult;
+  for (const relic of ownedRelics()) if (relic.familyWeight) mult *= relic.familyWeight;
+  return mult;
+}
+
+// 정비소의 값(초)에 단골손님의 할인을 넣은 값. 초 단위로 올립니다(3초의 20% 할인은 2.4 → 3초: 그대로)
+export function workshopPrice(seconds) {
+  const cut = Math.min(100, getStat("priceCut"));
+  return Math.ceil(seconds * (1 - cut / 100) - 1e-9);
+}
+
+// 정비소에 남은 무료 리롤의 수(무료 재추첨)
+export function freeRerollsLeft() {
+  return Math.max(0, getStat("freeRerolls") - game.freeRerollsUsed);
+}
+
+// 용의 비늘 조각이 앞으로 막아 줄 횟수
+export function scaleBlocksLeft() {
+  return Math.max(0, getStat("bossBlocks") - game.scaleUsed);
 }
 
 // ── 설명 문구 ──
@@ -161,19 +264,22 @@ function canOffer(perk, rarity) {
 //            엘리트 3택이 "일반은 나오지 않고 레어 이상이 더 자주"로 뽑을 때 줍니다(CONFIG.rooms.eliteRarities. 2026-11-27)
 //   only     나올 수 있는 선택지를 거르는 함수(선택지 → true / false). 주지 않으면 전부.
 //            정비소의 교체가 "같은 계열의 다른 퍼크"만 뽑을 때 줍니다(2026-11-27. B-2단계)
-export function rollChoices(weights, only) {
+//   count  카드의 수(주지 않으면 base.choices장)
+export function rollChoices(weights, only, count) {
+  const want = count || cfg.choices;
   const choices = [];
   const grades = cfg.rarities
     .map(function (r, index) { return { index: index, weight: weights ? weights[index] || 0 : r.weight }; })
     .filter(function (g) { return g.weight > 0; });
   if (grades.length === 0) return choices;
   // 나올 수 있는 선택지가 없는 등급이 뽑히면 다시 뽑습니다. tries는 혹시라도 끝없이 도는 것을 막는 안전장치
-  for (let tries = 0; choices.length < cfg.choices && tries < 200; tries++) {
+  for (let tries = 0; choices.length < want && tries < 200; tries++) {
     const rarity = pickWeighted(grades).index;
     const pool = [];
     for (const perk of cfg.perks) {
       const taken = choices.some(function (c) { return c.perk === perk; });
-      if (!taken && (!only || only(perk)) && canOffer(perk, rarity)) pool.push({ perk: perk, weight: perk.weight || 1 });
+      // 가중치: 유물 "한 방향"이 있으면 이미 가진 계열의 퍼크가 2배로 잘 나옵니다
+      if (!taken && (!only || only(perk)) && canOffer(perk, rarity)) pool.push({ perk: perk, weight: (perk.weight || 1) * familyWeight(perk) });
     }
     if (pool.length > 0) choices.push({ perk: pickWeighted(pool).perk, rarity: rarity });
   }
@@ -401,8 +507,6 @@ function activeAmount(perk, target, fx) {
   // 소환 계열: 연계 = 내가 방금 때린 적에게 펫의 피해 / 표식 = 펫이 방금 때린 적에게 내 공격의 피해(pet.js가 적에게 남은 시간을 적어 둡니다)
   if (perk.when === "linked") return target && target.linkLeft > 0 && fx === "pet" ? 1 : 0;
   if (perk.when === "marked") return target && target.markLeft > 0 && fx !== "pet" ? 1 : 0;
-  // 유물의 조건: 맞는 적의 체력이 가득일 때. 적을 넘겨받은 계산(한 대의 피해)에서만 켜집니다
-  if (perk.when === "fullHp") return target && target.hp >= target.maxHp ? 1 : 0;
   return 0;
 }
 
@@ -465,10 +569,10 @@ export function getStat(stat, target, fx) {
     // 가지고 있는 동안 언제나 더해지는 수치(bonus. 등급과 관계없음): 균열의 치명타 확률 +10
     if (perk.bonus && perk.bonus.stat === stat) sum += perk.bonus.value;
   }
-  // 가진 유물: 퍼크와 같은 "조건 × 효과"로 더합니다(2026-11-27. B-2단계). 탑과 보스전 모두에서 듣습니다
+  // 가진 유물의 수치(stats): 가지고 있는 동안 언제나 더해집니다(2026-11-29. D-3단계. 같은 수치를 가진 유물이 둘이면 합)
   for (const id in game.relics) {
     const relic = relicById(id);
-    if (relic && relic.stat === stat) sum += relic.value * activeAmount(relic, target || null, fx || false);
+    if (relic && relic.stats && relic.stats[stat] !== undefined) sum += relic.stats[stat];
   }
   const cap = cfg.statCaps[stat];
   return cap === undefined ? sum : Math.min(sum, cap);

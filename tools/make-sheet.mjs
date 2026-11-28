@@ -12,7 +12,13 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { CONFIG } from "../src/config.js";
-import { conditionText, perkEffect, plainEffect } from "../src/perk.js";
+import { conditionText, perkEffect, plainEffect, relicById, relicsOf, rarityWeights } from "../src/perk.js";
+import { game } from "../src/state.js";
+
+// 단골손님의 할인을 넣은 값(perk.js의 workshopPrice와 같은 계산: 초 단위로 올림)
+function discounted(seconds) {
+  return Math.ceil(seconds * (1 - relicById("regular").stats.priceCut / 100) - 1e-9);
+}
 import { ORBS, bundleValue, makeOrbs, xpToNext } from "../src/xp.js";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -300,22 +306,54 @@ table(["사는 것", "값", "규칙", "config.js의 이름"], [
   ["교체", shopPrices.swap + "초", "가진 퍼크 하나를 버리고 같은 계열의 다른 퍼크 3택(그 퍼크 자신은 나오지 않는다)", "`workshop.prices.swap`"],
   ["리롤", shopPrices.reroll + "초", "정비소의 3택(뽑기, 교체)에서 3장을 다시 뽑는다. 횟수 제한 없음", "`workshop.prices.reroll`"],
   ["버리기", shopPrices.discard > 0 ? shopPrices.discard + "초" : "무료", "가진 퍼크 하나를 없앤다. 세트 진행도도 줄어든다. 되돌릴 수 없어서 한 번 더 묻는다", "`workshop.prices.discard`"],
-  ["유물", "유물마다(아래 표)", "가지지 않은 것 가운데 무작위 " + CONFIG.workshop.relicSlots + "개를 진열. 산 칸은 비고 진열을 다시 뽑지 않는다", "`workshop.relicSlots`, `relics.list`의 `price`"],
+  ["유물", "유물마다(아래 표)", "가지지 않은 정비소 유물을 전부 진열(" + CONFIG.workshop.relicSlots + "칸). 산 칸은 빈다", "`workshop.relicSlots`, `relics.list`의 `price`"],
 ]);
 add();
-add("### 유물 (임시 " + CONFIG.relics.list.length + "개. 진짜 목록은 D단계)");
+add("유물이 바꾸는 값: **단골손님**이 있으면 위의 값과 유물의 값이 전부 내려간다(초 단위로 올림: " +
+  ["draw", "upgrade", "swap", "reroll"].map(function (k) { return shopPrices[k] + " → " + discounted(shopPrices[k]); }).join(" / ") +
+  "초). **무료 재추첨**이 있으면 리롤 처음 " + relicById("freeReroll").stats.freeRerolls + "번이 무료다");
 add();
-add("패시브 장비. 칸 제한이 없고 같은 유물은 하나만 가진다. 효과는 퍼크와 같은 계산에 더해지고 탑과 보스전 모두에서 듣는다. 고칠 곳: `relics.list`");
+add("### 유물 (" + CONFIG.relics.list.length + "개. 값은 전부 임시값)");
 add();
-table(["이름", "효과", "정비소의 값", "id"], CONFIG.relics.list.map(function (r) {
-  return [r.name, plainEffect(r.text), r.price + "초", "`" + r.id + "`"];
+add("**유물은 판의 규칙을 바꾸는 것이다**(퍼크 = 어떻게 싸우나 / 유물 = 판의 규칙). 패시브이고 칸 제한이 없으며 같은 유물은 하나만 가진다. 등급은 없다. 시간을 늘리거나 되돌려 주는 유물은 없다. 고칠 곳: `relics.list`");
+add();
+add("묶음은 셋이다(얻는 곳). 시작 유물은 시작 로비의 유물 진열대에서 하나를 무료로 고르고(고르지 않아도 된다. 대문에 들어가기 전까지 바꿀 수 있다), 고른 유물은 그 판의 드랍에서 빠진다");
+add();
+table(["묶음", "이름", "효과", "정비소의 값", "id"], CONFIG.relics.list.map(function (r) {
+  return [r.group.map(function (g) { return CONFIG.relics.groups[g]; }).join(" · "), r.name, plainEffect(r.text), r.price ? r.price + "초 → 단골손님 " + discounted(r.price) + "초" : "-", "`" + r.id + "`"];
 }));
 add();
 table(["얻는 곳", "확률 / 값", "config.js의 이름"], [
-  ["엘리트를 잡았을 때", num(CONFIG.rooms.eliteRelicChance * 100, 0) + "%(가지지 않은 것 가운데 무작위. 바닥에 떨어지고 다가가면 얻는다. 줍지 않고 방을 나가면 놓친다)", "`rooms.eliteRelicChance`"],
-  ["침식 제단", num(altarRelicChance * 100, 0) + "%(5번의 표)", "`altar.outcomes`의 `kind: \"relic\"`"],
-  ["정비소의 유물 상인", "유물마다의 값(시간)", "`relics.list`의 `price`"],
+  ["시작 로비의 유물 진열대", "무료. 시작 묶음(" + relicsOf("start").length + "개) 가운데 하나", "`relics.list`의 `group`에 `\"start\"`"],
+  ["엘리트를 잡았을 때", num(CONFIG.rooms.eliteRelicChance * 100, 0) + "%(등반 중 묶음 " + relicsOf("climb").length + "개에서 가지지 않은 것 가운데 무작위. 바닥에 떨어지고 다가가면 얻는다. 줍지 않고 방을 나가면 놓친다)", "`rooms.eliteRelicChance`"],
+  ["침식 제단", num(altarRelicChance * 100, 0) + "%(5번의 표. 등반 중 묶음에서)", "`altar.outcomes`의 `kind: \"relic\"`"],
+  ["정비소의 유물 상인", "유물마다의 값(시간). 정비소 묶음 " + relicsOf("shop").length + "개", "`relics.list`의 `price`"],
 ]);
+add();
+add("### 유물이 바꾸는 3택의 등급 확률");
+add();
+add("기본 가중치(1번의 표)에 유물의 값을 더한 뒤(0 아래로는 내려가지 않는다), \"레어 이상\"이 걸려 있으면 일반을 뺀다(레어 : 전설 : 신화의 비율은 그대로). 게임과 같은 함수(`perk.js`의 `rarityWeights`)로 계산한 값이다");
+add();
+const shiftCases = [
+  ["기본", [], "level"],
+  ["행운의 주사위", ["luckyDice"], "level"],
+  ["유리 대포 또는 짧은 모래시계(레어 이상)", ["glassCannon"], "level"],
+  ["유리 대포 + 짧은 모래시계(겹쳐도 한 번)", ["glassCannon", "shortGlass"], "level"],
+  ["행운의 주사위 + 유리 대포", ["luckyDice", "glassCannon"], "level"],
+  ["엘리트 3택: 기본", [], "elite"],
+  ["엘리트 3택: 행운의 주사위", ["luckyDice"], "elite"],
+  ["정비소의 3택: 연금술", ["alchemy"], "shop"],
+  ["정비소의 3택: 행운의 주사위 + 연금술", ["luckyDice", "alchemy"], "shop"],
+];
+table(["경우(레벨업 3택. 따로 적은 것만 다른 3택)"].concat(GRADE_NAMES), shiftCases.map(function (c) {
+  const kept = game.relics;
+  game.relics = {};
+  for (const id of c[1]) game.relics[id] = true;
+  const weights = rarityWeights(c[2]);
+  game.relics = kept;
+  const total = weights.reduce(function (sum, w) { return sum + w; }, 0);
+  return [c[0]].concat(weights.map(function (w) { return num(w / total * 100, 1) + "%"; }));
+}));
 add();
 
 // ── 메모 칸: 이미 있는 파일에서 그대로 가져옵니다 ──

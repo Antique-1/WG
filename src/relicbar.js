@@ -37,7 +37,8 @@ function tipHtml(relic) {
 // 유물 하나의 칸을 줄에 더합니다. hidden: 아이콘이 날아와 도착할 때까지 비워 둡니다
 function addSlot(relic, hidden) {
   const slot = document.createElement("span");
-  slot.className = "relicSlot" + (hidden ? " wait" : "");
+  // 시작 유물은 칸의 왼쪽 위 귀퉁이에 작은 네모 표시가 붙습니다(index.html의 .relicSlot.start. 디렉터, 2026-11-29)
+  slot.className = "relicSlot" + (hidden ? " wait" : "") + (game.startRelic === relic.id ? " start" : "");
   slot.innerHTML = relicIconHtml(relic);
   const html = tipHtml(relic);
   slot.addEventListener("mouseenter", function () { showTip(slot, html); });

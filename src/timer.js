@@ -28,7 +28,9 @@ export function updateTimer(dt) {
     game.frozenTime += held;   // 이번 판에 시계가 멈춰 있던 시간의 합(결과 화면)
     dt -= held;
   }
-  if (dt > 0) loseTime(dt);
+  // 시계의 빠르기(game.clockRate. 보통 1): 유물 "금고 열쇠"가 있으면 황금 상자가 서 있는 동안 0.5입니다(메인 루프가 chest.js에 물어 매 프레임 적습니다).
+  // **느리게 흐를 뿐입니다. 시간이 늘거나 돌아오지 않습니다.** 정지 시간(위)은 실제 시간대로 줄어듭니다
+  if (dt > 0) loseTime(dt * game.clockRate);
 }
 
 // 타이머를 seconds초만큼 줄입니다
