@@ -129,7 +129,7 @@ export function showResult(result, saved) {
     if (result.frozenTime > 0) parts.push("시간 동결로 시계가 멈춘 시간 " + result.frozenTime + "초");
     lines.push(parts.join(" · "));
   }
-  lines.push("무적 구르기로 피한 횟수 " + result.dodges + "번");
+  lines.push("무적 구르기로 피한 횟수 " + result.dodges + "번" + (result.petBlocks > 0 ? " · 펫이 대신 맞은 횟수 " + result.petBlocks + "번" : ""));
   // 이번 판으로 새로 해금된 캐릭터가 있으면 알려 줍니다
   for (const id of saved.unlockedNow) {
     lines.push('<span class="unlock">새 캐릭터 해금: ' + CONFIG.characters[id].name + "</span>");

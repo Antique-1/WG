@@ -33,9 +33,10 @@ import { getChestTarget, hitChest } from "./chest.js";
 // ─────────────────────────────────────────────
 
 // 휘두를 때마다 부를 함수(magic.js가 등록). info: { hits 맞은 적들의 자리 [{ enemy, x, z }](가까운 순), crit 치명타였는지 }
-let swingHandler = null;
+// (듣는 쪽이 둘이 됐습니다: magic.js와 pet.js(연계). 등록한 차례대로 부릅니다. 2026-11-28)
+const swingHandlers = [];
 export function onSwing(handler) {
-  swingHandler = handler;
+  swingHandlers.push(handler);
 }
 
 // 플레이어 앞의 부채꼴 안에, (x, z)에 있는 반지름 radius짜리 대상이 들어오는지 판정합니다.
@@ -128,6 +129,19 @@ export function strike(e, percent) {
   const damage = Math.max(1, Math.round(getDamage() * percent / 100 * (1 + getStat("damage", e, true) / 100) * (crit ? getCritMult() : 1)));
   damageEnemy(e, damage, crit, true);
   return damage;
+}
+
+// 펫의 공격 한 번(pet.js가 부릅니다. 2026-11-28. D-2단계): 공격력의 percent%를 e에게 줍니다. strike와 같은 계산 경로에 펫의 몫을 더한 것입니다:
+//   공격력 × percent% × (1 + 펫의 피해 증가: 무리, 연계(그 적이 연계 중일 때), 소환 세트 3개) × (1 + 그 적에 대한 피해 증가) × 치명타
+//   "그 적에 대한 피해 증가"에서 휘두르기에 묶인 것과 "표식"(내 공격에만), "시간 연소"는 뺍니다(getStat의 셋째 값 "pet"). 처형은 같이 듣습니다.
+//   넉백과 멈칫은 주지 않습니다. { damage 준 피해, killed 이 공격으로 죽었는지 }를 돌려주고, 맞지 않는 적이면 null
+export function petStrike(e, percent) {
+  if (e.hp <= 0 || e.invulnerable) return null;
+  const crit = Math.random() * 100 < getCritChance();
+  const petBonus = getStat("petDamage", e, "pet") + setValue("summon", "petBoost", 0);
+  const damage = Math.max(1, Math.round(getDamage() * percent / 100 * (1 + petBonus / 100) * (1 + getStat("damage", e, "pet") / 100) * (crit ? getCritMult() : 1)));
+  damageEnemy(e, damage, crit, true);
+  return { damage: damage, killed: e.hp <= 0 };
 }
 
 // ── 범위 피해 (기지 선택지의 충격파 등) ──
@@ -289,8 +303,8 @@ export function attack() {
   onAttackEnd(hitAny);
 
   // 눈에 보이는 퍼크(마법 칼날, 연쇄 번개, 균열)에 "이렇게 휘둘렀다"를 알립니다(magic.js). 맞은 적은 가까운 순서로
-  if (swingHandler) {
+  if (swingHandlers.length > 0) {
     hits.sort(function (a, b) { return a.dist - b.dist; });
-    swingHandler({ hits: hits, crit: crit });
+    for (const handler of swingHandlers) handler({ hits: hits, crit: crit });
   }
 }

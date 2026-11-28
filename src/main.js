@@ -29,6 +29,7 @@ import { updateBoss } from "./boss.js";
 import { updateChest } from "./chest.js";
 import { attack, resolveDodgeAreas, updateAreaFx } from "./combat.js";
 import { updateMagic } from "./magic.js";
+import { updatePets } from "./pet.js";
 import { updateAllyFx } from "./allyfx.js";
 import { updateFloor } from "./floor.js";
 import { updateLobby, interactLobby } from "./lobby.js";
@@ -75,6 +76,7 @@ import { updateIgnite } from "./ui/ignite.js";
 //   allyfx.js   플레이어 편 마법의 겉모습 (마법 칼날, 번개의 줄, 균열, 질주 베기의 궤적. 색은 colors.ally)
 //   combat.js   플레이어 공격 판정 (적, 황금 상자), 퍼크 효과의 피해 계산, 처형
 //   magic.js    눈에 보이는 퍼크의 전투 (마법 칼날, 연쇄 번개, 균열, 질주 베기)
+//   pet.js      그림자 펫 (소환 계열. 따라다니고, 가까운 적을 때리고, 대신 맞음)
 //   altar.js    침식 제단 창 (침식 시간을 한 번 바치고 무작위 보상)
 //   perkpick.js 퍼크 3택 창 (카드 3장 가운데 하나. 탑의 레벨업·엘리트 3택과 정비소의 상인이 같이 씁니다)
 //   floor.js    층 시작·방의 할 일·구슬 받기·퍼크 3택·다음 층
@@ -153,6 +155,7 @@ function frame() {
     updateBoss(dt);        // 보스전의 용: 패턴(할퀴기, 브레스, 돌진), 2페이즈와 바닥 칸 침식(boss.js)
     updateErosion(dt);     // 바닥 칸 침식: 칸의 예고 → 침식 → 사라짐, 침식된 칸 위에 있으면 초당 시간을 잃음(erosion.js)
     updateMagic(dt);       // 눈에 보이는 퍼크: 마법 칼날이 날아가 맞고, 균열이 터지고, 구르기 경로의 적을 벱니다(magic.js)
+    updatePets(dt);        // 그림자 펫: 따라다니고, 가까운 적을 때리고, 대신 맞아 사라집니다(pet.js)
     resolveDodgeAreas();   // 이번 프레임에 무적으로 피한 자리가 있으면 그 자리의 범위 피해(잔영)
     updateDrops(dt);
     // 아래 세 줄은 도중에 단계가 바뀔 수 있습니다(예: 맞아서 시계가 0이 되면 판 실패, 마지막 층의 문에 닿으면 정비소로).
@@ -174,6 +177,7 @@ function frame() {
       updateBoss(slow);
       updateErosion(slow);   // 칸의 연출만 이어집니다(이 단계에서는 시계가 줄지 않습니다)
       updateMagic(slow);     // 날아가던 칼날과 균열도 같이 느려지며 끝납니다
+      updatePets(slow);
       updateDrops(slow);
     }
   } else if (game.phase === "lobby") {
@@ -184,6 +188,7 @@ function frame() {
       updatePlayer(dt);
       if (wantsAttack()) attack();
       updateMagic(dt);   // 정비소의 허수아비에게도 마법 칼날과 균열이 듣습니다
+      updatePets(dt);    // 펫은 로비 맵에서 따라다니기만 합니다(허수아비를 때리지 않습니다)
     }
     updateLobby(game.paused ? 0 : dt);
   } else if (game.phase === "result") {

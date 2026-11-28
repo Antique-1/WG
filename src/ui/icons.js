@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────
 // UI 아이콘 (디렉터, 2026-11-22)
 //
-// 계열(연타, 강타, 회피, 집념)은 색이 아니라 무채색 아이콘의 모양으로만 구분합니다. 그래서 계열에는 색이 없습니다.
+// 계열(연타, 강타, 회피, 집념, 소환)은 색이 아니라 무채색 아이콘의 모양으로만 구분합니다. 그래서 계열에는 색이 없습니다.
 // 그림은 src/ui/icons/ 안의 SVG 파일이고(기준: docs/style/perk_final_mock.html), 여기서 파일의 글을 그대로 읽어
 // 화면에 직접 끼워 넣습니다(인라인 SVG). 그래야 선의 색이 놓인 자리의 글자색(currentColor)을 따라갑니다:
 // 평소에는 글자와 같은 회백, 흐린 줄에서는 같이 흐려집니다. 그림을 바꾸려면 같은 이름의 SVG 파일만 갈아 끼우면 됩니다
@@ -13,6 +13,7 @@ import comboSvg from "./icons/family_combo.svg?raw";
 import heavySvg from "./icons/family_heavy.svg?raw";
 import evadeSvg from "./icons/family_evade.svg?raw";
 import gritSvg from "./icons/family_grit.svg?raw";
+import summonSvg from "./icons/family_summon.svg?raw";
 import attackSvg from "./icons/role_attack.svg?raw";
 import defenseSvg from "./icons/role_defense.svg?raw";
 import mobilitySvg from "./icons/role_mobility.svg?raw";
@@ -29,6 +30,7 @@ const FAMILY_SVG = {
   heavy: stripComment(heavySvg),
   evade: stripComment(evadeSvg),
   grit: stripComment(gritSvg),
+  summon: stripComment(summonSvg),   // 소환(2026-11-28. D-2단계): 뾰족한 귀가 둘 달린 머리
 };
 
 function stripComment(text) {

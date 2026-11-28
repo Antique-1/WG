@@ -2,7 +2,7 @@ import { CONFIG } from "./config.js";
 import { game } from "./state.js";
 import { spendTime, canSpendTime } from "./timer.js";
 import {
-  perkById, perkEffect, plainEffect, effectHtml, familyProgress, ownedEntries, upgradeBlock, upgradeEntry, discardEntry, canReplace,
+  perkById, perkEffect, plainEffect, effectHtml, familyProgress, ownedEntries, upgradeBlock, upgradeEntry, discardEntry, canReplace, isGate,
   relicById, ownedRelics, availableRelics, takeRelic,
 } from "./perk.js";
 import { getDamage, getAttackInterval, getRollCooldown } from "./progress.js";
@@ -128,12 +128,16 @@ function managePanelHtml() {
   html += '<div class="stDetail"><div class="stCard">' + perkCardHtml({ perk: entry.perk, rarity: entry.rarity }, 0, cardMode, "owned") + "</div>";
   html += '<div class="stActs">';
   // 등급 올리기: 지금 값 → 다음 값을 같이 적습니다
-  let upWhy = block === "max" ? "신화가 끝입니다" : block === "cap" ? "합친 값이 상한입니다" : timeWhy(prices.upgrade);
+  // (끝 등급은 보통 신화이고, maxRarity가 있는 퍼크(대신 맞기)는 그 등급이 끝입니다)
+  const last = grade.name.charCodeAt(grade.name.length - 1);
+  const josa = (last - 0xac00) % 28 === 0 ? "가" : "이";   // 받침이 있으면 "이"(전설이), 없으면 "가"(신화가)
+  let upWhy = block === "max" ? grade.name + josa + " 끝입니다" : block === "cap" ? "합친 값이 상한입니다" : timeWhy(prices.upgrade);
   html += '<p class="stText"><span style="color:' + grade.css + '">' + grade.name + "</span>" +
     (next ? ' → <span style="color:' + next.css + '">' + next.name + "</span> · " + plainEffect(perkEffect(entry.perk, entry.perk.values[entry.rarity + 1])) : " · 가장 높은 등급") + "</p>";
   html += buttonHtml("stUpgrade", "등급 올리기", prices.upgrade, upWhy);
   // 교체: 같은 계열에서 대신 나올 퍼크가 있어야 합니다
-  const swapWhy = !canReplace(entry.perk.id) ? "바꿀 퍼크가 없습니다" : timeWhy(prices.swap);
+  // 계열의 문을 여는 간판 퍼크(그림자 펫)는 교체할 수 없습니다(바꾸면 그 계열의 나머지가 쓸모없어집니다. 버리기는 됩니다. 2026-11-28)
+  const swapWhy = isGate(entry.perk.id) ? "간판 퍼크는 교체할 수 없습니다" : !canReplace(entry.perk.id) ? "바꿀 퍼크가 없습니다" : timeWhy(prices.swap);
   html += '<p class="stText">같은 계열(' + CONFIG.base.families[entry.perk.family].name + ")의 다른 퍼크 3장 가운데 하나로 바꿉니다</p>";
   html += buttonHtml("stSwap", "교체", prices.swap, swapWhy);
   // 버리기: 무료이고 되돌릴 수 없어서 한 번 더 묻습니다. 새 창을 띄우지 않고 그 자리의 버튼이 "버립니다 / 취소"로 바뀝니다

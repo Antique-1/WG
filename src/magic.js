@@ -31,6 +31,7 @@ const blades = [];   // 떠 있거나 날아가는 칼날 { look, target, wait, 
 const rifts = [];    // 터지기를 기다리는 균열 { look, x, z, left, total, radius, percent }
 const dash = { active: false, hit: new Set(), trail: null };   // 지금 구르기의 질주 베기
 let roomKey = "";    // 지금 방을 가리키는 글. 달라지면 방이 바뀐 것이라 남은 마법을 치웁니다
+let roomPillars = null;   // 지금 방의 기둥 목록(방을 만들 때마다 새 배열입니다. 같은 층을 다시 만들어도 알아채게)
 
 // 확인 도구와 개발자가 보는 셈(이번 판에 일어난 횟수). 게임은 쓰지 않습니다
 export const magicLog = { blades: 0, bladeHits: 0, pierceHits: 0, bolts: 0, boltHits: 0, rifts: 0, riftHits: 0, dashHits: 0 };
@@ -248,8 +249,9 @@ export function clearMagic() {
 export function updateMagic(dt) {
   // 방이 바뀌었으면(다음 층, 정비소, 보스 방, 새 판) 앞 방의 것을 치웁니다. 이 파일만 알면 되게 여기서 알아챕니다
   const key = game.phase + ":" + game.lobbyStage + ":" + game.floor + ":" + room.seed;
-  if (key !== roomKey) {
+  if (key !== roomKey || room.pillars !== roomPillars) {
     roomKey = key;
+    roomPillars = room.pillars;
     clearMagic();
   }
   updateBlades(dt);

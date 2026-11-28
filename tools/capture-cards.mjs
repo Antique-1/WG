@@ -101,6 +101,16 @@ try {
   await shoot("card_mythic_flash");
   await page.waitForTimeout(2300);
   await shoot("card_mythic");
+  // 소환 계열(D-2단계): 그림자 펫(간판), 대신 맞기(효과문이 가장 긴 카드), 연계. 글이 카드 안에 다 들어가는지 봅니다
+  await page.evaluate(async function () {
+    const { game } = await import("/src/state.js");
+    const { perkById, takePerk } = await import("/src/perk.js");
+    takePerk(perkById("shadowPet"), 0);
+    takePerk(perkById("petGuard"), 0);
+  });
+  await offer([{ id: "shadowPet", rarity: 2 }, { id: "petGuard", rarity: 1 }, { id: "petLink", rarity: 0 }]);
+  await page.waitForTimeout(2600);
+  await shoot("card_summon");
   // 등장 장면의 연속 사진
   const commons = [{ id: "sharpen", rarity: 0 }, { id: "closeCall", rarity: 1 }, { id: "lastStand", rarity: 2 }];
   await sequence("card_reveal_common", "일반 카드 · 전체 연출(창을 열고 처음 나오는 3장)", commons, "full", 0, steps(0, 1.2));

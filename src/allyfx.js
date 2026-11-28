@@ -244,6 +244,49 @@ export function releaseTrail(trail) {
   addFading(trail, fx.dash.trailLife, null);
 }
 
+// ── 그림자 펫이 쓰는 것(2026-11-28. D-2단계. pet.js가 부릅니다) ──
+
+// 펫이 때린 자리에 남는 짧은 빛 줄기 하나. (x, y, z) 가운데, yaw 방향으로 length만큼. life초 동안 조금 길어지며 사라집니다
+export function slashFx(x, y, z, yaw, length, life) {
+  const group = new THREE.Group();
+  const line = makeLine(0.07, 0.95);
+  placeLine(line, 0, 0, -length / 2, 0, length / 2);
+  group.add(line);
+  group.position.set(x, y, z);
+  group.rotation.y = yaw;
+  addFading(group, life, function (obj, t) { obj.scale.set(1, 1, 0.7 + 0.5 * t); });
+}
+
+// 바닥에서 퍼지며 사라지는 가는 고리 하나(세트 6개의 폭발, 대신 맞기). 반지름 radius, life초
+export function ringFx(x, z, radius, life) {
+  const ring = glow(new THREE.Mesh(new THREE.RingGeometry(radius - fx.rift.ring, radius, 40), material(CONFIG.colors.ally, 0.95)));
+  ring.rotation.x = -Math.PI / 2;
+  const group = new THREE.Group();
+  group.add(ring);
+  group.position.set(x, 0.1, z);
+  addFading(group, life, function (obj, t) { obj.scale.setScalar(0.45 + 0.55 * t); });
+}
+
+// 표식: 적의 머리 위에 뜨는 작은 마름모(선 넷). 사라지지 않는 물체라 장면에 넣지 않고 돌려줍니다(pet.js가 적의 그룹에 붙이고, 적이 지워질 때 같이 지워집니다)
+export function createMarkIcon(size, line) {
+  const group = new THREE.Group();
+  const h = size / 2;
+  const corners = [[0, -h], [h, 0], [0, h], [-h, 0]];
+  for (let i = 0; i < 4; i++) {
+    const a = corners[i];
+    const b = corners[(i + 1) % 4];
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material(CONFIG.colors.ally, 1));
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    strip.position.set((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2);
+    strip.rotation.y = Math.atan2(dx, dz);
+    strip.scale.set(line, 1, Math.hypot(dx, dz) + line);
+    glow(strip);
+    group.add(strip);
+  }
+  return group;
+}
+
 // ── 매 프레임 ──
 
 // 사라지는 것들을 흐리게 하고, 다 된 것은 지웁니다. 히트 스톱 중에도 흘러가게 실제 시간(rawDt)을 받습니다

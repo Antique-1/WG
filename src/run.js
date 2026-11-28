@@ -289,6 +289,7 @@ function showOutcome(win) {
     bossErosionLoss: Math.round(game.bossErosionLoss * 10) / 10,   // 보스전에서 침식 칸에 잃은 시간(초)
     burnSpent: Math.round(game.burnSpent * 10) / 10,     // 퍼크 "시간 연소"로 쓴 시간(초. 2026-11-28)
     frozenTime: Math.round(game.frozenTime * 10) / 10,   // 퍼크 "시간 동결"로 시계가 멈춰 있던 시간(초)
+    petBlocks: game.petBlocks,                           // 퍼크 "대신 맞기"로 펫이 대신 맞은 횟수(2026-11-28. D-2단계)
   };
   showResult(result, saveRun(result));
 }

@@ -22,8 +22,9 @@ const worldPosition = new THREE.Vector3();
 //   shape  "box" 상자처럼 모서리가 각진 도형: 꼭짓점을 가로·세로·높이 방향으로 굵기만큼씩 밀어냅니다(면이 벌어지지 않습니다)
 //          "round" 둥근 도형: 꼭짓점을 면이 향한 방향으로 굵기만큼 밀어냅니다
 // 굵기가 0이면 아무것도 하지 않습니다
-export function addOutline(mesh, shape) {
-  const cfg = CONFIG.outline;
+//   look  색과 굵기를 따로 정할 때 { color, width }(그림자 펫의 민트 테두리. 2026-11-28). 적지 않으면 CONFIG.outline의 어두운 선
+export function addOutline(mesh, shape, look) {
+  const cfg = look || CONFIG.outline;
   if (cfg.width <= 0) return null;
   const material = new THREE.MeshBasicMaterial({
     color: cfg.color, side: THREE.DoubleSide,

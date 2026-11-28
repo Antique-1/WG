@@ -24,6 +24,9 @@ import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
 //   퍼크 주기 / 등급 바꾸기  고른 퍼크를 고른 등급으로 줍니다(2026-11-28. D-1단계. 새 퍼크가 목록의 앞에 있습니다).
 //                  하나만 가지는 퍼크는 그 등급으로 바뀌고(이미 가졌으면 등급만 바뀜), "항상" 퍼크는 그 등급으로 하나 더해집니다.
 //                  세트 진행도도 같이 오릅니다(마법 칼날의 칼날 수를 볼 때: 연타 퍼크를 3개, 6개까지 줍니다)
+//   펫 수 바꾸기   그림자 펫의 수를 0 → 1 → 2 → 3 → 0으로 차례로 바꿉니다(2026-11-28. D-2단계). 가진 퍼크를 고쳐서 맞춥니다:
+//                  1마리 = 그림자 펫(없으면 일반 등급으로 줌), 2 · 3마리 = 무리를 한 번 · 두 번, 0마리 = 그림자 펫과 무리를 뺌.
+//                  소환 계열의 다른 퍼크(맹공, 연계, 대신 맞기, 표식)는 위의 "퍼크 주기"로 줍니다(소환 퍼크가 목록의 맨 앞)
 //   플레이어 편 색 후보 색(CONFIG.colors.allyVariants)을 차례로 바꿉니다. 그 뒤에 나오는 마법 칼날, 번개, 균열, 궤적부터 새 색입니다
 //                  (돈과 리롤권 칸은 2026-11-27에 재화·돈·리롤권과 같이 없앴습니다)
 //   몹 소환        탑 안에서 고른 종류의 몹 한 마리를 놓습니다(2026-11-27. C-1단계. enemy.js의 spawnMob. 플레이어에게서 떨어진 빈 곳에)
@@ -54,6 +57,7 @@ const perkEl = document.getElementById("devPerk");
 const perkGradeEl = document.getElementById("devPerkGrade");
 const perkGiveEl = document.getElementById("devPerkGive");
 const allyEl = document.getElementById("devAlly");
+const petsEl = document.getElementById("devPets");
 const mobKindEl = document.getElementById("devMobKind");
 const mobEl = document.getElementById("devMob");
 const eliteEl = document.getElementById("devElite");
@@ -101,6 +105,7 @@ function sync() {
   relicEl.disabled = relicsLeft === 0 || game.phase === "result";
   relicEl.textContent = relicsLeft > 0 ? "유물 주기 (남은 " + relicsLeft + "개)" : "유물 주기 (전부 가짐)";
   allyEl.textContent = "플레이어 편 색: " + CONFIG.colors.allyVariants[CONFIG.colors.allyVariant].name + " (눌러서 다음)";
+  petsEl.textContent = "펫 수 바꾸기 (지금 " + devPetCount() + "마리)";
   mobEl.disabled = !inTower;
   eliteEl.disabled = !inTower;
   erosionEl.textContent = erosionOn ? "칸 침식 끄기" : "칸 침식 켜기";
@@ -116,6 +121,12 @@ function devErode() {
   const er = CONFIG.enemy.types.eroder.erode;
   const count = er.cells[0] + Math.floor(Math.random() * (er.cells[1] - er.cells[0] + 1));
   warnCells(pickCells(player.position.x, player.position.z, er.radius, count), DEV_OWNER, er.life);
+}
+
+// 지금 가진 퍼크로 정해지는 펫의 수(대신 맞아 잠깐 사라진 것과 관계없이)
+function devPetCount() {
+  if (!game.perks.shadowPet) return 0;
+  return Math.min(CONFIG.pet.max, 1 + (game.perks.pack ? game.perks.pack.picks : 0));
 }
 
 // 개발자 모드를 켭니다(main.js가 게임을 켤 때 한 번 부릅니다). CONFIG.devMode가 꺼져 있으면 아무것도 하지 않습니다
@@ -174,8 +185,9 @@ export function initDevMode() {
     sync();
   });
 
-  // 퍼크 주기 / 등급 바꾸기: 목록은 눈에 보이는 퍼크(effect가 있는 것)를 앞에, 나머지를 뒤에
-  const perkOrder = CONFIG.base.perks.filter(function (p) { return p.effect; }).concat(CONFIG.base.perks.filter(function (p) { return !p.effect; }));
+  // 퍼크 주기 / 등급 바꾸기: 목록은 소환 계열을 맨 앞에, 그다음 눈에 보이는 퍼크(effect가 있는 것), 나머지를 뒤에
+  const rank = function (p) { return p.family === "summon" ? 0 : p.effect ? 1 : 2; };
+  const perkOrder = CONFIG.base.perks.slice().sort(function (a, b) { return rank(a) - rank(b); });
   for (const perk of perkOrder) {
     const option = document.createElement("option");
     option.value = perk.id;
@@ -209,6 +221,25 @@ export function initDevMode() {
     showToast("개발자 모드: " + perk.name + " [" + CONFIG.grades[rarity].name + "]");
     refreshShop();
     perkGiveEl.blur();
+  });
+  // 펫 수 바꾸기: 0 → 1 → 2 → 3 → 0. 가진 퍼크(그림자 펫, 무리)를 고쳐서 맞춥니다. 등급은 이미 가진 것이 있으면 그대로, 없으면 일반
+  petsEl.addEventListener("click", function () {
+    if (game.phase === "result") return;
+    const next = (devPetCount() + 1) % (CONFIG.pet.max + 1);
+    const give = function (id, picks) {
+      const perk = perkById(id);
+      const rarity = game.perks[id] ? game.perks[id].rarity : 0;
+      if (picks <= 0) { delete game.perks[id]; return; }
+      const each = [];
+      for (let i = 0; i < picks; i++) each.push(rarity);
+      game.perks[id] = { rarity: rarity, total: perk.values[rarity] * picks, picks: picks, each: each };
+    };
+    give("shadowPet", next > 0 ? 1 : 0);
+    give("pack", next - 1);
+    showToast("개발자 모드: 펫 " + next + "마리");
+    refreshShop();
+    petsEl.blur();
+    sync();
   });
   // 플레이어 편 색: 후보를 차례로
   allyEl.addEventListener("click", function () {

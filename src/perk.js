@@ -26,6 +26,9 @@ import { game, enemies } from "./state.js";
 // 눈에 보이는 퍼크(디렉터, 2026-11-28. D-1단계): 마법 칼날, 연쇄 번개, 균열, 질주 베기, 흘리기, 시간 동결은 수치(stat)가 아니라 효과(effect)를 가집니다.
 // 이 파일은 "그 효과를 가졌는지와 그 값"만 알려 줍니다(ownedEffect). 칼날을 날리고 번개를 튀기는 일은 magic.js와 combat.js가 합니다.
 // 처형의 보스 쪽 효과와 시간 연소의 피해 증가는 수치(damage)라서 getStat에 그대로 더해집니다(조건 vsBoss, burning)
+//
+// 소환 계열(디렉터, 2026-11-28. D-2단계): 간판 퍼크 "그림자 펫"이 있어야 그 계열의 나머지가 3택에 나옵니다(families.summon.gate. 아래 canOffer).
+// 이 파일은 펫이 몇 마리이고 얼마나 세게, 얼마나 자주 때리는지만 알려 줍니다(petLoadout). 펫을 움직이고 때리게 하는 것은 pet.js입니다
 // ─────────────────────────────────────────────
 const cfg = CONFIG.base;
 
@@ -85,6 +88,9 @@ export function conditionText(perk) {
   if (perk.when === "onKill") return "적을 처치할 때마다";
   if (perk.when === "vsBoss") return "보스에게(몹과 엘리트는 처형)";
   if (perk.when === "burning") return "남은 시간 " + cfg.lowTime + "초보다 많을 때 공격마다";
+  if (perk.when === "pet") return perk.effect === "guard" ? "맞을 때(그 방에 펫이 남아 있으면)" : "가지고 있는 동안";
+  if (perk.when === "linked") return "내가 때린 적에게(펫의 피해)";
+  if (perk.when === "marked") return "펫이 때린 적에게(내 공격의 피해)";
   return "";
 }
 
@@ -102,6 +108,7 @@ export function perkEffect(perk, value) {
     .replace("{low}", cfg.lowTime)
     .replace("{e}", perk.executeAt ? perk.executeAt[Math.max(0, perk.values.indexOf(value))] : "")
     .replace("{bonus}", perk.bonus ? perk.bonus.value : "")
+    .replace("{petMax}", CONFIG.pet.max)
     // 시간 연소가 시간을 쓰는 간격은 캐릭터마다 다릅니다(쌍검은 공격 2번에 한 번). 지금 캐릭터의 것으로 적습니다
     .replace("{per}", burnEvery() > 1 ? "공격 " + burnEvery() + "번마다" : "공격마다")
     .replace(/\{(\w+)\}/g, function (whole, key) { return perk[key] === undefined ? whole : perk[key]; });
@@ -133,9 +140,16 @@ export function describePerk(perk, rarity) {
 //   "항상" 선택지: 몇 번이든 나옵니다. 다만 합친 값이 상한(statCaps)에 닿았으면 골라도 소용없으므로 나오지 않습니다
 //                  (예: 공격 간격 감소가 이미 70%면 "빠른 손"은 더 나오지 않음)
 //   조건이 붙은 선택지: 하나만 가지므로, 가진 것보다 높은 등급일 때만 나옵니다
+//   계열의 문(families의 gate. 2026-11-28): 그 계열의 간판 퍼크를 가지기 전에는 같은 계열의 다른 퍼크가 나오지 않습니다(소환: 그림자 펫이 없으면 나머지는 효과가 없습니다)
+//   maxRarity가 있는 선택지는 그 등급까지만 나옵니다(대신 맞기: 전설까지)
+//   무리: 펫이 최대 수(pet.max)가 되면 더 나오지 않습니다(그림자 펫 1 + 무리 pet.max - 1번)
 function canOffer(perk, rarity) {
+  const gate = cfg.families[perk.family].gate;
+  if (gate && gate !== perk.id && !game.perks[gate]) return false;
+  if (perk.maxRarity !== undefined && rarity > perk.maxRarity) return false;
   const owned = game.perks[perk.id];
   if (!owned) return true;
+  if (perk.effect === "pack" && owned.picks >= CONFIG.pet.max - 1) return false;
   if (perk.when === "always") {
     const cap = cfg.statCaps[perk.stat];
     return cap === undefined || owned.total < cap;
@@ -223,6 +237,7 @@ export function upgradeBlock(perkId, index) {
   const owned = game.perks[perkId];
   if (!perk || !owned || owned.each[index] === undefined) return "none";
   if (owned.each[index] >= cfg.rarities.length - 1) return "max";
+  if (perk.maxRarity !== undefined && owned.each[index] >= perk.maxRarity) return "max";   // 이 퍼크는 그 등급이 끝입니다(대신 맞기: 전설)
   const cap = cfg.statCaps[perk.stat];
   if (cap !== undefined && owned.total >= cap) return "cap";
   return "";
@@ -255,13 +270,20 @@ export function discardEntry(perkId, index) {
 }
 
 // 교체: perkId를 버렸을 때 같은 계열에서 대신 나올 수 있는 퍼크가 있는지(그 퍼크 자신은 빼고). shop.js가 시간을 받기 전에 확인합니다
+// 계열의 문을 여는 퍼크(그림자 펫)는 교체할 수 없습니다(디렉터, 2026-11-28): 바꾸면 같은 계열의 다른 퍼크가 나오는데 펫이 없으면 쓸모가 없습니다. 버리기는 됩니다
 export function canReplace(perkId) {
   const perk = perkById(perkId);
-  if (!perk) return false;
+  if (!perk || isGate(perkId)) return false;
   return cfg.perks.some(function (other) {
     if (other.family !== perk.family || other.id === perkId) return false;
     return cfg.rarities.some(function (r, rarity) { return r.weight > 0 && canOffer(other, rarity); });
   });
+}
+
+// 그 퍼크가 제 계열의 문을 여는 퍼크인지(families의 gate. 소환의 그림자 펫)
+export function isGate(perkId) {
+  const perk = perkById(perkId);
+  return !!perk && cfg.families[perk.family].gate === perkId;
 }
 
 // ── 계열 ──
@@ -359,7 +381,8 @@ export function burnActive() {
 //   target  이 수치를 적용할 적(없으면 null). 빈틈 조건과 유물의 "체력이 가득한 적" 조건이 이 값을 봅니다
 //   fx      휘두르기가 아니라 퍼크 효과(마법 칼날, 번개, 균열, 질주 베기)의 피해를 계산하는 중인지. 그때는 "휘두르기 한 번"에 묶인 조건
 //           (세 번째 공격마다, 구르기 직후 첫 공격)을 켜지 않습니다: 그 조건들은 휘두르기가 끝날 때 꺼지는데, 칼날은 그 뒤에 맞기도 하고
-//           구르는 도중의 질주 베기가 "구르기 직후 첫 공격"을 쓰지도 않고 여러 번 받게 되기 때문입니다
+//           구르는 도중의 질주 베기가 "구르기 직후 첫 공격"을 쓰지도 않고 여러 번 받게 되기 때문입니다.
+//           "pet"이면 펫의 피해입니다(2026-11-28): 위에 더해 "표식"(내 공격에만 듣는 것)과 "시간 연소"(내 휘두르기가 시간을 쓰는 대가)를 켜지 않고, "연계"는 이때만 켭니다
 // (유물도 같은 모양의 항목이라 이 함수로 판정합니다)
 function activeAmount(perk, target, fx) {
   const ps = game.perkState;
@@ -376,8 +399,11 @@ function activeAmount(perk, target, fx) {
   if (perk.when === "bossGap") return gapActive(target) ? 1 : 0;
   // 처형의 보스 쪽 효과: 맞는 적이 보스면 언제나(디렉터, 2026-11-28: 보스는 처형되지 않고 대신 추가 피해). 몹과 엘리트는 피해 증가가 아니라 처형입니다(executeLine)
   if (perk.when === "vsBoss") return target && target.kind === "boss" ? 1 : 0;
-  // 시간 연소: 타고 있는 동안
-  if (perk.when === "burning") return burnActive() ? 1 : 0;
+  // 시간 연소: 타고 있는 동안(펫의 피해에는 듣지 않습니다)
+  if (perk.when === "burning") return burnActive() && fx !== "pet" ? 1 : 0;
+  // 소환 계열: 연계 = 내가 방금 때린 적에게 펫의 피해 / 표식 = 펫이 방금 때린 적에게 내 공격의 피해(pet.js가 적에게 남은 시간을 적어 둡니다)
+  if (perk.when === "linked") return target && target.linkLeft > 0 && fx === "pet" ? 1 : 0;
+  if (perk.when === "marked") return target && target.markLeft > 0 && fx !== "pet" ? 1 : 0;
   // 유물의 조건: 맞는 적의 체력이 가득일 때. 적을 넘겨받은 계산(한 대의 피해)에서만 켜집니다
   if (perk.when === "fullHp") return target && target.hp >= target.maxHp ? 1 : 0;
   return 0;
@@ -402,6 +428,24 @@ export function executeLine(target) {
   return target.maxHp * owned.perk.executeAt[owned.rarity] / 100;
 }
 
+// 그림자 펫(2026-11-28. D-2단계): 지금 펫이 몇 마리이고 어떻게 싸우는지. 그림자 펫이 없으면 null(무리, 맹공 등을 가졌어도 펫이 없으면 아무 일도 없습니다)
+//   count 마리 수(그림자 펫 1 + 무리를 고른 횟수. pet.max까지) / percent 한 번의 공격 피해(공격력의 %) / interval 공격 간격(초. 맹공만큼 짧아짐)
+//   boost 세트 3개의 크기·피해 증가(%. 없으면 0) / blast 세트 6개의 폭발 { percent, radius }(없으면 null)
+// 펫의 피해 증가(무리, 연계, 세트 3개)는 적마다 다를 수 있어서 여기 넣지 않고 combat.js의 petStrike가 getStat("petDamage", 적)으로 묻습니다
+export function petLoadout() {
+  const owned = ownedEffect("pet");
+  if (!owned) return null;
+  const pack = game.perks.pack;
+  const blast = setValue("summon", "petBlast", 0);
+  return {
+    count: Math.min(CONFIG.pet.max, 1 + (pack ? pack.picks : 0)),
+    percent: owned.value,
+    interval: owned.perk.interval * (1 - getStat("petHaste") / 100),
+    boost: setValue("summon", "petBoost", 0),
+    blast: blast > 0 ? { percent: blast, radius: setValue("summon", "petBlastRadius", 0) } : null,
+  };
+}
+
 // 마법 칼날: 한 번 휘두를 때 나가는 칼날의 수와 관통 여부(연타 세트로 늘어납니다). 퍼크가 없으면 null
 export function bladeLoadout() {
   const owned = ownedEffect("blade");
@@ -414,20 +458,20 @@ export function bladeLoadout() {
 // 가진 선택지 가운데 지금 조건이 맞는 것들이 stat 수치를 얼마나 바꾸는지 합쳐서 돌려줍니다.
 // 예: getStat("haste")가 25면 "공격 간격 -25%". CONFIG.base.statCaps에 상한이 있으면 그 값을 넘지 않습니다
 //   target  그 수치를 적용할 적(선택). 한 대의 피해를 맞은 적마다 계산할 때 넘깁니다: getStat("damage", 적). "빈틈인 적에게"가 그 적에게만 붙습니다
-//   fx      퍼크 효과의 피해를 계산하는 중이면 true(위 activeAmount의 설명. combat.js의 strike가 넘깁니다)
+//   fx      퍼크 효과의 피해를 계산하는 중이면 true, 펫의 피해면 "pet"(위 activeAmount의 설명. combat.js의 strike와 petStrike가 넘깁니다)
 export function getStat(stat, target, fx) {
   let sum = 0;
   for (const id in game.perks) {
     const perk = perkById(id);
     const owned = game.perks[id];
-    if (perk.stat === stat) sum += owned.total * activeAmount(perk, target || null, !!fx);
+    if (perk.stat === stat) sum += owned.total * activeAmount(perk, target || null, fx || false);
     // 가지고 있는 동안 언제나 더해지는 수치(bonus. 등급과 관계없음): 균열의 치명타 확률 +10
     if (perk.bonus && perk.bonus.stat === stat) sum += perk.bonus.value;
   }
   // 가진 유물: 퍼크와 같은 "조건 × 효과"로 더합니다(2026-11-27. B-2단계). 탑과 보스전 모두에서 듣습니다
   for (const id in game.relics) {
     const relic = relicById(id);
-    if (relic && relic.stat === stat) sum += relic.value * activeAmount(relic, target || null, !!fx);
+    if (relic && relic.stat === stat) sum += relic.value * activeAmount(relic, target || null, fx || false);
   }
   const cap = cfg.statCaps[stat];
   return cap === undefined ? sum : Math.min(sum, cap);

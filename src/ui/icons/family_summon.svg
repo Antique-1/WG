@@ -1,0 +1,5 @@
+<!-- 계열 아이콘: 소환 = 뾰족한 귀가 둘 달린 머리(따라다니는 펫)와 눈 둘. 24 x 24, 선 굵기 2, 색은 쓰는 쪽의 글자색(currentColor) -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter">
+  <path d="M4 20 V4 L9 9 H15 L20 4 V20 Z"/>
+  <path d="M9 14 V16 M15 14 V16"/>
+</svg>
