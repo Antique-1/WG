@@ -25,7 +25,7 @@ import { game, enemies } from "./state.js";
 //
 // 눈에 보이는 퍼크(디렉터, 2026-11-28. D-1단계): 마법 칼날, 연쇄 번개, 균열, 질주 베기, 흘리기, 시간 동결은 수치(stat)가 아니라 효과(effect)를 가집니다.
 // 이 파일은 "그 효과를 가졌는지와 그 값"만 알려 줍니다(ownedEffect). 칼날을 날리고 번개를 튀기는 일은 magic.js와 combat.js가 합니다.
-// 처형의 보스 쪽 효과와 시간 연소의 피해 증가는 수치(damage)라서 getStat에 그대로 더해집니다(조건 lowHp, burning)
+// 처형의 보스 쪽 효과와 시간 연소의 피해 증가는 수치(damage)라서 getStat에 그대로 더해집니다(조건 vsBoss, burning)
 // ─────────────────────────────────────────────
 const cfg = CONFIG.base;
 
@@ -83,7 +83,7 @@ export function conditionText(perk) {
   if (perk.when === "onCrit") return "치명타가 나면";
   if (perk.when === "onRollPath") return "구르는 경로의 적에게";
   if (perk.when === "onKill") return "적을 처치할 때마다";
-  if (perk.when === "lowHp") return "적의 체력이 낮을 때";
+  if (perk.when === "vsBoss") return "보스에게(몹과 엘리트는 처형)";
   if (perk.when === "burning") return "남은 시간 " + cfg.lowTime + "초보다 많을 때 공격마다";
   return "";
 }
@@ -101,6 +101,9 @@ export function perkEffect(perk, value) {
     .replace("{d}", perk.duration)
     .replace("{low}", cfg.lowTime)
     .replace("{e}", perk.executeAt ? perk.executeAt[Math.max(0, perk.values.indexOf(value))] : "")
+    .replace("{bonus}", perk.bonus ? perk.bonus.value : "")
+    // 시간 연소가 시간을 쓰는 간격은 캐릭터마다 다릅니다(쌍검은 공격 2번에 한 번). 지금 캐릭터의 것으로 적습니다
+    .replace("{per}", burnEvery() > 1 ? "공격 " + burnEvery() + "번마다" : "공격마다")
     .replace(/\{(\w+)\}/g, function (whole, key) { return perk[key] === undefined ? whole : perk[key]; });
 }
 
@@ -337,6 +340,12 @@ function gapActive(target) {
   return enemies.some(function (e) { return e.gap === true; });
 }
 
+// 지금 캐릭터에게 "시간 연소"가 공격 몇 번에 한 번 시간을 쓰는지(캐릭터 설정의 burnEvery. 적지 않았으면 공격마다 = 1. 쌍검은 2: 디렉터, 2026-11-28)
+export function burnEvery() {
+  const character = CONFIG.characters[game.character];
+  return (character && character.burnEvery) || 1;
+}
+
 // "시간 연소"가 지금 타고 있는지(디렉터, 2026-11-28): 싸우는 중이고, 방에 적이 있고, 남은 시간이 lowTime초보다 많을 때.
 // 이때만 휘두를 때마다 시간을 쓰고(combat.js) 피해가 늡니다. 남은 시간이 lowTime초 이하가 되면 소모와 피해 증가가 같이 멈춥니다.
 // 방에 적이 없을 때(방을 끝낸 뒤, 상자 방, 제단 방)와 구슬을 받는 동안, 정비소에서도 멈춥니다: 때릴 적이 없는데 시간만 타지 않게
@@ -365,11 +374,8 @@ function activeAmount(perk, target, fx) {
   if (perk.when === "onHurt") return buffOn;
   if (perk.when === "lowTime") return fighting && game.time <= cfg.lowTime ? 1 : 0;
   if (perk.when === "bossGap") return gapActive(target) ? 1 : 0;
-  // 처형의 보스 쪽 효과: 맞는 적이 보스이고 체력이 그 등급의 기준(executeAt %) 이하일 때. 몹과 엘리트는 피해 증가가 아니라 처형입니다(executeLine)
-  if (perk.when === "lowHp") {
-    const owned = game.perks[perk.id];
-    return target && target.kind === "boss" && owned && target.hp <= target.maxHp * perk.executeAt[owned.rarity] / 100 ? 1 : 0;
-  }
+  // 처형의 보스 쪽 효과: 맞는 적이 보스면 언제나(디렉터, 2026-11-28: 보스는 처형되지 않고 대신 추가 피해). 몹과 엘리트는 피해 증가가 아니라 처형입니다(executeLine)
+  if (perk.when === "vsBoss") return target && target.kind === "boss" ? 1 : 0;
   // 시간 연소: 타고 있는 동안
   if (perk.when === "burning") return burnActive() ? 1 : 0;
   // 유물의 조건: 맞는 적의 체력이 가득일 때. 적을 넘겨받은 계산(한 대의 피해)에서만 켜집니다
@@ -415,6 +421,8 @@ export function getStat(stat, target, fx) {
     const perk = perkById(id);
     const owned = game.perks[id];
     if (perk.stat === stat) sum += owned.total * activeAmount(perk, target || null, !!fx);
+    // 가지고 있는 동안 언제나 더해지는 수치(bonus. 등급과 관계없음): 균열의 치명타 확률 +10
+    if (perk.bonus && perk.bonus.stat === stat) sum += perk.bonus.value;
   }
   // 가진 유물: 퍼크와 같은 "조건 × 효과"로 더합니다(2026-11-27. B-2단계). 탑과 보스전 모두에서 듣습니다
   for (const id in game.relics) {

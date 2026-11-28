@@ -38,7 +38,7 @@ export const CONFIG = {
                                // 같은 날 중립 회백(0xe9edf2)으로 바꿨다가 디렉터가 빨강으로 되돌렸습니다. 신화의 빨강(0xff3b3b)과는 조금 다른 값입니다.
                                // 화면 아래 보스 체력 막대는 index.html의 --boss가 같은 색입니다(둘을 같이 고칩니다)
 
-    // 플레이어 편 색(디렉터, 2026-11-28. D-1단계. **후보 셋 가운데 디렉터가 고릅니다. 지금의 기본값은 고르기 전의 임시값입니다**):
+    // 플레이어 편 색(디렉터, 2026-11-28. D-1단계. **확정: 민트 0x33ffb4**. 시안과 장미는 고르지 않은 후보이고 비교 도구와 개발자 모드가 쓰려고 남겨 두었습니다):
     //   플레이어 쪽의 마법이 쓰는 색 하나: 마법 칼날, 연쇄 번개, 균열, 질주 베기의 궤적, 그리고 D-2의 펫. 그 밖의 곳에는 쓰지 않습니다.
     //   지금 쓰는 신호색(금 = 보상, 보라 = 위험·침식, 흰색 = 타격, 주황 = 엘리트 문, 자홍 = 보스 방, 빨강 = 신화·적 체력)과 겹치지 않아야 합니다.
     //   후보의 CIELAB ΔE76 표는 docs/style/ally_color_candidates.md(node tools/ally-colors.mjs로 다시 만듭니다), 비교 화면은 docs/style/compare/ally_*.png
@@ -179,6 +179,8 @@ export const CONFIG = {
     dual: {
       name: "쌍검", desc: "두 대씩 끊어 치는 짧은 연타. 보스에게 강하고 구르기 쿨타임이 짧음", color: 0xffb86b,
       burst: { hits: 2, quick: 0.6, resetGap: 0.25 },
+      burnEvery: 2,   // 퍼크 "시간 연소"가 시간을 쓰는 간격: 공격 2번에 한 번(디렉터, 2026-11-28). 적지 않은 캐릭터는 공격마다(1).
+                      // 공격이 빠를수록 시계가 빨리 타서 쌍검만 일반 등급에서 손해였습니다(공격마다 쓰면 싸우는 동안 시계가 1.8배. 2번에 한 번이면 1.4배). 피해 증가는 모든 공격에 그대로 붙습니다
       attackRange: 1.8, attackArcDeg: 60, attackCooldown: 0.25, damageMult: 0.84, knockback: 3.5,   // 각도는 100 → 80 → 90 → 60(2026-11-18: 여러 마리를 한꺼번에 못 맞히게), 피해 배수 0.58 → 0.66
       rollCooldown: 0.5, chestHits: 14,
       unlock: { stat: "dodges", value: 15, text: "한 판에 무적 구르기로 15번 회피" },   // 2026-11-18: 30 → 15(디렉터: 여는 것이 너무 어렵다)
@@ -491,7 +493,7 @@ export const CONFIG = {
     //             onCrit     치명타가 났을 때(맞은 적이 있어야 합니다)
     //             onRollPath 구르는 동안 지나간 자리의 적에게
     //             onKill     적을 처치할 때마다
-    //             lowHp      맞는 적이 보스이고 그 체력이 executeAt% 이하일 때("처형"의 보스 쪽 효과)
+    //             vsBoss     맞는 적이 보스일 때("처형"의 보스 쪽 효과. 보스는 처형되지 않는 대신 언제나 이 피해 증가를 받습니다)
     //             burning    싸우는 중이고, 방에 적이 있고, 남은 시간이 lowTime초보다 많을 때("시간 연소")
     //           always가 아닌 선택지는 하나만 가집니다. 더 높은 등급일 때만 다시 뜨고, 고르면 교체됩니다
     //   효과    stat: 조건이 맞는 동안 바뀌는 수치 이름 (아래)  또는  area: 범위 피해의 반지름(칸)  또는  effect: 눈에 보이는 효과의 이름(아래)
@@ -510,6 +512,7 @@ export const CONFIG = {
     //             stun       흘리기: 그 공격을 한 적이 기절(values = 초. 보스는 perkFx.stun.bossMult배)
     //             freeze     시간 동결: 시계가 멈춤(values = 처치 한 번에 더하는 초. 한 번에 cap초까지만 쌓임)
     //             burn       시간 연소: 공격마다 시간 cost초를 쓰고 stat의 피해 증가(values = 그 %)
+    //   bonus   가지고 있는 동안 언제나 더해지는 수치 { stat, value }(등급과 관계없음. 지금은 균열의 치명타 확률 +10 하나). 효과문의 {bonus} 자리에 value가 들어갑니다
     //   signature  간판 퍼크인지(카드에 "간판"이라고 적습니다. 위 families의 설명)
     //   letter  임시 아이콘에 적는 한 글자. 없으면 이름의 첫 글자(이름의 첫 글자가 겹치는 퍼크에만 적습니다)
     //   weight  뽑기에 나올 가중치. 적지 않으면 1 (3이면 다른 선택지보다 세 배 자주 나옴)
@@ -518,7 +521,7 @@ export const CONFIG = {
     //   text    효과문(디렉터, 2026-11-22에 문법을 정함). 한 문장: [조건]하면 / 일 때 / 동안 + [대상] + [수치]. 수치로 끝나고 "조건:" 같은 이름표를 붙이지 않습니다.
     //           표시: [키워드]는 게임 용어(아래 keywords에 뜻이 있고 카드에서 굵게 + 점선 밑줄 + 툴팁), <수치>는 카드에서 등급 색 굵게.
     //           자리: {v} 등급별 수치 / {x} 수치 ÷ 100(범위 피해의 배수. 40 → 0.4) / {d} 지속 시간(duration) / {low} lowTime
-    //                 {e} 그 등급의 executeAt / 그 밖의 {이름}은 그 선택지에 적힌 같은 이름의 값({chance}, {targets}, {delay}, {radius}, {cap}, {cost})
+    //                 {e} 그 등급의 executeAt / {bonus} bonus의 값 / {per} 시간 연소가 시간을 쓰는 간격("공격마다", 쌍검은 "공격 2번마다") / 그 밖의 {이름}은 그 선택지에 적힌 같은 이름의 값({chance}, {targets}, {delay}, {radius}, {cap}, {cost})
     //           글로 바꾸는 함수는 perk.js(perkEffect, plainEffect, effectHtml). 세트 보너스의 bonus도 같은 표시를 씁니다
     //   roles   역할 1 ~ 2개(위 roles). 효과가 주는 것이 첫 번째, 조건이 구르기면 "mobility"가 두 번째
     // 키워드 사전(디렉터, 2026-11-22): 효과문에서 [ ]로 감싼 게임 용어와 그 뜻(카드의 툴팁에 나옵니다).
@@ -540,7 +543,7 @@ export const CONFIG = {
       // ── 2026-11-28(D-1단계)의 새 퍼크가 쓰는 말 ──
       "마법 칼날": "공격할 때마다 가장 가까운 적에게 날아가는 칼날. 연타 세트를 모으면 수가 늘어난다",
       "관통": "맞힌 적을 지나쳐 그 뒤의 적까지 맞히는 것",
-      "번개": "맞은 적에게서 가까운 다른 적에게 차례로 튀는 피해. 다른 적이 없으면 튀지 않는다",
+      "번개": "맞은 적에게서 가까운 다른 적에게 차례로 튀는 피해. 튈 적이 없으면 맞은 적에게 한 번 떨어진다",
       "처형": "남은 체력과 관계없이 즉시 처치하는 것. 보스는 처형되지 않는다",
       "균열": "바닥에 생겼다가 잠시 뒤 터지는 금. 터질 때 주변의 모든 적에게 피해를 준다",
       "기절": "아무것도 못 하는 상태. 하던 공격과 예고가 멈춘다",
@@ -555,7 +558,8 @@ export const CONFIG = {
       // 마법 칼날(간판. 2026-11-28): 휘두를 때마다 칼날이 캐릭터 둘레에 소환돼 가장 가까운 적에게 날아갑니다(사거리와 빠르기는 perkFx.blade).
       //   칼날 수는 연타 세트로 늡니다(위 families.combo의 blades: 세트 없음 1, 3개 2, 6개 3 + 관통). 칼날 하나의 피해가 values
       { id: "magicBlade",  family: "combo", name: "마법 칼날",    when: "onAttack",  effect: "blade",   values: [25, 40, 60, 120],   text: "공격할 때마다 가장 가까운 적에게 [마법 칼날] 피해 <x{x}>", signature: true, letter: "칼", roles: ["attack"] },
-      // 연쇄 번개(2026-11-28): 맞은 적에게서 jump칸(perkFx.lightning) 안의 가까운 적으로 차례로 튑니다. 다른 적이 없으면(보스 혼자) 튀지 않습니다
+      // 연쇄 번개(2026-11-28): 맞은 적에게서 jump칸(perkFx.lightning) 안의 가까운 적으로 차례로 튑니다.
+      //   튈 적이 하나도 없으면(보스 혼자) 맞은 적에게 한 번 떨어집니다(디렉터, 2026-11-28. 처음에는 튀지 않았습니다)
       { id: "chainLightning", family: "combo", name: "연쇄 번개", when: "onHitChance", effect: "lightning", values: [50, 80, 125, 250], text: "[적중]할 때 {chance}% 확률로 가까운 적 {targets}명에게 [번개] 피해 <x{x}>", chance: 35, targets: 2, letter: "번", roles: ["attack"] },
       // ── 강타 ──
       { id: "sharpen",     family: "heavy", name: "날 세우기",    when: "always",    stat: "power",     values: [8, 13, 20, 40],     text: "공격력 <+{v}%>", roles: ["attack"] },
@@ -563,11 +567,13 @@ export const CONFIG = {
       { id: "thirdStrike", family: "heavy", name: "세 번째 일격", when: "third",     stat: "damage",    values: [60, 100, 150, 300], text: "[세 번째 공격]마다 피해 <+{v}%>", roles: ["attack"] },
       { id: "exploit",     family: "heavy", name: "빈틈 노리기",  when: "bossGap",   stat: "damage",    values: [20, 32, 50, 100],   text: "[빈틈]인 적에게 피해 <+{v}%>", roles: ["attack"] },
       // 처형(2026-11-28): 몹과 엘리트는 맞은 뒤의 체력이 executeAt% 이하면 그 자리에서 처치됩니다(어떤 피해로 맞았든: 휘두르기, 범위 피해, 칼날, 번개).
-      //   보스는 처형되지 않고, 체력이 같은 executeAt% 이하일 때 받는 피해가 values%만큼 늡니다(조건 lowHp × 수치 damage). 허수아비는 처형되지 않습니다
-      { id: "execute",     family: "heavy", name: "처형",         when: "lowHp",     stat: "damage",    effect: "execute", values: [40, 60, 90, 180], executeAt: [15, 22, 30, 50], text: "체력이 {e}% 이하인 적은 [적중]하면 [처형], 보스는 그 체력에서 피해 <+{v}%>", roles: ["attack"] },
+      //   **보스는 처형되지 않습니다. 대신 보스에게 주는 피해가 언제나 values%만큼 늡니다**(디렉터, 2026-11-28. 조건 vsBoss × 수치 damage).
+      //   (처음에는 "보스의 체력이 같은 기준 이하일 때만 +40 / 60 / 90 / 180%"로 만들었다가 디렉터의 답으로 바꿨습니다. 언제나 듣는 값이라 날 세우기(+8 / 13 / 20 / 40%)에 맞춰 낮췄습니다)
+      //   허수아비는 처형되지 않습니다
+      { id: "execute",     family: "heavy", name: "처형",         when: "vsBoss",    stat: "damage",    effect: "execute", values: [10, 16, 25, 50], executeAt: [15, 22, 30, 50], text: "체력이 {e}% 이하인 적은 [적중]하면 [처형], 보스에게는 대신 피해 <+{v}%>", roles: ["attack"] },
       // 균열(2026-11-28): 치명타가 난 휘두르기에 맞은 적(가장 가까운 하나)의 자리에 균열이 생기고 delay초 뒤에 반지름 radius칸으로 터집니다.
-      //   **치명타 확률이 0이면(급소도 강타 세트 6개도 없으면) 발동하지 않습니다**: 기본 치명타 확률이 0입니다
-      { id: "rift",        family: "heavy", name: "균열",         when: "onCrit",    effect: "rift",    values: [60, 100, 150, 300], text: "[치명타]가 난 자리에 {delay}초 뒤 터지는 [균열], 주변 {radius}칸에 [범위 피해] <x{x}>", delay: 0.6, radius: 2.5, roles: ["attack"] },
+      //   **가지고 있는 동안 치명타 확률 +10%(bonus. 디렉터, 2026-11-28)**: 기본 치명타 확률이 0이라, 이것이 없으면 급소나 강타 세트 6개가 없을 때 균열이 한 번도 생기지 않았습니다
+      { id: "rift",        family: "heavy", name: "균열",         when: "onCrit",    effect: "rift",    values: [60, 100, 150, 300], text: "[치명타] 확률 +{bonus}%, [치명타]가 난 자리에 {delay}초 뒤 터지는 [균열], 주변 {radius}칸에 [범위 피해] <x{x}>", bonus: { stat: "crit", value: 10 }, delay: 0.6, radius: 2.5, roles: ["attack"] },
       // ── 회피 ──
       { id: "nimble",      family: "evade", name: "날랜 몸",      when: "always",    stat: "rollHaste", values: [10, 16, 25, 50],    text: "[구르기] 쿨타임 <-{v}%>", roles: ["mobility"] },
       { id: "rollCounter", family: "evade", name: "구르기 반격",  when: "afterRoll", stat: "damage",    values: [80, 130, 200, 400], text: "[구르기] 직후 첫 공격의 피해 <+{v}%>", roles: ["attack", "mobility"] },
@@ -587,9 +593,10 @@ export const CONFIG = {
       //   **멈춤일 뿐입니다: 시간이 늘거나 돌아오지 않습니다.** 멈춘 동안에도 피격과 침식된 칸의 시간 손실은 그대로 받습니다(timer.js)
       { id: "timeFreeze",  family: "grit",  name: "시간 동결",    when: "onKill",    effect: "freeze",  values: [0.3, 0.5, 0.75, 1.5], text: "적을 처치할 때마다 한 번에 최대 {cap}초까지 [시간 정지] <+{v}초>", cap: 3, letter: "동", roles: ["utility"] },
       // 시간 연소(2026-11-28): 휘두를 때마다(맞았는지와 관계없이) 시간 cost초를 쓰고 그 공격의 피해가 늡니다.
+      //   쌍검만 공격 2번에 한 번 씁니다(characters.dual.burnEvery. 디렉터, 2026-11-28). 피해 증가는 어느 캐릭터든 모든 공격에 붙습니다.
       //   남은 시간이 lowTime초 이하가 되면 소모와 피해 증가가 같이 멈춥니다. 방에 적이 없을 때(방을 끝낸 뒤, 상자 방, 제단 방)와 정비소에서도 멈춥니다.
       //   쓴 시간은 결과 화면에 따로 적습니다(game.burnSpent)
-      { id: "timeBurn",    family: "grit",  name: "시간 연소",    when: "burning",   stat: "damage",    effect: "burn",    values: [60, 95, 150, 300], text: "[남은 시간]이 {low}초보다 많을 때 공격마다 시간 {cost}초를 쓰고 피해 <+{v}%>", cost: 0.2, letter: "소", roles: ["attack"] },
+      { id: "timeBurn",    family: "grit",  name: "시간 연소",    when: "burning",   stat: "damage",    effect: "burn",    values: [60, 95, 150, 300], text: "[남은 시간]이 {low}초보다 많을 때 {per} 시간 {cost}초를 쓰고 피해 <+{v}%>", cost: 0.2, letter: "소", roles: ["attack"] },
       // (계열이 없는 강화 카드는 없앴습니다. "무기 강화"(무기 단계 +1 / 2 / 3 / 5)는 2026-11-23, "레벨 업"(레벨 +1 / 2 / 3 / 5. 가중치 3)은 2026-11-24.
       //  성장 통로는 계열 퍼크 하나입니다. 모든 퍼크가 계열을 갖습니다)
     ],
@@ -622,6 +629,7 @@ export const CONFIG = {
       width: 0.14,             // 줄의 굵기(칸)
       segments: 5,             // 꺾이는 마디 수
       jitter: 0.4,             // 마디가 옆으로 벗어나는 폭(칸)
+      fall: 3,                 // 튈 적이 없어 맞은 적에게 떨어질 때 줄의 길이(칸. 화면의 위쪽에서 그 적에게 내려옵니다)
       height: 1.0,             // 줄의 높이(칸)
     },
     // 균열: 바닥의 빛나는 금(가운데에서 뻗는 꺾은선 lines개) + 터질 범위의 가는 고리. 터질 때 금이 범위 끝까지 뻗으며 사라집니다

@@ -5,7 +5,7 @@ import { scene } from "./scene.js";
 import { markGlow } from "./postfx.js";
 import { game, enemies } from "./state.js";
 import { burnTime } from "./timer.js";
-import { getStat, ownedAreas, setValue, onAttackStart, onAttackEnd, onKill, executeLine, burnActive, ownedEffect } from "./perk.js";
+import { getStat, ownedAreas, setValue, onAttackStart, onAttackEnd, onKill, executeLine, burnActive, burnEvery, ownedEffect } from "./perk.js";
 import { getDamage, getAttackInterval, getAttackRange, getAttackArc, getCritMult, getCritChance, getKnockback, getCharacter } from "./progress.js";
 import { player, showSwing } from "./player.js";
 import { removeEnemy } from "./enemy.js";
@@ -279,7 +279,11 @@ export function attack() {
 
   // 시간 연소(2026-11-28): 타고 있는 동안에는 휘두를 때마다(맞았는지와 관계없이) 시간을 씁니다. 피해 증가는 위의 damageTo가 이미 넣었습니다(getStat의 burning 조건).
   // 피해를 다 계산한 뒤에 씁니다: 이 소모로 남은 시간이 기준 아래로 내려가도 이번 공격까지는 늘어난 피해로 들어갑니다
-  if (burnActive()) burnTime(ownedEffect("burn").perk.cost);
+  // 쓰는 간격은 캐릭터마다 다릅니다(perk.js의 burnEvery): 쌍검은 공격 2번에 한 번, 나머지는 공격마다. 피해 증가는 모든 공격에 붙습니다
+  if (burnActive()) {
+    game.burnSwings += 1;
+    if (game.burnSwings % burnEvery() === 0) burnTime(ownedEffect("burn").perk.cost);
+  }
 
   // 공격이 끝났음을 알립니다(적중 누적 증가, "구르기 직후 첫 공격" 소모)
   onAttackEnd(hitAny);

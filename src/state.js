@@ -46,6 +46,7 @@ function initialGame() {
     freeze: 0,          // 퍼크 "시간 동결"로 시계가 멈춰 있을 남은 시간(초. perk.js의 onKill이 더하고 timer.js의 updateTimer가 씁니다. 2026-11-28)
     frozenTime: 0,      // 이번 판에 시계가 멈춰 있던 시간의 합(초. 결과 화면)
     burnSpent: 0,       // 퍼크 "시간 연소"로 쓴 시간의 합(초. timer.js의 burnTime이 더함. 결과 화면)
+    burnSwings: 0,      // 시간 연소가 타는 동안 휘두른 횟수(쌍검은 2번에 한 번 시간을 씁니다. combat.js)
     timeMax: CONFIG.run.totalTime,  // 시계의 고리가 가득 찬 때의 시간(판 내내 같습니다)
 
     // 현재 방

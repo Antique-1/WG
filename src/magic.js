@@ -14,7 +14,7 @@ import {
 // 이 파일의 퍼크는 고르는 순간부터 화면에 보입니다.
 //
 //   마법 칼날(연타의 간판)  휘두를 때마다 칼날이 캐릭터 둘레에 나타나 가장 가까운 적에게 날아갑니다. 연타 세트 3개면 2개, 6개면 3개 + 관통
-//   연쇄 번개(연타)         휘두르기가 맞으면 확률로, 맞은 적에게서 가까운 적 2명에게 차례로 튑니다
+//   연쇄 번개(연타)         휘두르기가 맞으면 확률로, 맞은 적에게서 가까운 적 2명에게 차례로 튑니다(튈 적이 없으면 맞은 적에게 한 번 떨어집니다)
 //   균열(강타)              치명타가 난 자리에 균열이 생기고 잠시 뒤 터집니다
 //   질주 베기(회피)         구르는 동안 지나간 자리의 적에게 피해를 줍니다
 // (처형, 시간 연소, 시간 동결, 흘리기는 다른 파일에 있습니다: combat.js, perk.js, timer.js, player.js와 enemy.js)
@@ -79,7 +79,8 @@ function onPlayerSwing(info) {
   if (info.hits.length === 0) return;
   const first = info.hits[0];   // 가장 가까이에서 맞은 적(번개와 균열의 출발점)
 
-  // 연쇄 번개: 휘두르기 한 번에 한 번 굴립니다. 맞은 적 → 가까운 적 → 그다음 가까운 적. 다른 적이 없으면 튀지 않습니다
+  // 연쇄 번개: 휘두르기 한 번에 한 번 굴립니다. 맞은 적 → 가까운 적 → 그다음 가까운 적.
+  // 튈 적이 하나도 없으면 맞은 적에게 한 번 떨어집니다(디렉터, 2026-11-28: 용과 1 대 1일 때도 듣게. 그 적이 이번 휘두르기에 죽었으면 아무 일도 없습니다)
   const lightning = ownedEffect("lightning");
   if (lightning && Math.random() * 100 < lightning.perk.chance) {
     const points = [{ x: first.x, z: first.z }];
@@ -93,6 +94,12 @@ function onPlayerSwing(info) {
       used.push(next);
       strike(next, lightning.value);
       magicLog.boltHits += 1;
+    }
+    if (points.length === 1 && alive(first.enemy)) {
+      strike(first.enemy, lightning.value);
+      magicLog.boltHits += 1;
+      // 줄은 화면의 위쪽(-z)에서 그 적에게 내려옵니다
+      points.unshift({ x: first.x + (Math.random() - 0.5) * 1.2, z: first.z - cfg.lightning.fall });
     }
     if (points.length > 1) {
       boltFx(points);

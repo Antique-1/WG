@@ -1049,7 +1049,7 @@ async function main() {
     check("연쇄 번개: 맞은 적에게서 가까운 적 2명에게 튐(먼 적에게는 튀지 않음)", d1.log.bolts === 1 && d1.log.boltHits === 2 && d1.hp.join() === "488,494,494,500", d1);
     await d1Scene([["chainLightning", 0]], [["melee", 2, 0, 500]]);
     d1 = await d1Swing(1, 300);
-    check("연쇄 번개: 다른 적이 가까이 없으면 튀지 않음", d1.log.bolts === 0 && d1.log.boltHits === 0 && d1.hp[0] === 488, d1.log);
+    check("연쇄 번개: 튈 적이 없으면 맞은 적에게 한 번 떨어짐(휘두르기 12 + 번개 6)", d1.log.bolts === 1 && d1.log.boltHits === 1 && d1.hp[0] === 482, { log: d1.log, hp: d1.hp });
     await setChance(35);
 
     // 처형: 맞은 뒤의 체력이 15%(일반 등급) 이하면 즉시 처치. 보스에게는 처형 대신 그 체력에서 피해 증가
@@ -1063,8 +1063,8 @@ async function main() {
       const high = { kind: "boss", hp: 6000, maxHp: 12000 };
       return { low: getStat("damage", low), high: getStat("damage", high), bossLine: executeLine(low), dummyLine: executeLine({ kind: "dummy", hp: 5, maxHp: 1e9 }), mobLine: executeLine({ kind: "melee", hp: 20, maxHp: 20 }) };
     });
-    check("처형: 보스는 처형되지 않고 체력 15% 이하에서 피해 +40%(그 위에서는 0). 허수아비도 처형되지 않음",
-      execBoss.low === 40 && execBoss.high === 0 && execBoss.bossLine === 0 && execBoss.dummyLine === 0 && execBoss.mobLine === 3, execBoss);
+    check("처형: 보스는 처형되지 않고 대신 언제나 피해 +10%(체력과 관계없음). 허수아비도 처형되지 않음",
+      execBoss.low === 10 && execBoss.high === 10 && execBoss.bossLine === 0 && execBoss.dummyLine === 0 && execBoss.mobLine === 3, execBoss);
 
     // 균열: 치명타가 난 자리에 생기고 0.6초 뒤 반지름 2.5칸으로 터집니다. 치명타 확률이 0이면 생기지 않습니다
     await d1Scene([["rift", 0], ["vitalSpot", 3], ["vitalSpot", 3], ["vitalSpot", 3], ["vitalSpot", 3]], [["melee", 2, 0, 500], ["melee", 3.5, 1.5, 500], ["melee", 8, 0, 500]]);
@@ -1076,7 +1076,8 @@ async function main() {
       d1.log.riftHits === 2 && d1.counts.rifts === 0 && d1.hp[1] < 500 && d1.hp[2] === 500, { before: riftBefore, after: d1 });
     await d1Scene([["rift", 0]], [["melee", 2, 0, 500]]);
     d1 = await d1Swing(3, 60);
-    check("균열: 치명타 확률이 0이면 생기지 않음", d1.log.rifts === 0, d1.log);
+    const riftCrit = await page.evaluate(async function () { const { getStat } = await import("/src/perk.js"); return getStat("crit"); });
+    check("균열: 균열만 가져도 치명타 확률 +10%(급소가 없어도 생길 수 있게)", riftCrit === 10, riftCrit);
 
     // 질주 베기: 구르기로 몹을 지나가면 한 번 맞습니다(공격력의 80% = 10)
     await d1Scene([["dashSlash", 0]], [["melee", 2, 0, 500]]);
@@ -1162,6 +1163,17 @@ async function main() {
     d1 = await d1Swing(1, 30);
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.settling = false; });
     check("시간 연소: 구슬을 받는 동안(시계가 멈춘 동안)에는 쓰지 않음", Math.abs(d1.burn - 0.6) < 1e-6, d1.burn);
+    // 쌍검은 공격 2번에 한 번만 시간을 씁니다(피해 증가는 네 대 모두: 쌍검의 한 대 10 → 16)
+    await d1Scene([["timeBurn", 0]], [["melee", 1.6, 0, 5000]]);
+    const dualText = await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      const { perkById, describePerk } = await import("/src/perk.js");
+      game.character = "dual"; game.burnSpent = 0; game.burnSwings = 0;
+      return describePerk(perkById("timeBurn"), 0);
+    });
+    d1 = await d1Swing(4, 30);
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.character = "sword"; game.burnSwings = 0; });
+    check("시간 연소: 쌍검은 공격 2번에 한 번 시간을 씀(네 번에 0.4초. 피해 증가는 네 대 모두 +60%)", Math.abs(d1.burn - 0.4) < 1e-6 && d1.hp[0] === 5000 - 64 && dualText.indexOf("공격 2번마다 시간 0.2초") !== -1, { burn: d1.burn, hp: d1.hp[0], text: dualText });
 
     // 화면: 마법 칼날 세트 6개가 날아가는 순간, 균열, 번개(연출을 멈춰 놓고 찍습니다)
     await setChance(100);

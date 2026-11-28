@@ -48,7 +48,7 @@ const STAT_NAMES = {
 // 눈에 보이는 퍼크의 효과 이름을 한글로(2026-11-28. D-1단계). 수치 칸의 뜻을 같이 적습니다
 const EFFECT_NAMES = {
   blade: "마법 칼날 (칼날 하나의 피해. 공격력의 %)", lightning: "연쇄 번개 (한 명에게 주는 피해. 공격력의 %)",
-  execute: "처형 (수치는 보스에게 주는 피해 증가 %. 처형의 기준 체력은 비고)", rift: "균열 (범위 피해. 공격력의 %)",
+  execute: "처형 (수치는 보스에게 대신 주는 피해 증가 %. 처형의 기준 체력은 비고)", rift: "균열 (범위 피해. 공격력의 %)",
   dash: "질주 베기 (피해. 공격력의 %)", stun: "기절 (초)", freeze: "시계 정지 (처치 한 번에 더하는 초)", burn: "피해 증가(%) (공격마다 시간을 씀)",
 };
 
@@ -64,13 +64,14 @@ function perkNote(perk) {
   notes.push(perk.when === "always" ? "여러 번 고르면 합산" : "하나만 가짐(높은 등급으로 교체)");
   if (perk.stacks) notes.push("최대 " + perk.stacks + "번 누적");
   if (perk.signature) notes.push("간판 퍼크(세트 3개 칼날 2, 6개 칼날 3 + 관통)");
-  if (perk.chance) notes.push("확률 " + perk.chance + "%, 가까운 적 " + perk.targets + "명(튀는 거리 " + CONFIG.perkFx.lightning.jump + "칸)");
-  if (perk.executeAt) notes.push("처형의 기준 체력 " + perk.executeAt.join(" / ") + "%(몹과 엘리트). 보스는 그 체력 이하일 때 수치만큼 피해 증가");
-  if (perk.effect === "rift") notes.push(perk.delay + "초 뒤 반지름 " + perk.radius + "칸. 치명타 확률이 0이면 발동하지 않음");
+  if (perk.chance) notes.push("확률 " + perk.chance + "%, 가까운 적 " + perk.targets + "명(튀는 거리 " + CONFIG.perkFx.lightning.jump + "칸). 튈 적이 없으면 맞은 적에게 한 번");
+  if (perk.executeAt) notes.push("처형의 기준 체력 " + perk.executeAt.join(" / ") + "%(몹과 엘리트). 보스는 처형되지 않고 대신 언제나 수치만큼 피해 증가");
+  if (perk.effect === "rift") notes.push(perk.delay + "초 뒤 반지름 " + perk.radius + "칸");
+  if (perk.bonus) notes.push("가지고 있는 동안 " + STAT_NAMES[perk.bonus.stat] + " +" + perk.bonus.value + "(등급과 관계없음)");
   if (perk.effect === "blade") notes.push("사거리 " + CONFIG.perkFx.blade.range + "칸 안의 가장 가까운 적");
   if (perk.effect === "stun") notes.push("보스는 " + CONFIG.perkFx.stun.bossMult + "배");
   if (perk.cap) notes.push("한 번에 최대 " + perk.cap + "초까지 쌓임. 멈춤일 뿐 시간이 늘지 않음");
-  if (perk.cost) notes.push("공격 한 번에 " + perk.cost + "초. 남은 시간 " + base.lowTime + "초 이하면 소모와 피해 증가가 같이 멈춤");
+  if (perk.cost) notes.push("공격 한 번에 " + perk.cost + "초(쌍검은 공격 " + CONFIG.characters.dual.burnEvery + "번에 한 번). 남은 시간 " + base.lowTime + "초 이하면 소모와 피해 증가가 같이 멈춤");
   const cap = base.statCaps[perk.stat];
   if (cap !== undefined) notes.push("합친 값 상한 " + cap);
   return notes.join(". ");

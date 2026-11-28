@@ -86,7 +86,7 @@ const minOf = function (color, list) {
   return best.d.toFixed(0) + " (" + best.name + ")";
 };
 for (const v of variants) {
-  add("| " + v.name + (v.id === CONFIG.colors.allyVariant ? " **(지금의 기본값)**" : "") + " | `" + hex(v.color) + "` | `" + hex(v.core) + "` | " + luminance(v.color).toFixed(2) +
+  add("| " + v.name + (v.id === CONFIG.colors.allyVariant ? " **(고른 색. 디렉터, 2026-11-28)**" : "") + " | `" + hex(v.color) + "` | `" + hex(v.core) + "` | " + luminance(v.color).toFixed(2) +
     " | " + minOf(v.color, groups[0][1]) + " | " + minOf(v.color, groups[1][1]) + " | " + minOf(v.color, groups[4][1]) + " |");
 }
 add();
