@@ -335,8 +335,8 @@ async function main() {
     s = await state();
     check("고르지 않고 닫아도 됨(꼬리표는 다시 '고르지 않음')", !s.store && !s.paused && s.labels.indexOf("[E] 유물 진열대 · 고르지 않음") !== -1, s.labels);
 
-    // F단계(2026-11-29): 개발자 모드의 판정 보기, 이동 속도 후보, 3택 연출 속도. 확인한 뒤 전부 처음 값으로 돌려놓습니다(뒤의 확인이 지금 값의 시간에 맞춰져 있습니다)
-    console.log("1-3) 판정 보기와 속도 후보(개발자 모드)");
+    // F단계(2026-11-29): 개발자 모드의 판정 보기, 그리고 디렉터가 고른 값(걷기 8 · 구르기 16 = 4.8칸, 3택 연출 0.75배)
+    console.log("1-3) 판정 보기, 이동 속도, 3택 연출 속도");
     await standAt(0, 4);
     await page.locator("#devToggle").click();
     const fState = function () {
@@ -350,27 +350,28 @@ async function main() {
         return {
           on: hitViewOn(), segments: hitViewSegments(), speed: getMoveSpeed(), roll: getRollSpeed(), rollTime: CONFIG.player.rollTime, rollInvuln: CONFIG.player.rollInvuln,
           reveal: CONFIG.ui.perkCard.revealSpeed, done: Math.round(revealTimes(2, 0, "full", 5).done * 1000) / 1000, quick: Math.round(revealTimes(2, 0, "quick", 5).done * 1000) / 1000,
+          mythic: Math.round(revealTimes(0, 3, "full", 5).done * 1000) / 1000,
           igniteTime: (html.match(/--igniteTime:([\d.]+)s/) || [0, ""])[1], trBlock: (html.match(/--trBlock:([\d.]+)s/) || [0, ""])[1],
-          buttons: ["devHitView", "devSpeed", "devReveal"].map(function (id) { return document.getElementById(id).textContent; }),
+          hitButton: document.getElementById("devHitView").textContent,
+          candidateButtons: ["devSpeed", "devReveal"].filter(function (id) { return !!document.getElementById(id); }).length,
+          candidates: [CONFIG.player.speedCandidates, CONFIG.ui.perkCard.revealSpeedCandidates].filter(function (v) { return v !== undefined; }).length,
         };
       });
     };
     let fs = await fState();
-    check("처음 값: 판정 보기 꺼짐, 이동 속도 A(걷기 7, 구르기 14 = 4.2칸), 3택 연출 1배(입력까지 1.066초)",
-      !fs.on && fs.speed === 7 && fs.roll === 14 && fs.reveal === 1 && fs.done === 1.066 && fs.buttons.join("|") === "판정 보기: 꺼짐|이동 속도 후보: A (걷기 7 · 구르기 4.2칸)|3택 연출 속도: 지금(1배)", fs);
+    check("이동 속도(디렉터, 2026-11-29): 걷기 8, 구르기 속도 16(걷기의 2배), 구르기 시간 0.3초와 무적 0.25초는 그대로. 후보 목록과 버튼은 없음",
+      fs.speed === 8 && fs.roll === 16 && fs.rollTime === 0.3 && fs.rollInvuln === 0.25 && fs.candidateButtons === 0 && fs.candidates === 0, fs);
+    check("3택 연출 속도 0.75배: 입력까지 0.8초(그전 1.066초), 짧은 연출 0.57초, 신화 1.28초, 카드의 점등 길이 0.825초와 블록의 시간 0.135초",
+      fs.reveal === 0.75 && fs.done === 0.8 && fs.quick === 0.57 && fs.mythic === 1.28 && fs.igniteTime === "0.825" && fs.trBlock === "0.135", fs);
     await page.locator("#devHitView").click();
     await page.waitForTimeout(300);
     fs = await fState();
-    check("판정 보기를 켜면 선이 그려짐(시작 로비: 플레이어의 몸 반지름 원)", fs.on && fs.segments > 20 && fs.buttons[0] === "판정 보기: 켜짐", { on: fs.on, segments: fs.segments });
+    check("판정 보기를 켜면 선이 그려짐(시작 로비: 플레이어의 몸 반지름 원)", fs.on && fs.segments > 20 && fs.hitButton === "판정 보기: 켜짐", { on: fs.on, segments: fs.segments });
     await page.locator("#devHitView").click();
     await page.waitForTimeout(200);
     fs = await fState();
-    check("다시 누르면 꺼짐", !fs.on && fs.buttons[0] === "판정 보기: 꺼짐", fs.buttons);
-    // 이동 속도 후보 B: 걷기 8.5, 구르기 17(걷기의 2배). 구르기 시간과 무적은 그대로라 구르기 거리가 5.1칸
-    await page.locator("#devSpeed").click();
-    await page.waitForTimeout(200);
-    fs = await fState();
-    await page.locator("#devToggle").click();   // 패널을 닫고 실제로 굴러 봅니다
+    check("다시 누르면 꺼짐", !fs.on && fs.hitButton === "판정 보기: 꺼짐", fs.hitButton);
+    await page.locator("#devToggle").click();
     const rolled = await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
       const { player, tryRoll } = await import("/src/player.js");
@@ -380,30 +381,7 @@ async function main() {
       await new Promise(function (r) { setTimeout(r, 900); });
       return Math.hypot(player.position.x - x0, player.position.z - z0);
     });
-    check("이동 속도 후보 B: 걷기 8.5, 구르기 속도 17, 구르기 시간 0.3초와 무적 0.25초는 그대로. 실제로 구르면 약 5.1칸(프레임 하나만큼은 더 갈 수 있음)",
-      fs.speed === 8.5 && fs.roll === 17 && fs.rollTime === 0.3 && fs.rollInvuln === 0.25 && fs.buttons[1] === "이동 속도 후보: B (걷기 8.5 · 구르기 5.1칸)" && rolled > 4.95 && rolled < 6.1, { state: fs, rolled: Math.round(rolled * 100) / 100 });
-    await page.locator("#devToggle").click();
-    await page.locator("#devSpeed").click();
-    await page.waitForTimeout(150);
-    const fsC = await fState();
-    await page.locator("#devSpeed").click();
-    await page.waitForTimeout(150);
-    fs = await fState();
-    check("이동 속도 후보 C(걷기 10, 구르기 20 = 6칸) → 다시 A", fsC.speed === 10 && fsC.roll === 20 && fsC.buttons[1] === "이동 속도 후보: C (걷기 10 · 구르기 6칸)" && fs.speed === 7 && fs.roll === 14, { c: fsC.buttons[1], a: fs.buttons[1] });
-    // 3택 연출 속도: 모든 연출 시간에 같은 배수
-    await page.locator("#devReveal").click();
-    await page.waitForTimeout(150);
-    const fs75 = await fState();
-    await page.locator("#devReveal").click();
-    await page.waitForTimeout(150);
-    const fs60 = await fState();
-    await page.locator("#devReveal").click();
-    await page.waitForTimeout(150);
-    fs = await fState();
-    check("3택 연출 속도 0.75배: 입력까지 0.8초, 짧은 연출 0.57초, 카드의 점등 길이와 블록의 시간도 0.75배 / 0.6배: 0.64초 / 다시 1배",
-      fs75.reveal === 0.75 && fs75.done === 0.8 && fs75.quick === 0.57 && fs75.igniteTime === "0.825" && fs75.trBlock === "0.135" && fs60.reveal === 0.6 && fs60.done === 0.64 &&
-      fs.reveal === 1 && fs.done === 1.066 && fs.igniteTime === "1.100", { x75: fs75, x60: { done: fs60.done }, back: { done: fs.done, ignite: fs.igniteTime } });
-    await page.locator("#devToggle").click();
+    check("실제로 구르면 약 4.8칸(프레임 하나만큼은 더 갈 수 있음)", rolled > 4.65 && rolled < 5.75, Math.round(rolled * 100) / 100);
 
     await standAt(spots.stairs.x, spots.stairs.z);
     await pressE();

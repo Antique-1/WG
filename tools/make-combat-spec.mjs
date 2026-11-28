@@ -56,7 +56,7 @@ add("모델과 애니메이션을 만들 때 맞춰야 할 판정(몸 크기, �
 add();
 add("- 대상: **검사**(플레이어. H단계에서 먼저 모델을 만들 캐릭터), **몹 4종**(근접, 돌진, 사수, 침식술사), **엘리트**, **용**");
 add("- 넣지 않은 것(고정 대상이 아님): 창병·쌍검·대검, 황금 상자, 그림자 펫, 투사체의 속도·크기·사거리");
-add("- 아직 고정하지 않은 것: **이동 속도와 구르기 거리**(후보 셋. 6번), **퍼크 3택의 연출 속도**(후보 셋. 6번)");
+add("- 같은 날 디렉터가 값을 골라 고정한 것: **이동 속도**(걷기 " + n(CONFIG.player.speed) + ", 구르기 " + n(CONFIG.player.rollSpeed * CONFIG.player.rollTime) + "칸. 그전 걷기 7, 구르기 4.2칸)와 **퍼크 3택의 연출 속도**(" + n(CONFIG.ui.perkCard.revealSpeed) + "배). 6번");
 add();
 
 // ── 0. 읽는 법 ──
@@ -103,7 +103,7 @@ table(["동작", "시간", "config 키", "비고"], [
   ["구르기 무적", t(P.rollInvuln) + "(구르기 시작부터)", key("player.rollInvuln"), "끝의 " + n(P.rollTime - P.rollInvuln) + "초(" + n((P.rollTime - P.rollInvuln) * FPS) + "f)는 맞을 수 있다"],
   ["구르기 쿨타임", t(S.rollCooldown), key("characters.sword.rollCooldown"), "구르기 횟수 하나가 다시 차는 시간(퍼크로 줄어든다)"],
   ["맞은 뒤 무적", t(P.invulnTime), key("player.invulnTime"), "몸이 깜빡인다"],
-  ["걷는 속도 / 구르기 속도·거리", "초당 " + n(P.speed) + "칸 / 초당 " + n(P.rollSpeed) + "칸 · " + n(rollDist) + "칸", key("player.speed") + ", " + key("player.rollSpeed"), "**아직 고정하지 않았다**(후보 셋. 6번)"],
+  ["걷는 속도 / 구르기 속도·거리", "초당 " + n(P.speed) + "칸 / 초당 " + n(P.rollSpeed) + "칸 · " + n(rollDist) + "칸", key("player.speed") + ", " + key("player.rollSpeed"), "구르기 속도는 걷기의 2배. 디렉터가 2026-11-29에 정함(그전 걷기 7, 구르기 4.2칸. 6번)"],
 ]);
 
 // ── 2. 몹 ──
@@ -267,7 +267,7 @@ add();
   const c = pat.claw, b = pat.breath, s = pat.breath.sweep, ch = pat.charge, tl = pat.tail;
   table(["대상", "동작", "예비 동작", "타격", "회수", "비고"], [
     A("검사", "베기", "0f(없음)", "0f(누른 프레임)", fr(S.attackCooldown) + " (" + n(S.attackCooldown) + "초: 다음 공격까지)", "예비 동작이 없으므로 첫 1 ~ 2f에 칼이 지나가야 판정과 맞는다. 연타하면 " + fr(S.attackCooldown) + "마다 이어진다"),
-    A("검사", "구르기", "0f", "-", fr(P.rollTime) + " (" + n(P.rollTime) + "초)", "앞의 " + n(P.rollInvuln * FPS) + "f(" + n(P.rollInvuln) + "초)가 무적. 이동 거리는 6번의 후보(지금 " + n(rollDist) + "칸)"),
+    A("검사", "구르기", "0f", "-", fr(P.rollTime) + " (" + n(P.rollTime) + "초)", "앞의 " + n(P.rollInvuln * FPS) + "f(" + n(P.rollInvuln) + "초)가 무적. 이동 거리 " + n(rollDist) + "칸"),
     A("검사", "피격", "-", "-", fr(P.invulnTime) + " (" + n(P.invulnTime) + "초: 무적 깜빡임)", "멈칫이나 넉백은 없다(바로 움직일 수 있다)"),
     A("근접 몹", "휘두르기", fr(T.melee.melee.windup) + " (" + n(T.melee.melee.windup) + "초)", "예고의 마지막 프레임", fr(T.melee.recover) + " (" + n(T.melee.recover) + "초)", "6층부터 2연타: 1타 뒤 예비 " + fr(T.melee.combo.windup * tiers[1].windup) + " → 2타 → 회수"),
     A("돌진 몹", "돌진", fr(T.lunger.lunge.windup) + " (" + n(T.lunger.lunge.windup) + "초)", fr(T.lunger.lunge.time) + " 동안 (" + n(T.lunger.lunge.time) + "초, " + n(T.lunger.lunge.speed * T.lunger.lunge.time) + "칸)", fr(T.lunger.recover) + " (" + n(T.lunger.recover) + "초)", "6층부터 방향 전환: 돌진 뒤 예비 " + fr(T.lunger.redirect.windup * tiers[1].windup) + " → 한 번 더 돌진 → 회수"),
@@ -300,22 +300,23 @@ add("- 임시 도형의 상자 크기(" + key("enemy.types.*.size") + ", " + key
 add("- 지금 겉모습의 용은 꼬리 끝이 몸 가운데에서 약 " + n(Math.round(((B.look.torso[2] / 2 - 0.1) + B.look.tail[2] * (1 + 0.9 + 0.81)) * B.look.scale * 10) / 10) + "칸인데 꼬리의 닿는 거리는 " + n(pat.tail.reach) + "칸이다(모델의 꼬리는 닿는 거리에 맞춘다)");
 add();
 
-// ── 6. 고정 전 후보 ──
-add("## 6. 아직 고정하지 않은 것 (후보. 개발자 모드에서 바꿔 본다)");
+// ── 6. 2026-11-29에 정한 것 ──
+add("## 6. 이동 속도와 3택의 연출 속도 (디렉터가 2026-11-29에 정함)");
 add();
-add("### 이동 속도 후보");
+add("### 이동 속도");
 add();
-add("디렉터(2026-11-29): 플레이어의 걷기가 느리다. 이동 속도 퍼크 대신 기본 속도를 올린다. 구르기 속도는 걷기의 2배를 유지하고 구르기 시간(" + n(P.rollTime) + "초)과 무적(" + n(P.rollInvuln) + "초), 쿨타임은 그대로다. " +
-  "개발자 모드의 \"이동 속도 후보\" 버튼으로 바꾼다(" + key("player.speedCandidates") + "). **기본값은 A(지금)이고, 고른 뒤에 " + key("player.speed") + "와 " + key("player.rollSpeed") + "에 넣는다**");
+add("디렉터(2026-11-29): 플레이어의 걷기가 느리다. 이동 속도 퍼크 대신 기본 속도를 올린다. 후보(걷기 7 / 8.5 / 10)를 해 보고 **걷기 " + n(P.speed) + "**로 정했다. 구르기 속도는 걷기의 2배를 유지하고 구르기 시간(" + n(P.rollTime) + "초)과 무적(" + n(P.rollInvuln) +
+  "초), 쿨타임은 그대로다. 침식 제단의 이동 속도 버프는 그대로이고, 퍼크·유물에 이동 속도 효과는 넣지 않는다");
 add();
-const cands = P.speedCandidates;
+// 그전 값(2026-11-29에 바꾸기 전): 무엇이 달라졌는지 견주려고 적어 둡니다
+const cands = [{ name: "그전(걷기 7)", speed: 7, rollSpeed: 14 }, { name: "지금(걷기 " + n(P.speed) + ")", speed: P.speed, rollSpeed: P.rollSpeed }];
 const buff = (CONFIG.altar.outcomes.find(function (o) { return o.kind === "speed"; }) || { amount: 0 }).amount;
-table(["후보", "걷기(초당)", "구르기 속도(초당)", "구르기 거리", "그 가운데 무적인 거리", "침식 제단의 이동 속도 버프(+" + buff + "%) 중 걷기"], cands.map(function (c) {
-  return [c.name + (c.speed === P.speed ? "(지금)" : ""), n(c.speed) + "칸", n(c.rollSpeed) + "칸", "**" + n(c.rollSpeed * P.rollTime) + "칸**", n(c.rollSpeed * P.rollInvuln) + "칸", n(c.speed * (1 + buff / 100)) + "칸"];
+table(["", "걷기(초당)", "구르기 속도(초당)", "구르기 거리", "그 가운데 무적인 거리", "침식 제단의 이동 속도 버프(+" + buff + "%) 중 걷기"], cands.map(function (c) {
+  return [c.name, n(c.speed) + "칸", n(c.rollSpeed) + "칸", "**" + n(c.rollSpeed * P.rollTime) + "칸**", n(c.rollSpeed * P.rollInvuln) + "칸", n(c.speed * (1 + buff / 100)) + "칸"];
 }));
-add("#### 피하는 기준이 달라지는 패턴");
+add("#### 피하는 기준");
 add();
-add("\"구르기\" = 구르기 한 번의 이동 거리만으로 범위를 벗어나는지. \"걷기\" = 예고를 보고 " + REACT + "초 뒤에 움직이기 시작해 예고가 끝날 때까지 걸은 거리로 벗어나는지. \"구르고 걷기\" = 같은 때에 구르고 남은 예고 시간 동안 이어서 걸은 거리(반응 시간 " + REACT + "초는 어림이다). 무적 시간으로 판정의 순간을 넘기는 것은 어느 후보든 된다(무적 " + n(P.rollInvuln) + "초는 그대로)");
+add("\"구르기\" = 구르기 한 번의 이동 거리만으로 범위를 벗어나는지. \"걷기\" = 예고를 보고 " + REACT + "초 뒤에 움직이기 시작해 예고가 끝날 때까지 걸은 거리로 벗어나는지. \"구르고 걷기\" = 같은 때에 구르고 남은 예고 시간 동안 이어서 걸은 거리(반응 시간 " + REACT + "초는 어림이다). 무적 시간으로 판정의 순간을 넘기는 것은 그전과 같다(무적 " + n(P.rollInvuln) + "초는 그대로)");
 add();
 (function () {
   const pr = P.radius;
@@ -346,28 +347,26 @@ add();
   // 휩쓸기 브레스: 무적 구르기로 불길을 거슬러 지나갈 수 있는 거리
   const s = pat.breath.sweep;
   const omega = s.sweepAngle / s.fire;
-  const through = cands.map(function (c) { return c.name + " " + n(Math.round(c.rollSpeed * P.rollInvuln / (s.arc - omega * P.rollInvuln) * 10) / 10) + "칸"; }).join(" / ");
-  const outrun = cands.map(function (c) { return c.name + " " + n(Math.round(c.speed / omega * 10) / 10) + "칸"; }).join(" / ");
-  add("- **휩쓸기 브레스(2페이즈)**: 불길(" + deg(s.arc) + ")이 초당 " + deg(omega) + "로 돈다. 불길을 거슬러 무적 구르기(" + n(P.rollInvuln) + "초)로 지나갈 수 있는 것은 용의 가운데에서 **" + through + " 안**이다(그보다 멀면 불길의 폭이 넓어 무적이 끝나기 전에 못 빠져나온다). " +
-    "불길과 같은 쪽으로 걸어서 앞지를 수 있는 것은 " + outrun + " 안이다(용의 몸 반지름이 " + n(bossR) + "칸이라 A는 사실상 못 한다)");
-  add("- **사수의 투사체**(초당 " + n(T.shooter.projectile.speed) + "칸): " + cands.filter(function (c) { return c.speed > T.shooter.projectile.speed; }).map(function (c) { return c.name + "(걷기 " + n(c.speed) + ")"; }).join(", ") +
-    "는 걷기가 투사체보다 빨라서 등지고 걸으면 투사체가 따라오지 못한다. 나머지는 옆으로 비켜야 한다");
+  const through = cands.map(function (c) { return c.name + " " + n(Math.round(c.rollSpeed * P.rollInvuln / (s.arc - omega * P.rollInvuln) * 10) / 10) + "칸"; }).join(" → ");
+  add("- **휩쓸기 브레스(2페이즈)**: 불길(" + deg(s.arc) + ")이 초당 " + deg(omega) + "로 돈다. 불길을 거슬러 무적 구르기(" + n(P.rollInvuln) + "초)로 지나갈 수 있는 것은 용의 가운데에서 **" + through + " 안**이다(그보다 멀면 불길의 폭이 넓어 무적이 끝나기 전에 못 빠져나온다)");
+  add("- **사수의 투사체**(초당 " + n(T.shooter.projectile.speed) + "칸): 걷기(" + n(P.speed) + ")보다 " + (P.speed > T.shooter.projectile.speed ? "느려서 등지고 걸으면 따라오지 못한다" : "빨라서 옆으로 비켜야 한다(그전과 같다)"));
   add("- **몹과의 거리**: 걷는 속도는 근접 몹 " + n(T.melee.speed) + ", 돌진 몹 " + n(T.lunger.speed) + ", 사수 " + n(T.shooter.speed) + ", 침식술사 " + n(T.eroder.speed) + ", 신속 엘리트(근접) " + n(T.melee.speed * E.eliteTraits.list.swift.speedMult) + ", 용 " + n(T.boss.speed) +
-    "칸이다. 지금(A)도 전부 플레이어보다 느리지만 B·C에서는 거리를 벌리기가 훨씬 쉽다(용의 빈틈 동안 돌아가 때리는 시간도 줄어든다)");
-  add("- 구르기 거리가 늘면 퍼크 \"질주 베기\"(구르기 경로의 적에게 피해)가 닿는 길이도 같이 늘어난다(A " + n(cands[0].rollSpeed * P.rollTime) + " → C " + n(cands[cands.length - 1].rollSpeed * P.rollTime) + "칸)");
+    "칸이다(전부 플레이어보다 느리다). 몹과 용의 속도는 바꾸지 않았다");
+  add("- 구르기 거리가 늘어서 퍼크 \"질주 베기\"(구르기 경로의 적에게 피해)가 닿는 길이도 4.2 → " + n(rollDist) + "칸이 됐다");
   add();
 })();
 
 // 3택 연출
-add("### 퍼크 3택의 연출 속도 후보");
+add("### 퍼크 3택의 연출 속도");
 add();
-add("디렉터(2026-11-29): 퍼크가 나오는 연출이 조금 느리다. 3택이 뜬 뒤 고를 수 있을 때까지의 모든 연출 시간에 같은 배수를 곱한다(" + key("ui.perkCard.revealSpeed") + ", 후보 " + key("ui.perkCard.revealSpeedCandidates") +
-  "). 개발자 모드의 \"3택 연출 속도\" 버튼으로 바꾼다. **기본값은 1(지금)이다.** 등급 색과 점등의 모양(곡선)은 그대로다");
+add("디렉터(2026-11-29): 퍼크가 나오는 연출이 조금 느리다. 후보(1 / 0.75 / 0.6배)를 보고 **" + n(CONFIG.ui.perkCard.revealSpeed) + "배**로 정했다(" + key("ui.perkCard.revealSpeed") +
+  "). 3택이 뜬 뒤 고를 수 있을 때까지의 모든 연출 시간에 이 배수를 곱한다. 등급 색과 점등의 모양(곡선)은 그대로다. 아래 표의 \"설정값\"은 배수를 곱하기 전의 값이다");
 add();
 (function () {
   const ui = CONFIG.ui;
   const ig = ui.ignite;
   const tr = ui.perkCard.textReveal;
+  const k = ui.perkCard.revealSpeed;
   // ui/ignite.js의 igniteStableAt과 같은 계산: 곡선에서 마지막 밝기가 유지되기 시작하는 때
   let stable = ig.keys[ig.keys.length - 1][0];
   const last = ig.keys[ig.keys.length - 1][1];
@@ -377,20 +376,19 @@ add();
   const body = (blocks - 1) * tr.stagger + tr.block;
   const fullDone = function (index, mythic) { return (mythic ? ui.mythicReveal.igniteAt : index * ig.stagger) + stable + body; };
   const quickDone = function (index) { return index * ig.stagger + tr.quick; };
-  table(["단계", "지금의 시간", "config 키"], [
-    ["(창이 뜨기 전) 구슬을 다 받은 뒤의 틈", n(CONFIG.xp.pickDelay) + "초", key("xp.pickDelay") + " (배수를 곱하지 않는다. 레벨업·엘리트 3택만)"],
+  const two = function (value) { return n(value) + " → **" + n(value * k) + "초**"; };
+  table(["단계", "설정값 → 지금(× " + n(k) + ")", "config 키"], [
+    ["(창이 뜨기 전) 구슬을 다 받은 뒤의 틈", n(CONFIG.xp.pickDelay) + "초(배수를 곱하지 않는다)", key("xp.pickDelay") + " (레벨업·엘리트 3택만)"],
     ["창이 뜸", "0초(바로. 서서히 나타나는 연출 없음)", "-"],
-    ["카드가 하나씩 켜지기 시작하는 간격", "0 / " + n(ig.stagger) + " / " + n(ig.stagger * 2) + "초(첫째 / 둘째 / 셋째 장)", key("ui.ignite.stagger")],
-    ["점등(네온이 깜빡이며 켜짐)", "켜지기 시작해 " + n(stable) + "초에 빛이 안정된다(곡선 전체의 길이는 " + n(ig.duration) + "초)", key("ui.ignite.duration") + ", " + key("ui.ignite.keys")],
-    ["내용이 위에서 아래로 나타남", "블록 " + blocks + "개: " + n(tr.stagger) + "초 간격, 하나에 " + n(tr.block) + "초 = " + n(body) + "초", key("ui.perkCard.textReveal.stagger") + ", " + key("….block")],
-    ["입력을 받기 시작(클릭이 \"고르기\"가 됨)", "**" + n(fullDone(2, false)) + "초**(셋째 장의 내용이 다 보인 때). 그전의 클릭은 연출을 건너뛸 뿐이다", "위의 합: " + n(ig.stagger * 2) + " + " + n(stable) + " + " + n(body)],
-    ["신화 등급이 있을 때", "균열 " + n(ui.mythicReveal.crack) + " → 흔들림 → 섬광 → " + n(ui.mythicReveal.igniteAt) + "초에 점등 → **" + n(fullDone(0, true)) + "초**에 입력", key("ui.mythicReveal")],
-    ["짧은 연출(한 방에서 둘째 3택부터, 리롤한 뒤)", "**" + n(quickDone(2)) + "초**(셋째 장: " + n(ig.stagger * 2) + " + " + n(tr.quick) + ")", key("ui.perkCard.textReveal.quick")],
-    ["(고른 뒤) 고른 카드가 밝아지고 창이 닫힘", n(ui.perkCard.pickTime) + "초", key("ui.perkCard.pickTime") + " (배수를 곱하지 않는다)"],
+    ["카드가 하나씩 켜지기 시작하는 간격", two(ig.stagger) + "(둘째 장), " + two(ig.stagger * 2) + "(셋째 장)", key("ui.ignite.stagger")],
+    ["점등(네온이 깜빡이며 켜짐)", "켜지기 시작해 " + two(stable) + "에 빛이 안정된다", key("ui.ignite.duration") + ", " + key("ui.ignite.keys")],
+    ["내용이 위에서 아래로 나타남", "블록 " + blocks + "개: " + two(body), key("ui.perkCard.textReveal.stagger") + ", " + key("….block")],
+    ["입력을 받기 시작(클릭이 \"고르기\"가 됨)", two(fullDone(2, false)) + "(셋째 장의 내용이 다 보인 때). 그전의 클릭은 연출을 건너뛸 뿐이다", "위의 합"],
+    ["신화 등급이 있을 때", two(fullDone(0, true)), key("ui.mythicReveal")],
+    ["짧은 연출(한 방에서 둘째 3택부터, 리롤한 뒤)", two(quickDone(2)), key("ui.perkCard.textReveal.quick")],
+    ["넓은 시야(카드 4장)", two(fullDone(3, false)), "-"],
+    ["(고른 뒤) 고른 카드가 밝아지고 창이 닫힘", n(ui.perkCard.pickTime) + "초(배수를 곱하지 않는다)", key("ui.perkCard.pickTime")],
   ]);
-  table(["후보", "입력까지(보통의 3장)", "신화가 있을 때", "짧은 연출", "넓은 시야(4장)"], ui.perkCard.revealSpeedCandidates.map(function (k) {
-    return [(k === 1 ? "지금(1배)" : k + "배"), "**" + n(fullDone(2, false) * k) + "초**", n(Math.max(fullDone(0, true), fullDone(2, false)) * k) + "초", n(quickDone(2) * k) + "초", n(fullDone(3, false) * k) + "초"];
-  }));
 })();
 
 // ── 7. 코드의 동작 ──
