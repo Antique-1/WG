@@ -20,7 +20,9 @@ import { slashFx, ringFx, createMarkIcon } from "./allyfx.js";
 //   펫은 맞지 않고 죽지 않습니다. 몹의 공격을 무시하고 몹도 펫을 밀치지 않습니다(단순하게: 디렉터). 벽과 기둥은 지나지 못합니다
 //   캐릭터가 마지막으로 움직인 방향의 뒤쪽을 따라다니다가, 캐릭터에게서 pet.range칸 안에 적이 오면 달려가 때리고 한 걸음 물러났다가 다시 달려듭니다
 //   방을 옮기면 캐릭터 곁에 같이 들어옵니다. 로비 맵(시작 로비, 정비소)에서는 따라다니기만 합니다. 보스전에도 함께입니다
-//   "대신 맞기"로 사라진 펫은 다음 방에서 돌아옵니다(방마다 다시 셉니다. 보스전은 한 방)
+//   "대신 맞기"로 빠진 펫은 그 퍼크의 값(일반 60초)만큼 지나야 돌아옵니다. 방을 옮겨도 그 시간은 이어지고, 정비소에 들어가면 전부 바로 돌아옵니다(디렉터, 2026-11-29.
+//   처음에는 "다음 방에서 돌아옴, 방마다 N번"이었습니다)
+//   펫이 여러 마리면 서로 다른 적을 노립니다(적이 모자라면 같이). "연계"가 있으면 내가 방금 때린 적이 먼저입니다
 //
 // 피해는 combat.js의 petStrike로 줍니다: 휘두르기와 같은 계산 경로(공격력, 치명타, 그 적에 대한 피해 증가, 처형)에 펫의 피해 증가를 곱한 것입니다.
 // 몇 마리가 얼마나 세게, 얼마나 자주 때리는지는 perk.js의 petLoadout이 가진 퍼크에서 계산합니다. 이 파일은 그것을 읽어 펫을 움직입니다.
@@ -30,7 +32,7 @@ import { slashFx, ringFx, createMarkIcon } from "./allyfx.js";
 const cfg = CONFIG.pet;
 
 const pets = [];     // 지금 나와 있는 펫들 { group, body, state, target, cd, timer, dirX, dirZ, bob }
-let gone = 0;        // 이 방에서 대신 맞아 사라진 펫의 수(다음 방에서 돌아옵니다)
+const away = [];     // 대신 맞아 빠져 있는 펫마다, 돌아오기까지 남은 시간(초)
 let roomKey = "";    // 지금 방을 가리키는 글. 달라지면 방이 바뀐 것입니다
 let roomPillars = null;   // 지금 방의 기둥 목록(방을 만들 때마다 새 배열입니다. 같은 층을 다시 만들어도 "방이 바뀌었다"를 알아채게: debugview.js와 같은 방법)
 let seenBlock = 0;   // 마지막으로 본 game.petBlockSeq
@@ -98,7 +100,11 @@ function validTarget(e) {
   return Math.hypot(e.group.position.x - player.position.x, e.group.position.z - player.position.z) - e.radius <= cfg.range;
 }
 
-// 이 펫이 노릴 적: "연계"를 가졌으면 연계 중인 적(내가 방금 때린 적)을 먼저, 그 가운데 펫에게 가장 가까운 적
+// 이 펫이 노릴 적: 펫에게 가장 가까운 적. 다만
+//   다른 펫이 이미 노리는 적은 뒤로 미룹니다(펫이 흩어져 서로 다른 적을 맡게: 디렉터, 2026-11-29. 적이 펫보다 적으면 남는 펫은 같이 칩니다)
+//   "연계"를 가졌으면 연계 중인 적(내가 방금 때린 적)이 그 무엇보다 먼저입니다(그때는 전부 그 적에게 모입니다)
+const TAKEN = 500;     // 다른 펫이 노리는 적에게 더하는 거리(방보다 훨씬 큰 값. 밸런스 값이 아닙니다)
+const LINKED = 2000;   // 연계 중인 적에게서 빼는 거리
 function pickTarget(pet) {
   const linkFirst = !!ownedEffect("link");
   let best = null;
@@ -106,7 +112,8 @@ function pickTarget(pet) {
   for (const e of enemies) {
     if (!validTarget(e)) continue;
     const d = Math.hypot(e.group.position.x - pet.group.position.x, e.group.position.z - pet.group.position.z) - e.radius;
-    const score = d - (linkFirst && e.linkLeft > 0 ? 1000 : 0);
+    const taken = pets.some(function (other) { return other !== pet && other.target === e; });
+    const score = d + (taken ? TAKEN : 0) - (linkFirst && e.linkLeft > 0 ? LINKED : 0);
     if (score < bestScore) {
       bestScore = score;
       best = e;
@@ -193,19 +200,20 @@ let age = 0;
 // 매 프레임 호출(main.js. 싸우는 동안과 로비 맵에서): 펫의 수를 가진 퍼크에 맞추고, 따라다니고, 싸우게 합니다
 export function updatePets(dt) {
   age += dt;
-  // 방이 바뀌었으면(다음 층, 정비소, 보스 방, 새 판): 대신 맞아 사라졌던 펫이 돌아오고, 이 방의 "대신 맞기" 횟수를 다시 셉니다. 펫은 캐릭터 곁으로 옮깁니다
+  // 방이 바뀌었으면(다음 층, 정비소, 보스 방, 새 판): 펫을 캐릭터 곁으로 옮깁니다. 로비 맵(정비소, 새 판의 시작 로비)에 들어서면 대신 맞아 빠져 있던 펫이 전부 돌아옵니다(재충전)
   const key = game.phase + ":" + game.lobbyStage + ":" + game.floor + ":" + room.seed;
   const moved = key !== roomKey || room.pillars !== roomPillars;
   if (moved) {
     roomKey = key;
     roomPillars = room.pillars;
-    gone = 0;
-    game.petGuardUsed = 0;
-    seenBlock = game.petBlockSeq;   // 앞 방에서 대신 맞은 것은 앞 방의 일입니다(맞은 바로 그 프레임에 방이 바뀌어도 새 방의 펫이 사라지지 않게)
+    if (game.phase === "lobby") away.length = 0;
     lastPlayer.copy(player.position);
   }
-  // 새 판을 시작하면 번호가 0으로 돌아갑니다
-  if (game.petBlockSeq < seenBlock) seenBlock = game.petBlockSeq;
+  // 새 판을 시작하면 번호가 0으로 돌아갑니다(빠져 있던 펫도 돌아옵니다)
+  if (game.petBlockSeq < seenBlock) {
+    seenBlock = game.petBlockSeq;
+    away.length = 0;
+  }
 
   // 캐릭터가 마지막으로 움직인 방향
   const mx = player.position.x - lastPlayer.x;
@@ -217,10 +225,21 @@ export function updatePets(dt) {
   }
   lastPlayer.copy(player.position);
 
-  // 대신 맞기: 맞을 때마다(hitPlayer가 번호를 올립니다) 캐릭터와 가장 가까운 펫 하나가 사라집니다. 캐릭터 둘레에 민트 고리
+  // 대신 맞아 빠져 있는 펫: 시간이 다 되면 돌아옵니다(아래에서 펫의 수를 맞출 때 다시 나옵니다)
+  for (let i = away.length - 1; i >= 0; i--) {
+    away[i] -= dt;
+    if (away[i] <= 0) {
+      away.splice(i, 1);
+      ringFx(player.position.x - lastMove.x * cfg.followDist, player.position.z - lastMove.z * cfg.followDist, cfg.radius * 2.2, cfg.guardLife);
+      // (효과음 자리) 펫이 돌아왔을 때
+    }
+  }
+
+  // 대신 맞기: 맞을 때마다(hitPlayer가 번호를 올립니다) 캐릭터와 가장 가까운 펫 하나가 빠집니다. 캐릭터 둘레에 민트 고리
   while (seenBlock < game.petBlockSeq) {
     seenBlock += 1;
     if (pets.length === 0) continue;
+    const guard = ownedEffect("guard");
     let nearest = 0;
     for (let i = 1; i < pets.length; i++) {
       if (pets[i].group.position.distanceTo(player.position) < pets[nearest].group.position.distanceTo(player.position)) nearest = i;
@@ -229,12 +248,13 @@ export function updatePets(dt) {
     ringFx(player.position.x, player.position.z, cfg.guardRing, cfg.guardLife);
     ringFx(pet.group.position.x, pet.group.position.z, cfg.radius * 2.2, cfg.guardLife);
     removePet(pet);
-    gone += 1;
+    away.push(guard ? guard.value : 60);   // 그 펫이 빠져 있을 시간(대신 맞기의 등급 값)
   }
 
   // 펫의 수를 가진 퍼크에 맞춥니다(그림자 펫이 없으면 0)
   const loadout = petLoadout();
-  const want = loadout ? Math.max(0, loadout.count - gone) : 0;
+  const want = loadout ? Math.max(0, loadout.count - away.length) : 0;
+  if (!loadout) away.length = 0;   // 그림자 펫이 없어졌으면 빠져 있던 것도 없던 일입니다
   while (pets.length > want) removePet(pets.pop());
   while (pets.length < want) {
     const pet = buildPet();
@@ -361,9 +381,14 @@ export function debugPosePets(poses) {
   });
 }
 
-// 도구용: 이 방에서 대신 맞아 사라진 펫의 수와 마지막으로 본 번호
+// 도구용: 대신 맞아 빠져 있는 펫들의 남은 시간과 마지막으로 본 번호
 export function petDebug() {
-  return { gone: gone, seenBlock: seenBlock, roomKey: roomKey };
+  return { away: away.slice(), seenBlock: seenBlock, roomKey: roomKey };
+}
+
+// 도구용: 빠져 있는 펫들의 남은 시간을 전부 seconds초로 맞춥니다(돌아오는 것을 60초 기다리지 않고 확인할 때)
+export function debugPetReturn(seconds) {
+  for (let i = 0; i < away.length; i++) away[i] = seconds;
 }
 
 // 도구용: 지금 나와 있는 펫의 수와 상태, 자리

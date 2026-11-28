@@ -197,12 +197,11 @@ export function hitPlayer(timeLoss, source) {
   if (game.buffs.invuln > 0) return;
   // 맞은 직후의 무적 중에는 맞지 않습니다
   if (game.invuln > 0) return;
-  // 대신 맞기(소환 계열. 2026-11-28): 이 방에 펫이 남아 있고 이 방에서 막을 횟수가 남았으면 펫 하나가 대신 맞습니다. 시간을 잃지 않고 "피격"으로도 치지 않습니다
+  // 대신 맞기(소환 계열. 2026-11-28): 나와 있는 펫이 있으면 펫 하나가 대신 맞습니다(그 펫은 한동안 빠집니다: pet.js). 시간을 잃지 않고 "피격"으로도 치지 않습니다
   // (분노 같은 "피격되면" 퍼크가 켜지지 않고 적중 누적도 그대로). 맞은 뒤의 무적은 줍니다: 용의 불길처럼 여러 프레임에 걸친 공격이 펫을 한꺼번에 다 쓰지 않게.
   // 그 펫을 실제로 치우는 것은 pet.js가 game.petBlockSeq가 오른 것을 보고 합니다(이 파일이 pet.js를 부르면 서로 물립니다)
   const guard = ownedEffect("guard");
-  if (guard && game.petsActive > 0 && game.petGuardUsed < guard.value) {
-    game.petGuardUsed += 1;
+  if (guard && game.petsActive > 0) {
     game.petsActive -= 1;
     game.petBlocks += 1;
     game.petBlockSeq += 1;

@@ -88,7 +88,7 @@ export function conditionText(perk) {
   if (perk.when === "onKill") return "적을 처치할 때마다";
   if (perk.when === "vsBoss") return "보스에게(몹과 엘리트는 처형)";
   if (perk.when === "burning") return "남은 시간 " + cfg.lowTime + "초보다 많을 때 공격마다";
-  if (perk.when === "pet") return perk.effect === "guard" ? "맞을 때(그 방에 펫이 남아 있으면)" : "가지고 있는 동안";
+  if (perk.when === "pet") return perk.effect === "guard" ? "맞을 때(나와 있는 펫이 있으면)" : "가지고 있는 동안";
   if (perk.when === "linked") return "내가 때린 적에게(펫의 피해)";
   if (perk.when === "marked") return "펫이 때린 적에게(내 공격의 피해)";
   return "";
@@ -141,12 +141,10 @@ export function describePerk(perk, rarity) {
 //                  (예: 공격 간격 감소가 이미 70%면 "빠른 손"은 더 나오지 않음)
 //   조건이 붙은 선택지: 하나만 가지므로, 가진 것보다 높은 등급일 때만 나옵니다
 //   계열의 문(families의 gate. 2026-11-28): 그 계열의 간판 퍼크를 가지기 전에는 같은 계열의 다른 퍼크가 나오지 않습니다(소환: 그림자 펫이 없으면 나머지는 효과가 없습니다)
-//   maxRarity가 있는 선택지는 그 등급까지만 나옵니다(대신 맞기: 전설까지)
 //   무리: 펫이 최대 수(pet.max)가 되면 더 나오지 않습니다(그림자 펫 1 + 무리 pet.max - 1번)
 function canOffer(perk, rarity) {
   const gate = cfg.families[perk.family].gate;
   if (gate && gate !== perk.id && !game.perks[gate]) return false;
-  if (perk.maxRarity !== undefined && rarity > perk.maxRarity) return false;
   const owned = game.perks[perk.id];
   if (!owned) return true;
   if (perk.effect === "pack" && owned.picks >= CONFIG.pet.max - 1) return false;
@@ -237,7 +235,6 @@ export function upgradeBlock(perkId, index) {
   const owned = game.perks[perkId];
   if (!perk || !owned || owned.each[index] === undefined) return "none";
   if (owned.each[index] >= cfg.rarities.length - 1) return "max";
-  if (perk.maxRarity !== undefined && owned.each[index] >= perk.maxRarity) return "max";   // 이 퍼크는 그 등급이 끝입니다(대신 맞기: 전설)
   const cap = cfg.statCaps[perk.stat];
   if (cap !== undefined && owned.total >= cap) return "cap";
   return "";

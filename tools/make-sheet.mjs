@@ -53,7 +53,7 @@ const EFFECT_NAMES = {
   dash: "질주 베기 (피해. 공격력의 %)", stun: "기절 (초)", freeze: "시계 정지 (처치 한 번에 더하는 초)", burn: "피해 증가(%) (공격마다 시간을 씀)",
   // 소환 계열(2026-11-28. D-2단계)
   pet: "그림자 펫 (펫의 공격 한 번의 피해. 공격력의 %)", pack: "펫 +1마리 (수치는 펫의 피해 증가 %)", link: "연계 (그 적에게 펫의 피해 증가 %)",
-  guard: "대신 맞기 (방마다 몇 번)", mark: "표식 (그 적에게 내 공격의 피해 증가 %)",
+  guard: "대신 맞기 (막은 펫이 빠져 있는 시간. 초)", mark: "표식 (그 적에게 내 공격의 피해 증가 %)",
 };
 
 // 선택지의 가중치(없으면 1)와, 아무것도 안 가진 상태에서 한 칸에 나올 확률
@@ -71,7 +71,7 @@ function perkNote(perk) {
   if (perk.effect === "pet") notes.push("간판 퍼크. 이 퍼크가 없으면 소환 계열의 나머지는 3택에 나오지 않음. 공격 간격 " + perk.interval + "초, 캐릭터에게서 " + CONFIG.pet.range + "칸 안의 적. 정비소에서 교체할 수 없음(버리기는 됨)");
   if (perk.effect === "pack") notes.push("펫은 전부 합쳐 " + CONFIG.pet.max + "마리까지(" + (CONFIG.pet.max - 1) + "번까지만 고를 수 있음). 어느 등급이든 +1마리");
   if (perk.effect === "link") notes.push("내가 때린 적이 " + perk.window + "초 동안 연계. 펫이 그 적을 먼저 노림");
-  if (perk.effect === "guard") notes.push("그 방에 남은 펫이 있어야 함. 막은 펫은 다음 방에 돌아옴. 전설이 끝(신화 없음: 펫이 최대 " + CONFIG.pet.max + "마리)");
+  if (perk.effect === "guard") notes.push("나와 있는 펫이 있어야 함. 횟수의 제한은 없음. 방을 옮겨도 시간은 이어지고 정비소에 가면 바로 돌아옴");
   if (perk.effect === "mark") notes.push("표식 " + perk.markTime + "초. 펫의 피해에는 듣지 않음");
   const gate = base.families[perk.family].gate;
   if (gate && gate !== perk.id) notes.push("그림자 펫이 있어야 나옴");

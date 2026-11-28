@@ -128,7 +128,6 @@ function managePanelHtml() {
   html += '<div class="stDetail"><div class="stCard">' + perkCardHtml({ perk: entry.perk, rarity: entry.rarity }, 0, cardMode, "owned") + "</div>";
   html += '<div class="stActs">';
   // 등급 올리기: 지금 값 → 다음 값을 같이 적습니다
-  // (끝 등급은 보통 신화이고, maxRarity가 있는 퍼크(대신 맞기)는 그 등급이 끝입니다)
   const last = grade.name.charCodeAt(grade.name.length - 1);
   const josa = (last - 0xac00) % 28 === 0 ? "가" : "이";   // 받침이 있으면 "이"(전설이), 없으면 "가"(신화가)
   let upWhy = block === "max" ? grade.name + josa + " 끝입니다" : block === "cap" ? "합친 값이 상한입니다" : timeWhy(prices.upgrade);

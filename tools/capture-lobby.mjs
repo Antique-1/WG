@@ -1267,7 +1267,6 @@ async function main() {
       const fullPack = roll(300);
       const mythicOnly = roll(200, [0, 0, 0, 1]);
       give("petGuard", 2, 1);
-      const guardBlock = upgradeBlock("petGuard", 0);
       // 그림자 펫을 버리면: 소환 퍼크는 남지만 나머지가 다시 나오지 않습니다
       delete game.perks.shadowPet;
       const afterDiscard = roll(300);
@@ -1275,7 +1274,7 @@ async function main() {
       const result = {
         withoutOthers: others.filter(function (id) { return has(without, id); }), withoutPet: has(without, "shadowPet"),
         withOthers: others.filter(function (id) { return has(withPet, id); }).length,
-        packAtMax: has(fullPack, "pack"), guardMythic: mythicOnly.indexOf("petGuard:3") !== -1, guardBlock: guardBlock,
+        packAtMax: has(fullPack, "pack"), guardMythic: mythicOnly.indexOf("petGuard:3") !== -1,
         afterDiscardOthers: others.filter(function (id) { return has(afterDiscard, id); }), afterDiscardPet: has(afterDiscard, "shadowPet"),
         replacePet: canReplace("shadowPet"), replacePack: canReplace("pack"), gate: isGate("shadowPet"), gateBlade: isGate("magicBlade"),
       };
@@ -1283,8 +1282,7 @@ async function main() {
       return result;
     });
     check("3택: 그림자 펫이 없으면 소환 계열의 나머지 다섯은 나오지 않고, 그림자 펫은 나옴", offerRule.withoutOthers.length === 0 && offerRule.withoutPet, offerRule);
-    check("3택: 그림자 펫을 가지면 나머지 다섯이 나옴. 무리는 펫이 3마리면 더 나오지 않고, 대신 맞기는 신화로 나오지 않음(전설이 끝)",
-      offerRule.withOthers === 5 && !offerRule.packAtMax && !offerRule.guardMythic && offerRule.guardBlock === "max", offerRule);
+    check("3택: 그림자 펫을 가지면 나머지 다섯이 나옴. 무리는 펫이 3마리면 더 나오지 않음", offerRule.withOthers === 5 && !offerRule.packAtMax, offerRule);
     check("3택: 그림자 펫을 버리면 소환 퍼크는 남아도 나머지는 다시 나오지 않음(그림자 펫은 나옴)", offerRule.afterDiscardOthers.length === 0 && offerRule.afterDiscardPet, offerRule);
     check("교체: 그림자 펫은 교체할 수 없음(계열의 문). 다른 소환 퍼크는 됨. 마법 칼날은 문이 아님", offerRule.replacePet === false && offerRule.replacePack === true && offerRule.gate && !offerRule.gateBlade, offerRule);
 
@@ -1299,7 +1297,7 @@ async function main() {
         return {
           log: Object.assign({}, petLog), pets: info.length, states: info.map(function (p) { return p.state; }), scale: info.length ? Math.round(info[0].scale * 100) / 100 : 0,
           hp: window.__d1.map(function (e) { return e.hp; }), marks: window.__d1.map(function (e) { return e.markLeft > 0; }), icons: window.__d1.map(function (e) { return !!(e.markIcon && e.markIcon.visible); }),
-          active: game.petsActive, used: game.petGuardUsed, time: game.time, hitSeq: game.hitLossSeq,
+          active: game.petsActive, time: game.time, targets: info.map(function (p) { return p.target; }), hitSeq: game.hitLossSeq,
           loadout: lo ? { count: lo.count, interval: Math.round(lo.interval * 1000) / 1000, boost: lo.boost, blast: !!lo.blast } : null, haste: getStat("petHaste"),
           dist: info.map(function (p) { return Math.round(Math.hypot(p.x - window.__d1px, p.z - window.__d1pz) * 10) / 10; }),
         };
@@ -1324,10 +1322,14 @@ async function main() {
     await page.waitForTimeout(2200);   // 화면 없는 크롬은 프레임이 느려 게임 시간이 실제보다 덜 흐릅니다(한 프레임에 최대 0.05초). 넉넉히 기다립니다
     pet = await petRead();
     check("그림자 펫: 적이 없으면 캐릭터 곁을 따라다님", pet.pets === 1 && pet.states[0] === "follow" && pet.dist[0] < 2.2, pet);
-    await petScene([["shadowPet", 0]], [["melee", 12, 0, 500]]);
+    await petScene([["shadowPet", 0]], [["melee", 17, 0, 500]]);
     await page.waitForTimeout(1500);
     pet = await petRead();
-    check("그림자 펫: 사거리(캐릭터에게서 7칸) 밖의 적은 쫓아가지 않음", pet.log.hits === 0 && pet.states[0] === "follow", pet);
+    check("그림자 펫: 탐색 범위(캐릭터에게서 12칸) 밖의 적은 쫓아가지 않음", pet.log.hits === 0 && pet.states[0] === "follow", pet);
+    await petScene([["shadowPet", 0]], [["melee", 10, 0, 500]]);
+    await page.waitForTimeout(3200);
+    pet = await petRead();
+    check("그림자 펫: 10칸 떨어진 적은 쫓아가 때림(탐색 범위 12칸)", pet.log.hits >= 1, { hits: pet.log.hits, hp: pet.hp });
 
     // 무리: 고를 때마다 +1마리, 전부 합쳐 3마리까지. 피해는 무리의 값만큼(일반 +5%씩)
     await petScene([["shadowPet", 0], ["pack", 0]], [["melee", 3, 0, 5000]]);
@@ -1338,6 +1340,11 @@ async function main() {
     pet = await petRead();
     await shoot("perk_pets");
     check("무리: 한 번에 +1마리, 세 번을 가져도 3마리까지", twoPets === 2 && pet.pets === 3 && pet.loadout.count === 3 && pet.log.hits >= 3, { two: twoPets, pets: pet.pets, hits: pet.log.hits });
+    // 흩어지기: 펫 셋, 몹 셋이면 서로 다른 몹을 하나씩 맡습니다. 몹이 하나면 셋이 같이 칩니다(위의 장면)
+    await petScene([["shadowPet", 0], ["pack", 0], ["pack", 0]], [["melee", 3, 0, 5000], ["melee", 3, 3.5, 5000], ["melee", 3, -3.5, 5000]]);
+    await page.waitForTimeout(3000);
+    pet = await petRead();
+    check("펫이 여러 마리면 서로 다른 적으로 흩어짐(펫 셋이 몹 셋을 하나씩)", pet.targets.slice().sort().join() === "1,2,3" && pet.hp.every(function (hp) { return hp < 5000; }), { targets: pet.targets, hp: pet.hp });
 
     // 맹공: 공격 간격 감소. 상한 60%(신화 둘 = 100%여도 60%: 1초 → 0.4초)
     await petScene([["shadowPet", 0], ["frenzy", 3], ["frenzy", 3]], [["melee", 3, 0, 5000]]);
@@ -1394,8 +1401,8 @@ async function main() {
     check("표식: 펫이 때린 적에게 표식(머리 위의 표시)이 붙고 내 공격의 피해 +15%(12 → 14). 펫의 피해는 그대로(6)",
       markSwing.marked && markSwing.icon && markSwing.swing === 14 && markSwing.petHits >= 1 && markSwing.petDamage === 6 * markSwing.petHits, markSwing);
 
-    // 대신 맞기: 펫 하나가 대신 맞아 시간을 잃지 않습니다(레어 = 방마다 2번). 막은 펫은 사라지고, 펫이 없으면 그대로 맞습니다
-    await petScene([["shadowPet", 0], ["pack", 0], ["petGuard", 1]], [["melee", 12, 0, 500]]);
+    // 대신 맞기: 펫 하나가 대신 맞아 시간을 잃지 않습니다. 막은 펫은 등급의 시간만큼 빠집니다(일반 60초, 레어 50초). 횟수의 제한은 없고, 나와 있는 펫이 없으면 그대로 맞습니다
+    await petScene([["shadowPet", 0], ["pack", 0], ["petGuard", 1]], [["melee", 17, 0, 500]]);
     await page.waitForTimeout(500);
     const guardHits = await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
@@ -1407,7 +1414,7 @@ async function main() {
       for (let i = 0; i < 3; i++) {
         game.invuln = 0;
         hitPlayer(15, null);
-        out.push({ lost: Math.round((t0 - game.time) * 10) / 10, used: game.petGuardUsed, active: game.petsActive, hurt: game.hitLossSeq - seq0, invuln: game.invuln > 0 });
+        out.push({ lost: Math.round((t0 - game.time) * 10) / 10, active: game.petsActive, hurt: game.hitLossSeq - seq0, invuln: game.invuln > 0 });
         await new Promise(function (r) { setTimeout(r, 120); });
       }
       game.buffs.invuln = 999;
@@ -1415,31 +1422,39 @@ async function main() {
     });
     await shoot("perk_pet_guard");
     pet = await petRead();
-    check("대신 맞기(레어): 처음 두 대는 펫이 대신 맞아 시간을 잃지 않고(피격으로 치지 않음, 맞은 뒤 무적은 있음) 그 펫이 사라짐",
-      guardHits[0].lost < 0.3 && guardHits[0].active === 1 && guardHits[0].hurt === 0 && guardHits[0].invuln && guardHits[1].lost < 0.5 && guardHits[1].active === 0 && guardHits[1].used === 2, guardHits);
-    check("대신 맞기: 펫이 다 사라지면 그대로 맞음(시간 -15초)", guardHits[2].lost >= 15 && guardHits[2].hurt === 1 && pet.pets === 0, { third: guardHits[2], pets: pet.pets });
+    const awayRare = await page.evaluate(async function () { const { petDebug } = await import("/src/pet.js"); return petDebug().away; });
+    check("대신 맞기(레어): 펫이 둘이면 두 대를 대신 맞아 시간을 잃지 않고(피격으로 치지 않음, 맞은 뒤 무적은 있음) 그 펫들이 빠짐",
+      guardHits[0].lost < 0.3 && guardHits[0].active === 1 && guardHits[0].hurt === 0 && guardHits[0].invuln && guardHits[1].lost < 0.5 && guardHits[1].active === 0, guardHits);
+    check("대신 맞기: 나와 있는 펫이 없으면 그대로 맞음(시간 -15초)", guardHits[2].lost >= 15 && guardHits[2].hurt === 1 && pet.pets === 0, { third: guardHits[2], pets: pet.pets });
+    check("대신 맞기(레어): 막은 펫은 50초 동안 빠짐", awayRare.length === 2 && awayRare.every(function (s) { return s > 47 && s <= 50; }), awayRare);
     await goRoom(4, "normal");
     await page.evaluate(async function () { const { enemies } = await import("/src/state.js"); window.__d1 = []; for (const e of enemies) e.type = Object.assign({}, e.type, { speed: 0 }); });
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(600);
     pet = await petRead();
-    check("대신 맞기: 사라진 펫은 다음 방에서 돌아오고 횟수도 다시 셈", pet.pets === 2 && pet.used === 0, { pets: pet.pets, used: pet.used });
-    await petScene([["shadowPet", 0], ["pack", 0], ["petGuard", 0]], [["melee", 12, 0, 500]]);
+    const awayNext = await page.evaluate(async function () { const { petDebug, debugPetReturn } = await import("/src/pet.js"); const a = petDebug().away.length; debugPetReturn(0.2); return a; });
+    check("대신 맞기: 방을 옮겨도 빠진 펫은 돌아오지 않음(시간이 이어짐)", pet.pets === 0 && awayNext === 2, { pets: pet.pets, away: awayNext });
+    await page.waitForTimeout(1200);
+    pet = await petRead();
+    check("대신 맞기: 시간이 다 되면 펫이 돌아옴", pet.pets === 2, { pets: pet.pets });
+    await petScene([["shadowPet", 0], ["petGuard", 0]], [["melee", 17, 0, 500]]);
     await page.waitForTimeout(400);
-    const guardOne = await page.evaluate(async function () {
+    const guardCommon = await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
       const { hitPlayer } = await import("/src/player.js");
+      const { petDebug, debugPetReturn } = await import("/src/pet.js");
       game.buffs.invuln = 0;
       const t0 = game.time;
       game.invuln = 0; hitPlayer(15, null);
-      const first = t0 - game.time;
-      game.invuln = 0; hitPlayer(15, null);
+      await new Promise(function (r) { setTimeout(r, 200); });
       game.buffs.invuln = 999;
-      return { first: first, second: t0 - game.time, active: game.petsActive };
+      const out = { lost: t0 - game.time, away: petDebug().away };
+      debugPetReturn(0.05);   // 뒤의 확인에 섞이지 않게 바로 돌려놓습니다
+      return out;
     });
-    check("대신 맞기(일반): 방마다 한 번만(펫이 남아 있어도 두 번째는 맞음)", guardOne.first < 0.3 && guardOne.second >= 15 && guardOne.active === 1, guardOne);
+    check("대신 맞기(일반): 막은 펫은 60초(1분) 동안 빠짐", guardCommon.lost < 0.4 && guardCommon.away.length === 1 && guardCommon.away[0] > 57 && guardCommon.away[0] <= 60, guardCommon);
 
     // 세트 6개: 펫이 적을 처치하면 그 자리에 작은 폭발(주변 2칸)
-    await petScene([["shadowPet", 3], ["pack", 0], ["pack", 0], ["frenzy", 0], ["frenzy", 0], ["frenzy", 0]], [["melee", 3, 0, 5], ["melee", 4.2, 0.8, 5000], ["melee", 3, 9, 5000]]);
+    await petScene([["shadowPet", 3], ["pack", 0], ["pack", 0], ["frenzy", 0], ["frenzy", 0], ["frenzy", 0]], [["melee", 3, 0, 5], ["melee", 4.2, 0.8, 5000], ["melee", 18, 0, 5000]]);
     await page.waitForTimeout(2500);
     pet = await petRead();
     check("소환 세트 6개: 펫이 적을 처치하면 그 자리에 폭발(주변 2칸의 적이 맞음)", pet.loadout.blast && pet.log.kills >= 1 && pet.log.blasts >= 1 && pet.log.blastHits >= 1 && pet.hp[2] === 5000, pet);
@@ -1497,8 +1512,25 @@ async function main() {
     await clearRoom();
     s = await state();
     check("20층도 끝내면 문이 열림", !s.shop && s.doors[0].open && s.floor === 20, { doors: s.doors, floor: s.floor });
+
     const perksBefore = s.perks;
     const levelBefore = s.level;
+    // 대신 맞기의 재충전(D-2단계): 20층에서 펫이 한 번 대신 맞게 해 두고(60초 동안 빠짐), 정비소에 들어서면 바로 돌아오는지 봅니다
+    const rechargeBefore = await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      const { perkById } = await import("/src/perk.js");
+      const { hitPlayer } = await import("/src/player.js");
+      const { petInfo, petDebug } = await import("/src/pet.js");
+      const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      for (const id of ["shadowPet", "petGuard"]) game.perks[id] = { rarity: 0, total: perkById(id).values[0], picks: 1, each: [0] };
+      await wait(500);
+      const invuln = game.buffs.invuln;
+      game.buffs.invuln = 0; game.invuln = 0;
+      hitPlayer(15, null);
+      game.buffs.invuln = invuln;
+      await wait(400);
+      return { pets: petInfo().length, away: petDebug().away.length };
+    });
     await standAt(s.doors[0].x + 2.5, s.doors[0].z + 5.5);
     await page.waitForTimeout(600);
     await shoot("tower_exit_door");
@@ -1523,6 +1555,10 @@ async function main() {
     await waitTransition();
     s = await state();
     check("결산 연출 없이 화면이 밝아지면 바로 움직일 수 있음", !s.paused, { paused: s.paused });
+    await page.waitForTimeout(500);
+    const rechargeAfter = await page.evaluate(async function () { const { petInfo, petDebug } = await import("/src/pet.js"); return { pets: petInfo().length, away: petDebug().away.length }; });
+    check("대신 맞기: 정비소에 들어서면 빠져 있던 펫이 바로 돌아옴(재충전)", rechargeBefore.pets === 0 && rechargeBefore.away === 1 && rechargeAfter.pets === 1 && rechargeAfter.away === 0, { before: rechargeBefore, after: rechargeAfter });
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); delete game.perks.shadowPet; delete game.perks.petGuard; });
     await page.waitForTimeout(2200);   // 대문의 봉인이 풀립니다(점등)
     s = await state();
     check("조금 뒤에 대문의 봉인이 풀림", s.gateUnsealed, s.gateUnsealed);
