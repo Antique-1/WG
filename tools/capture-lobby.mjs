@@ -59,6 +59,10 @@ async function main() {
       await page.screenshot({ path: path.join(OUT_DIR, file), type: "png" });
       console.log("저장:", path.relative(ROOT, path.join(OUT_DIR, file)));
     };
+    // 펫을 켜고 끕니다(pet.js의 debugPetsOff). 3택은 무작위라 그림자 펫이 우연히 뽑힐 수 있는데, 그러면 펫이 몹과 용을 때려 다른 확인의 숫자가 달라집니다.
+    // 그래서 처음부터 꺼 두고, 펫을 확인하는 구간에서만 켭니다
+    const petsOn = function (on) { return page.evaluate(async function (on) { const { debugPetsOff } = await import("/src/pet.js"); debugPetsOff(!on); }, on); };
+    await petsOn(false);
     // 게임 상태를 읽습니다
     const state = function () {
       return page.evaluate(async function () {
@@ -1242,6 +1246,7 @@ async function main() {
 
     // ── 5-4) 소환 계열과 그림자 펫(D-2단계. 2026-11-28) ──
     console.log("5-4) 소환 계열과 그림자 펫");
+    await petsOn(true);
     // 3택의 규칙: 그림자 펫이 없으면 소환 계열의 나머지는 나오지 않고, 그림자 펫은 처음부터 나옵니다
     const offerRule = await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
@@ -1493,6 +1498,7 @@ async function main() {
     const devPetState = await page.evaluate(async function () { const { game } = await import("/src/state.js"); const { petDebug } = await import("/src/pet.js"); return Object.assign({ paused: game.paused, picking: game.picking, phase: game.phase }, petDebug()); });
     check("개발자 모드: 펫 수 바꾸기(1 → 2 → 3 → 0마리. 그림자 펫과 무리를 고쳐서 맞춤)", devPets.join() === "1:1:0,2:1:1,3:1:2,0:0:0", { seen: devPets, state: devPetState });
     await page.locator("#devToggle").click();
+    await petsOn(false);
 
     // 되돌리기
     await goRoom(3, "normal");
@@ -1516,12 +1522,15 @@ async function main() {
     const perksBefore = s.perks;
     const levelBefore = s.level;
     // 대신 맞기의 재충전(D-2단계): 20층에서 펫이 한 번 대신 맞게 해 두고(60초 동안 빠짐), 정비소에 들어서면 바로 돌아오는지 봅니다
+    await petsOn(true);
     const rechargeBefore = await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
       const { perkById } = await import("/src/perk.js");
       const { hitPlayer } = await import("/src/player.js");
       const { petInfo, petDebug } = await import("/src/pet.js");
       const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      window.__rechargeKept = JSON.stringify(game.perks);
+      delete game.perks.pack;   // 펫은 한 마리만(우연히 무리를 가졌어도)
       for (const id of ["shadowPet", "petGuard"]) game.perks[id] = { rarity: 0, total: perkById(id).values[0], picks: 1, each: [0] };
       await wait(500);
       const invuln = game.buffs.invuln;
@@ -1558,7 +1567,8 @@ async function main() {
     await page.waitForTimeout(500);
     const rechargeAfter = await page.evaluate(async function () { const { petInfo, petDebug } = await import("/src/pet.js"); return { pets: petInfo().length, away: petDebug().away.length }; });
     check("대신 맞기: 정비소에 들어서면 빠져 있던 펫이 바로 돌아옴(재충전)", rechargeBefore.pets === 0 && rechargeBefore.away === 1 && rechargeAfter.pets === 1 && rechargeAfter.away === 0, { before: rechargeBefore, after: rechargeAfter });
-    await page.evaluate(async function () { const { game } = await import("/src/state.js"); delete game.perks.shadowPet; delete game.perks.petGuard; });
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.perks = JSON.parse(window.__rechargeKept); });
+    await petsOn(false);
     await page.waitForTimeout(2200);   // 대문의 봉인이 풀립니다(점등)
     s = await state();
     check("조금 뒤에 대문의 봉인이 풀림", s.gateUnsealed, s.gateUnsealed);
@@ -1715,11 +1725,13 @@ async function main() {
     check("교체의 3택에서 하나를 고르면(무료) 상점 창으로 돌아옴. 버린 퍼크는 없음", s.store && !s.shop && s.perkPicks === swapPicks + 1 && afterSwap.indexOf("exploit") === -1 && Math.abs(s.time - (beforeSwap.time - cfg.prices.swap)) < 0.01, { perks: afterSwap, time: s.time });
 
     // 그림자 펫(소환의 간판): 정비소에서 교체할 수 없고 버리기는 됩니다. 펫은 정비소에서 따라다니기만 합니다(D-2단계)
+    await petsOn(true);
     const petShopKept = await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
       const { perkById } = await import("/src/perk.js");
       const { refreshShop, debugSelect } = await import("/src/shop.js");
       const kept = JSON.stringify(game.perks);
+      delete game.perks.pack;
       game.perks.shadowPet = { rarity: 0, total: perkById("shadowPet").values[0], picks: 1, each: [0] };
       refreshShop();
       debugSelect("shadowPet", 0);
@@ -1748,6 +1760,7 @@ async function main() {
       debugSelect(null, 0);
       refreshShop();
     }, petShopKept);
+    await petsOn(false);
 
     // 시간이 모자랄 때(퍼크 상인): 살 수 없는 버튼은 흐리고 이유가 꼬리표로 붙습니다
     await page.evaluate(async function () {
@@ -2352,12 +2365,14 @@ async function main() {
     await shoot("boss_phase2_erosion");
 
     // 그림자 펫(D-2단계): 보스전에도 함께 들어와 용을 때립니다
+    await petsOn(true);
     const petBoss = await page.evaluate(async function () {
       const { game, enemies } = await import("/src/state.js");
       const { perkById } = await import("/src/perk.js");
       const { petLog, petInfo } = await import("/src/pet.js");
       const { player } = await import("/src/player.js");
       const kept = JSON.stringify(game.perks);
+      delete game.perks.pack;
       game.perks.shadowPet = { rarity: 0, total: perkById("shadowPet").values[0], picks: 1, each: [0] };
       game.paused = false;
       const boss = enemies.find(function (x) { return x.kind === "boss"; });
@@ -2373,6 +2388,7 @@ async function main() {
       return out;
     });
     check("그림자 펫: 보스전에도 함께 들어와 용을 때림", petBoss.pets === 1 && petBoss.hits >= 1 && petBoss.damage > 0, petBoss);
+    await petsOn(false);
 
     // 흘리기(D-1단계): 용의 할퀴기를 무적으로 피하면 용이 기절합니다(시간은 몹의 절반: 전설 2초 → 1초). 빈틈 표시(흰 네모)는 켜지지 않습니다
     const parryKept = await page.evaluate(async function () {
@@ -2405,6 +2421,101 @@ async function main() {
       game.burnSpent = 12.4;    // 결과 화면의 "시간 연소로 쓴 시간" 줄을 보려고 적어 둡니다
       game.frozenTime = 3.2;
     }, parryKept);
+
+    // 버그 수정(2026-11-29): 여러 프레임에 걸친 공격(불길, 꼬리 휩쓸기)을 구르기 무적으로 피하면 회피는 그 공격 한 번에 한 번만 셉니다.
+    //   그전에는 불길 안의 프레임마다 세어져 잔영이 여러 번 터지고 회피 세트 6개의 구르기 충전이 계속 찼습니다.
+    //   퍼크는 잔영(일반) + 날랜 몸 5개(회피 세트 6개: 구르기 충전 2번까지, 회피하면 +1). 공격이 나오는 동안 내내 구르기 무적을 켜 둡니다(한 번 구르는 것보다 길게: 더 엄한 조건).
+    //   잔영이 몇 번 터졌는지는 플레이어 곁에 세운 몹이 입은 피해(한 번에 공격력 12)로 셉니다
+    const dodgeOnce = function (pattern, phase) {
+      return page.evaluate(async function (arg) {
+        const { game, enemies, room } = await import("/src/state.js");
+        const { perkById } = await import("/src/perk.js");
+        const { player } = await import("/src/player.js");
+        const { spawnMob, removeEnemy } = await import("/src/enemy.js");
+        const { forceBossPattern } = await import("/src/boss.js");
+        const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+        const boss = enemies.find(function (x) { return x.kind === "boss"; });
+        const kept = { perks: JSON.stringify(game.perks), relics: JSON.stringify(game.relics), phase: boss.phase, hp: boss.hp, dodges: game.dodges };
+        game.perks = {}; game.relics = {};
+        const give = function (id, picks) {
+          const each = [];
+          for (let i = 0; i < picks; i++) each.push(0);
+          game.perks[id] = { rarity: 0, total: perkById(id).values[0] * picks, picks: picks, each: each };
+        };
+        give("afterimage", 1);
+        give("nimble", 5);
+        boss.phase = arg.phase;
+        if (arg.phase === 1) boss.hp = boss.maxHp;   // 1페이즈의 브레스를 보려고(체력이 절반 아래면 다시 포효합니다)
+        const bz = -room.halfH + 8;
+        boss.group.position.set(0, 0, bz);
+        boss.group.rotation.y = 0;
+        boss.knock.set(0, 0, 0);
+        boss.state = "chase"; boss.gap = false; boss.thinkLeft = 999; boss.lastPattern = null; boss.stunPending = 0;
+        // 불길은 9칸 앞(중간 거리: 백스텝 없이 바로 예고), 꼬리는 용의 몸 안(꼬리가 쓰는 동안 매 프레임 닿는 자리)
+        if (arg.pattern === "tail") player.position.set(0.6, 0, bz + 0.6);
+        else player.position.set(0, 0, bz + 9);
+        const mob = spawnMob("melee", { x: player.position.x + 2.2, y: 0, z: player.position.z });
+        mob.type = Object.assign({}, mob.type, { speed: 0 });   // 제자리에(휘두르기를 시작하는 거리 밖이라 공격하지 않습니다)
+        mob.hp = 99999; mob.maxHp = 99999;
+        game.buffs.invuln = 0; game.invuln = 0; game.paused = false;
+        game.rollCharges = 0; game.rollCd = 999;   // 구르기 충전이 저절로 차지 않게: 차는 것은 회피 세트 6개의 +1뿐
+        const seq0 = game.hitLossSeq;
+        forceBossPattern(arg.pattern);
+        let fired = 0;
+        let sweeping = false;
+        for (let i = 0; i < 240; i++) {
+          game.rollInvuln = 1;
+          if (boss.state === "breath" || boss.state === "tail") { fired += 1; sweeping = sweeping || !!boss.sweeping; }
+          if (fired > 0 && (boss.state === "recover" || boss.state === "chase")) break;
+          await wait(25);
+        }
+        game.rollInvuln = 0;
+        await wait(200);
+        const out = { dodges: game.dodges - kept.dodges, afterimage: (99999 - mob.hp) / 12, charges: game.rollCharges, hurt: game.hitLossSeq - seq0, fired: fired, sweeping: sweeping };
+        removeEnemy(mob);
+        game.perks = JSON.parse(kept.perks); game.relics = JSON.parse(kept.relics); game.dodges = kept.dodges;
+        boss.phase = kept.phase; boss.hp = kept.hp;
+        boss.state = "chase"; boss.gap = false; boss.thinkLeft = 999;
+        game.rollCharges = 1; game.rollCd = 0; game.invuln = 0;
+        return out;
+      }, { pattern: pattern, phase: phase });
+    };
+    const dodgeBreath = await dodgeOnce("breath", 1);
+    check("브레스를 구르기 무적으로 피하면 회피 1번, 잔영 1번, 회피 세트 6개의 구르기 충전 +1도 한 번만(피격 없음)",
+      dodgeBreath.fired > 3 && !dodgeBreath.sweeping && dodgeBreath.dodges === 1 && dodgeBreath.afterimage === 1 && dodgeBreath.charges === 1 && dodgeBreath.hurt === 0, dodgeBreath);
+    const dodgeSweep = await dodgeOnce("breath", 2);
+    check("휘쓸기 브레스(2페이즈)도 같음: 회피 1번, 잔영 1번, 충전 +1 한 번", dodgeSweep.fired > 3 && dodgeSweep.sweeping && dodgeSweep.dodges === 1 && dodgeSweep.afterimage === 1 && dodgeSweep.charges === 1 && dodgeSweep.hurt === 0, dodgeSweep);
+    const dodgeTail = await dodgeOnce("tail", 2);
+    check("꼬리 휩쓸기도 한 번에 회피 1번(2페이즈의 왕복 두 번 = 2번. 용의 몸 안에 있어 매 프레임 닿아도)", dodgeTail.fired > 3 && dodgeTail.dodges === 2 && dodgeTail.afterimage === 2 && dodgeTail.charges === 2 && dodgeTail.hurt === 0, dodgeTail);
+    // 맞을 때의 판정은 그대로: 구르지 않고 불길 안에 서 있으면 맞은 뒤 무적(0.5초)이 끝날 때마다 다시 맞습니다(불길 1초에 2번)
+    const breathHits = await page.evaluate(async function () {
+      const { game, enemies, room } = await import("/src/state.js");
+      const { player } = await import("/src/player.js");
+      const { forceBossPattern } = await import("/src/boss.js");
+      const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      const boss = enemies.find(function (x) { return x.kind === "boss"; });
+      const kept = { perks: JSON.stringify(game.perks), relics: JSON.stringify(game.relics), phase: boss.phase, hp: boss.hp, dodges: game.dodges, time: game.time };
+      game.perks = {}; game.relics = {};
+      boss.phase = 1; boss.hp = boss.maxHp;
+      const bz = -room.halfH + 8;
+      boss.group.position.set(0, 0, bz); boss.knock.set(0, 0, 0);
+      boss.state = "chase"; boss.gap = false; boss.thinkLeft = 999; boss.lastPattern = null;
+      player.position.set(0, 0, bz + 9);
+      game.buffs.invuln = 0; game.invuln = 0; game.rollInvuln = 0; game.paused = false;
+      const seq0 = game.hitLossSeq;
+      forceBossPattern("breath");
+      let fired = false;
+      for (let i = 0; i < 240; i++) {
+        if (boss.state === "breath") fired = true;
+        if (fired && boss.state !== "breath") break;
+        await wait(25);
+      }
+      const out = { hits: game.hitLossSeq - seq0, dodges: game.dodges - kept.dodges };
+      game.perks = JSON.parse(kept.perks); game.relics = JSON.parse(kept.relics); game.time = kept.time;
+      boss.phase = kept.phase; boss.hp = kept.hp; boss.state = "chase"; boss.gap = false; boss.thinkLeft = 999; game.invuln = 0;
+      return out;
+    });
+    check("브레스에 맞는 판정은 그대로: 구르지 않고 불길 안에 있으면 맞은 뒤 무적이 끝날 때마다 맞음(불길 한 번에 2번)", breathHits.hits === 2 && breathHits.dodges === 0, breathHits);
     await page.evaluate(async function (t) { const { game } = await import("/src/state.js"); game.time = t; game.paused = false; }, bossBefore);
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.time = 0.4; });
     await page.waitForTimeout(550);

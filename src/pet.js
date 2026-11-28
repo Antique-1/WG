@@ -252,7 +252,7 @@ export function updatePets(dt) {
   }
 
   // 펫의 수를 가진 퍼크에 맞춥니다(그림자 펫이 없으면 0)
-  const loadout = petLoadout();
+  const loadout = disabled ? null : petLoadout();
   const want = loadout ? Math.max(0, loadout.count - away.length) : 0;
   if (!loadout) away.length = 0;   // 그림자 펫이 없어졌으면 빠져 있던 것도 없던 일입니다
   while (pets.length > want) removePet(pets.pop());
@@ -379,6 +379,13 @@ export function debugPosePets(poses) {
     const squash = pose.squash || 1;
     pet.group.scale.set(scale * (2 - squash), scale * squash, scale * (2 - squash));
   });
+}
+
+// 도구용(흐름 확인): 펫을 통째로 끕니다. 흐름 확인은 3택을 무작위로 고르므로 그림자 펫이 우연히 뽑히면 펫이 몹과 용을 때려 다른 확인의 숫자가 달라집니다.
+// 그래서 도구는 펫을 꺼 두고 펫을 확인하는 구간에서만 켭니다. 게임에서는 쓰지 않습니다
+let disabled = false;
+export function debugPetsOff(off) {
+  disabled = off;
 }
 
 // 도구용: 대신 맞아 빠져 있는 펫들의 남은 시간과 마지막으로 본 번호

@@ -19,7 +19,7 @@ import { igniteValue } from "./ui/ignite.js";
 // 패턴(CONFIG.boss.patterns. 수치는 임시값). 거리와 "플레이어가 정면 쪽인지 뒤·옆인지"로 고르고 같은 패턴을 연달아 쓰지 않습니다(choosePattern의 표)
 //   할퀴기(claw)   가까울 때(정면 쪽). 앞쪽 짧은 부채꼴을 예고 → 휘두름, 짧은 예고 뒤 같은 방향으로 한 번 더(2연타. 도중에 돌아서지 않음)
 //   브레스(breath) 중간 거리, 또는 가까울 때 할퀴기 대신(그때는 먼저 백스텝). 앞쪽 부채꼴을 보라로 예고 → 불길(밝은 보라). 불길이 나오는 동안 부채꼴 안에 있으면 맞습니다
-//                  (연속 피격은 맞은 뒤 무적 시간이 막습니다: 지금 규칙). 2페이즈: 좁은 불길이 좌우로 휘씁니다(예고 = 휘쓸 범위 전체 + 방향 화살표)
+//                  (연속 피격은 맞은 뒤 무적 시간이 막습니다: 지금 규칙. 구르기 무적으로 피한 "회피"는 불길 한 번에 한 번만 셉니다: touchOnce). 2페이즈: 좁은 불길이 좌우로 휘씁니다(예고 = 휘쓸 범위 전체 + 방향 화살표)
 //   돌진(charge)   멀 때, 그리고 중간 거리에서 바로 앞이 브레스였을 때. 예고 띠 → 직선 돌진 한 번(1·2페이즈 같음. 2026-11-27의 C-2 수정: 그전에는 2페이즈에 3번 연속)
 //   꼬리 휩쓸기(tail) 플레이어가 용의 뒤나 옆에 가까이 있을 때(2026-11-27의 C-2 수정). 뒤쪽 220도를 예고 → 꼬리가 한쪽에서 다른 쪽으로 쓸고 지나감.
 //                  용은 돌지 않습니다. 2페이즈는 왕복 2번
@@ -193,6 +193,7 @@ export function spawnDragon() {
   e.tailLift = 0;        // 꼬리를 든 각도
   e.sweepDir = 1;
   e.fireAge = 0;
+  e.dodgeCounted = false;   // 지금의 불길이나 꼬리 휩쓸기 한 번에서 "무적 구르기로 피함"을 이미 셌는지(아래 touchOnce)
   e.roarAge = -1;
   e.erodeClock = 0;
   e.invulnerable = false;
@@ -344,6 +345,18 @@ function tailSwept(e, a0, a1) {
   if (rel < 0) rel += Math.PI * 2;   // 꼬리의 각도와 같은 0 ~ 2π로
   const pad = Math.asin(Math.min(1, CONFIG.player.radius / dist));
   return rel >= Math.min(a0, a1) - pad && rel <= Math.max(a0, a1) + pad;
+}
+
+// 여러 프레임에 걸쳐 판정하는 공격(불길, 꼬리 휩쓸기)이 이번 프레임에 플레이어에게 닿았을 때 부릅니다.
+//   맞는 것은 그대로입니다: 닿는 프레임마다 hitPlayer를 부르고, 연속 피격은 맞은 뒤 무적이 막습니다(불길 한 번에 최대 두 번).
+//   **구르기 무적으로 피한 것("회피")은 그 공격 한 번에 한 번만 셉니다**(디렉터, 2026-11-29. 돌진의 lungeHit, 투사체의 spent와 같은 규칙).
+//   그전에는 불길 안에 있는 프레임마다 회피가 세어져서(구르기 한 번에 열 번쯤) "잔영"이 여러 번 터지고 회피 세트 6개의 "구르기 충전 +1"이 계속 찼습니다.
+//   센 뒤에도 구르기 무적이 끝나면 그 불길에 맞습니다. dodgeCounted는 불길과 꼬리 휩쓸기가 시작될 때마다(2페이즈의 왕복은 한 번씩 따로) 꺼집니다
+function touchOnce(e) {
+  const dodging = game.rollInvuln > 0;
+  if (dodging && e.dodgeCounted) return;
+  if (dodging) e.dodgeCounted = true;
+  hitPlayer(e.hitPenalty, e);
 }
 
 // 이어지는 예고(할퀴기의 두 번째): 짧게. 방향은 첫 예고 때 고정한 그대로입니다(디렉터, 2026-11-28: 할퀴기 도중에는 용이 돌아서지 않습니다.
@@ -560,8 +573,10 @@ export function updateBoss(frameDt) {
       } else if (e.attack === "breath") {
         e.state = "breath";
         e.fireAge = 0;
+        e.dodgeCounted = false;   // 새 불길: 회피를 다시 셀 수 있습니다
       } else if (e.attack === "tail") {
         e.state = "tail";
+        e.dodgeCounted = false;   // 꼬리 휩쓸기 한 번(2페이즈의 되돌아오는 휩쓸기도 따로 한 번)
         e.timer = pat.tail.sweep;
         e.tailAngle = tailStart(e);
       } else {
@@ -584,7 +599,7 @@ export function updateBoss(frameDt) {
       arc = b.sweep.arc;
       e.group.rotation.y = yaw;   // 머리(몸 전체)를 휘두릅니다
     }
-    if (inCone(e, yaw, arc, b.range)) hitPlayer(e.hitPenalty, e);
+    if (inCone(e, yaw, arc, b.range)) touchOnce(e);
     if (e.fireAge >= fire) {
       e.group.rotation.y = e.aimYaw;
       startRecover(e, b.recover);
@@ -604,7 +619,7 @@ export function updateBoss(frameDt) {
     const u = Math.min(1, 1 - e.timer / pat.tail.sweep);
     const before = e.tailAngle;
     e.tailAngle = tailStart(e) + (tailEnd(e) - tailStart(e)) * u;
-    if (tailSwept(e, before, e.tailAngle)) hitPlayer(e.hitPenalty, e);
+    if (tailSwept(e, before, e.tailAngle)) touchOnce(e);
     if (e.timer <= 0) {
       e.tailLeft -= 1;
       if (e.tailLeft > 0) {
