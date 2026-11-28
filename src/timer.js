@@ -17,9 +17,18 @@ export function onTimeUp(handler) {
   timeUpHandler = handler;
 }
 
-// 매 프레임 호출: 흐른 시간만큼 타이머를 줄입니다
+// 매 프레임 호출: 흐른 시간만큼 타이머를 줄입니다.
+// 퍼크 "시간 동결"의 정지 시간(game.freeze)이 남아 있으면 그것부터 씁니다: 그동안 시계는 흐르지 않습니다(디렉터, 2026-11-28).
+// **멈춤일 뿐입니다. 시간이 늘거나 돌아오지 않습니다.** 멈춘 동안에도 피격과 침식된 칸의 손실(아래 loseTime을 직접 부르는 쪽)은 그대로 깎입니다.
+// 구슬을 받는 동안이나 퍼크를 고르는 동안에는 이 함수가 불리지 않으므로 정지 시간도 줄지 않습니다(메인 루프)
 export function updateTimer(dt) {
-  loseTime(dt);
+  if (game.freeze > 0) {
+    const held = Math.min(game.freeze, dt);
+    game.freeze -= held;
+    game.frozenTime += held;   // 이번 판에 시계가 멈춰 있던 시간의 합(결과 화면)
+    dt -= held;
+  }
+  if (dt > 0) loseTime(dt);
 }
 
 // 타이머를 seconds초만큼 줄입니다
@@ -28,6 +37,13 @@ export function loseTime(seconds) {
   if (game.phase !== "farming" && game.phase !== "boss") return;
   game.time = Math.max(0, game.time - seconds);
   if (game.time <= 0 && timeUpHandler) timeUpHandler();
+}
+
+// 퍼크 "시간 연소"가 공격 한 번에 쓰는 시간(디렉터, 2026-11-28). 쓴 만큼을 game.burnSpent에 따로 적습니다(결과 화면).
+// 남은 시간이 CONFIG.base.lowTime초보다 많을 때만 불리므로(perk.js의 burnActive) 이것으로 시계가 0이 되지는 않습니다
+export function burnTime(seconds) {
+  game.burnSpent += seconds;
+  loseTime(seconds);
 }
 
 // 시간을 써서 무언가를 삽니다(침식 제단에 바치기, 정비소의 상인. 화폐는 시간 하나입니다. 디렉터, 2026-11-27).

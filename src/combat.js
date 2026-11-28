@@ -2,8 +2,10 @@ import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { randInt, disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
+import { markGlow } from "./postfx.js";
 import { game, enemies } from "./state.js";
-import { getStat, ownedAreas, setValue, onAttackStart, onAttackEnd } from "./perk.js";
+import { burnTime } from "./timer.js";
+import { getStat, ownedAreas, setValue, onAttackStart, onAttackEnd, onKill, executeLine, burnActive, ownedEffect } from "./perk.js";
 import { getDamage, getAttackInterval, getAttackRange, getAttackArc, getCritMult, getCritChance, getKnockback, getCharacter } from "./progress.js";
 import { player, showSwing } from "./player.js";
 import { removeEnemy } from "./enemy.js";
@@ -20,7 +22,21 @@ import { getChestTarget, hitChest } from "./chest.js";
 // 퍼크의 효과는 perk.js에 물어서 얻습니다(getStat). 이 파일은 퍼크를 하나하나 알지 못합니다.
 // 퍼크는 탑의 몹, 엘리트, 보스, 허수아비에게 똑같이 발동합니다(2026-11-24). "피해 증가"는 맞은 적마다 따로 묻습니다:
 // "빈틈인 적에게 피해 +N%"가 한 번의 휘두르기에 맞은 적들 가운데 빈틈인 적에게만 붙어야 하기 때문입니다(getStat("damage", 적))
+//
+// 눈에 보이는 퍼크(디렉터, 2026-11-28. D-1단계)와 이 파일:
+//   처형        어떤 피해든 여기(damageEnemy)를 지나므로 여기서 봅니다: 맞은 뒤의 체력이 기준 이하면 그 자리에서 처치(흰 섬광)
+//   시간 동결   적이 죽으면 perk.js의 onKill에 알립니다
+//   시간 연소   휘두를 때마다 시간을 씁니다(attack의 끝)
+//   마법 칼날, 연쇄 번개, 균열, 질주 베기   magic.js가 맡습니다. 이 파일은 휘두를 때마다 "이렇게 휘둘렀다"만 알리고(onSwing으로 등록한 함수),
+//               magic.js는 피해를 줄 때 이 파일의 strike를 부릅니다: 공격력의 % × 그 적에 대한 피해 증가 × 치명타. 휘두르기와 같은 계산 경로입니다
+//               (magic.js가 이 파일을 가져다 쓰므로, 이 파일이 magic.js를 부르면 서로 물립니다. timer.js의 onTimeUp과 같은 방법입니다)
 // ─────────────────────────────────────────────
+
+// 휘두를 때마다 부를 함수(magic.js가 등록). info: { hits 맞은 적들의 자리 [{ enemy, x, z }](가까운 순), crit 치명타였는지 }
+let swingHandler = null;
+export function onSwing(handler) {
+  swingHandler = handler;
+}
 
 // 플레이어 앞의 부채꼴 안에, (x, z)에 있는 반지름 radius짜리 대상이 들어오는지 판정합니다.
 // 방법: 거리 확인 → 바라보는 방향과의 각도 확인. 들어오면 플레이어에서 대상까지의 거리를, 아니면 -1을 돌려줍니다
@@ -40,10 +56,11 @@ function swingDistance(x, z, radius) {
 }
 
 // 적 하나에게 피해를 줍니다. 넉백과 경직, 죽었을 때의 처리까지 여기서 합니다. crit이면 치명타(데미지 숫자가 크게 나옴)
-// (내보내는 이유: 확인 도구가 몹을 바로 죽여 드랍을 볼 때 씁니다. 게임에서는 이 파일 안에서만 부릅니다)
-export function damageEnemy(e, damage, crit) {
-  // 이미 죽은 적은 다시 맞지 않습니다. 지금은 그런 경로가 없지만, 한 번에 여러 번 피해를 주는 기능
-  // (지속 피해, 겹치는 범위 공격)을 넣을 때 죽은 적이 구슬을 두 번 떨어뜨리는 것을 미리 막습니다
+//   light  퍼크 효과의 피해(마법 칼날, 번개, 균열, 질주 베기)면 true: 피해만 주고 넉백과 멈칫은 주지 않습니다.
+//          휘두르기 사이사이에 칼날이 계속 맞으므로, 멈칫까지 주면 몹이 공격을 시작할 틈이 줄어 몹의 규칙이 바뀝니다
+// (내보내는 이유: 확인 도구가 몹을 바로 죽여 드랍을 볼 때 씁니다. 게임에서는 이 파일과 strike를 거쳐 magic.js가 부릅니다)
+export function damageEnemy(e, damage, crit, light) {
+  // 이미 죽은 적은 다시 맞지 않습니다. 한 번에 여러 번 피해가 들어올 때(겹치는 범위 공격, 칼날 여럿) 죽은 적이 구슬을 두 번 떨어뜨리는 것을 막습니다
   if (e.hp <= 0) return;
   // 무적인 적(용 보스가 2페이즈로 넘어가며 포효하는 동안. boss.js)은 맞지 않습니다
   if (e.invulnerable) return;
@@ -55,6 +72,13 @@ export function damageEnemy(e, damage, crit) {
   e.flash = 0.12;
   // 데미지 숫자: 맞은 적의 머리 위에
   spawnDamageText(e.group.position.x, e.type.size[1] + 0.4, e.group.position.z, damage, !!crit);
+  // 처형(2026-11-28): 맞은 뒤의 체력이 기준 이하면 그 자리에서 처치합니다(몹과 엘리트만. 보스는 그 체력에서 피해가 늘 뿐이고 그 계산은 perk.js의 getStat).
+  // 흰 섬광 = 플레이어의 타격(colors.impact)
+  if (e.hp > 0 && e.hp <= executeLine(e)) {
+    e.hp = 0;
+    executeFlash(e.group.position.x, e.group.position.z, e.radius);
+    // (효과음 자리) 처형
+  }
   e.bar.visible = true;
   e.bar.scale.x = e.barWidth * Math.max(0, e.hp / e.maxHp);
 
@@ -65,7 +89,7 @@ export function damageEnemy(e, damage, crit) {
   // 큰 적(엘리트·보스)은 종류 설정의 knockbackMult만큼만 밀립니다
   const typeMult = e.type.knockbackMult === undefined ? 1 : e.type.knockbackMult;
   const knock = getKnockback() * typeMult * (armored ? CONFIG.enemy.armorKnockback : 1);
-  if (dist > 0.0001) e.knock.set((dx / dist) * knock, 0, (dz / dist) * knock);
+  if (!light && dist > 0.0001) e.knock.set((dx / dist) * knock, 0, (dz / dist) * knock);
 
   // 슈퍼아머가 아닐 때만 잠깐 경직.
   // 이미 빈틈(recover) 상태였다면 남은 시간과 비교해 긴 쪽을 유지합니다.
@@ -73,12 +97,14 @@ export function damageEnemy(e, damage, crit) {
   // 종류 설정에 stunMult가 있으면 그 비율만큼만 멈칫하고, 0이면(보스) 멈칫하지 않습니다
   const stunMult = e.type.stunMult === undefined ? 1 : e.type.stunMult;
   const stun = CONFIG.enemy.hitStun * stunMult;
-  if (!armored && stun > 0) {
+  // 기절(퍼크 "흘리기")한 적은 맞아도 기절이 풀리지 않습니다: 멈칫으로 바꾸면 긴 기절이 짧은 멈칫으로 줄어듭니다
+  if (!light && !armored && stun > 0 && e.state !== "stun") {
     e.timer = e.state === "recover" ? Math.max(e.timer, stun) : stun;
     e.state = "recover";
   }
 
   if (e.hp <= 0) {
+    onKill();   // 퍼크에 "적을 처치했다"를 알립니다(시간 동결)
     // 죽은 자리에 경험치 구슬을 떨어뜨립니다. 몇 묶음인지는 종류 설정의 drops [최소, 최대]에서 뽑습니다(일반 몹 1묶음, 엘리트 5 ~ 6묶음)
     // (보스처럼 drops가 없는 종류는 떨어뜨리지 않습니다. 엘리트의 리롤권은 2026-11-27에 없앴습니다)
     const drops = e.type.drops;
@@ -88,6 +114,20 @@ export function damageEnemy(e, damage, crit) {
     // (효과음 자리) 적이 죽었을 때
     removeEnemy(e);
   }
+}
+
+// 퍼크 효과의 피해 한 번(마법 칼날, 번개, 균열, 질주 베기. magic.js가 부릅니다): 공격력의 percent%를 e에게 줍니다.
+// 휘두르기와 같은 계산 경로입니다: 공격력(퍼크의 공격력 증가) × (1 + 그 적에 대한 피해 증가) × 치명타. 처형도 같이 듣습니다(damageEnemy).
+//   치명타는 효과가 맞을 때마다 따로 굴립니다. 다만 효과의 치명타와 적중은 다른 효과(균열, 번개)를 다시 부르지 않습니다(끝없이 이어지지 않게).
+//   "휘두르기 한 번"에 묶인 피해 증가(세 번째 공격마다, 구르기 직후 첫 공격)는 넣지 않습니다(getStat의 셋째 값. perk.js의 activeAmount)
+//   넉백과 멈칫은 주지 않습니다(damageEnemy의 light)
+// 준 피해를 돌려줍니다
+export function strike(e, percent) {
+  if (e.hp <= 0 || e.invulnerable) return 0;
+  const crit = Math.random() * 100 < getCritChance();
+  const damage = Math.max(1, Math.round(getDamage() * percent / 100 * (1 + getStat("damage", e, true) / 100) * (crit ? getCritMult() : 1)));
+  damageEnemy(e, damage, crit, true);
+  return damage;
 }
 
 // ── 범위 피해 (기지 선택지의 충격파 등) ──
@@ -130,13 +170,28 @@ export function resolveDodgeAreas() {
   spots.length = 0;   // 처리했으니 비웁니다
 }
 
+// 처형의 섬광(2026-11-28): 처치되는 자리의 바닥에서 흰 고리가 빠르게 퍼지며 사라집니다. 범위 표시와 같은 목록에 넣어 같이 흘립니다
+function executeFlash(x, z, bodyRadius) {
+  const cfg = CONFIG.perkFx.execute;
+  const radius = bodyRadius + cfg.flashSize;
+  const mesh = new THREE.Mesh(
+    new THREE.RingGeometry(radius * 0.55, radius, 32),
+    new THREE.MeshBasicMaterial({ color: CONFIG.colors.impact, transparent: true, opacity: 1, side: THREE.DoubleSide, depthWrite: false })
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(x, 0.13, z);
+  if (CONFIG.perkFx.glow) markGlow(mesh);
+  scene.add(mesh);
+  areaFx.push({ mesh: mesh, time: cfg.flashTime, total: cfg.flashTime, peak: 1 });
+}
+
 // 매 프레임 호출: 범위 표시가 안에서 바깥으로 퍼지며 흐려지게 합니다. 히트 스톱 중에도 보이도록 실제 시간을 받습니다
 export function updateAreaFx(rawDt) {
   for (const fx of areaFx.slice()) {
     fx.time -= rawDt;
-    const t = Math.max(0, fx.time / AREA_FX_TIME);   // 1에서 시작해 0으로
+    const t = Math.max(0, fx.time / (fx.total || AREA_FX_TIME));   // 1에서 시작해 0으로
     fx.mesh.scale.setScalar(1 - 0.5 * t);
-    fx.mesh.material.opacity = 0.8 * t;
+    fx.mesh.material.opacity = (fx.peak || 0.8) * t;
     if (fx.time <= 0) {
       scene.remove(fx.mesh);
       disposeObject(fx.mesh);
@@ -186,12 +241,15 @@ export function attack() {
   const twice = (third && setValue("combo", "extraHitOnThird", false)) || Math.random() < setValue("combo", "extraHitChance", 0);
 
   let hitAny = false;
+  const hits = [];   // 이번 휘두르기에 맞은 적들 { enemy, x, z, dist }. 맞은 순간의 자리를 적어 둡니다(그 적이 이 공격에 죽어도 번개와 균열의 출발점으로 씁니다)
 
   // 1) 적: 부채꼴 안에 있는 적 전부에게 피해
   // 도중에 죽은 적이 목록에서 빠져도 순회가 꼬이지 않도록 복사본(slice)을 돕니다
   for (const e of enemies.slice()) {
-    if (swingDistance(e.group.position.x, e.group.position.z, e.radius) < 0) continue;
+    const swingDist = swingDistance(e.group.position.x, e.group.position.z, e.radius);
+    if (swingDist < 0) continue;
     hitAny = true;
+    hits.push({ enemy: e, x: e.group.position.x, z: e.group.position.z, dist: swingDist });
     const damage = damageTo(e);
     damageEnemy(e, damage, crit);
     if (twice && e.hp > 0) damageEnemy(e, damage, crit);
@@ -219,6 +277,16 @@ export function attack() {
     // (효과음 자리) 공격이 맞았을 때. 치명타는 다른 소리
   }
 
+  // 시간 연소(2026-11-28): 타고 있는 동안에는 휘두를 때마다(맞았는지와 관계없이) 시간을 씁니다. 피해 증가는 위의 damageTo가 이미 넣었습니다(getStat의 burning 조건).
+  // 피해를 다 계산한 뒤에 씁니다: 이 소모로 남은 시간이 기준 아래로 내려가도 이번 공격까지는 늘어난 피해로 들어갑니다
+  if (burnActive()) burnTime(ownedEffect("burn").perk.cost);
+
   // 공격이 끝났음을 알립니다(적중 누적 증가, "구르기 직후 첫 공격" 소모)
   onAttackEnd(hitAny);
+
+  // 눈에 보이는 퍼크(마법 칼날, 연쇄 번개, 균열)에 "이렇게 휘둘렀다"를 알립니다(magic.js). 맞은 적은 가까운 순서로
+  if (swingHandler) {
+    hits.sort(function (a, b) { return a.dist - b.dist; });
+    swingHandler({ hits: hits, crit: crit });
+  }
 }

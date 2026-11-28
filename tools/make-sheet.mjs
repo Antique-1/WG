@@ -42,8 +42,14 @@ function num(value, digits) {
 // 수치 이름을 한글로
 const STAT_NAMES = {
   haste: "공격 간격 감소(%)", power: "공격력 증가(%)", damage: "피해 증가(%)", crit: "치명타 확률(%)",
-  rollHaste: "구르기 쿨타임 감소(%)", arc: "부채꼴 각도(도)", range: "공격 거리(칸)",
-  moveSpeed: "이동 속도(%)", guard: "잃는 시간 감소(%)", enemySlow: "적 둔화(%)", slow: "공격 간격 증가(%)",
+  rollHaste: "구르기 쿨타임 감소(%)", guard: "잃는 시간 감소(%)",
+};
+
+// 눈에 보이는 퍼크의 효과 이름을 한글로(2026-11-28. D-1단계). 수치 칸의 뜻을 같이 적습니다
+const EFFECT_NAMES = {
+  blade: "마법 칼날 (칼날 하나의 피해. 공격력의 %)", lightning: "연쇄 번개 (한 명에게 주는 피해. 공격력의 %)",
+  execute: "처형 (수치는 보스에게 주는 피해 증가 %. 처형의 기준 체력은 비고)", rift: "균열 (범위 피해. 공격력의 %)",
+  dash: "질주 베기 (피해. 공격력의 %)", stun: "기절 (초)", freeze: "시계 정지 (처치 한 번에 더하는 초)", burn: "피해 증가(%) (공격마다 시간을 씀)",
 };
 
 // 선택지의 가중치(없으면 1)와, 아무것도 안 가진 상태에서 한 칸에 나올 확률
@@ -57,14 +63,21 @@ function perkNote(perk) {
   const notes = [];
   notes.push(perk.when === "always" ? "여러 번 고르면 합산" : "하나만 가짐(높은 등급으로 교체)");
   if (perk.stacks) notes.push("최대 " + perk.stacks + "번 누적");
-  if (perk.also) notes.push("대가: " + STAT_NAMES[perk.also.stat] + " +" + perk.also.value + " (고를 때마다)");
+  if (perk.signature) notes.push("간판 퍼크(세트 3개 칼날 2, 6개 칼날 3 + 관통)");
+  if (perk.chance) notes.push("확률 " + perk.chance + "%, 가까운 적 " + perk.targets + "명(튀는 거리 " + CONFIG.perkFx.lightning.jump + "칸)");
+  if (perk.executeAt) notes.push("처형의 기준 체력 " + perk.executeAt.join(" / ") + "%(몹과 엘리트). 보스는 그 체력 이하일 때 수치만큼 피해 증가");
+  if (perk.effect === "rift") notes.push(perk.delay + "초 뒤 반지름 " + perk.radius + "칸. 치명타 확률이 0이면 발동하지 않음");
+  if (perk.effect === "blade") notes.push("사거리 " + CONFIG.perkFx.blade.range + "칸 안의 가장 가까운 적");
+  if (perk.effect === "stun") notes.push("보스는 " + CONFIG.perkFx.stun.bossMult + "배");
+  if (perk.cap) notes.push("한 번에 최대 " + perk.cap + "초까지 쌓임. 멈춤일 뿐 시간이 늘지 않음");
+  if (perk.cost) notes.push("공격 한 번에 " + perk.cost + "초. 남은 시간 " + base.lowTime + "초 이하면 소모와 피해 증가가 같이 멈춤");
   const cap = base.statCaps[perk.stat];
   if (cap !== undefined) notes.push("합친 값 상한 " + cap);
   return notes.join(". ");
 }
 
 function perkRow(perk) {
-  const effect = perk.area ? "범위 피해 (반지름 " + perk.area + "칸, 공격력의 %)" : STAT_NAMES[perk.stat];
+  const effect = perk.area ? "범위 피해 (반지름 " + perk.area + "칸, 공격력의 %)" : perk.effect ? EFFECT_NAMES[perk.effect] : STAT_NAMES[perk.stat];
   return [
     perk.name, conditionText(perk), effect,
     perk.values[0], perk.values[1], perk.values[2], perk.values[3],

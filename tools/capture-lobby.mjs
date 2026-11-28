@@ -357,10 +357,11 @@ async function main() {
     check("레벨이 오르지 않은 방은 3택 없이 문이 열림", !s.shop && !s.picking && s.perkPicks === picksBefore && s.level === 3 && s.xpTotal > 0 && s.doors.every(function (d) { return d.open; }),
       { shop: s.shop, level: s.level, picks: s.perkPicks });
 
-    // 퍼크는 탑의 몹에게도 발동: "빈틈인 적에게 피해"는 빈틈인 몹에게만, "적 속도 감소"는 모든 적에게
+    // 퍼크는 탑의 몹에게도 발동: "빈틈인 적에게 피해"는 빈틈인 몹에게만
+    // (적 둔화의 확인은 그 수치를 쓰던 "압박", "버티기"와 같이 2026-11-28에 뺐습니다)
     const perkCheck = await page.evaluate(async function () {
       const { game, enemies } = await import("/src/state.js");
-      const { perkById, takePerk, getStat, onHurt } = await import("/src/perk.js");
+      const { perkById, takePerk, getStat } = await import("/src/perk.js");
       const { startFloor } = await import("/src/floor.js");
       game.floor = 2;
       startFloor("normal");
@@ -368,23 +369,18 @@ async function main() {
       game.perks = {};
       takePerk(perkById("exploit"), 2);   // 전설 "빈틈 노리기": 빈틈인 적에게 피해 +50%
       takePerk(perkById("flurry"), 2);    // 전설 "몰아치기": 적이 빈틈일 때 공격 간격 -30%
-      takePerk(perkById("endure"), 2);    // 전설 "버티기": 피격되면 3초 동안 적 속도 -45%
       const a = enemies[0];
       const b = enemies[1];
       const none = { toGap: getStat("damage", a), haste: getStat("haste") };
       a.gap = true;
       const one = { toGap: getStat("damage", a), toOther: getStat("damage", b), haste: getStat("haste") };
       a.gap = false;
-      const slowBefore = getStat("enemySlow");
-      onHurt();
-      const slowAfter = getStat("enemySlow");
       game.perkState.buffs = {};
       game.perks = kept;
-      return { kinds: [a.kind, b.kind], none: none, one: one, slowBefore: slowBefore, slowAfter: slowAfter };
+      return { kinds: [a.kind, b.kind], none: none, one: one };
     });
     check("탑의 몹에게도 퍼크 발동: 빈틈인 몹에게만 피해 증가, 몹 하나라도 빈틈이면 공격 간격 감소",
       perkCheck.none.toGap === 0 && perkCheck.none.haste === 0 && perkCheck.one.toGap === 50 && perkCheck.one.toOther === 0 && perkCheck.one.haste === 30, perkCheck);
-    check("적 둔화는 탑에서도 켜짐(피격 뒤 적 속도 -45%)", perkCheck.slowBefore === 0 && perkCheck.slowAfter === 45, { before: perkCheck.slowBefore, after: perkCheck.slowAfter });
 
     // ── 4) 문으로 다음 층, 방 종류별 ──
     console.log("4) 층 진행과 방 종류");
@@ -940,6 +936,306 @@ async function main() {
     await killAll();
     await waitSettle();
     await pickAll();
+
+    // ── 5-3) 눈에 보이는 퍼크(D-1단계. 2026-11-28): 뺀 8개와 넣은 8개, 퍼크마다의 발동 ──
+    console.log("5-3) 눈에 보이는 퍼크");
+    const perkSet = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const ids = CONFIG.base.perks.map(function (p) { return p.id; });
+      const count = {};
+      for (const p of CONFIG.base.perks) count[p.family] = (count[p.family] || 0) + 1;
+      return {
+        n: ids.length, count: count,
+        gone: ["wideCut", "quicken", "longBlade", "heavyBlow", "lightFoot", "momentum", "pressure", "endure"].filter(function (id) { return ids.indexOf(id) !== -1; }),
+        added: ["magicBlade", "chainLightning", "execute", "rift", "dashSlash", "parry", "timeFreeze", "timeBurn"].filter(function (id) { return ids.indexOf(id) !== -1; }).length,
+        signature: CONFIG.base.perks.filter(function (p) { return p.signature; }).map(function (p) { return p.id; }),
+        effects: CONFIG.base.perks.filter(function (p) { return p.effect && p.when === "always"; }).length,
+      };
+    });
+    check("퍼크 23개: 뺀 8개가 없고 새 8개가 있음(계열마다 6 · 6 · 6 · 5), 간판은 마법 칼날, 새 퍼크는 전부 하나만 가짐",
+      perkSet.n === 23 && perkSet.gone.length === 0 && perkSet.added === 8 && perkSet.count.combo === 6 && perkSet.count.heavy === 6 && perkSet.count.evade === 6 && perkSet.count.grit === 5 &&
+      perkSet.signature.join() === "magicBlade" && perkSet.effects === 0, perkSet);
+
+    // 이 구간의 확인이 뒤의 확인에 섞이지 않게, 가진 퍼크와 시계, 경험치를 적어 두었다가 끝에 되돌립니다
+    const d1Kept = await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      return { perks: JSON.stringify(game.perks), relics: JSON.stringify(game.relics), time: game.time, xp: game.xp, level: game.level, xpTotal: game.xpTotal, levelPaid: game.levelPaid, dodges: game.dodges };
+    });
+    // 장면: 3층의 방에서 몹을 치우고 정한 퍼크와 몹을 놓습니다. 몹은 캐릭터의 오른쪽(+x)으로 [종류, 오른쪽 몇 칸, 아래 몇 칸, 체력]. 제자리에 서 있습니다(이동 속도 0).
+    //   방이 끝나면 레벨업 3택이 떠서 게임이 멈추므로, 칼날과 번개가 닿지 않는 먼 구석에 지킴이 몹 하나를 세워 둡니다. 기둥의 충돌은 끕니다(자리가 밀리지 않게)
+    const d1Scene = async function (perks, mobs) {
+      await goRoom(3, "normal");
+      await page.evaluate(async function (arg) {
+        const { game, enemies, room } = await import("/src/state.js");
+        const { removeEnemy, spawnMob } = await import("/src/enemy.js");
+        const { perkById } = await import("/src/perk.js");
+        const { player } = await import("/src/player.js");
+        const { magicLog, clearMagic } = await import("/src/magic.js");
+        while (enemies.length > 0) removeEnemy(enemies[0]);
+        clearMagic();
+        room.pillars = [];
+        game.relics = {};   // 앞에서 얻은 유물(체력이 가득한 적에게 피해 +50% 등)이 피해의 숫자를 바꾸지 않게 비웁니다(끝에 되돌립니다)
+        game.perks = {};
+        for (const p of arg.perks) {
+          const perk = perkById(p[0]);
+          const owned = game.perks[p[0]];
+          if (owned) { owned.each.push(p[1]); owned.picks += 1; owned.total += perk.values[p[1]]; owned.rarity = Math.max(owned.rarity, p[1]); }
+          else game.perks[p[0]] = { rarity: p[1], total: perk.values[p[1]], picks: 1, each: [p[1]] };
+        }
+        game.time = 300; game.freeze = 0; game.buffs.invuln = 999; game.invuln = 0; game.rollInvuln = 0; game.roll = 0; game.rollCharges = 1; game.rollCd = 0;
+        game.perkState.stacks = 0; game.perkState.attackCount = 0; game.perkState.rollReady = false; game.perkState.buffs = {};
+        const px = -room.halfW + 6;
+        player.position.set(px, 0, 0);
+        const still = function (e, hp) {
+          e.type = Object.assign({}, e.type, { speed: 0 });
+          e.cool.projectile = 999; e.cool.erode = 999;
+          if (hp) { e.hp = hp; e.maxHp = hp; }
+          return e;
+        };
+        still(spawnMob("shooter", { x: room.halfW - 2, y: 0, z: -room.halfH + 2 }), 9999);
+        window.__d1 = arg.mobs.map(function (m) { return still(spawnMob(m[0], { x: px + m[1], y: 0, z: m[2] }), m[3]); });
+        for (const k in magicLog) magicLog[k] = 0;
+      }, { perks: perks, mobs: mobs });
+    };
+    // 캐릭터의 오른쪽을 보고 n번 휘두릅니다(사이에 gap밀리초). 그 뒤의 상태를 돌려줍니다
+    const d1Swing = function (n, gap) {
+      return page.evaluate(async function (arg) {
+        const { attack } = await import("/src/combat.js");
+        const { game, enemies } = await import("/src/state.js");
+        const { player } = await import("/src/player.js");
+        const { magicLog, magicCounts } = await import("/src/magic.js");
+        for (let i = 0; i < arg.n; i++) {
+          game.attackCd = 0;
+          player.rotation.y = Math.PI / 2;
+          attack();
+          await new Promise(function (r) { setTimeout(r, arg.gap); });
+        }
+        return {
+          log: Object.assign({}, magicLog), counts: magicCounts(), hp: window.__d1.map(function (e) { return e.hp; }),
+          alive: window.__d1.map(function (e) { return enemies.indexOf(e) !== -1; }), states: window.__d1.map(function (e) { return e.state; }),
+          time: game.time, freeze: game.freeze, burn: game.burnSpent,
+        };
+      }, { n: n, gap: gap });
+    };
+    const QUICK5 = [["quickHands", 0], ["quickHands", 0], ["quickHands", 0], ["quickHands", 0], ["quickHands", 0]];
+
+    // 마법 칼날: 세트가 없으면 1개, 연타 세트 3개면 2개, 6개면 3개 + 관통. 휘두르기가 닿지 않는 5칸 밖의 몹을 칼날이 맞힙니다(검사의 공격력 12 × 25% = 3)
+    await d1Scene([["magicBlade", 0]], [["melee", 5, 0, 500]]);
+    let d1 = await d1Swing(1, 600);
+    check("마법 칼날: 휘두를 때마다 칼날 1개가 가장 가까운 적에게 날아가 맞음(공격력의 25% = 3)", d1.log.blades === 1 && d1.log.bladeHits === 1 && d1.hp[0] === 497 && d1.counts.blades === 0, d1);
+    await d1Scene([["magicBlade", 0], ["quickHands", 0], ["quickHands", 0]], [["melee", 5, 0, 500], ["melee", 8, 0, 500]]);
+    d1 = await d1Swing(1, 700);
+    check("마법 칼날 · 연타 세트 3개: 칼날 2개(가까운 적부터 하나씩), 관통하지 않음", d1.log.blades === 2 && d1.log.bladeHits === 2 && d1.log.pierceHits === 0 && d1.hp[0] + d1.hp[1] === 994, d1);
+    await d1Scene([["magicBlade", 0]].concat(QUICK5), [["melee", 5, 0, 500], ["melee", 8, 0, 500]]);
+    d1 = await d1Swing(1, 900);
+    check("마법 칼날 · 연타 세트 6개: 칼날 3개 + 관통(앞의 몹을 지나 뒤의 몹까지)", d1.log.blades === 3 && d1.log.pierceHits >= 2 && d1.hp[0] === 491 && d1.hp[1] === 491, d1);
+    await d1Scene(QUICK5.concat([["quickHands", 0]]), [["melee", 5, 0, 500]]);
+    d1 = await d1Swing(1, 400);
+    check("마법 칼날이 없으면 연타 세트 6개여도 칼날이 나오지 않음", d1.log.blades === 0 && d1.hp[0] === 500, d1.log);
+    await d1Scene([["magicBlade", 0]], [["melee", 11, 0, 500]]);
+    d1 = await d1Swing(1, 400);
+    check("마법 칼날: 사거리(9칸) 안에 적이 없으면 나오지 않음", d1.log.blades === 0 && d1.hp[0] === 500, d1.log);
+    // 퍼크의 계산 경로: 공격력 증가(날 세우기 신화 +40% → 17)와 "빈틈인 적에게 피해 +50%"가 칼날의 피해에 같이 계산됩니다(17 × 25% × 1.5 = 6)
+    await d1Scene([["magicBlade", 0], ["sharpen", 3], ["exploit", 2]], [["melee", 5, 0, 500]]);
+    await page.evaluate(function () { const e = window.__d1[0]; e.state = "recover"; e.timer = 99; e.gap = true; });
+    d1 = await d1Swing(1, 600);
+    check("마법 칼날의 피해는 퍼크의 계산 경로로(공격력 증가와 빈틈인 적에게 피해 증가가 같이 계산됨: 3 → 6)", d1.hp[0] === 494, d1.hp);
+
+    // 연쇄 번개: 확률을 100%로 올려 놓고 봅니다. 맞은 몹에게서 가까운 몹 둘에게 차례로 튀고(공격력의 50% = 6), 먼 몹에게는 튀지 않습니다
+    const setChance = function (value) { return page.evaluate(async function (v) { const { perkById } = await import("/src/perk.js"); perkById("chainLightning").chance = v; }, value); };
+    await setChance(100);
+    await d1Scene([["chainLightning", 0]], [["melee", 2, 0, 500], ["melee", 4.5, 1.5, 500], ["melee", 7, 3, 500], ["melee", 2, 9, 500]]);
+    d1 = await d1Swing(1, 300);
+    check("연쇄 번개: 맞은 적에게서 가까운 적 2명에게 튐(먼 적에게는 튀지 않음)", d1.log.bolts === 1 && d1.log.boltHits === 2 && d1.hp.join() === "488,494,494,500", d1);
+    await d1Scene([["chainLightning", 0]], [["melee", 2, 0, 500]]);
+    d1 = await d1Swing(1, 300);
+    check("연쇄 번개: 다른 적이 가까이 없으면 튀지 않음", d1.log.bolts === 0 && d1.log.boltHits === 0 && d1.hp[0] === 488, d1.log);
+    await setChance(35);
+
+    // 처형: 맞은 뒤의 체력이 15%(일반 등급) 이하면 즉시 처치. 보스에게는 처형 대신 그 체력에서 피해 증가
+    await d1Scene([["execute", 0]], [["melee", 2, 0.4, 100], ["melee", 2, -0.4, 100]]);
+    await page.evaluate(function () { window.__d1[0].hp = 26; window.__d1[1].hp = 28; });
+    d1 = await d1Swing(1, 200);
+    check("처형: 맞은 뒤 체력이 15% 이하(26 → 14)인 몹은 즉시 처치, 16%(28 → 16)인 몹은 남음", d1.alive[0] === false && d1.alive[1] === true && d1.hp[1] === 16, d1);
+    const execBoss = await page.evaluate(async function () {
+      const { getStat, executeLine } = await import("/src/perk.js");
+      const low = { kind: "boss", hp: 1500, maxHp: 12000 };    // 12.5%
+      const high = { kind: "boss", hp: 6000, maxHp: 12000 };
+      return { low: getStat("damage", low), high: getStat("damage", high), bossLine: executeLine(low), dummyLine: executeLine({ kind: "dummy", hp: 5, maxHp: 1e9 }), mobLine: executeLine({ kind: "melee", hp: 20, maxHp: 20 }) };
+    });
+    check("처형: 보스는 처형되지 않고 체력 15% 이하에서 피해 +40%(그 위에서는 0). 허수아비도 처형되지 않음",
+      execBoss.low === 40 && execBoss.high === 0 && execBoss.bossLine === 0 && execBoss.dummyLine === 0 && execBoss.mobLine === 3, execBoss);
+
+    // 균열: 치명타가 난 자리에 생기고 0.6초 뒤 반지름 2.5칸으로 터집니다. 치명타 확률이 0이면 생기지 않습니다
+    await d1Scene([["rift", 0], ["vitalSpot", 3], ["vitalSpot", 3], ["vitalSpot", 3], ["vitalSpot", 3]], [["melee", 2, 0, 500], ["melee", 3.5, 1.5, 500], ["melee", 8, 0, 500]]);
+    d1 = await d1Swing(1, 150);
+    const riftBefore = { rifts: d1.log.rifts, waiting: d1.counts.rifts, hits: d1.log.riftHits };
+    await page.waitForTimeout(800);
+    d1 = await d1Swing(0, 0);
+    check("균열: 치명타가 난 자리에 생겨 0.6초 뒤 터짐(반지름 안의 몹 둘만 맞음)", riftBefore.rifts === 1 && riftBefore.waiting === 1 && riftBefore.hits === 0 &&
+      d1.log.riftHits === 2 && d1.counts.rifts === 0 && d1.hp[1] < 500 && d1.hp[2] === 500, { before: riftBefore, after: d1 });
+    await d1Scene([["rift", 0]], [["melee", 2, 0, 500]]);
+    d1 = await d1Swing(3, 60);
+    check("균열: 치명타 확률이 0이면 생기지 않음", d1.log.rifts === 0, d1.log);
+
+    // 질주 베기: 구르기로 몹을 지나가면 한 번 맞습니다(공격력의 80% = 10)
+    await d1Scene([["dashSlash", 0]], [["melee", 2, 0, 500]]);
+    await page.evaluate(async function () {
+      const { player, tryRoll } = await import("/src/player.js");
+      player.rotation.y = Math.PI / 2;
+      tryRoll();
+    });
+    await page.waitForTimeout(600);
+    d1 = await d1Swing(0, 0);
+    check("질주 베기: 구르기 경로의 몹이 한 번 맞음(공격력의 80% = 10)", d1.log.dashHits === 1 && d1.hp[0] === 490 && d1.counts.dashing === false, d1);
+
+    // 흘리기: 무적으로 피하면 그 공격을 한 적이 기절합니다. 근접 몹의 휘두르기와 사수의 투사체를 실제로 피해 봅니다(구르기 무적을 길게 켜 둡니다)
+    const waitStun = async function (ms) {
+      let info = null;
+      for (let waited = 0; waited <= ms; waited += 60) {
+        info = await page.evaluate(async function () {
+          const { game } = await import("/src/state.js");
+          const e = window.__d1[0];
+          return { state: e.state, timer: e.timer, mark: !!(e.stunMark && e.stunMark.visible), marks: Object.keys(e.marks).some(function (k) { return e.marks[k].visible; }), gap: e.gap, time: game.time, dodges: game.dodges };
+        });
+        if (info.state === "stun") break;
+        await page.waitForTimeout(60);
+      }
+      return info;
+    };
+    await d1Scene([["parry", 0]], [["melee", 1.2, 0, 500]]);   // 근접 몹이 휘두르기를 시작하는 거리 안에
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.rollInvuln = 6; });
+    let stun = await waitStun(3000);
+    check("흘리기: 근접 몹의 휘두르기를 무적으로 피하면 그 몹이 기절(1초. 예고 표시가 꺼지고 머리 위에 표시. 빈틈은 아님)",
+      stun.state === "stun" && stun.timer > 0.5 && stun.timer <= 1 && stun.mark && !stun.marks && stun.gap === false, stun);
+    d1 = await d1Swing(1, 100);
+    check("흘리기: 기절한 몹은 맞아도 기절이 풀리지 않음", d1.states[0] === "stun" && d1.hp[0] === 488, { state: d1.states[0], hp: d1.hp[0] });
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.rollInvuln = 0; });
+    await page.waitForTimeout(1200);
+    d1 = await d1Swing(0, 0);
+    check("흘리기: 기절이 끝나면 다시 움직임", d1.states[0] !== "stun", d1.states);
+    await d1Scene([["parry", 0]], [["shooter", 6, 0, 500]]);
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); window.__d1[0].cool.projectile = 0; game.rollInvuln = 6; });
+    stun = await waitStun(4000);
+    check("흘리기: 투사체를 무적으로 피하면 그것을 쏜 사수가 기절", stun.state === "stun" && stun.mark, stun);
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.rollInvuln = 0; });
+
+    // 시간 동결: 처치할 때마다 시계가 멈춥니다. 한 번에 최대 3초까지만 쌓이고, 멈춘 동안에도 피격의 손실은 그대로입니다
+    const FOUR = [["melee", 2, 0.5, 5], ["melee", 2, -0.5, 5], ["melee", 2.4, 0.2, 5], ["melee", 2.4, -0.2, 5]];
+    await d1Scene([["timeFreeze", 0]], FOUR);
+    d1 = await d1Swing(1, 0);
+    check("시간 동결(일반 0.3초): 넷을 잡으면 정지 시간이 이어서 쌓임(약 1.2초)", d1.alive.join() === "false,false,false,false" && d1.freeze > 1.1 && d1.freeze <= 1.2001, { freeze: d1.freeze });
+    await d1Scene([["timeFreeze", 3]], FOUR);
+    d1 = await d1Swing(1, 0);
+    const freezeStart = { freeze: d1.freeze, time: d1.time };
+    await page.waitForTimeout(1000);
+    const freezeMid = await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      const { loseTime } = await import("/src/timer.js");
+      const before = { time: game.time, freeze: game.freeze, cls: document.getElementById("clock").className, text: document.getElementById("clockFrozen").textContent };
+      loseTime(5);   // 멈춘 동안의 피격 손실(피격과 침식 칸은 loseTime을 직접 부릅니다)
+      return { before: before, afterHit: game.time };
+    });
+    check("시간 동결(신화 1.5초): 넷을 잡아도 한 번에 최대 3초", freezeStart.freeze > 2.9 && freezeStart.freeze <= 3, freezeStart);
+    check("시간 동결: 멈춘 동안 시계가 줄지 않고(1초 뒤에도 그대로) 시계에 '정지'가 뜸", Math.abs(freezeMid.before.time - freezeStart.time) < 0.06 && freezeMid.before.freeze > 1.6 && freezeMid.before.freeze < 2.3 &&
+      /frozen/.test(freezeMid.before.cls) && /^정지 \d\.\d$/.test(freezeMid.before.text), freezeMid.before);
+    check("시간 동결: 멈춘 동안에도 피격의 시간 손실은 그대로(멈춤일 뿐)", Math.abs(freezeMid.before.time - freezeMid.afterHit - 5) < 0.05, freezeMid);
+    await shoot("perk_freeze_clock");
+    await page.waitForTimeout(2600);
+    const freezeEnd = await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      const t0 = game.time;
+      await new Promise(function (r) { setTimeout(r, 500); });
+      return { freeze: game.freeze, flowed: t0 - game.time, cls: document.getElementById("clock").className, frozenTime: game.frozenTime };
+    });
+    check("시간 동결: 정지 시간이 끝나면 시계가 다시 흐름(시간이 늘거나 돌아오지 않음)", freezeEnd.freeze === 0 && freezeEnd.flowed > 0.3 && !/frozen/.test(freezeEnd.cls) && freezeEnd.frozenTime > 3, freezeEnd);
+
+    // 시간 연소: 휘두를 때마다 0.2초를 쓰고 피해 +60%(12 → 19). 남은 시간이 20초 이하면 소모와 피해 증가가 같이 멈춥니다
+    await d1Scene([["timeBurn", 0]], [["melee", 2, 0, 5000]]);
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.burnSpent = 0; });
+    d1 = await d1Swing(3, 30);
+    check("시간 연소: 공격마다 시간 0.2초를 쓰고 피해 +60%(세 번에 0.6초, 한 대 19)", Math.abs(d1.burn - 0.6) < 1e-6 && d1.hp[0] === 5000 - 57 && Math.abs(d1.time - 299.4) < 0.15, d1);
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.time = 20; });
+    d1 = await d1Swing(3, 30);
+    check("시간 연소: 남은 시간이 20초 이하면 소모와 피해 증가가 같이 멈춤(한 대 12)", Math.abs(d1.burn - 0.6) < 1e-6 && d1.hp[0] === 5000 - 57 - 36, d1);
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.time = 300; game.settling = true; });
+    d1 = await d1Swing(1, 30);
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.settling = false; });
+    check("시간 연소: 구슬을 받는 동안(시계가 멈춘 동안)에는 쓰지 않음", Math.abs(d1.burn - 0.6) < 1e-6, d1.burn);
+
+    // 화면: 마법 칼날 세트 6개가 날아가는 순간, 균열, 번개(연출을 멈춰 놓고 찍습니다)
+    await setChance(100);
+    await d1Scene([["magicBlade", 2], ["chainLightning", 1], ["rift", 1], ["vitalSpot", 3], ["vitalSpot", 3], ["vitalSpot", 3], ["vitalSpot", 3]].concat(QUICK5),
+      [["melee", 2, 0, 5000], ["lunger", 4.5, 1.5, 5000], ["melee", 6.5, -1, 5000]]);
+    await page.evaluate(async function () {
+      const { attack } = await import("/src/combat.js");
+      const { game } = await import("/src/state.js");
+      const { player } = await import("/src/player.js");
+      const { freezeAllyFx } = await import("/src/allyfx.js");
+      freezeAllyFx(true);
+      game.attackCd = 0;
+      player.rotation.y = Math.PI / 2;
+      attack();
+      await new Promise(function (r) { setTimeout(r, 190); });
+      game.paused = true;
+    });
+    await page.waitForTimeout(300);
+    await shoot("perk_magic");
+    await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      const { freezeAllyFx } = await import("/src/allyfx.js");
+      freezeAllyFx(false);
+      game.paused = false;
+    });
+    await setChance(35);
+
+    // 퍼크 카드: 간판 퍼크의 표시와 세트 보너스의 "마법 칼날이 있으면"
+    const cardText = await page.evaluate(async function () {
+      const { perkCardHtml } = await import("/src/ui/perkcard.js");
+      const { perkById, describePerk } = await import("/src/perk.js");
+      const box = document.createElement("div");
+      box.innerHTML = perkCardHtml({ perk: perkById("magicBlade"), rarity: 0 }, 0, "none");
+      const text = box.textContent;
+      const sigEl = box.querySelector(".pcChip.sig");
+      const all = ["magicBlade", "chainLightning", "execute", "rift", "dashSlash", "parry", "timeFreeze", "timeBurn"].map(function (id) { return describePerk(perkById(id), 0); });
+      return { text: text, all: all, sig: sigEl ? sigEl.textContent : "" };
+    });
+    check("퍼크 카드: 마법 칼날에 '간판' 칩과 세트 보너스의 '마법 칼날이 있으면 칼날 +1 / 관통과 칼날 +2'",
+      cardText.sig === "간판" && cardText.text.indexOf("마법 칼날이 있으면 칼날 +1") !== -1 && cardText.text.indexOf("마법 칼날이 있으면 관통과 칼날 +2") !== -1, cardText.text);
+    check("새 퍼크의 효과문: 자리가 전부 채워지고 수치로 끝남", cardText.all.every(function (line) { return line.indexOf("{") === -1 && line.indexOf("undefined") === -1 && /[\d초%]$/.test(line); }), cardText.all);
+
+    // 개발자 모드: 퍼크 주기, 등급 바꾸기, 플레이어 편 색
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.perks = {}; });
+    await page.locator("#devToggle").click();
+    await page.locator("#devPerk").selectOption("magicBlade");
+    await page.locator("#devPerkGrade").selectOption("1");
+    await page.locator("#devPerkGive").click();
+    const devGive1 = await page.evaluate(async function () { const { game } = await import("/src/state.js"); return JSON.stringify(game.perks.magicBlade || null); });
+    await page.locator("#devPerkGrade").selectOption("3");
+    await page.locator("#devPerkGive").click();
+    await page.locator("#devPerk").selectOption("quickHands");
+    await page.locator("#devPerkGive").click();
+    await page.locator("#devPerkGive").click();
+    const devGive2 = await page.evaluate(async function () { const { game } = await import("/src/state.js"); return { blade: game.perks.magicBlade, quick: game.perks.quickHands }; });
+    check("개발자 모드: 퍼크 주기(레어) → 등급 바꾸기(신화), '항상' 퍼크는 하나씩 더해짐",
+      devGive1 === JSON.stringify({ rarity: 1, total: 40, picks: 1, each: [1] }) && devGive2.blade.rarity === 3 && devGive2.blade.picks === 1 && devGive2.blade.total === 120 && devGive2.quick.picks === 2 && devGive2.quick.total === 60, { first: devGive1, second: devGive2 });
+    const allyIds = [];
+    for (let i = 0; i < 3; i++) {
+      await page.locator("#devAlly").click();
+      allyIds.push(await page.evaluate(async function () { const { CONFIG } = await import("/src/config.js"); return CONFIG.colors.allyVariant + ":" + CONFIG.colors.ally.toString(16); }));
+    }
+    check("개발자 모드: 플레이어 편 색을 후보 셋으로 차례로 바꿈(끝에는 처음 색으로)", allyIds.join() === "cyan:33e7ff,rose:fa9ead,mint:33ffb4", allyIds);
+    await page.locator("#devToggle").click();
+
+    // 되돌리기
+    await goRoom(3, "normal");
+    await page.evaluate(async function (kept) {
+      const { game } = await import("/src/state.js");
+      game.perks = JSON.parse(kept.perks);
+      game.relics = JSON.parse(kept.relics);
+      game.time = kept.time; game.xp = kept.xp; game.level = kept.level; game.xpTotal = kept.xpTotal; game.levelPaid = kept.levelPaid; game.dodges = kept.dodges;
+      game.freeze = 0; game.frozenTime = 0; game.burnSpent = 0; game.xpPickups.length = 0;
+    }, d1Kept);
 
     // ── 6) 20층: 정비소로 가는 문 하나 ──
     console.log("6) 20층과 정비소");
@@ -1731,6 +2027,38 @@ async function main() {
     });
     await page.waitForTimeout(300);
     await shoot("boss_phase2_erosion");
+
+    // 흘리기(D-1단계): 용의 할퀴기를 무적으로 피하면 용이 기절합니다(시간은 몹의 절반: 전설 2초 → 1초). 빈틈 표시(흰 네모)는 켜지지 않습니다
+    const parryKept = await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      const { perkById, takePerk } = await import("/src/perk.js");
+      const kept = JSON.stringify(game.perks);
+      takePerk(perkById("parry"), 2);
+      game.paused = false;
+      return kept;
+    });
+    await bossSetup(3.5);
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.rollInvuln = 5; });
+    await force("claw");
+    const bossStun = await waitBoss(function (b) { return b.state === "stun"; }, 2500);
+    const bossStunMore = await page.evaluate(async function () {
+      const { enemies, game } = await import("/src/state.js");
+      const e = enemies.find(function (x) { return x.kind === "boss"; });
+      game.rollInvuln = 0;
+      return { state: e.state, timer: e.timer, gap: e.gap, mark: !!(e.stunMark && e.stunMark.visible), gapMark: !!(e.gapMark && e.gapMark.visible), claw: e.bossMarks.claw.visible };
+    });
+    check("흘리기: 용의 할퀴기를 무적으로 피하면 용이 기절(몹의 절반 = 1초. 예고가 꺼지고 빈틈 표시는 켜지지 않음)",
+      bossStunMore.state === "stun" && bossStunMore.timer > 0.4 && bossStunMore.timer <= 1 && bossStunMore.mark && !bossStunMore.gapMark && !bossStunMore.claw && bossStunMore.gap === false, { stun: bossStun, more: bossStunMore });
+    await shoot("boss_stun");
+    await page.waitForTimeout(1300);
+    const bossStunEnd = await page.evaluate(async function () { const { enemies } = await import("/src/state.js"); return enemies.find(function (x) { return x.kind === "boss"; }).state; });
+    check("흘리기: 용의 기절이 끝나면 다시 움직임", bossStunEnd !== "stun", bossStunEnd);
+    await page.evaluate(async function (kept) {
+      const { game } = await import("/src/state.js");
+      game.perks = JSON.parse(kept);
+      game.burnSpent = 12.4;    // 결과 화면의 "시간 연소로 쓴 시간" 줄을 보려고 적어 둡니다
+      game.frozenTime = 3.2;
+    }, parryKept);
     await page.evaluate(async function (t) { const { game } = await import("/src/state.js"); game.time = t; game.paused = false; }, bossBefore);
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.time = 0.4; });
     await page.waitForTimeout(550);
@@ -1745,6 +2073,7 @@ async function main() {
     check("결과 화면: 가진 유물, 정비소에서 쓴 시간(종류별), 보스전을 시작한 시간", s.resultText.indexOf("유물 " + s.relics.length + "개: ") !== -1 &&
       s.resultText.indexOf("정비소에서 쓴 시간 " + spentSum + "초(뽑기 " + s.spent.draw + " · 등급 " + s.spent.upgrade + " · 교체 " + s.spent.swap + " · 리롤 " + s.spent.reroll + " · 유물 " + s.spent.relic + ")") !== -1 &&
       s.resultText.indexOf("보스전을 시작한 시간 " + t3 + "초") !== -1 && !s.relicBar, { spent: s.spent, text: s.resultText.slice(-170) });
+    check("결과 화면: 시간 연소로 쓴 시간과 시간 동결로 멈춘 시간을 따로 적음", s.resultText.indexOf("시간 연소로 쓴 시간 12.4초 · 시간 동결로 시계가 멈춘 시간 3.2초") !== -1, s.resultText.slice(-120));
     await shoot("result_eroded_boss");
     let record = await page.evaluate(async function () { const { loadRecords } = await import("/src/record.js"); return loadRecords().characters.sword; });
     check("결과 화면: 보스의 도달한 페이즈, 준 피해, 침식 칸에서 잃은 시간", /보스: 2페이즈 도달 · 준 피해 5\d% · 침식 칸에서 잃은 시간 \d/.test(s.resultText), s.resultText.slice(-160));

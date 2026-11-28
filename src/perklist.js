@@ -45,7 +45,7 @@ function iconHtml(perk, owned) {
   } else {
     const stroke = base.rarities[owned.rarity].css;
     html = '<svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" fill="' + TILE_FILL + '" fill-opacity="0.8" stroke="' + stroke + '" stroke-width="2"/></svg>' +
-      '<span class="perkLetter">' + perk.name.charAt(0) + "</span>";
+      '<span class="perkLetter">' + (perk.letter || perk.name.charAt(0)) + "</span>";   // 이름의 첫 글자가 겹치는 퍼크는 letter를 따로 적어 둡니다(config.js)
   }
   // "항상" 선택지를 여러 번 골랐으면 고른 횟수를 작게 적습니다
   if (owned.picks > 1) html += '<span class="perkPicks">×' + owned.picks + "</span>";

@@ -115,6 +115,14 @@
       0%, 100% { stroke-width: 2; filter: drop-shadow(0 0 0 var(--hudDanger)); }
       50% { stroke-width: 5; filter: drop-shadow(0 0 0.9vh var(--hudDanger)); }
     }
+    /* 시간 동결(퍼크. clock.js. 2026-11-28): 정지 시간이 남아 있는 동안 고리가 무채색(글자색)으로 바뀌고 맥동이 멈춥니다. 숫자 아래에 남은 정지 시간 */
+    #clock.frozen { animation: none; }
+    #clock.frozen .clockFill { stroke: var(--ui-ink); animation: none; }
+    #clock.frozen .clockBorder { stroke: var(--ui-ink); stroke-opacity: 1; stroke-width: 3; animation: none; filter: none; }
+    #clockFrozen {
+      position: absolute; left: 50%; top: 64%; transform: translateX(-50%); white-space: nowrap;
+      font-size: calc(var(--clockNumber) * 0.42); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ui-ink); text-shadow: var(--outline);
+    }
     #clockFloor { font-size: var(--clockFloor); font-weight: 800; line-height: 1.2; text-shadow: var(--outline); }
 
     /* 시계 아래: 알림(문 안내 문구는 2026-11-22에 없앴습니다. 문 뒤의 방 종류는 문의 팻말이 아이콘과 색으로 알립니다) */
@@ -450,6 +458,7 @@
       <div id="clock">
         <svg id="clockSvg" viewBox="0 0 100 100"></svg>
         <div id="clockNumber">3:00</div>
+        <div id="clockFrozen"></div>
         <div id="clockFlash"></div>
         <div id="clockLoss"></div>
       </div>
@@ -522,6 +531,10 @@
       <label>경험치 더하기 <input id="devXp" type="number" min="1" step="10" value="50"></label>
       <button id="devXpAdd">경험치 더하기</button>
       <button id="devRelic">유물 주기</button>
+      <label>퍼크 <select id="devPerk"></select></label>
+      <label>등급 <select id="devPerkGrade"></select></label>
+      <button id="devPerkGive">퍼크 주기 / 등급 바꾸기</button>
+      <button id="devAlly">플레이어 편 색</button>
       <label>층 이동 <input id="devFloor" type="number" min="1" step="1"></label>
       <button id="devJump">그 층으로 이동</button>
       <button id="devSkip">탑 건너뛰기</button>

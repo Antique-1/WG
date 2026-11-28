@@ -228,6 +228,7 @@ export function startBoss() {
   game.bossHpRatio = 1;
   game.bossStartTime = Math.floor(game.time);   // 보스전을 시작할 때의 시간 = 정비소에서 쓰고 남은 시간(결과 화면과 기록)
   game.bossErosionLoss = 0;   // 보스전에서 침식 칸에 잃은 시간(erosion.js가 더함)
+  game.freeze = 0;            // 탑에서 남은 "시간 동결"의 정지 시간은 보스전으로 들고 가지 않습니다
   game.rollCharges = getRollCharges();   // 회피 세트 1단계가 있으면 2번을 채운 채로 시작
 
   buildRoom({ boss: true });
@@ -286,6 +287,8 @@ function showOutcome(win) {
     bossDamagePct: Math.round((1 - game.bossHpRatio) * 100),   // 보스 체력을 몇 % 깎았는지(보스 방에 못 갔으면 0)
     bossPhase: game.bossPhase,                  // 도달한 페이즈(0 = 보스 방에 못 감, 1, 2. 2026-11-27. C-2단계)
     bossErosionLoss: Math.round(game.bossErosionLoss * 10) / 10,   // 보스전에서 침식 칸에 잃은 시간(초)
+    burnSpent: Math.round(game.burnSpent * 10) / 10,     // 퍼크 "시간 연소"로 쓴 시간(초. 2026-11-28)
+    frozenTime: Math.round(game.frozenTime * 10) / 10,   // 퍼크 "시간 동결"로 시계가 멈춰 있던 시간(초)
   };
   showResult(result, saveRun(result));
 }

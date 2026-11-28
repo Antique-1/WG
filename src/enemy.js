@@ -6,7 +6,6 @@ import { markGlow } from "./postfx.js";
 import { addOutline } from "./outline.js";
 import { game, room, enemies } from "./state.js";
 import { collide, makeLabel } from "./room.js";
-import { getStat } from "./perk.js";
 import { player, hitPlayer } from "./player.js";
 import { cellAt, pickCells, warnCells, erodeCells, releaseOwner, clearErosion } from "./erosion.js";
 
@@ -46,6 +45,8 @@ import { cellAt, pickCells, warnCells, erodeCells, releaseOwner, clearErosion } 
 //   lunge   돌진: 고정한 방향으로 직진            → 돌진 시간이 끝나면 recover(방향 전환이 남았으면 다시 windup)
 //   recover 빈틈: 아무것도 못 함(반격 기회)       → 시간이 끝나면 chase
 //           (맞아서 잠깐 멈칫할 때도 이 상태를 씁니다. 공격을 마친 뒤의 진짜 빈틈일 때만 gap이 true입니다)
+//   stun    기절(2026-11-28. 퍼크 "흘리기"): 하던 공격과 예고를 멈추고 서 있음 → 시간이 끝나면 chase.
+//           빈틈이 아닙니다(gap은 false). 머리 위에 흰 표시가 돕니다. 기절한 동안에는 맞아도 멈칫(recover)으로 바뀌지 않습니다(combat.js)
 // 플레이어에게 맞았을 때의 상태 변화는 combat.js의 attack()에 있습니다
 // ─────────────────────────────────────────────
 
@@ -138,6 +139,7 @@ function fireProjectile(e) {
   scene.add(mesh);
   projectiles.push({
     mesh: mesh, dir: e.lungeDir.clone(), speed: cfg.speed, radius: cfg.radius,
+    owner: e,                    // 쏜 적(퍼크 "흘리기": 무적으로 피하면 이 적이 기절합니다. 이미 죽었어도 문제없습니다)
     left: cfg.range - start,     // 남은 비행 거리
     penalty: penaltyOf(e),       // 쏜 순간의 단계로 정합니다
     spent: false,                // 무적 구르기로 피했으면 다시 맞지 않게
@@ -170,7 +172,7 @@ function updateProjectiles(dt) {
     const touching = Math.hypot(pos.x - player.position.x, pos.z - player.position.z) < shot.radius + CONFIG.player.radius;
     if (touching && !shot.spent) {
       const dodged = game.rollInvuln > 0;   // 무적 구르기 중이면 회피(hitPlayer가 회피로 셉니다). 투사체는 그대로 지나갑니다
-      hitPlayer(shot.penalty);
+      hitPlayer(shot.penalty, shot.owner);
       if (dodged) shot.spent = true;
       else { removeProjectile(i); continue; }
     }
@@ -321,6 +323,8 @@ export function spawnEnemy(kind, options = {}) {
     // 투사체·칸 침식을 다시 쓰기까지 남은 시간. 방에 들어오자마자 한꺼번에 쏘지 않게 처음에는 openingDelay 안에서 무작위로 시작합니다
     cool: { projectile: rand(opening[0], opening[1]), erode: rand(opening[0], opening[1]) },
     flash: 0,
+    stunPending: 0,                 // 퍼크 "흘리기"가 적어 둔 기절 시간(초. player.js의 hitPlayer). 다음 프레임에 기절 상태로 들어가며 0이 됩니다
+    stunMark: null,                 // 기절 표시(머리 위에 도는 흰 조각들). 처음 기절할 때 만듭니다
   };
   enemies.push(enemy);
   return enemy;
@@ -455,6 +459,36 @@ export function spawnElite(baseKind, traitIds, position) {
 
 // (보스는 boss.js의 spawnDragon이 만듭니다. 2026-11-27. C-2단계: 용)
 
+// 기절 표시(2026-11-28. 퍼크 "흘리기"): 기절한 적의 머리 위에서 도는 흰 조각 셋. 흰색 = 때릴 기회(빈틈 표시와 같은 색).
+// 처음 기절할 때 만들어 적의 그룹에 붙여 두고 보였다 숨겼다 합니다. 탑의 몹(이 파일)과 용(boss.js)이 같이 씁니다
+//   age: 도는 각도를 정하는 시간(초)
+export function showStunMark(e, on, age) {
+  if (!on) {
+    if (e.stunMark) e.stunMark.visible = false;
+    return;
+  }
+  const cfg = CONFIG.perkFx.stun;
+  if (!e.stunMark) {
+    const mark = new THREE.Group();
+    for (let i = 0; i < 3; i++) {
+      const piece = new THREE.Mesh(new THREE.BoxGeometry(cfg.markSize, cfg.markSize, cfg.markSize), new THREE.MeshBasicMaterial({ color: CONFIG.colors.impact }));
+      const a = i / 3 * Math.PI * 2;
+      // 몸이 클수록 넓게 돕니다(용의 머리 위에서도 보이게)
+      const orbit = cfg.markOrbit + e.radius * 0.4;
+      piece.position.set(Math.sin(a) * orbit, 0, Math.cos(a) * orbit);
+      piece.rotation.set(0.6, a, 0.6);
+      markGlow(piece);
+      mark.add(piece);
+    }
+    mark.position.y = e.type.size[1] + 1.0;
+    e.group.add(mark);
+    e.stunMark = mark;
+  }
+  e.stunMark.visible = true;
+  // 적이 도는 방향과 관계없이 제자리에서 돌게, 적의 회전을 빼고 돌립니다
+  e.stunMark.rotation.y = age * cfg.markSpin - e.group.rotation.y;
+}
+
 // 빈틈 표시: 바닥에 놓이는 흰 네모 테두리(한 변 size, 선의 굵기 line. 칸). 원점이 가운데인 그룹을 돌려줍니다.
 // 보스(이 파일)와 로비의 허수아비(lobby.js)가 같이 씁니다. 흰색 = 때릴 기회(colors.impact). 빛 번짐이 걸립니다
 export function makeGapMark(size, line) {
@@ -547,15 +581,12 @@ function continueWindup(e, attack, dir, windup) {
 }
 
 // frameDt: 이번 프레임에 흐른 시간
+// (퍼크의 적 둔화 enemySlow는 그것을 쓰던 "압박", "버티기"와 같이 2026-11-28에 없앴습니다. 적의 시간은 게임의 시간 그대로 흐릅니다)
 export function updateEnemies(frameDt) {
-  // 퍼크의 적 둔화("압박", "버티기"): 모든 적에게 시간이 느리게 흐르게 합니다(디렉터, 2026-11-24. 그전에는 보스에게만 = bossSlow).
-  // 이동뿐 아니라 예고, 돌진, 빈틈까지 전부 같은 비율로 느려집니다. 투사체는 느려지지 않습니다(이미 쏜 것)
-  const slowDt = frameDt * (1 - getStat("enemySlow") / 100);
-
   for (const e of enemies) {
     // 보스(용)는 패턴과 페이즈가 따로 있어서 boss.js의 updateBoss가 움직입니다(2026-11-27. C-2단계)
     if (e.kind === "boss") continue;
-    const dt = slowDt;
+    const dt = frameDt;
     const type = e.type;
     const pos = e.group.position;
     const tier = tierFor(e);
@@ -572,7 +603,24 @@ export function updateEnemies(frameDt) {
     const dist = tmp.length();
     if (dist > 0.0001) tmp.divideScalar(dist);
 
-    if (e.state === "chase") {
+    // 퍼크 "흘리기"(2026-11-28): 무적 구르기로 피한 공격의 주인은 기절합니다. 하던 공격과 예고를 그 자리에서 멈춥니다(돌진 중이었어도 멈춤)
+    if (e.stunPending > 0) {
+      e.state = "stun";
+      e.timer = e.stunPending;
+      e.stunAge = 0;
+      e.stunPending = 0;
+      e.attack = null;
+      e.gap = false;
+      e.comboLeft = 0;
+      e.redirectLeft = 0;
+      // (효과음 자리) 적이 기절했을 때
+    }
+
+    if (e.state === "stun") {
+      e.timer -= dt;
+      e.stunAge += dt;
+      if (e.timer <= 0) e.state = "chase";
+    } else if (e.state === "chase") {
       e.group.rotation.y = Math.atan2(tmp.x, tmp.z);
       const next = chooseAttack(e, dist);
       if (next === null) {
@@ -611,7 +659,7 @@ export function updateEnemies(frameDt) {
           const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
           // 플레이어가 적의 몸 안에 겹쳐 서 있으면 방향과 관계없이 맞습니다(겹쳐 서면 안전해지는 것을 막음)
           const inArc = angle <= type.melee.arc / 2 || dist < e.radius;
-          if (dist < type.melee.reach && inArc) hitPlayer(penaltyOf(e));
+          if (dist < type.melee.reach && inArc) hitPlayer(penaltyOf(e), e);
           if (e.comboLeft > 0) {
             // 2연타: 플레이어 쪽으로 돌아서서 짧게 예고하고 한 번 더 휘두릅니다
             e.comboLeft -= 1;
@@ -630,7 +678,7 @@ export function updateEnemies(frameDt) {
       const touching = pos.distanceTo(player.position) < e.radius + CONFIG.player.radius;
       if (touching && !e.lungeHit) {
         e.lungeHit = true;
-        hitPlayer(penaltyOf(e));
+        hitPlayer(penaltyOf(e), e);
       }
       e.timer -= dt;
       if (e.timer <= 0) {
@@ -694,6 +742,7 @@ export function updateEnemies(frameDt) {
     }
     const swell = e.state === "lunge" ? 1.3 : 1 + 0.3 * progress;
     e.body.scale.set(swell, swell, swell);
+    showStunMark(e, e.state === "stun", e.stunAge || 0);
 
     // 공격 범위 표시: 예고 중인 공격의 표시만 보이고, 공격이 가까워질수록 진해집니다
     for (const key in e.marks) {

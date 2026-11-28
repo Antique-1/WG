@@ -177,7 +177,10 @@ export function perkCardHtml(choice, index, mode, view) {
     const own = familyCount(perk.family);
     const progress = setProgress(own, !ownedView && (!owned || perk.when === "always"));
     reached = progress.reached;
-    body += '<span class="pcTop pcBlk" style="--i:0"><span class="pcFam"><span class="pcChip">' + familyIconHtml(perk.family) + CONFIG.base.families[perk.family].name + "</span>" +
+    // 간판 퍼크(2026-11-28): 계열 칩 옆에 "간판" 칩을 답니다. 그 계열의 세트를 모을수록 세지는 퍼크입니다(얼마나 세지는지는 아래 세트 보너스 상자에).
+    // 안내 줄(pcNote)이 아니라 칩으로 다는 이유: 연타의 세트 보너스 상자가 다섯 줄이라 안내 줄을 더 넣으면 맨 아래의 등급 글자가 잘립니다
+    const sig = perk.signature ? '<span class="pcChip sig">간판</span>' : "";
+    body += '<span class="pcTop pcBlk" style="--i:0"><span class="pcFam"><span class="pcChips"><span class="pcChip">' + familyIconHtml(perk.family) + CONFIG.base.families[perk.family].name + "</span>" + sig + "</span>" +
       pipsHtml(own, progress.lit ? own : -1, progress.lit) + '</span><span class="pcRoles">' + roles + "</span></span>";
   } else {
     body += '<span class="pcTop pcBlk" style="--i:0"><span class="pcFam"><span class="pcChip up">강화</span></span><span class="pcRoles">' + roles + "</span></span>";

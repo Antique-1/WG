@@ -47,6 +47,9 @@
   background: rgba(0, 0, 0, 0.3); outline: 1px solid var(--ui-line); outline-offset: -1px;
 }
 .pcChip.up { color: var(--ui-reward); padding-left: calc(var(--u) * 8); }
+/* 계열 칩과 "간판" 칩을 한 줄에(간판 퍼크만. 2026-11-28). 간판 칩은 글자만 있는 같은 모양의 칩입니다(색을 더하지 않습니다) */
+.pcChips { display: flex; gap: calc(var(--u) * 4); }
+.pcChip.sig { padding-left: calc(var(--u) * 8); color: var(--ui-ink); }
 /* 세트 진행도: 칸 6개를 3개씩 두 묶음으로. 가진 만큼 채우고, 이 카드로 채워질 칸은 등급 색으로 깜빡입니다 */
 .pcPips { display: flex; align-items: center; gap: calc(var(--u) * 4); }
 .pcPips i { width: calc(var(--u) * 8); height: calc(var(--u) * 8); outline: 1px solid var(--ui-dim); outline-offset: -1px; }

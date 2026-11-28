@@ -6,9 +6,8 @@ import { markGlow } from "./postfx.js";
 import { addOutline } from "./outline.js";
 import { game, room, enemies } from "./state.js";
 import { collide } from "./room.js";
-import { getStat } from "./perk.js";
 import { player, hitPlayer } from "./player.js";
-import { spawnEnemy, makeGapMark } from "./enemy.js";
+import { spawnEnemy, makeGapMark, showStunMark } from "./enemy.js";
 import { pickCellsWeighted, warnCells, erodeCells, cellTotal, activeCount } from "./erosion.js";
 import { igniteValue } from "./ui/ignite.js";
 
@@ -34,6 +33,8 @@ import { igniteValue } from "./ui/ignite.js";
 // 상태(e.state): chase(다음 패턴까지 걸어감) → (브레스면 backstep) → windup(예고) → 패턴마다: claw는 바로 판정 / breath(불길) / lunge(돌진) / tail(꼬리)
 //               → recover(빈틈) → chase
 //               turn(꼬리 휩쓸기 뒤에도 플레이어가 뒤·옆이면 돌아섬) / roar(2페이즈로 넘어가는 포효. 무적)
+//               stun(2026-11-28. 퍼크 "흘리기": 무적 구르기로 용의 공격을 피하면 하던 패턴을 멈추고 기절. 시간은 몹의 절반 = perkFx.stun.bossMult.
+//                    빈틈이 아니라서 흰 네모 테두리는 켜지지 않고 머리 위에 흰 표시가 돕니다. 끝나면 chase)
 // 방향: chase 동안 용은 플레이어 쪽을 봅니다. 다만 플레이어가 뒤·옆으로 꼬리 거리 안에 붙어 있으면 돌지도 걷지도 않습니다(곧 꼬리를 씁니다).
 //   그래서 "뒤·옆"은 패턴이 끝난 뒤(예고 때 고정한 방향 그대로인 빈틈 동안) 플레이어가 돌아 들어갔을 때 생깁니다
 // ─────────────────────────────────────────────
@@ -474,8 +475,8 @@ function paintBody(e, progress, dt) {
 export function updateBoss(frameDt) {
   const e = enemies.find(function (x) { return x.kind === "boss"; });
   if (!e || !e.bossMarks) return;
-  // 퍼크의 적 둔화는 용에게도 걸립니다(그전 보스와 같음)
-  const dt = frameDt * (1 - getStat("enemySlow") / 100);
+  // (퍼크의 적 둔화 enemySlow는 2026-11-28에 없앴습니다. 용의 시간은 게임의 시간 그대로 흐릅니다)
+  const dt = frameDt;
   const pos = e.group.position;
 
   // 넉백(용은 enemy.types.boss.knockbackMult만큼만 밀립니다. combat.js가 넣음)
@@ -485,8 +486,29 @@ export function updateBoss(frameDt) {
   // 2페이즈로 넘어가는 순간(한 번)
   if (e.phase === 1 && e.hp <= e.maxHp * cfg.phase2.ratio) startRoar(e);
 
+  // 퍼크 "흘리기"(2026-11-28): 무적 구르기로 피한 공격이 용의 것이면 용이 기절합니다(하던 패턴을 그 자리에서 멈춤. 불길과 꼬리도 멈춥니다).
+  // 포효(무적) 중에는 기절하지 않습니다. 기절 시간은 몹의 bossMult배
+  if (e.stunPending > 0) {
+    if (e.state !== "roar") {
+      e.state = "stun";
+      e.timer = e.stunPending * CONFIG.perkFx.stun.bossMult;
+      e.stunAge = 0;
+      e.attack = null;
+      e.gap = false;
+      // (효과음 자리) 용이 기절했을 때
+    }
+    e.stunPending = 0;
+  }
+
   const dist = distTo(e);
-  if (e.state === "roar") {
+  if (e.state === "stun") {
+    e.timer -= dt;
+    e.stunAge += dt;
+    if (e.timer <= 0) {
+      e.state = "chase";
+      e.thinkLeft = pat.think;
+    }
+  } else if (e.state === "roar") {
     e.timer -= dt;
     e.roarAge += frameDt;
     if (e.timer <= 0) {
@@ -531,7 +553,7 @@ export function updateBoss(frameDt) {
     e.timer -= dt;
     if (e.timer <= 0) {
       if (e.attack === "claw") {
-        if (inCone(e, e.aimYaw, pat.claw.arc, pat.claw.reach)) hitPlayer(e.hitPenalty);
+        if (inCone(e, e.aimYaw, pat.claw.arc, pat.claw.reach)) hitPlayer(e.hitPenalty, e);
         e.hitsLeft -= 1;
         if (e.hitsLeft > 0) continuePattern(e, pat.claw.comboWindup);
         else startRecover(e, pat.claw.recover);
@@ -562,7 +584,7 @@ export function updateBoss(frameDt) {
       arc = b.sweep.arc;
       e.group.rotation.y = yaw;   // 머리(몸 전체)를 휘두릅니다
     }
-    if (inCone(e, yaw, arc, b.range)) hitPlayer(e.hitPenalty);
+    if (inCone(e, yaw, arc, b.range)) hitPlayer(e.hitPenalty, e);
     if (e.fireAge >= fire) {
       e.group.rotation.y = e.aimYaw;
       startRecover(e, b.recover);
@@ -572,7 +594,7 @@ export function updateBoss(frameDt) {
     const touching = dist < e.radius + CONFIG.player.radius;
     if (touching && !e.lungeHit) {
       e.lungeHit = true;
-      hitPlayer(e.hitPenalty);
+      hitPlayer(e.hitPenalty, e);
     }
     e.timer -= dt;
     if (e.timer <= 0) startRecover(e, pat.charge.recover);   // 한 번 뛰고 끝(1·2페이즈 같음)
@@ -582,7 +604,7 @@ export function updateBoss(frameDt) {
     const u = Math.min(1, 1 - e.timer / pat.tail.sweep);
     const before = e.tailAngle;
     e.tailAngle = tailStart(e) + (tailEnd(e) - tailStart(e)) * u;
-    if (tailSwept(e, before, e.tailAngle)) hitPlayer(e.hitPenalty);
+    if (tailSwept(e, before, e.tailAngle)) hitPlayer(e.hitPenalty, e);
     if (e.timer <= 0) {
       e.tailLeft -= 1;
       if (e.tailLeft > 0) {
@@ -620,6 +642,7 @@ export function updateBoss(frameDt) {
   poseTail(e, progress, dt);
   setMarks(e, progress);
   paintBody(e, progress, dt);
+  showStunMark(e, e.state === "stun", e.stunAge || 0);
 
   // 빈틈 표시: 빈틈인 동안 용 둘레의 바닥에 흰 네모 테두리(방에 직접 놓아 용이 돌아도 같이 돌지 않게. 지우는 것은 enemy.js의 removeEnemy)
   if (!e.gapMark) {

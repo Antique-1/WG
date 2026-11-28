@@ -6,7 +6,7 @@ import { game } from "./state.js";
 import { collide } from "./room.js";
 import { mouse, readMoveInput } from "./input.js";
 import { loseTime } from "./timer.js";
-import { getStat, setValue, onRoll, onDodge, onHurt, useFreeHit } from "./perk.js";
+import { getStat, setValue, onRoll, onDodge, onHurt, useFreeHit, ownedEffect } from "./perk.js";
 import { getRollCooldown, getRollCharges, getMoveSpeed, getRollSpeed, getInvulnTime } from "./progress.js";
 import { addHitLoss } from "./runlog.js";
 
@@ -175,11 +175,17 @@ export function updateSwingEffect(rawDt) {
 }
 
 // 플레이어가 맞았을 때. 체력이 없으므로 침식 타이머가 timeLoss초만큼 깎입니다
-export function hitPlayer(timeLoss) {
+//   source  그 공격을 한 적(enemies의 항목. 투사체면 그것을 쏜 적). 퍼크 "흘리기"가 무적으로 피한 공격의 주인을 기절시킬 때 씁니다(없어도 됩니다)
+export function hitPlayer(timeLoss, source) {
   // 구르기 무적 중이면 "무적으로 피한 것"입니다. 기지 선택지에 알립니다
   if (game.rollInvuln > 0) {
     game.dodges += 1;
     onDodge(player.position.x, player.position.z);
+    // 흘리기(2026-11-28): 그 공격을 한 적이 기절합니다. 여기서는 "기절시켜 달라"는 시간만 적에게 적어 둡니다(stunPending).
+    // 실제로 멈추는 것은 그 적을 움직이는 쪽(enemy.js의 updateEnemies, boss.js의 updateBoss)이 다음 프레임에 합니다:
+    // 이 파일이 enemy.js를 부르면 서로 물리게 됩니다(enemy.js가 이 파일을 가져다 씁니다). 보스의 절반도 boss.js가 곱합니다
+    const stun = ownedEffect("stun");
+    if (stun && source) source.stunPending = Math.max(source.stunPending || 0, stun.value);
     // 회피 세트 2단계(6개): 무적으로 피하면 구르기 횟수가 바로 찹니다(모아 둘 수 있는 횟수를 넘지는 않습니다).
     // 구르는 도중에는 다시 구를 수 없으므로, 이 구르기가 끝난 뒤에 바로 한 번 더 쓸 수 있게 되는 것입니다
     const refund = setValue("evade", "dodgeRefund", 0);

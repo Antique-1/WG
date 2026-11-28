@@ -122,6 +122,13 @@ export function showResult(result, saved) {
   if (result.bossTried) {
     lines.push("보스: " + result.bossPhase + "페이즈 도달 · 준 피해 " + result.bossDamagePct + "% · 침식 칸에서 잃은 시간 " + result.bossErosionLoss + "초");
   }
+  // 시간 퍼크(2026-11-28): 시간 연소로 쓴 시간은 따로 적습니다(정비소에서 쓴 시간과 섞이지 않게). 그 퍼크를 쓴 판에만 나옵니다
+  if (result.burnSpent > 0 || result.frozenTime > 0) {
+    const parts = [];
+    if (result.burnSpent > 0) parts.push("시간 연소로 쓴 시간 " + result.burnSpent + "초");
+    if (result.frozenTime > 0) parts.push("시간 동결로 시계가 멈춘 시간 " + result.frozenTime + "초");
+    lines.push(parts.join(" · "));
+  }
   lines.push("무적 구르기로 피한 횟수 " + result.dodges + "번");
   // 이번 판으로 새로 해금된 캐릭터가 있으면 알려 줍니다
   for (const id of saved.unlockedNow) {

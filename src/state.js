@@ -43,6 +43,9 @@ function initialGame() {
     // 침식 타이머
     // 시계는 판에 하나입니다: 탑의 방과 보스 방에서 흐르고, 로비·정비소·퍼크를 고르는 동안·장소를 옮기는 연출 동안에는 멈춥니다
     time: CONFIG.run.totalTime,     // 남은 시간(초). 탑에서든 보스 방에서든 0이 되면 판 실패("침식됨")
+    freeze: 0,          // 퍼크 "시간 동결"로 시계가 멈춰 있을 남은 시간(초. perk.js의 onKill이 더하고 timer.js의 updateTimer가 씁니다. 2026-11-28)
+    frozenTime: 0,      // 이번 판에 시계가 멈춰 있던 시간의 합(초. 결과 화면)
+    burnSpent: 0,       // 퍼크 "시간 연소"로 쓴 시간의 합(초. timer.js의 burnTime이 더함. 결과 화면)
     timeMax: CONFIG.run.totalTime,  // 시계의 고리가 가득 찬 때의 시간(판 내내 같습니다)
 
     // 현재 방

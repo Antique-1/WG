@@ -138,7 +138,7 @@ try {
     document.getElementById("hud").style.visibility = "visible";
     game.paused = false;
     takePerk(perkById("nimble"), 0);
-    takePerk(perkById("lightFoot"), 1);
+    takePerk(perkById("nimble"), 1);
   });
   await page.waitForTimeout(900);
   await page.evaluate(async function () {

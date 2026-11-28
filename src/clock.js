@@ -11,6 +11,8 @@ import { hudShown } from "./hudlayout.js";
 //   위기 상태         남은 시간이 CONFIG.hud.timerDangerSeconds 이하면 테두리가 위험색으로 바뀌어 맥동합니다(스타일은 index.html의 #clock.danger)
 //   침식된 칸 위      플레이어가 침식된 바닥 칸 위에 서 있는 동안(game.onErosion. erosion.js) 고리와 테두리가 보라로 빠르게 맥동합니다(#clock.eroding).
 //                     맞았을 때의 연출(번쩍임, 조각, "-15s")은 쓰지 않습니다: 피격이 아니라 지형이라서(디렉터, 2026-11-27)
+//   시계가 멈춘 동안  퍼크 "시간 동결"의 정지 시간이 남아 있는 동안(game.freeze) 고리가 무채색으로 바뀌고 맥동이 멈추며, 숫자 아래에 남은 정지 시간이 뜹니다(#clock.frozen).
+//                     색을 쓰지 않는 이유: 보라 = 위험, 금 = 보상, 바이옴 조명색 = 평소. "멈춤"은 색이 빠진 상태로 알립니다(2026-11-28)
 //
 // 그리는 방법: SVG 하나에 판 → 빈 고리 → 남은 시간 고리 → 떨어지는 조각 → 테두리 순서로 쌓습니다.
 // 남은 시간 고리는 "가득 찬 고리"를 그려 놓고 부채꼴 마스크로 잘라서 보여 줍니다. 그래서 고리를 그림 파일(CONFIG.hud.clock.fillImage)로
@@ -26,6 +28,7 @@ const numberEl = document.getElementById("clockNumber");
 const floorEl = document.getElementById("clockFloor");
 const flashEl = document.getElementById("clockFlash");
 const lossEl = document.getElementById("clockLoss");
+const frozenEl = document.getElementById("clockFrozen");
 
 // SVG 안의 좌표는 0 ~ 100(가운데 50)입니다
 const RING_R = 37;        // 고리의 반지름(선의 가운데)
@@ -146,6 +149,10 @@ export function updateClock(rawDt) {
   setText(floorEl, bossBadge ? "보스" : game.floor + " / " + CONFIG.run.maxFloor);
   clockEl.classList.toggle("danger", playing && game.time <= CONFIG.hud.timerDangerSeconds);
   clockEl.classList.toggle("eroding", playing && game.onErosion);
+  // 시간 동결: 정지 시간이 남아 있는 동안. 남은 초를 소수 첫째 자리까지 적습니다
+  const frozen = playing && game.freeze > 0;
+  clockEl.classList.toggle("frozen", frozen);
+  setText(frozenEl, frozen ? "정지 " + game.freeze.toFixed(1) : "");
 
   // 맞았는지: 횟수가 늘었으면 연출을 시작합니다(새 판을 시작해 0으로 돌아간 것은 연출 없이 따라갑니다)
   if (game.hitLossSeq !== lastSeq) {

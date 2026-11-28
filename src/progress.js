@@ -25,20 +25,20 @@ export function getDamage() {
   return Math.round(CONFIG.weapon.baseDamage * getCharacter().damageMult * (1 + getStat("power") / 100));
 }
 
-// 지금의 공격 간격(초). 퍼크의 "공격 간격 감소"(haste)만큼 짧아지고, 대가로 붙은 "공격 간격 증가"(slow)만큼 길어집니다
+// 지금의 공격 간격(초). 퍼크의 "공격 간격 감소"(haste)만큼 짧아집니다
+// (대가로 붙던 "공격 간격 증가"(slow)는 그것을 쓰던 "무거운 일격"과 같이 2026-11-28에 없앴습니다)
 export function getAttackInterval() {
-  return getCharacter().attackCooldown * (1 - getStat("haste") / 100) * (1 + getStat("slow") / 100);
+  return getCharacter().attackCooldown * (1 - getStat("haste") / 100);
 }
 
-// 지금의 공격 거리(칸)
+// 지금의 공격 거리(칸). 캐릭터의 값 그대로입니다(거리를 늘리던 "긴 날"은 2026-11-28에 없앴습니다)
 export function getAttackRange() {
-  return getCharacter().attackRange + getStat("range");
+  return getCharacter().attackRange;
 }
 
-// 지금의 부채꼴 각도(라디안). 설정과 퍼크의 수치는 도 단위라 더한 뒤 라디안으로 바꿉니다. 한 바퀴(360도)를 넘지 않습니다
+// 지금의 부채꼴 각도(라디안). 설정은 도 단위라 라디안으로 바꿉니다(각도를 늘리던 "넓은 베기"는 2026-11-28에 없앴습니다)
 export function getAttackArc() {
-  const degrees = Math.min(360, getCharacter().attackArcDeg + getStat("arc"));
-  return degrees * Math.PI / 180;
+  return getCharacter().attackArcDeg * Math.PI / 180;
 }
 
 // 때렸을 때 적을 밀어내는 세기 (캐릭터마다 다름. 큰 적이 덜 밀리는 것은 combat.js에서 곱합니다)
@@ -69,9 +69,9 @@ export function getCritChance() {
 
 // 지금의 이동 속도
 export function getMoveSpeed() {
-  // 침식 제단의 이동 속도 버프가 남아 있으면 그만큼 더 빠릅니다(퍼크의 이동 속도와는 곱해집니다)
+  // 침식 제단의 이동 속도 버프가 남아 있으면 그만큼 더 빠릅니다(퍼크의 이동 속도 "가벼운 발"은 2026-11-28에 없앴습니다)
   const altarBuff = game.buffs.speed > 0 ? game.buffs.speedAmount / 100 : 0;
-  return CONFIG.player.speed * (1 + getStat("moveSpeed") / 100) * (1 + altarBuff);
+  return CONFIG.player.speed * (1 + altarBuff);
 }
 
 // 지금의 구르기 쿨타임(초)

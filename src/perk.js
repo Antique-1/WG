@@ -22,6 +22,10 @@ import { game, enemies } from "./state.js";
 // 유물(디렉터, 2026-11-27. B-2단계)도 이 파일이 계산합니다: 유물은 퍼크와 같은 "조건 × 효과" 부품이고(CONFIG.relics.list) 같은 getStat에 더해집니다.
 // 가진 유물은 game.relics에 있습니다({ 유물 id: true }). 칸 제한이 없고 같은 유물은 하나만 가집니다.
 // 정비소의 "가진 퍼크 관리"(등급 올리기, 버리기, 교체)도 이 파일의 함수로 합니다(화면은 shop.js)
+//
+// 눈에 보이는 퍼크(디렉터, 2026-11-28. D-1단계): 마법 칼날, 연쇄 번개, 균열, 질주 베기, 흘리기, 시간 동결은 수치(stat)가 아니라 효과(effect)를 가집니다.
+// 이 파일은 "그 효과를 가졌는지와 그 값"만 알려 줍니다(ownedEffect). 칼날을 날리고 번개를 튀기는 일은 magic.js와 combat.js가 합니다.
+// 처형의 보스 쪽 효과와 시간 연소의 피해 증가는 수치(damage)라서 getStat에 그대로 더해집니다(조건 lowHp, burning)
 // ─────────────────────────────────────────────
 const cfg = CONFIG.base;
 
@@ -69,11 +73,18 @@ export function conditionText(perk) {
   if (perk.when === "always") return "항상";
   if (perk.when === "onHit") return "적중할 때마다";
   if (perk.when === "third") return "세 번째 공격마다";
-  if (perk.when === "afterRoll") return d ? "구르기 직후 " + d + "초간" : "구르기 직후 첫 공격";
-  if (perk.when === "onDodge") return d ? "무적으로 피하면 " + d + "초간" : "무적으로 피한 자리에";
+  if (perk.when === "afterRoll") return "구르기 직후 첫 공격";
+  if (perk.when === "onDodge") return d ? "무적으로 피하면 " + d + "초간" : perk.effect === "stun" ? "무적으로 피하면" : "무적으로 피한 자리에";
   if (perk.when === "lowTime") return "남은 시간 " + cfg.lowTime + "초 이하일 때";
   if (perk.when === "bossGap") return "적이 빈틈일 때";
   if (perk.when === "onHurt") return "맞으면 " + d + "초간";
+  if (perk.when === "onAttack") return "공격할 때마다";
+  if (perk.when === "onHitChance") return "적중할 때 " + perk.chance + "% 확률로";
+  if (perk.when === "onCrit") return "치명타가 나면";
+  if (perk.when === "onRollPath") return "구르는 경로의 적에게";
+  if (perk.when === "onKill") return "적을 처치할 때마다";
+  if (perk.when === "lowHp") return "적의 체력이 낮을 때";
+  if (perk.when === "burning") return "남은 시간 " + cfg.lowTime + "초보다 많을 때 공격마다";
   return "";
 }
 
@@ -81,12 +92,16 @@ export function conditionText(perk) {
 // 데이터의 효과문에는 표시가 들어 있습니다: [키워드], <수치>, 그리고 채울 자리 {v} {x} {d} {low}(config.js의 perks 설명).
 
 // 효과문의 자리를 채웁니다(표시는 그대로 남습니다). value: 수치(등급의 값이나, 여러 번 고른 "항상" 선택지의 합)
+//   {e}는 그 등급의 executeAt(처형의 기준 체력)입니다: 등급을 따로 받지 않으므로 values에서 value의 자리를 찾아 같은 자리의 값을 씁니다.
+//   그 밖의 {이름}은 그 선택지에 적힌 같은 이름의 값으로 채웁니다({chance}, {targets}, {delay}, {radius}, {cap}, {cost}. 2026-11-28)
 export function perkEffect(perk, value) {
   return perk.text
     .replace("{v}", value)
     .replace("{x}", Math.round(value) / 100)
     .replace("{d}", perk.duration)
-    .replace("{low}", cfg.lowTime);
+    .replace("{low}", cfg.lowTime)
+    .replace("{e}", perk.executeAt ? perk.executeAt[Math.max(0, perk.values.indexOf(value))] : "")
+    .replace(/\{(\w+)\}/g, function (whole, key) { return perk[key] === undefined ? whole : perk[key]; });
 }
 
 // 표시를 뗀 보통 글(알림, 데이터 시트, 색을 못 쓰는 자리)
@@ -229,6 +244,7 @@ export function discardEntry(perkId, index) {
   if (owned.each.length === 0) {
     delete game.perks[perkId];
     delete game.perkState.buffs[perkId];   // 그 퍼크의 시간제 효과가 켜져 있었다면 같이 끕니다
+    if (perk.effect === "freeze") game.freeze = 0;   // 시간 동결을 버리면 남은 정지 시간도 사라집니다
   } else {
     recount(perk, owned);
   }
@@ -321,26 +337,70 @@ function gapActive(target) {
   return enemies.some(function (e) { return e.gap === true; });
 }
 
+// "시간 연소"가 지금 타고 있는지(디렉터, 2026-11-28): 싸우는 중이고, 방에 적이 있고, 남은 시간이 lowTime초보다 많을 때.
+// 이때만 휘두를 때마다 시간을 쓰고(combat.js) 피해가 늡니다. 남은 시간이 lowTime초 이하가 되면 소모와 피해 증가가 같이 멈춥니다.
+// 방에 적이 없을 때(방을 끝낸 뒤, 상자 방, 제단 방)와 구슬을 받는 동안, 정비소에서도 멈춥니다: 때릴 적이 없는데 시간만 타지 않게
+export function burnActive() {
+  const fighting = game.phase === "farming" || game.phase === "boss";
+  return fighting && !game.settling && enemies.length > 0 && game.time > cfg.lowTime && !!ownedEffect("burn");
+}
+
 // 지금 이 선택지의 조건이 맞는지. 맞으면 1, 아니면 0을 돌려줍니다.
 // 누적되는 선택지(onHit)는 지금 쌓인 횟수를 돌려줍니다. 그래서 "수치 × 이 값"이 지금의 효과입니다
 //   target  이 수치를 적용할 적(없으면 null). 빈틈 조건과 유물의 "체력이 가득한 적" 조건이 이 값을 봅니다
+//   fx      휘두르기가 아니라 퍼크 효과(마법 칼날, 번개, 균열, 질주 베기)의 피해를 계산하는 중인지. 그때는 "휘두르기 한 번"에 묶인 조건
+//           (세 번째 공격마다, 구르기 직후 첫 공격)을 켜지 않습니다: 그 조건들은 휘두르기가 끝날 때 꺼지는데, 칼날은 그 뒤에 맞기도 하고
+//           구르는 도중의 질주 베기가 "구르기 직후 첫 공격"을 쓰지도 않고 여러 번 받게 되기 때문입니다
 // (유물도 같은 모양의 항목이라 이 함수로 판정합니다)
-function activeAmount(perk, target) {
+function activeAmount(perk, target, fx) {
   const ps = game.perkState;
   const buffOn = ps.buffs[perk.id] > 0 ? 1 : 0;   // 시간제 효과가 켜져 있는지
   const fighting = game.phase === "farming" || game.phase === "boss";
 
   if (perk.when === "always") return 1;
   if (perk.when === "onHit") return Math.min(ps.stacks, perk.stacks);
-  if (perk.when === "third") return ps.third ? 1 : 0;
-  if (perk.when === "afterRoll") return perk.duration ? buffOn : (ps.rollReady ? 1 : 0);
+  if (perk.when === "third") return ps.third && !fx ? 1 : 0;
+  if (perk.when === "afterRoll") return ps.rollReady && !fx ? 1 : 0;
   if (perk.when === "onDodge") return buffOn;
   if (perk.when === "onHurt") return buffOn;
   if (perk.when === "lowTime") return fighting && game.time <= cfg.lowTime ? 1 : 0;
   if (perk.when === "bossGap") return gapActive(target) ? 1 : 0;
+  // 처형의 보스 쪽 효과: 맞는 적이 보스이고 체력이 그 등급의 기준(executeAt %) 이하일 때. 몹과 엘리트는 피해 증가가 아니라 처형입니다(executeLine)
+  if (perk.when === "lowHp") {
+    const owned = game.perks[perk.id];
+    return target && target.kind === "boss" && owned && target.hp <= target.maxHp * perk.executeAt[owned.rarity] / 100 ? 1 : 0;
+  }
+  // 시간 연소: 타고 있는 동안
+  if (perk.when === "burning") return burnActive() ? 1 : 0;
   // 유물의 조건: 맞는 적의 체력이 가득일 때. 적을 넘겨받은 계산(한 대의 피해)에서만 켜집니다
   if (perk.when === "fullHp") return target && target.hp >= target.maxHp ? 1 : 0;
   return 0;
+}
+
+// ── 눈에 보이는 퍼크의 효과(2026-11-28) ──
+
+// name 효과를 가진 퍼크를 가졌으면 { perk, value 그 등급의 값, rarity }, 아니면 null. 효과의 퍼크는 하나만 가지므로 값은 가진 등급의 값입니다
+export function ownedEffect(name) {
+  for (const id in game.perks) {
+    const perk = perkById(id);
+    if (perk.effect === name) return { perk: perk, value: perk.values[game.perks[id].rarity], rarity: game.perks[id].rarity };
+  }
+  return null;
+}
+
+// 처형의 기준: 이 적의 체력이 이 값 이하가 되면 그 자리에서 처치됩니다. 처형되지 않는 적이거나 퍼크가 없으면 0.
+// 보스(대신 피해 증가)와 허수아비(죽지 않는 표적)는 처형되지 않습니다
+export function executeLine(target) {
+  const owned = ownedEffect("execute");
+  if (!owned || target.kind === "boss" || target.kind === "dummy") return 0;
+  return target.maxHp * owned.perk.executeAt[owned.rarity] / 100;
+}
+
+// 마법 칼날: 한 번 휘두를 때 나가는 칼날의 수와 관통 여부(연타 세트로 늘어납니다). 퍼크가 없으면 null
+export function bladeLoadout() {
+  const owned = ownedEffect("blade");
+  if (!owned) return null;
+  return { percent: owned.value, count: setValue("combo", "blades", 1), pierce: setValue("combo", "bladePierce", false) };
 }
 
 // ── 수치 ──
@@ -348,20 +408,18 @@ function activeAmount(perk, target) {
 // 가진 선택지 가운데 지금 조건이 맞는 것들이 stat 수치를 얼마나 바꾸는지 합쳐서 돌려줍니다.
 // 예: getStat("haste")가 25면 "공격 간격 -25%". CONFIG.base.statCaps에 상한이 있으면 그 값을 넘지 않습니다
 //   target  그 수치를 적용할 적(선택). 한 대의 피해를 맞은 적마다 계산할 때 넘깁니다: getStat("damage", 적). "빈틈인 적에게"가 그 적에게만 붙습니다
-export function getStat(stat, target) {
+//   fx      퍼크 효과의 피해를 계산하는 중이면 true(위 activeAmount의 설명. combat.js의 strike가 넘깁니다)
+export function getStat(stat, target, fx) {
   let sum = 0;
   for (const id in game.perks) {
     const perk = perkById(id);
     const owned = game.perks[id];
-    const amount = activeAmount(perk, target || null);
-    if (perk.stat === stat) sum += owned.total * amount;
-    // 대가로 붙는 수치(also)는 등급과 관계없이 고른 횟수만큼 더해집니다
-    if (perk.also && perk.also.stat === stat) sum += perk.also.value * owned.picks * amount;
+    if (perk.stat === stat) sum += owned.total * activeAmount(perk, target || null, !!fx);
   }
   // 가진 유물: 퍼크와 같은 "조건 × 효과"로 더합니다(2026-11-27. B-2단계). 탑과 보스전 모두에서 듣습니다
   for (const id in game.relics) {
     const relic = relicById(id);
-    if (relic && relic.stat === stat) sum += relic.value * activeAmount(relic, target || null);
+    if (relic && relic.stat === stat) sum += relic.value * activeAmount(relic, target || null, !!fx);
   }
   const cap = cfg.statCaps[stat];
   return cap === undefined ? sum : Math.min(sum, cap);
@@ -410,7 +468,13 @@ export function onAttackEnd(hitAny) {
 // 구르기를 시작했을 때
 export function onRoll() {
   game.perkState.rollReady = true;
-  startBuffs("afterRoll");
+}
+
+// 적을 처치했을 때(combat.js). 시간 동결: 시계가 멈춰 있을 시간을 더합니다. 남은 정지 시간에 이어서 더하되 한 번에 cap초까지만 쌓입니다
+// (멈춤일 뿐입니다. 시간이 늘거나 돌아오지 않습니다. 정지 시간을 쓰는 것은 timer.js의 updateTimer)
+export function onKill() {
+  const freeze = ownedEffect("freeze");
+  if (freeze) game.freeze = Math.min(freeze.perk.cap, game.freeze + freeze.value);
 }
 
 // 무적 구르기로 공격을 피했을 때. (x, z)는 피한 자리

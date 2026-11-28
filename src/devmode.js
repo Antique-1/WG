@@ -3,7 +3,7 @@ import { game } from "./state.js";
 import { skipTower, jumpToFloor } from "./run.js";
 import { refreshShop } from "./shop.js";
 import { addXp } from "./progress.js";
-import { availableRelics, takeRelic } from "./perk.js";
+import { availableRelics, takeRelic, perkById } from "./perk.js";
 import { showToast } from "./toast.js";
 import { player } from "./player.js";
 import { spawnMob, spawnElite } from "./enemy.js";
@@ -21,6 +21,10 @@ import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
 //                  확인용입니다: 게임에는 시간을 늘리는 수단이 없습니다
 //   경험치 더하기  탑 안에서 적은 만큼의 경험치를 더합니다(2026-11-27). 오른 레벨의 3택은 그 방을 끝낼 때 뜹니다
 //   유물 주기      가지지 않은 유물을 차례로 하나씩 줍니다(2026-11-27. B-2단계. 탑, 정비소, 보스전 어디서나)
+//   퍼크 주기 / 등급 바꾸기  고른 퍼크를 고른 등급으로 줍니다(2026-11-28. D-1단계. 새 퍼크가 목록의 앞에 있습니다).
+//                  하나만 가지는 퍼크는 그 등급으로 바뀌고(이미 가졌으면 등급만 바뀜), "항상" 퍼크는 그 등급으로 하나 더해집니다.
+//                  세트 진행도도 같이 오릅니다(마법 칼날의 칼날 수를 볼 때: 연타 퍼크를 3개, 6개까지 줍니다)
+//   플레이어 편 색 후보 색(CONFIG.colors.allyVariants)을 차례로 바꿉니다. 그 뒤에 나오는 마법 칼날, 번개, 균열, 궤적부터 새 색입니다
 //                  (돈과 리롤권 칸은 2026-11-27에 재화·돈·리롤권과 같이 없앴습니다)
 //   몹 소환        탑 안에서 고른 종류의 몹 한 마리를 놓습니다(2026-11-27. C-1단계. enemy.js의 spawnMob. 플레이어에게서 떨어진 빈 곳에)
 //   엘리트 소환    고른 종류를 키우고 고른 특성(신속, 침식 흔적)을 붙인 엘리트 한 마리(enemy.js의 spawnElite)
@@ -46,6 +50,10 @@ const FIELDS = [
 const xpEl = document.getElementById("devXp");
 const xpAddEl = document.getElementById("devXpAdd");
 const relicEl = document.getElementById("devRelic");
+const perkEl = document.getElementById("devPerk");
+const perkGradeEl = document.getElementById("devPerkGrade");
+const perkGiveEl = document.getElementById("devPerkGive");
+const allyEl = document.getElementById("devAlly");
 const mobKindEl = document.getElementById("devMobKind");
 const mobEl = document.getElementById("devMob");
 const eliteEl = document.getElementById("devElite");
@@ -92,6 +100,7 @@ function sync() {
   const relicsLeft = availableRelics().length;
   relicEl.disabled = relicsLeft === 0 || game.phase === "result";
   relicEl.textContent = relicsLeft > 0 ? "유물 주기 (남은 " + relicsLeft + "개)" : "유물 주기 (전부 가짐)";
+  allyEl.textContent = "플레이어 편 색: " + CONFIG.colors.allyVariants[CONFIG.colors.allyVariant].name + " (눌러서 다음)";
   mobEl.disabled = !inTower;
   eliteEl.disabled = !inTower;
   erosionEl.textContent = erosionOn ? "칸 침식 끄기" : "칸 침식 켜기";
@@ -162,6 +171,51 @@ export function initDevMode() {
     takeRelic(left[0].id, null);
     showToast("개발자 모드: 유물 " + left[0].name);
     refreshShop();
+    sync();
+  });
+
+  // 퍼크 주기 / 등급 바꾸기: 목록은 눈에 보이는 퍼크(effect가 있는 것)를 앞에, 나머지를 뒤에
+  const perkOrder = CONFIG.base.perks.filter(function (p) { return p.effect; }).concat(CONFIG.base.perks.filter(function (p) { return !p.effect; }));
+  for (const perk of perkOrder) {
+    const option = document.createElement("option");
+    option.value = perk.id;
+    option.textContent = CONFIG.base.families[perk.family].name + " · " + perk.name;
+    perkEl.appendChild(option);
+  }
+  CONFIG.grades.forEach(function (grade, index) {
+    const option = document.createElement("option");
+    option.value = String(index);
+    option.textContent = grade.name;
+    perkGradeEl.appendChild(option);
+  });
+  perkGiveEl.addEventListener("click", function () {
+    const perk = perkById(perkEl.value);
+    const rarity = Number(perkGradeEl.value);
+    if (!perk || game.phase === "result") return;
+    const owned = game.perks[perk.id];
+    if (owned && perk.when !== "always") {
+      // 하나만 가지는 퍼크: 등급만 바꿉니다(내릴 수도 있습니다. 게임에서는 높은 등급으로만 바뀝니다)
+      owned.each = [rarity];
+      owned.rarity = rarity;
+      owned.total = perk.values[rarity];
+    } else if (owned) {
+      owned.each.push(rarity);
+      owned.picks += 1;
+      owned.total += perk.values[rarity];
+      owned.rarity = Math.max(owned.rarity, rarity);
+    } else {
+      game.perks[perk.id] = { rarity: rarity, total: perk.values[rarity], picks: 1, each: [rarity] };
+    }
+    showToast("개발자 모드: " + perk.name + " [" + CONFIG.grades[rarity].name + "]");
+    refreshShop();
+    perkGiveEl.blur();
+  });
+  // 플레이어 편 색: 후보를 차례로
+  allyEl.addEventListener("click", function () {
+    const ids = Object.keys(CONFIG.colors.allyVariants);
+    CONFIG.colors.allyVariant = ids[(ids.indexOf(CONFIG.colors.allyVariant) + 1) % ids.length];
+    showToast("개발자 모드: 플레이어 편 색 " + CONFIG.colors.allyVariants[CONFIG.colors.allyVariant].name);
+    allyEl.blur();
     sync();
   });
 
