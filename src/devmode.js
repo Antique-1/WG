@@ -4,10 +4,12 @@ import { skipTower, jumpToFloor } from "./run.js";
 import { refreshShop } from "./shop.js";
 import { refreshRelicStand } from "./lobby.js";
 import { setHitView, hitViewOn } from "./hitview.js";
+import { setPerfView, perfViewOn } from "./perf.js";
+import { setEnvNeon, envNeonOn, setBossLook, bossLookName } from "./neon.js";
 import { addXp } from "./progress.js";
 import { availableRelics, takeRelic, perkById, startRelics, setStartRelic, relicById } from "./perk.js";
 import { showToast } from "./toast.js";
-import { player } from "./player.js";
+import { player, setPlayerModel, playerModelOn } from "./player.js";
 import { spawnMob, spawnElite } from "./enemy.js";
 import { pickCells, warnCells, releaseOwner } from "./erosion.js";
 import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
@@ -31,6 +33,11 @@ import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
 //                  소환 계열의 다른 퍼크(맹공, 연계, 대신 맞기, 표식)는 위의 "퍼크 주기"로 줍니다(소환 퍼크가 목록의 맨 앞)
 //   플레이어 편 색 후보 색(CONFIG.colors.allyVariants)을 차례로 바꿉니다. 그 뒤에 나오는 마법 칼날, 번개, 균열, 궤적부터 새 색입니다
 //                  (돈과 리롤권 칸은 2026-11-27에 재화·돈·리롤권과 같이 없앴습니다)
+//   성능 표시      초당 프레임, 한 프레임의 그리기 호출 수, 삼각형 수를 오른쪽 위에 적습니다(2026-11-29. G-1단계. perf.js)
+//   시험 모델      캐릭터 자리에 시험용 막대 인형(뼈대 있는 모델, 동작 idle·attack, 팔레트 텍스처, 손 뼈에 붙인 검)을 넣거나 도형으로 되돌립니다.
+//                  모델을 받아 게임에 넣는 길(models.js, actor.js)이 동작하는지 보는 확인용입니다. 켜면 그 모델의 숫자(삼각형, 뼈, 재질, 동작의 길이)가 알림과 콘솔에 나옵니다
+//   환경 네온      탑의 하늘색 구간(1 ~ 5층)의 방에 늘 켜진 네온관(벽 윗선, 문틀, 외곽 띠의 홈)을 켜고 끕니다(neon.js. 시험)
+//   보스 방 후보   보스 방의 여러 색 조합을 지금 모습 → A → B → C로 차례로 바꿉니다(neon.js. 그레이박스)
 //   몹 소환        탑 안에서 고른 종류의 몹 한 마리를 놓습니다(2026-11-27. C-1단계. enemy.js의 spawnMob. 플레이어에게서 떨어진 빈 곳에)
 //   엘리트 소환    고른 종류를 키우고 고른 특성(신속, 침식 흔적)을 붙인 엘리트 한 마리(enemy.js의 spawnElite)
 //   칸 침식 켜기   켜 두는 동안 CONFIG.erosion.devEvery초마다 캐릭터 둘레의 칸을 침식시킵니다(침식술사의 반경·칸 수·남는 시간과 같음).
@@ -63,6 +70,10 @@ const perkGiveEl = document.getElementById("devPerkGive");
 const allyEl = document.getElementById("devAlly");
 const petsEl = document.getElementById("devPets");
 const hitViewEl = document.getElementById("devHitView");
+const perfEl = document.getElementById("devPerf");
+const modelEl = document.getElementById("devModel");
+const neonEl = document.getElementById("devNeon");
+const bossLookEl = document.getElementById("devBossLook");
 const mobKindEl = document.getElementById("devMobKind");
 const mobEl = document.getElementById("devMob");
 const eliteEl = document.getElementById("devElite");
@@ -115,6 +126,10 @@ function sync() {
   allyEl.textContent = "플레이어 편 색: " + CONFIG.colors.allyVariants[CONFIG.colors.allyVariant].name + " (눌러서 다음)";
   petsEl.textContent = "펫 수 바꾸기 (지금 " + devPetCount() + "마리)";
   hitViewEl.textContent = "판정 보기: " + (hitViewOn() ? "켜짐" : "꺼짐");
+  perfEl.textContent = "성능 표시: " + (perfViewOn() ? "켜짐" : "꺼짐");
+  modelEl.textContent = "시험 모델(막대 인형): " + (playerModelOn() ? "켜짐" : "꺼짐");
+  neonEl.textContent = "환경 네온(하늘색 구간): " + (envNeonOn() ? "켜짐" : "꺼짐");
+  bossLookEl.textContent = "보스 방 후보: " + bossLookName() + " (눌러서 다음)";
   mobEl.disabled = !inTower;
   eliteEl.disabled = !inTower;
   erosionEl.textContent = erosionOn ? "칸 침식 끄기" : "칸 침식 켜기";
@@ -332,6 +347,32 @@ export function initDevMode() {
       releaseOwner(DEV_OWNER);
     }
     erosionEl.blur();
+    sync();
+  });
+
+  // G-1단계의 확인용 넷: 성능 표시, 시험 모델, 환경 네온, 보스 방 후보
+  perfEl.addEventListener("click", function () {
+    setPerfView(!perfViewOn());
+    perfEl.blur();
+    sync();
+  });
+  modelEl.addEventListener("click", function () {
+    const result = setPlayerModel(!playerModelOn());
+    showToast("개발자 모드: 시험 모델 " + (playerModelOn() ? "켜짐" : result.ok ? "꺼짐" : "못 켬 · " + result.message));
+    if (playerModelOn()) console.info("시험 모델: " + result.message);
+    modelEl.blur();
+    sync();
+  });
+  neonEl.addEventListener("click", function () {
+    setEnvNeon(!envNeonOn());
+    showToast("개발자 모드: 환경 네온 " + (envNeonOn() ? "켜짐(탑의 하늘색 구간 1 ~ 5층에서 보입니다)" : "꺼짐"));
+    neonEl.blur();
+    sync();
+  });
+  bossLookEl.addEventListener("click", function () {
+    setBossLook();
+    showToast("개발자 모드: 보스 방 후보 · " + bossLookName());
+    bossLookEl.blur();
     sync();
   });
 

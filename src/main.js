@@ -36,6 +36,8 @@ import { updateLobby, interactLobby } from "./lobby.js";
 import { newRun, updateRun, updateTransition } from "./run.js";
 import { initDevMode } from "./devmode.js";
 import { updateHitView } from "./hitview.js";
+import { updateNeon } from "./neon.js";
+import { perfFrameStart, perfFrameEnd } from "./perf.js";
 import { updateIgnite } from "./ui/ignite.js";
 
 // ─────────────────────────────────────────────
@@ -47,7 +49,9 @@ import { updateIgnite } from "./ui/ignite.js";
 //   utils.js    작은 도구 함수
 //   scene.js    렌더러·카메라·조명
 //   postfx.js   후처리 (블룸, 비네트). 한 프레임을 화면에 그리는 renderFrame
-//   models.js   3D 모델(.glb) 불러오기
+//   models.js   3D 모델(.glb) 불러오기 (뼈대, 여러 동작, 공용 팔레트 그림, 예산 세기)
+//   rim.js      림 라이트 (모델의 가장자리에 바이옴 조명색의 빛)
+//   actor.js    뼈대 있는 모델의 동작을 게임 상태에 잇는 틀 (동작 이름 규칙, 섞기, 외곽선과 림 라이트 붙이기)
 //   lighting.js 바이옴 광원 (화로, 빛 번짐, 포인트 라이트, 환경광 색조)
 //   state.js    게임 상태 데이터 (game, room, enemies)
 //   toast.js    알림 문구 띄우기
@@ -86,6 +90,8 @@ import { updateIgnite } from "./ui/ignite.js";
 //   character.js 캐릭터 교체 창
 //   lobby.js    로비 맵 (걸어 다니는 공간. 시작 로비: 캐릭터 교체, 안내판 / 정비소: 상인, 허수아비. 위쪽의 대문으로 드나듭니다)
 //   run.js      한 판의 흐름 (시작 로비 → 탑 1 ~ 20층 → 정비소 → 보스 → 결과)
+//   neon.js     환경 네온의 시험과 보스 방의 여러 색 조합 (개발자 모드에서만 켭니다)
+//   perf.js     성능 표시 (fps, 그리기 호출 수, 삼각형 수. 개발자 모드)
 // ─────────────────────────────────────────────
 
 // 게임이 흘러가는 중인지(싸우는 동안). 로비·정비소·결과 화면, 그리고 창(퍼크 3택, 침식 제단)이 열려 있는 동안에는 멈춰 있습니다.
@@ -208,6 +214,7 @@ function frame() {
   updateAllyFx(rawDt);   // 플레이어 편 마법의 사라지는 빛(번개의 줄, 터진 균열, 궤적)
   updateDebugView();   // 디버그용 물체는 방이 바뀌면 치웁니다
   updateHitView(rawDt);   // 개발자 모드의 "판정 보기": 몸 반지름과 공격 범위를 선으로(꺼져 있으면 아무것도 하지 않습니다)
+  updateNeon();           // 개발자 모드의 환경 네온과 보스 방 후보: 방이나 설정이 바뀌었을 때만 다시 놓습니다(꺼져 있으면 아무것도 없습니다)
   updatePlayerGlow();   // 캐릭터 둘레의 은은한 빛을 캐릭터 자리로 옮깁니다
   updateLights(rawDt, player.position);   // 화로의 불빛 흔들림. 진짜 광원 2개는 플레이어와 가까운 화로에 붙입니다
   game.shake = Math.max(0, game.shake - rawDt * 2.5);
@@ -223,7 +230,9 @@ function frame() {
   updateRelicBar(rawDt);                   // 오른쪽 아래의 유물 줄: 가진 유물의 아이콘, 얻었을 때 날아와 점등
   updateHints(rawDt, player.position);     // 왼쪽 아래: 탑 1층에서만 조작 안내(퍼크 목록 위에 쌓입니다)
   updatePerkList(rawDt, player.position);  // 왼쪽 아래: 퍼크 목록(로비, 탑, 보스전 어디서나)
+  perfFrameStart();   // 이 프레임의 그리기 호출 수와 삼각형 수를 0부터 셉니다(perf.js)
   renderFrame();   // 장면을 그리고 블룸·비네트를 입혀 화면에 내보냅니다(postfx.js)
+  perfFrameEnd();
 }
 
 newRun();   // 시작 로비에서 시작합니다. 위쪽의 대문으로 나가면 탑 1층입니다

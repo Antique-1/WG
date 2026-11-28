@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { scene, camera } from "./scene.js";
 import { addOutline } from "./outline.js";
+import { createActor } from "./actor.js";
 import { game } from "./state.js";
 import { collide } from "./room.js";
 import { mouse, readMoveInput } from "./input.js";
@@ -42,6 +43,59 @@ nose.position.set(0, 1.15, 0.55);
 addOutline(nose, "box");
 player.add(nose);
 
+// ── 모델(2026-11-29. G-1단계): 캐릭터 자리에 뼈대 있는 모델을 넣고 게임 상태에 맞는 동작을 틉니다 ──
+// 지금은 개발자 모드의 "시험 모델"(막대 인형)만 이 길을 씁니다. 기본은 위의 도형(캡슐과 코)입니다.
+// 상태와 동작: 서 있음 = idle / 걷는 중 = run(빠르기는 anim.runRate × 지금 이동 속도 ÷ 걷기 속도) / 구르는 중 = roll /
+//             휘두른 순간 = attack(한 번. 만든 빠르기 그대로) / 맞아서 시간을 잃은 순간 = hit(한 번)
+// 판정과 타이밍은 그대로입니다: 모델은 게임의 상태를 보고 동작을 틀 뿐이고, 게임이 동작을 기다리지 않습니다
+let actor = null;          // 캐릭터 자리에 넣은 모델(actor.js). 없으면 도형
+let hitSeqSeen = 0;        // 맞음 동작을 튼 마지막 피격 번호(game.hitLossSeq)
+let movedThisFrame = false;
+
+// 모델을 켜거나 끕니다. { ok, message }를 돌려줍니다(못 켰으면 ok가 false이고 도형 그대로입니다. 이유는 콘솔에도 나옵니다)
+export function setPlayerModel(on) {
+  if (actor) {
+    actor.dispose();
+    actor = null;
+  }
+  playerBody.visible = true;
+  nose.visible = true;
+  if (!on) return { ok: true, message: "도형으로 돌아왔습니다" };
+  actor = createActor(CONFIG.anim.testModel);
+  if (!actor) return { ok: false, message: "모델을 쓸 수 없어 도형으로 둡니다(이유는 콘솔)" };
+  player.add(actor.root);
+  playerBody.visible = false;
+  nose.visible = false;
+  hitSeqSeen = game.hitLossSeq;
+  actor.play("idle");
+  return { ok: true, message: playerModelReport() };
+}
+
+export function playerModelOn() {
+  return actor !== null;
+}
+
+// 켜져 있는 모델의 숫자를 한 줄로(개발자 모드가 알림과 콘솔에 띄웁니다): 삼각형, 뼈, 재질, 동작의 길이, 공격 동작의 길이가 공격 간격과 맞는지
+export function playerModelReport() {
+  if (!actor) return "";
+  const info = actor.info;
+  const interval = CONFIG.characters[game.character].attackCooldown;
+  const length = actor.duration("attack");
+  const gap = Math.abs(length - interval);
+  const fit = gap <= CONFIG.anim.lengthTolerance ? "맞음" : "다름(" + (length > interval ? "+" : "-") + gap.toFixed(3) + "초. Blender에서 맞춥니다)";
+  const text = "삼각형 " + info.triangles + " · 뼈 " + info.bones + " · 재질 " + info.materials + " · 텍스처 " + info.textures +
+    " · 동작 " + info.clips.map(function (c) { return c.name + " " + c.seconds.toFixed(2) + "초"; }).join(", ") +
+    " · 공격 동작 " + length.toFixed(3) + "초 / 공격 간격 " + interval + "초: " + fit +
+    (actor.missing.length > 0 ? " · 없는 동작 " + actor.missing.join(", ") + "(idle로 대신)" : "") +
+    (info.over.length > 0 ? " · 예산 넘음: " + info.over.join(", ") : " · 예산 안");
+  return text;
+}
+
+// 도구용: 지금 틀고 있는 동작의 이름(모델이 꺼져 있으면 null)
+export function playerModelClip() {
+  return actor ? actor.playing() : null;
+}
+
 // 공격 궤적 (부채꼴). 공격하면 잠깐 나타났다가 사라집니다.
 // 공격 거리와 각도는 기지 선택지에 따라 달라지므로, 도형은 공격할 때 그때의 크기로 만듭니다(showSwing)
 const SWING_TIME = 0.14;
@@ -65,6 +119,7 @@ export function showSwing(range, arc) {
     swingArc = arc;
   }
   game.swing = SWING_TIME;
+  if (actor) actor.playOnce("attack");   // 휘두른 순간에 공격 동작을 처음부터(판정은 이미 났습니다: 검사의 공격은 누르는 즉시 판정)
 }
 
 // 조준 계산용 (매 프레임 새로 만들지 않도록 한 번만 만들어 재사용)
@@ -109,6 +164,7 @@ export function updatePlayer(dt) {
     const speed = getMoveSpeed();
     player.position.x += move.x * speed * dt;
     player.position.z += move.z * speed * dt;
+    movedThisFrame = move.x !== 0 || move.z !== 0;
   }
   collide(player.position, cfg.radius);
 
@@ -148,7 +204,8 @@ export function updatePlayer(dt) {
   }
 
   // 무적 시간 동안 깜빡임
-  playerBody.visible = game.invuln <= 0 || Math.floor(game.invuln * 20) % 2 === 0;
+  const blink = game.invuln <= 0 || Math.floor(game.invuln * 20) % 2 === 0;
+  playerBody.visible = blink && !actor;
   // 침식 제단의 무적 버프: 몸이 은은하게 빛나며 느리게 맥동합니다(맞은 직후의 빠른 깜빡임과 구분됩니다).
   // 끝나기 2초 전부터는 빠르게 깜빡여 곧 끝난다는 것을 알립니다
   if (game.buffs.invuln > 0) {
@@ -162,6 +219,20 @@ export function updatePlayer(dt) {
   // 구르는 동안 몸을 낮게 눌러서 표시 (임시 도형용 연출, 나중에 애니메이션으로 교체)
   playerBody.scale.y = rolling ? 0.6 : 1;
   playerBody.position.y = rolling ? 0.57 : 0.95;
+
+  // 모델이 켜져 있으면 지금 상태에 맞는 동작을 틉니다
+  if (actor) {
+    actor.setVisible(blink);
+    if (game.hitLossSeq > hitSeqSeen) actor.playOnce("hit");   // 맞아서 시간을 잃은 순간
+    hitSeqSeen = game.hitLossSeq;
+    if (rolling) actor.play("roll");
+    else if (movedThisFrame) actor.play("run", CONFIG.anim.runRate * getMoveSpeed() / cfg.speed);
+    else actor.play("idle");
+    // 구르기 동작이 없는 모델(시험 인형)은 도형처럼 몸을 낮춰서 구르는 중임을 알립니다
+    const base = CONFIG.models[actor.name].scale;
+    actor.root.scale.set(base, base * (rolling && !actor.has("roll") ? 0.6 : 1), base);
+    actor.update(dt);
+  }
 }
 
 // 지금 공격을 시작해도 되는지. 구르는 중에는 공격할 수 없습니다

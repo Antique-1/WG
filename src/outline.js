@@ -61,3 +61,85 @@ export function addOutline(mesh, shape, look) {
   mesh.add(outline);
   return outline;
 }
+
+// ── 모델용 외곽선(2026-11-29. G-1단계. 지금은 개발자 모드의 시험 모델에만 씁니다) ──
+// 위의 addOutline은 임시 도형(캡슐, 상자)용이라 모델에는 두 가지가 맞지 않습니다:
+//   1) 뼈대 있는 메시: 껍데기가 보통 메시라서 뼈를 따라 움직이지 않고 처음 자세에 그대로 서 있습니다.
+//      → 껍데기도 같은 뼈대에 묶습니다(SkinnedMesh + 같은 skeleton). 부풀리는 것은 뼈가 움직이기 전의 자리에서 하므로 그대로 따라갑니다
+//   2) 각진 로우폴리: 면마다 법선이 따로라서(모서리의 꼭짓점이 면의 수만큼 겹쳐 있습니다) 법선 방향으로 밀면 모서리에서 껍데기가 벌어집니다.
+//      → 같은 자리의 꼭짓점들의 법선을 평균한 "외곽선용 법선"(outlineNormal)을 한 번 계산해 두고 그 방향으로 밉니다
+// 깊이를 뒤로 미는 방식과 색·굵기는 위와 같습니다(CONFIG.outline)
+
+// 같은 자리(소수 넷째 자리까지)의 꼭짓점끼리 법선을 평균해 outlineNormal로 붙입니다. 도형은 복사본들이 같이 쓰므로 한 번만 계산합니다
+export function ensureOutlineNormals(geometry) {
+  if (geometry.attributes.outlineNormal) return;
+  if (!geometry.attributes.normal) geometry.computeVertexNormals();
+  const position = geometry.attributes.position;
+  const normal = geometry.attributes.normal;
+  const sums = new Map();
+  const keyOf = function (i) {
+    return Math.round(position.getX(i) * 10000) + "," + Math.round(position.getY(i) * 10000) + "," + Math.round(position.getZ(i) * 10000);
+  };
+  for (let i = 0; i < position.count; i++) {
+    const key = keyOf(i);
+    let sum = sums.get(key);
+    if (!sum) { sum = new THREE.Vector3(); sums.set(key, sum); }
+    sum.x += normal.getX(i); sum.y += normal.getY(i); sum.z += normal.getZ(i);
+  }
+  const out = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    const sum = sums.get(keyOf(i));
+    const length = Math.hypot(sum.x, sum.y, sum.z) || 1;
+    out[i * 3] = sum.x / length; out[i * 3 + 1] = sum.y / length; out[i * 3 + 2] = sum.z / length;
+  }
+  geometry.setAttribute("outlineNormal", new THREE.BufferAttribute(out, 3));
+}
+
+// 모델의 메시 하나에 외곽선을 붙입니다. 뼈대에 묶인 메시면 껍데기도 같은 뼈대에 묶습니다.
+//   scale  모델을 키운 배율(CONFIG.models의 scale). 굵기가 화면에서 임시 도형의 외곽선과 같아지게 그만큼 나눕니다
+//   look   색과 굵기를 따로 정할 때 { color, width }
+export function addModelOutline(mesh, scale, look) {
+  const cfg = look || CONFIG.outline;
+  if (cfg.width <= 0) return null;
+  ensureOutlineNormals(mesh.geometry);
+  const material = new THREE.MeshBasicMaterial({
+    color: cfg.color, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 0,
+  });
+  material.onBeforeCompile = function (shader) {
+    shader.uniforms.outlineWidth = { value: cfg.width / (scale || 1) };
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float outlineWidth;\nattribute vec3 outlineNormal;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed += outlineNormal * outlineWidth;");
+  };
+  material.customProgramCacheKey = function () { return "outline-model"; };
+  let outline;
+  if (mesh.isSkinnedMesh) {
+    outline = new THREE.SkinnedMesh(mesh.geometry, material);
+    outline.bind(mesh.skeleton, mesh.bindMatrix);
+  } else {
+    outline = new THREE.Mesh(mesh.geometry, material);
+  }
+  outline.onBeforeRender = function (renderer, scene, cam) {
+    const push = PUSH_BACK + cfg.width;
+    let share;
+    if (cam.isOrthographicCamera) {
+      share = push / (cam.far - cam.near);
+    } else {
+      const z = Math.max(cam.near, cam.position.distanceTo(outline.getWorldPosition(worldPosition)));
+      share = push * cam.near * cam.far / ((cam.far - cam.near) * z * z);
+    }
+    material.polygonOffsetUnits = share * 16777216;
+  };
+  // 뼈대에 묶인 껍데기는 메시의 자식이 아니라 형제로 둡니다(뼈가 메시를 움직이므로 메시 밑에 두면 두 번 움직입니다). 그 밖에는 자식으로
+  if (mesh.isSkinnedMesh && mesh.parent) {
+    outline.position.copy(mesh.position);
+    outline.quaternion.copy(mesh.quaternion);
+    outline.scale.copy(mesh.scale);
+    mesh.parent.add(outline);
+  } else {
+    mesh.add(outline);
+  }
+  outline.userData.isOutline = true;
+  return outline;
+}

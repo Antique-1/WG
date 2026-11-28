@@ -147,6 +147,11 @@
       position: absolute; right: var(--safe); top: var(--safe); display: none;
       font-size: 1.3vh; color: var(--dim, #8a93b0); opacity: 0.85; white-space: pre;
     }
+    /* 성능 표시(개발자 모드. perf.js. 2026-11-29): 초당 프레임, 그리기 호출 수, 삼각형 수. 오른쪽 위의 디버그 표시 아래, 개발자 모드 버튼의 왼쪽 */
+    #perfInfo {
+      position: absolute; right: calc(var(--safe) + 32vh); top: var(--safe); display: none;
+      font-size: 1.3vh; line-height: 1.5; color: #e9edf2; white-space: pre; text-align: right; text-shadow: var(--outline);
+    }
     /* 데미지 숫자: 맞은 자리 위에 떠오르는 피해 숫자(damagetext.js가 만들어 넣습니다). 밝은 바닥에서도 읽히게 어두운 테두리 */
     #damageText { position: absolute; inset: 0; overflow: hidden; }
     .damageNumber {
@@ -473,6 +478,7 @@
     <div id="damageText"></div>
     <div id="edgeArrows"></div>
     <div id="debugInfo"></div>
+    <div id="perfInfo"></div>
     <div id="toast"></div>
     <div id="bossBar">
       <div id="bossName">보스</div>
@@ -543,6 +549,10 @@
       <button id="devAlly">플레이어 편 색</button>
       <button id="devPets">펫 수 바꾸기</button>
       <button id="devHitView">판정 보기</button>
+      <button id="devPerf">성능 표시</button>
+      <button id="devModel">시험 모델</button>
+      <button id="devNeon">환경 네온</button>
+      <button id="devBossLook">보스 방 후보</button>
       <label>층 이동 <input id="devFloor" type="number" min="1" step="1"></label>
       <button id="devJump">그 층으로 이동</button>
       <button id="devSkip">탑 건너뛰기</button>
@@ -555,7 +565,7 @@
       <button id="devBossForce">패턴 실행</button>
       <button id="devBossHalf">보스 체력 50%로</button>
       <button id="devBossErosion">침식 즉시 최대</button>
-      <p>남은 시간은 숫자를 적으면 바로 바뀝니다. 상인 창이 열려 있어도 됩니다.<br>경험치는 탑 안에서만 더합니다. 오른 레벨의 3택은 그 방을 끝낼 때 뜹니다.<br>유물 주기는 가지지 않은 유물을 차례로 하나씩 줍니다.<br>층 이동은 탑 안에서만(그 층의 일반 전투 방으로).<br>몹·엘리트 소환은 탑 안에서만. 엘리트는 위의 몹 종류를 키우고 고른 특성을 붙입니다.<br>칸 침식 켜기: 4초마다 캐릭터 둘레의 칸이 침식됩니다(침식술사와 같은 값).<br>용의 칸(패턴 실행, 체력 50%, 침식 즉시 최대)은 보스전에서만.<br>끄기: config.js의 devMode</p>
+      <p>남은 시간은 숫자를 적으면 바로 바뀝니다. 상인 창이 열려 있어도 됩니다.<br>경험치는 탑 안에서만 더합니다. 오른 레벨의 3택은 그 방을 끝낼 때 뜹니다.<br>유물 주기는 가지지 않은 유물을 차례로 하나씩 줍니다.<br>층 이동은 탑 안에서만(그 층의 일반 전투 방으로).<br>몹·엘리트 소환은 탑 안에서만. 엘리트는 위의 몹 종류를 키우고 고른 특성을 붙입니다.<br>칸 침식 켜기: 4초마다 캐릭터 둘레의 칸이 침식됩니다(침식술사와 같은 값).<br>용의 칸(패턴 실행, 체력 50%, 침식 즉시 최대)은 보스전에서만.<br>성능 표시: fps, 그리기 호출, 삼각형. 시험 모델: 캐릭터 자리에 막대 인형(뼈대·동작·팔레트의 길 확인용).<br>환경 네온은 탑의 하늘색 구간(1 ~ 5층)에서만 보입니다. 보스 방 후보는 보스 방에서 보입니다.<br>끄기: config.js의 devMode</p>
     </div>
   </div>
   <script type="module" src="/src/main.js"></script>

@@ -1545,7 +1545,66 @@ export const CONFIG = {
     goldChest: { file: "GoldChest.glb", scale: 1.8, rotationY: 0, envIntensity: 0.4 },
     // 바닥 타일 모델은 여기에 등록한 뒤, 아래 env.floor.tiles의 model에 그 이름을 적습니다. 예: floorBase: { file: "FloorTile_Base.glb", scale: 1, rotationY: 0, envIntensity: 0 }
     // (타일은 조명을 받지 않는 재질로 바꿔 그리므로 envIntensity는 쓰이지 않습니다. 0으로 둡니다)
+    // 시험용 막대 인형(2026-11-29. G-1단계): 모델 파이프라인(뼈대, 여러 동작, 팔레트, 손 뼈에 붙인 무기)이 동작하는지 보는 확인용입니다. 진짜 검사가 아닙니다.
+    //   개발자 모드의 "시험 모델"로 켜고 끕니다(기본은 지금의 도형). 파일은 npm run testrig(Blender)로 만듭니다.
+    //   아래 넷은 뼈대 있는 캐릭터 모델에 적는 값입니다(황금 상자 같은 소품에는 적지 않습니다)
+    //     palette  true면 모델에 든 그림을 버리고 공용 팔레트 그림(CONFIG.palette)을 입힙니다(모든 모델이 그림 한 장을 같이 씁니다)
+    //     role     역할("player" / "mob" / "boss" / "prop"). 예산(modelBudget)과 동작 이름 규칙(anim.clips)을 이것으로 고릅니다
+    //     clips    이 모델에 있어야 하는 동작의 이름. 적지 않으면 역할의 규칙(anim.clips) 전부. 하나라도 없으면 모델을 쓰지 않고 도형으로 돌아갑니다.
+    //              시험 인형은 서기와 공격 둘만 가진 채로 길을 확인하려는 것이라 둘만 적었습니다(없는 동작의 상태에서는 서기를 틉니다)
+    testRig: { file: "test_rig.glb", scale: 1, rotationY: 0, envIntensity: 0, palette: true, role: "player", clips: ["idle", "attack"] },
   },
+
+  // 팔레트 텍스처(디렉터, 2026-11-29. G-1단계): 모든 모델이 같이 쓰는 색 그림 한 장. AI가 만든 텍스처는 쓰지 않습니다.
+  //   그림은 npm run palette(tools/make-palette.mjs)가 이 파일의 색으로 만듭니다(public/textures/). 칸의 배치표는 docs/style/palette_layout.md.
+  //   한 칸이 한 색이라 게임은 "가장 가까운 픽셀" 방식으로 읽습니다(칸의 경계에서 이웃 칸의 색이 섞이지 않게)
+  palette: { file: "palette.png" },
+
+  // 모델 예산(디렉터, 2026-11-29. G-1단계. 임시값): 모델 하나를 받을 때 넘으면 안 되는 수. 기준은 "내장 그래픽 노트북에서 60fps"입니다.
+  //   잰 값과 근거는 docs/ART_DIRECTION.md의 "G. 아트 기준"과 docs/DEVLOG.md의 G-1 항목. 확인: npm run inspect -- <파일.glb> <역할>
+  //   triangles  역할마다의 삼각형 수(엘리트는 몹 모델을 그대로 키웁니다) / bones 뼈 수 / materials 모델마다의 재질 수(팔레트 하나)
+  //   textures   모델마다의 그림 수(팔레트 한 장) / drawCalls 화면 전체의 그리기 호출 수의 목표(개발자 모드의 "성능 표시"로 봅니다)
+  modelBudget: {
+    triangles: { player: 4000, mob: 2000, boss: 12000, prop: 500 },
+    bones: 40,
+    materials: 1,
+    textures: 1,
+    drawCalls: 150,
+  },
+
+  // 동작(애니메이션)과 게임 상태를 잇는 값(디렉터, 2026-11-29. G-1단계). 잇는 틀은 actor.js, 캐릭터 쪽은 player.js
+  //   clips  역할마다 모델에 있어야 하는 동작의 이름(모델 파일의 동작 이름과 글자까지 같아야 합니다. 소문자).
+  //          하나라도 없거나 이름이 다르면 그 모델을 쓰지 않고 지금의 도형으로 돌아가며 콘솔에 무엇이 없는지 적습니다.
+  //            player  idle 서기 / run 달리기 / attack 공격 / roll 구르기 / hit 맞음
+  //            mob     windup 예고 / attack 공격 / hit 맞음 / die 쓰러짐  (걷기 run과 서기 idle은 있으면 쓰고 없으면 예고의 첫 자세로 섭니다: 정할 것)
+  //            boss    용은 패턴의 이름 그대로(boss.patterns): claw 할퀴기 / breath 브레스 / charge 돌진 / tail 꼬리 휩쓸기 / backstep 백스텝 / roar 포효, 그리고 idle, hit, die
+  //   blend  이어지는 동작 사이를 섞는 시간(초). 0이면 뚝 바뀝니다
+  //   runRate  걷기 속도(player.speed = 8)로 걸을 때 달리기 동작을 트는 빠르기(1 = 만든 그대로). 발이 미끄러져 보이면 이 값 하나로 맞춥니다:
+  //            발이 바닥보다 느리면(미끄러지듯 밀려 가면) 올리고, 제자리에서 헛돌면 내립니다. 침식 제단의 이동 속도 버프를 받으면 그만큼 더 빨리 틉니다
+  //   lengthTolerance  공격 동작의 길이가 공격 간격과 이만큼(초)까지 달라도 "맞음"으로 봅니다(30fps의 반 프레임).
+  //            넘으면 콘솔과 개발자 모드에 차이를 알리기만 합니다: **게임이 재생 속도를 바꿔 맞추지 않습니다**(맞춤은 Blender에서. 판정·타이밍은 F에서 고정)
+  //   testModel  개발자 모드의 "시험 모델"이 캐릭터 자리에 넣는 모델(models의 이름)
+  anim: {
+    clips: {
+      player: ["idle", "run", "attack", "roll", "hit"],
+      mob: ["windup", "attack", "hit", "die"],
+      boss: ["idle", "claw", "breath", "charge", "tail", "backstep", "roar", "hit", "die"],
+    },
+    blend: 0.08,
+    runRate: 1,
+    lengthTolerance: 1 / 60,
+    testModel: "testRig",
+  },
+
+  // 림 라이트(디렉터, 2026-11-29. G-1단계): 캐릭터와 몹의 모델을 배경에서 떼어 내는 가장자리의 빛. 색은 지금 바이옴의 조명색입니다(캐릭터와 몹에 네온은 쓰지 않습니다).
+  //   **지금은 모델(시험 인형)에만 걸립니다. 임시 도형(캡슐, 상자)에는 걸지 않았습니다**(지금 화면을 바꾸지 않으려고. rim.js).
+  //   strength  가장 밝은 가장자리에서 더해지는 빛의 세기(0이면 끔) / power 가장자리로 몰리는 정도(클수록 가는 테)
+  //   topBias   화면의 위쪽을 향한 면에 몰아 주는 정도(0 = 둘레 전체에 고르게, 1 = 위쪽을 향한 가장자리에만). 뒤쪽 위에서 비추는 빛처럼 보이게 합니다
+  rim: { strength: 0.9, power: 2.2, topBias: 0.6 },
+
+  // 성능 표시(개발자 모드. 2026-11-29. G-1단계): 초당 프레임, 그리기 호출 수, 삼각형 수를 화면 오른쪽 위에 적습니다(perf.js)
+  //   every  숫자를 고쳐 적는 간격(초). 그 사이의 프레임을 평균합니다
+  perf: { every: 0.5 },
 
   // 방 크기(가로 W, 세로 H)와 기둥 개수. 방이 화면보다 커서 카메라가 플레이어를 따라갑니다
   // 방 크기는 바닥 타일 한 칸(env.tileSize)의 배수로 맞춰집니다(타일이 잘리지 않게). 보스 방(boss.roomW, roomH)도 같습니다
@@ -2043,6 +2102,41 @@ export const CONFIG = {
         width: 0.05,           // 줄눈의 굵기(칸). 0이면 덧그리지 않습니다(타일 그림에 들어 있는 줄눈만 보입니다)
         shade: 0.7,            // 줄눈의 색 = 바닥의 가장 어두운 색(shadowColor) × 이 값. 어두운 타일보다도 어두워야 틈으로 보입니다
       },
+    },
+
+    // 환경 네온의 시험(디렉터, 2026-11-29. G-1단계. 값은 전부 임시값이고 개발자 모드에서만 켭니다. 기본은 끔). neon.js
+    //   규칙: "늘 켜진 빛은 차분하게, 순간만 강하게". 환경의 네온은 늘 켜진 가는 선이고 색은 그 바이옴의 조명색 하나뿐입니다(신호색 금지).
+    //   밝기의 차례: 1 적의 예고·타격 > 2 보상·점등 > 3 환경 네온 > 4 바닥. 잰 값은 docs/DEVLOG.md의 G-1 항목(node tools/capture-neon.mjs)
+    //   biomes      네온을 넣는 바이옴(지금은 하늘색 하나. 다른 바이옴에는 아직 넣지 않습니다)
+    //   width       네온관의 굵기(칸) / brightness 관의 밝기 = 채도를 올린 조명색 × 이 값
+    //   saturation  조명색의 채도를 올리는 정도(불꽃의 flameSaturation과 같은 계산) / bloom 관에 빛 번짐을 걸지
+    //   parts       넣는 곳: wallTop 벽 윗선(뒤쪽·좌우 벽의 윗면 안쪽 모서리와 앞쪽 턱) / doorFrame 문틀의 바깥 모서리 / band 외곽 띠의 바깥쪽 홈(가는 선의 자리)
+    neon: {
+      biomes: ["blue"],
+      width: 0.07,
+      brightness: 0.55,
+      saturation: 0.6,
+      bloom: true,
+      parts: { wallTop: true, doorFrame: true, band: true },
+    },
+
+    // 보스 방의 여러 색 조합(디렉터, 2026-11-29. G-1단계. 그레이박스: 지금 도형 그대로 네온과 바닥에 번지는 빛만 더합니다. 기본은 0 = 지금 모습).
+    //   보스 방은 상징적인 방이라 "절제된 색"의 예외입니다(디렉터, 2026-11-24): 탑에서 지나온 바이옴의 색을 모읍니다. 바탕의 조명은 자홍 그대로입니다.
+    //   개발자 모드의 "보스 방 후보"로 바꿔 봅니다. 규칙의 글은 docs/ART_DIRECTION.md의 "G. 아트 기준"
+    //   look     지금 보이는 후보의 번호(0 = 지금 모습)
+    //   list     후보들. kind: "path" 오른 길(방의 네 구역이 오른 차례의 색) / "strata" 지층(벽에 네 줄. 아래가 1구간) / "altar" 뒤쪽 벽의 네 기둥(나머지는 자홍)
+    //   colors   모으는 색의 차례(오른 길의 차례 = env.biomeOrder)
+    //   brightness 네온관의 밝기(채도를 올린 조명색 × 이 값) / spill 바닥에 번지는 빛의 세기(0이면 없음)와 깊이(칸)
+    bossLooks: {
+      look: 0,
+      list: [
+        { kind: "path", name: "A 오른 길(네 구역)" },
+        { kind: "strata", name: "B 지층(벽의 네 줄)" },
+        { kind: "altar", name: "C 뒤쪽 벽의 네 기둥" },
+      ],
+      brightness: 0.55,
+      spill: 0.16,
+      spillDepth: 4,
     },
 
     // 비네트: 화면 가장자리를 어둡게 눌러 시선을 가운데로 모으는 효과

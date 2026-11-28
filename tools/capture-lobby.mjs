@@ -371,6 +371,89 @@ async function main() {
     await page.waitForTimeout(200);
     fs = await fState();
     check("다시 누르면 꺼짐", !fs.on && fs.hitButton === "판정 보기: 꺼짐", fs.hitButton);
+
+    // G-1단계(2026-11-29): 개발자 모드의 성능 표시, 시험 모델(모델 파이프라인), 환경 네온, 보스 방 후보. 전부 기본은 꺼짐이고 켰다가 도로 끕니다
+    console.log("1-4) 성능 표시, 시험 모델, 환경 네온, 보스 방 후보");
+    await page.locator("#devPerf").click();
+    await page.waitForTimeout(900);
+    let g1 = await page.evaluate(function () {
+      const el = document.getElementById("perfInfo");
+      return { shown: getComputedStyle(el).display !== "none", text: el.textContent, button: document.getElementById("devPerf").textContent };
+    });
+    await page.locator("#devPerf").click();
+    await page.waitForTimeout(200);
+    const perfOff = await page.evaluate(function () { return getComputedStyle(document.getElementById("perfInfo")).display; });
+    check("성능 표시: 켜면 fps · 그리기 호출 · 삼각형이 오른쪽 위에 나오고, 다시 누르면 사라짐",
+      g1.shown && /fps/.test(g1.text) && /그리기 호출 \d+/.test(g1.text) && /삼각형 [\d,]+/.test(g1.text) && g1.button === "성능 표시: 켜짐" && perfOff === "none", { g1, perfOff });
+
+    await page.locator("#devModel").click();
+    await page.waitForTimeout(500);
+    g1 = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { game } = await import("/src/state.js");
+      const { player, playerModelOn, playerModelClip, playerModelReport } = await import("/src/player.js");
+      const { modelInfo } = await import("/src/models.js");
+      const { attack } = await import("/src/combat.js");
+      const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      let outlines = 0, bones = 0, skinned = 0, capsule = null;
+      player.traverse(function (o) {
+        if (o.userData.isOutline) outlines += 1;
+        if (o.isBone) bones += 1;
+        if (o.isSkinnedMesh && !o.userData.isOutline) skinned += 1;
+        if (o.isMesh && o.geometry.type === "CapsuleGeometry" && capsule === null) capsule = o.visible;
+      });
+      const out = { on: playerModelOn(), idle: playerModelClip(), outlines: outlines, bones: bones, skinned: skinned, capsuleShown: capsule, info: modelInfo("testRig"),
+        report: playerModelReport(), button: document.getElementById("devModel").textContent, want: CONFIG.models.testRig.clips.join() };
+      attack();   // 시작 로비에서도 휘두를 수 있습니다(맞을 것은 없습니다)
+      out.atSwing = playerModelClip();
+      await wait(700);
+      out.afterSwing = playerModelClip();
+      return out;
+    });
+    await page.locator("#devModel").click();
+    await page.waitForTimeout(300);
+    const modelOff = await page.evaluate(async function () {
+      const { player, playerModelOn } = await import("/src/player.js");
+      let bones = 0, capsule = null;
+      player.traverse(function (o) { if (o.isBone) bones += 1; if (o.isMesh && o.geometry.type === "CapsuleGeometry" && capsule === null) capsule = o.visible; });
+      return { on: playerModelOn(), bones: bones, capsuleShown: capsule, button: document.getElementById("devModel").textContent };
+    });
+    check("시험 모델: 켜면 캐릭터 자리에 뼈대 있는 모델(뼈 15, 재질 1, 텍스처 1, 동작 idle·attack)이 서고 도형은 숨음. 외곽선도 뼈대에 묶임",
+      g1.on && g1.bones === 15 && g1.skinned === 1 && g1.outlines === 2 && g1.capsuleShown === false && g1.info.materials === 1 && g1.info.textures === 1 && g1.info.over.length === 0 &&
+      g1.info.clips.map(function (c) { return c.name; }).sort().join() === "attack,idle" && g1.button === "시험 모델(막대 인형): 켜짐", g1);
+    check("시험 모델: 서 있으면 idle, 휘두른 순간 attack, 끝나면 다시 idle. 공격 동작의 길이는 공격 간격과 반 프레임 안(보고에 '맞음')",
+      g1.idle === "idle" && g1.atSwing === "attack" && g1.afterSwing === "idle" && /공격 간격 0\.38초: 맞음/.test(g1.report), { idle: g1.idle, atSwing: g1.atSwing, afterSwing: g1.afterSwing, report: g1.report });
+    check("시험 모델: 다시 누르면 도형으로 돌아옴(모델과 뼈가 치워짐)", !modelOff.on && modelOff.bones === 0 && modelOff.capsuleShown === true && modelOff.button === "시험 모델(막대 인형): 꺼짐", modelOff);
+
+    // 환경 네온과 보스 방 후보: 버튼은 켜고 끄기만 하고, 실제로 놓이는지는 "지금 방의 바이옴"으로 정해집니다.
+    // 시작 로비에서는 아무것도 놓이지 않아야 하고, 바이옴만 잠깐 바꿔서(다시 그리지는 않고) 어디에 놓이는지를 봅니다
+    await page.locator("#devNeon").click();
+    const lookNames = [await page.evaluate(function () { return document.getElementById("devBossLook").textContent; })];
+    for (let i = 0; i < 4; i++) {
+      await page.locator("#devBossLook").click();
+      lookNames.push(await page.evaluate(function () { return document.getElementById("devBossLook").textContent; }));
+    }
+    g1 = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { updateNeon, neonInfo, envNeonOn, setBossLook, setEnvNeon } = await import("/src/neon.js");
+      const at = function (biome) { CONFIG.env.biome = biome; updateNeon(); return neonInfo().built + ":" + neonInfo().meshes; };
+      const keep = CONFIG.env.biome;
+      const out = { on: envNeonOn(), button: document.getElementById("devNeon").textContent, lobby: at(keep), blue: at("blue"), teal: at("teal"), green: at("green"), lime: at("lime"), bossNow: at("boss") };
+      setBossLook(1); out.bossA = at("boss");
+      setBossLook(2); out.bossB = at("boss");
+      setBossLook(3); out.bossC = at("boss");
+      setBossLook(0);
+      setEnvNeon(false);
+      out.blueOff = at("blue");
+      out.after = at(keep);
+      out.defaults = [CONFIG.env.bossLooks.look, envNeonOn()].join();
+      return out;
+    });
+    check("환경 네온: 켜도 하늘색 구간의 방에만 놓임(로비, 청록, 초록, 황록, 보스 방에는 없음). 끄면 하늘색에서도 사라짐",
+      g1.on && g1.button === "환경 네온(하늘색 구간): 켜짐" && g1.lobby === ":0" && g1.blue === "env:1" && g1.teal === ":0" && g1.green === ":0" && g1.lime === ":0" && g1.bossNow === ":0" && g1.blueOff === ":0", g1);
+    check("보스 방 후보: 버튼이 지금 모습 → A → B → C → 지금 모습으로 돌고, 후보는 보스 방에서만 놓임. 기본은 지금 모습(아무것도 없음)",
+      lookNames.map(function (s) { return s.replace("보스 방 후보: ", "").replace(" (눌러서 다음)", "").slice(0, 1); }).join("") === "지ABC지" &&
+      g1.bossA.indexOf("boss1:") === 0 && g1.bossB.indexOf("boss2:") === 0 && g1.bossC.indexOf("boss3:") === 0 && g1.after === ":0" && g1.defaults === "0,false", { lookNames, g1 });
     await page.locator("#devToggle").click();
     const rolled = await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
