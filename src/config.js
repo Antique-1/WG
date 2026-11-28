@@ -590,7 +590,9 @@ export const CONFIG = {
     //   패턴의 "길이" 값을 전부 1.5배로 올렸습니다. 시간(예고, 빈틈, 불길, 휩쓸기)과 각도는 그대로입니다.
     //   바뀐 값(그전 → 지금): claw.start 3.4 → 5.1, claw.reach 5.0 → 7.5 / breath.maxDist·range 9 → 13.5 / charge.speed 20 → 30(시간 0.5초는 그대로: 거리 10 → 15칸) /
     //   tail.range 4 → 6, tail.reach 4.5 → 6.75 / backstep.near 3.4 → 5.1, dist 3 → 4.5, minDist 1 → 1.5 / 몸 반지름 1.4 → 2.1.
-    //   바꾸지 않은 것: 걷는 속도(enemy.types.boss.speed 3.4), 2페이즈 침식(nearRadius는 플레이어 둘레라서). 보스 방은 같은 날 따로 48 × 36으로 늘렸습니다(위의 roomW)
+    //   바꾸지 않은 것: 걷는 속도(enemy.types.boss.speed 3.4), 2페이즈 침식의 nearRadius(플레이어 둘레라서). 보스 방은 같은 날 따로 48 × 36으로 늘렸고(위의 roomW)
+    //   그에 맞춰 침식의 칸 수(erosion.cells)와 가운데 문양(env.emblem.bossSize)도 키웠습니다.
+    //   플레이어가 정면에 붙으면 용의 머리 밑에 가려지는 것은 그대로 둡니다(디렉터, 2026-11-28: 괜찮음. 머리를 줄이거나 올리지 않습니다)
     //   다른 배율로 바꿀 때는 위의 "그전" 값에 새 배율을 곱해 넣고 look.scale, enemy.types.boss의 size·radius를 같이 고칩니다
     spawnBack: 18,             // 용이 처음 서는 자리: 뒤쪽 벽에서 이만큼 앞(칸). 18 = 방의 한가운데(가운데 문양 위). 방을 48 × 36으로 늘린 뒤(2026-11-28) 뒤쪽 벽 앞(7칸)에 두면 플레이어와 26칸이라 들어섰을 때 용이 화면 밖이었습니다. 한가운데면 15칸(그전 14 ~ 16칸과 비슷. 브레스 거리 13.5보다 멀어 첫 패턴은 돌진). 그전: 5(방 32 × 24) → 7(용 1.5배)
     // (그전 보스: enemy.types.boss의 휘두르기 melee { start 2.8, windup 0.45, reach 3.8, arc 0.8π }와 돌진 lunge { start 9, windup 0.6, speed 20, time 0.5 }, 빈틈 0.6)
@@ -645,7 +647,9 @@ export const CONFIG = {
     //   every초마다 cells [최소, 최대]칸을 무작위로 고릅니다. 플레이어에게서 nearRadius칸 안의 칸은 nearWeight배 자주 고릅니다.
     //   침식된 칸은 보스전이 끝날 때까지 남고(쌓임) 바닥의 maxRatio까지. 그 뒤로는 새로 침식하지 않습니다.
     //   고르지 않는 칸: 용이 서 있는 칸(몸에 걸친 칸), 보스 방의 입구 칸(플레이어가 들어선 앞쪽 벽 첫 줄의 가운데 entranceHalf칸 안)
-    erosion: { every: 6, first: 1.5, cells: [4, 6], nearRadius: 5, nearWeight: 3, maxRatio: 0.4, entranceRows: 1, entranceHalf: 3 },
+    //   cells [10, 10](디렉터, 2026-11-28: "10칸씩". 그전 [4, 6]): 보스 방을 48 × 36으로 늘려 바닥 칸이 192 → 432칸이 됐고,
+    //   그대로 두면 40%가 차는 데 약 210초가 걸렸습니다. 10칸씩이면 432 × 0.4 = 172칸 ÷ 10 = 약 17번 = 약 105초(방을 늘리기 전의 약 90초와 비슷)
+    erosion: { every: 6, first: 1.5, cells: [10, 10], nearRadius: 5, nearWeight: 3, maxRatio: 0.4, entranceRows: 1, entranceHalf: 3 },
     // 겉모습(임시 도형): 몸통, 목과 머리(앞), 꼬리(뒤)로 어느 쪽을 보는지 보이게. 색은 enemy.types.boss.color(검붉은색),
     //   빛나는 곳(눈, 등줄기)은 자홍(colors.roomType.boss. 보스 전용 색)이고 블룸이 걸립니다
     look: {
@@ -1635,7 +1639,7 @@ export const CONFIG = {
     //             그림은 "투명 배경 + 흰색 문양" PNG로 만듭니다(흰 부분이 trim 색이 됩니다)
     emblem: {
       size: 9,                 // 문양의 한 변(칸)
-      bossSize: 13,            // 보스 방의 문양 크기
+      bossSize: 19.5,          // 보스 방의 문양 크기. 13 → 19.5(디렉터, 2026-11-28: 보스 방을 1.5배로 늘린 데 맞춰 문양도 1.5배)
       opacity: 0.38,           // 진하기. 적의 공격 예고(바닥의 부채꼴·띠)보다 눈에 띄지 않게 낮게 둡니다
       textures: { normal: null, elite: null, gold: null, altar: null, boss: null },
     },

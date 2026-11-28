@@ -1670,7 +1670,7 @@ async function main() {
       tr[tr.length - 1].state === "recover" && states(tr).filter(function (s) { return s === "recover"; }).length === 1,
       { states: states(tr), dirs: sweeps.map(function (x) { return x.tailDir; }), returnWindup: backWin, hits: tr[tr.length - 1].hits - hits0 });
 
-    // 2페이즈 바닥 칸 침식: 몇 초마다 4 ~ 6칸, 용이 선 칸과 입구 칸은 고르지 않음, 바닥의 40%에서 멈춤, 남아 쌓임
+    // 2페이즈 바닥 칸 침식: 몇 초마다 10칸(디렉터, 2026-11-28. 그전 4 ~ 6칸), 용이 선 칸과 입구 칸은 고르지 않음, 바닥의 40%에서 멈춤, 남아 쌓임
     await bossSetup(3.5);   // 3.5칸이면 용이 걷지 않습니다(할퀴기 거리 안). 고른 칸과 용의 자리를 같은 순간에 견주려고
     await page.evaluate(async function () {
       const { enemies } = await import("/src/state.js");
@@ -1690,7 +1690,7 @@ async function main() {
       const entrance = mine.filter(function (c) { return c.z > room.halfH - t && Math.abs(c.x) <= 3; }).length;
       return { n: mine.length, underBoss: underBoss, entrance: entrance };
     });
-    check("2페이즈 침식: 한 번에 4 ~ 6칸 예고 → 침식, 용이 선 칸과 입구 칸은 고르지 않음", firstCast.n >= 4 && firstCast.n <= 6 && firstCast.underBoss === 0 && firstCast.entrance === 0, firstCast);
+    check("2페이즈 침식: 한 번에 10칸 예고 → 침식, 용이 선 칸과 입구 칸은 고르지 않음", firstCast.n === 10 && firstCast.underBoss === 0 && firstCast.entrance === 0, firstCast);
     const filled = await page.evaluate(async function () {
       const { fillBossErosion } = await import("/src/boss.js");
       const { erosionCells, cellTotal } = await import("/src/erosion.js");
