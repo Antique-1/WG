@@ -1040,6 +1040,12 @@ async function main() {
     check("사수: 플레이어가 가까워도 물러나지 않음(3칸 그대로)", shooterStart <= 3.5 && shooterEnd <= shooterStart + 0.3, { start: shooterStart, end: shooterEnd });
     check("사수: 보라 예고선(띠) 뒤에 투사체를 쏨", !!shooterWindup && shots > 0, { windup: shooterWindup, shots: shots });
     const shooterInfo = await page.evaluate(function () { const e = window.__solo; return { hp: e.maxHp, color: e.type.color.toString(16) }; });
+    // 몹의 체력은 설정에서 계산합니다(2026-11-29: 기본 20 → 33, 사수·침식술사의 배수 0.8 → 0.6. 숫자를 적어 두면 값을 바꿀 때마다 틀립니다)
+    const hpWant = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const c = CONFIG.enemy;
+      return { base: c.baseHp, shooter: Math.round(c.baseHp * c.types.shooter.hpMult), eroder: Math.round(c.baseHp * c.types.eroder.hpMult), elite: Math.round(c.baseHp * c.elite.hpMult) };
+    });
     // 멀리서는 다가오다 멈춤: 16칸 떨어뜨려 놓고 기다립니다(사수 stopAt 10칸, 침식술사 12칸)
     const farApproach = async function (floor, kind) {
       await soloRoom(floor, kind, [0, 0]);
@@ -1092,7 +1098,7 @@ async function main() {
     check("구슬이 빨리 들어옴(잡고 나서 다 받기까지 0.5초 안. 그전 값으로는 0.54 ~ 0.66초를 쟀음)", pace.orbs > 0 && pace.orbs < 0.5, pace);
     check("구슬을 다 받고 3택이 뜨기까지 0.3초 안(pickDelay 0.15초)", pace.pick >= 0 && pace.pick < 0.3, pace);
     await pickAll();
-    check("사수: 체력이 낮음(기본 20 × 0.8 = 16)", shooterInfo.hp === 16, shooterInfo);
+    check("사수: 체력이 낮음(기본 체력 × 사수의 배수. 지금 33 × 0.6 = 20)", shooterInfo.hp === hpWant.shooter && hpWant.shooter < hpWant.base && hpWant.shooter === 20 && hpWant.eroder === 20 && hpWant.base === 33, { shooterInfo, hpWant });
 
     // 침식술사: 멀리서 플레이어 둘레(반경 3칸)의 3 ~ 5칸을 예고 → 침식. 잡으면 그 칸들이 사라짐
     await soloRoom(11, "eroder", [0, -7]);
@@ -1204,7 +1210,7 @@ async function main() {
       const e = enemies.find(function (x) { return x.kind === "elite"; });
       return { base: e.baseKind, traits: e.traits.slice(), hp: e.maxHp };
     });
-    check("1구간의 엘리트: 근접 또는 돌진을 키운 것, 특성 1개, 체력 180", (eliteLow.base === "melee" || eliteLow.base === "lunger") && eliteLow.traits.length === 1 && eliteLow.hp === 180, eliteLow);
+    check("1구간의 엘리트: 근접 또는 돌진을 키운 것, 특성 1개, 체력 = 기본 × 9(지금 297)", (eliteLow.base === "melee" || eliteLow.base === "lunger") && eliteLow.traits.length === 1 && eliteLow.hp === hpWant.elite && hpWant.elite === 297, { eliteLow, hpWant });
     await goRoom(16, "elite");
     const eliteHigh = await page.evaluate(async function () {
       const { CONFIG } = await import("/src/config.js");
@@ -1494,7 +1500,12 @@ async function main() {
     d1 = await d1Swing(1, 30);
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.settling = false; });
     check("시간 연소: 구슬을 받는 동안(시계가 멈춘 동안)에는 쓰지 않음", Math.abs(d1.burn - 0.6) < 1e-6, d1.burn);
-    // 쌍검은 공격 2번에 한 번만 시간을 씁니다(피해 증가는 네 대 모두: 쌍검의 한 대 10 → 16)
+    // 쌍검은 공격 2번에 한 번만 시간을 씁니다(피해 증가는 네 대 모두: 쌍검의 한 대 11 → 18. 2026-11-29에 한 대가 10 → 11이 됐습니다)
+    // 한 대의 피해는 설정에서 계산합니다(숫자를 적어 두면 쌍검의 값을 바꿀 때마다 틀립니다): 반올림(반올림(12 × 피해 배수) × 1.6)
+    const dualHit = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      return Math.round(Math.round(CONFIG.weapon.baseDamage * CONFIG.characters.dual.damageMult) * 1.6);
+    });
     await d1Scene([["timeBurn", 0]], [["melee", 1.6, 0, 5000]]);
     const dualText = await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
@@ -1504,7 +1515,7 @@ async function main() {
     });
     d1 = await d1Swing(4, 30);
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.character = "sword"; game.burnSwings = 0; });
-    check("시간 연소: 쌍검은 공격 2번에 한 번 시간을 씀(네 번에 0.4초. 피해 증가는 네 대 모두 +60%)", Math.abs(d1.burn - 0.4) < 1e-6 && d1.hp[0] === 5000 - 64 && dualText.indexOf("공격 2번마다 시간 0.2초") !== -1, { burn: d1.burn, hp: d1.hp[0], text: dualText });
+    check("시간 연소: 쌍검은 공격 2번에 한 번 시간을 씀(네 번에 0.4초. 피해 증가는 네 대 모두 +60%)", Math.abs(d1.burn - 0.4) < 1e-6 && d1.hp[0] === 5000 - dualHit * 4 && dualHit === 18 && dualText.indexOf("공격 2번마다 시간 0.2초") !== -1, { burn: d1.burn, hp: d1.hp[0], hit: dualHit, text: dualText });
 
     // 화면: 마법 칼날 세트 6개가 날아가는 순간, 균열, 번개(연출을 멈춰 놓고 찍습니다)
     await setChance(100);
