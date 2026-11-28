@@ -292,7 +292,8 @@
     #xpLevel.ignite { animation: xpLevelIgnite var(--igniteTime, 1.1s) steps(1, end) both; }
     #xpGain { font-size: var(--xpGain); font-weight: 900; line-height: 1; color: var(--gold); text-shadow: var(--outline); }
     #xpBar { width: var(--xpW); height: var(--xpH); box-sizing: border-box; background: var(--ui-gap); border: 0.14vh solid var(--ui-line); }
-    #xpFill { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--ui-glow), var(--ui-glow-core) 50%, var(--ui-glow)); }
+    /* 채움은 장식 선의 색(디렉터, 2026-11-29: UI에 늘 켜 두는 발광 없음. 그전에는 발광선의 가로 그라데이션 --ui-glow / --ui-glow-core). 레벨업의 금색 점등은 그대로 */
+    #xpFill { display: block; height: 100%; width: 0; background: var(--ui-trim); }
     #xpText { font-size: var(--xpText); font-weight: 700; line-height: 1; color: var(--ui-dim); text-shadow: var(--outline); font-variant-numeric: tabular-nums; }
 
     /* 획득 연출: 주운 자리에서 경험치 막대로 날아가는 구슬 아이콘(xpbar.js가 만들어 넣습니다) */
@@ -553,6 +554,8 @@
       <button id="devModel">시험 모델</button>
       <button id="devNeon">환경 네온</button>
       <button id="devBossLook">보스 방 후보</button>
+      <button id="devBodyPlayer">캐릭터 색 후보</button>
+      <button id="devBodyEnemy">적 색 후보</button>
       <label>층 이동 <input id="devFloor" type="number" min="1" step="1"></label>
       <button id="devJump">그 층으로 이동</button>
       <button id="devSkip">탑 건너뛰기</button>

@@ -69,3 +69,11 @@ export function updateRim() {
   uniforms.rimPower.value = cfg.power;
   uniforms.rimTopBias.value = cfg.topBias;
 }
+
+// material에서 림 라이트를 걷어 냅니다(개발자 모드에서 색 후보를 끌 때. 덧붙인 셰이더를 빼고 다시 만들게 합니다)
+export function removeRim(material) {
+  if (!material.isMeshStandardMaterial) return;
+  material.onBeforeCompile = function () {};
+  material.customProgramCacheKey = function () { return ""; };
+  material.needsUpdate = true;
+}

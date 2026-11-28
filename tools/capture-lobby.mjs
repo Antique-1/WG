@@ -454,6 +454,45 @@ async function main() {
     check("보스 방 후보: 버튼이 지금 모습 → A → B → C → 지금 모습으로 돌고, 후보는 보스 방에서만 놓임. 기본은 지금 모습(아무것도 없음)",
       lookNames.map(function (s) { return s.replace("보스 방 후보: ", "").replace(" (눌러서 다음)", "").slice(0, 1); }).join("") === "지ABC지" &&
       g1.bossA.indexOf("boss1:") === 0 && g1.bossB.indexOf("boss2:") === 0 && g1.bossC.indexOf("boss3:") === 0 && g1.after === ":0" && g1.defaults === "0,false", { lookNames, g1 });
+
+    // G-1 추가(2026-11-29): 캐릭터·적 색 후보의 버튼(기본은 지금 모습), 그리고 디렉터의 정리(시계의 고리와 경험치 막대에 늘 켜 두는 발광 없음, 네온은 벽 윗선만, 몹의 동작 이름)
+    const bodyNames = { player: [], enemy: [] };
+    for (const kind of ["player", "enemy"]) {
+      const id = kind === "player" ? "#devBodyPlayer" : "#devBodyEnemy";
+      bodyNames[kind].push(await page.locator(id).textContent());
+      for (let i = 0; i < 4; i++) {
+        await page.locator(id).click();
+        bodyNames[kind].push(await page.locator(id).textContent());
+      }
+    }
+    g1 = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { playerBodyParts } = await import("/src/player.js");
+      const { cycleBodyLook, updateBodyLook } = await import("/src/bodylook.js");
+      const parts = playerBodyParts();
+      const hex = function () { return parts.body.material.color.getHexString() + "/" + parts.nose.material.color.getHexString(); };
+      const out = { defaults: [CONFIG.colors.bodyLooks.player, CONFIG.colors.bodyLooks.enemy].join(), now: hex() };
+      cycleBodyLook("player", 1); updateBodyLook(); out.a = hex(); out.rim = parts.body.material.userData.bodyRim === true;
+      cycleBodyLook("player", 0); updateBodyLook(); out.back = hex(); out.rimOff = parts.body.material.userData.bodyRim === false;
+      const hud = getComputedStyle(document.getElementById("hud"));
+      // 색 변수는 풀린 값으로 돌아옵니다: 고리의 색이 지금 장소의 장식 선(--ui-trim)과 같고 발광선(--ui-glow)과 다른지를 봅니다
+      const body = getComputedStyle(document.body);
+      out.clockFill = hud.getPropertyValue("--hudFill").trim();
+      out.trim = body.getPropertyValue("--ui-trim").trim();
+      out.glow = body.getPropertyValue("--ui-glow").trim();
+      out.xpFill = getComputedStyle(document.getElementById("xpFill")).backgroundImage;
+      out.neon = JSON.stringify(CONFIG.env.neon.parts) + CONFIG.env.neon.bloom;
+      out.mobClips = CONFIG.anim.clips.mob.join();
+      out.player = CONFIG.colors.player.toString(16);
+      return out;
+    });
+    const letters = function (list) { return list.map(function (s) { return s.replace(/^.*후보: /, "").slice(0, 1); }).join(""); };
+    check("캐릭터 색 후보 · 적 색 후보: 버튼이 지금 모습 → A → B → C → 지금 모습으로 돌고 기본은 지금 모습. 캐릭터 후보 A면 몸 회백·코 어두운 색·림 라이트, 끄면 그전 색으로",
+      letters(bodyNames.player) === "지ABC지" && letters(bodyNames.enemy) === "지ABC지" && g1.defaults === "0,0" && g1.now === "ffd84a/e9edf2" && g1.a === "e8ecef/3a4048" && g1.rim && g1.back === "ffd84a/e9edf2" && g1.rimOff && g1.player === "ffd84a",
+      { bodyNames, g1 });
+    check("디렉터의 정리(2026-11-29): 시계의 고리는 발광선이 아니라 장식 선의 색, 경험치 막대의 채움에 그라데이션 발광 없음, 환경 네온은 벽 윗선만·빛 번짐 없음, 몹의 동작 이름에 idle·run",
+      g1.clockFill !== "" && g1.clockFill === g1.trim && g1.clockFill !== g1.glow && g1.xpFill === "none" && g1.neon === '{"wallTop":true,"doorFrame":false,"band":false}false' && g1.mobClips === "idle,run,windup,attack,hit,die",
+      { clockFill: g1.clockFill, trim: g1.trim, glow: g1.glow, xpFill: g1.xpFill, neon: g1.neon, mobClips: g1.mobClips });
     await page.locator("#devToggle").click();
     const rolled = await page.evaluate(async function () {
       const { game } = await import("/src/state.js");

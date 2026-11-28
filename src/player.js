@@ -96,6 +96,11 @@ export function playerModelClip() {
   return actor ? actor.playing() : null;
 }
 
+// 도형의 몸과 코(색 후보를 바꿔 보는 bodylook.js가 색을 칠합니다. 2026-11-29)
+export function playerBodyParts() {
+  return { body: playerBody, nose: nose };
+}
+
 // 공격 궤적 (부채꼴). 공격하면 잠깐 나타났다가 사라집니다.
 // 공격 거리와 각도는 기지 선택지에 따라 달라지므로, 도형은 공격할 때 그때의 크기로 만듭니다(showSwing)
 const SWING_TIME = 0.14;

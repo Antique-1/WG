@@ -6,6 +6,7 @@ import { refreshRelicStand } from "./lobby.js";
 import { setHitView, hitViewOn } from "./hitview.js";
 import { setPerfView, perfViewOn } from "./perf.js";
 import { setEnvNeon, envNeonOn, setBossLook, bossLookName } from "./neon.js";
+import { cycleBodyLook, bodyLookName } from "./bodylook.js";
 import { addXp } from "./progress.js";
 import { availableRelics, takeRelic, perkById, startRelics, setStartRelic, relicById } from "./perk.js";
 import { showToast } from "./toast.js";
@@ -38,6 +39,8 @@ import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
 //                  모델을 받아 게임에 넣는 길(models.js, actor.js)이 동작하는지 보는 확인용입니다. 켜면 그 모델의 숫자(삼각형, 뼈, 재질, 동작의 길이)가 알림과 콘솔에 나옵니다
 //   환경 네온      탑의 하늘색 구간(1 ~ 5층)의 방에 늘 켜진 네온관(벽 윗선, 문틀, 외곽 띠의 홈)을 켜고 끕니다(neon.js. 시험)
 //   보스 방 후보   보스 방의 여러 색 조합을 지금 모습 → A → B → C로 차례로 바꿉니다(neon.js. 그레이박스)
+//   캐릭터 색 후보 / 적 색 후보  기준색의 후보를 지금 모습 → A → B → C로 차례로 바꿉니다(G-1 추가. bodylook.js. 지금 도형에 색만 입힙니다).
+//                  적의 후보에서는 예고할 때 몸 전체가 빛나는 대신 몸의 침식 균열(가는 선)이 보라로 켜집니다. 후보를 켜면 림 라이트도 같이 걸립니다
 //   몹 소환        탑 안에서 고른 종류의 몹 한 마리를 놓습니다(2026-11-27. C-1단계. enemy.js의 spawnMob. 플레이어에게서 떨어진 빈 곳에)
 //   엘리트 소환    고른 종류를 키우고 고른 특성(신속, 침식 흔적)을 붙인 엘리트 한 마리(enemy.js의 spawnElite)
 //   칸 침식 켜기   켜 두는 동안 CONFIG.erosion.devEvery초마다 캐릭터 둘레의 칸을 침식시킵니다(침식술사의 반경·칸 수·남는 시간과 같음).
@@ -74,6 +77,8 @@ const perfEl = document.getElementById("devPerf");
 const modelEl = document.getElementById("devModel");
 const neonEl = document.getElementById("devNeon");
 const bossLookEl = document.getElementById("devBossLook");
+const bodyPlayerEl = document.getElementById("devBodyPlayer");
+const bodyEnemyEl = document.getElementById("devBodyEnemy");
 const mobKindEl = document.getElementById("devMobKind");
 const mobEl = document.getElementById("devMob");
 const eliteEl = document.getElementById("devElite");
@@ -130,6 +135,8 @@ function sync() {
   modelEl.textContent = "시험 모델(막대 인형): " + (playerModelOn() ? "켜짐" : "꺼짐");
   neonEl.textContent = "환경 네온(하늘색 구간): " + (envNeonOn() ? "켜짐" : "꺼짐");
   bossLookEl.textContent = "보스 방 후보: " + bossLookName() + " (눌러서 다음)";
+  bodyPlayerEl.textContent = "캐릭터 색 후보: " + bodyLookName("player") + " (눌러서 다음)";
+  bodyEnemyEl.textContent = "적 색 후보: " + bodyLookName("enemy") + " (눌러서 다음)";
   mobEl.disabled = !inTower;
   eliteEl.disabled = !inTower;
   erosionEl.textContent = erosionOn ? "칸 침식 끄기" : "칸 침식 켜기";
@@ -373,6 +380,20 @@ export function initDevMode() {
     setBossLook();
     showToast("개발자 모드: 보스 방 후보 · " + bossLookName());
     bossLookEl.blur();
+    sync();
+  });
+
+  // 캐릭터와 적의 기준색 후보(G-1 추가. 2026-11-29): 지금 모습 → A → B → C. 지금 도형에 색만 입힙니다(bodylook.js)
+  bodyPlayerEl.addEventListener("click", function () {
+    cycleBodyLook("player");
+    showToast("개발자 모드: 캐릭터 색 후보 · " + bodyLookName("player"));
+    bodyPlayerEl.blur();
+    sync();
+  });
+  bodyEnemyEl.addEventListener("click", function () {
+    cycleBodyLook("enemy");
+    showToast("개발자 모드: 적 색 후보 · " + bodyLookName("enemy"));
+    bodyEnemyEl.blur();
     sync();
   });
 

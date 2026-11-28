@@ -37,6 +37,7 @@ import { newRun, updateRun, updateTransition } from "./run.js";
 import { initDevMode } from "./devmode.js";
 import { updateHitView } from "./hitview.js";
 import { updateNeon } from "./neon.js";
+import { updateBodyLook } from "./bodylook.js";
 import { perfFrameStart, perfFrameEnd } from "./perf.js";
 import { updateIgnite } from "./ui/ignite.js";
 
@@ -91,6 +92,7 @@ import { updateIgnite } from "./ui/ignite.js";
 //   lobby.js    로비 맵 (걸어 다니는 공간. 시작 로비: 캐릭터 교체, 안내판 / 정비소: 상인, 허수아비. 위쪽의 대문으로 드나듭니다)
 //   run.js      한 판의 흐름 (시작 로비 → 탑 1 ~ 20층 → 정비소 → 보스 → 결과)
 //   neon.js     환경 네온의 시험과 보스 방의 여러 색 조합 (개발자 모드에서만 켭니다)
+//   bodylook.js 캐릭터와 적의 기준색 후보 (개발자 모드에서만. 지금 도형에 색만 입히고, 적의 예고를 몸의 균열로)
 //   perf.js     성능 표시 (fps, 그리기 호출 수, 삼각형 수. 개발자 모드)
 // ─────────────────────────────────────────────
 
@@ -215,6 +217,7 @@ function frame() {
   updateDebugView();   // 디버그용 물체는 방이 바뀌면 치웁니다
   updateHitView(rawDt);   // 개발자 모드의 "판정 보기": 몸 반지름과 공격 범위를 선으로(꺼져 있으면 아무것도 하지 않습니다)
   updateNeon();           // 개발자 모드의 환경 네온과 보스 방 후보: 방이나 설정이 바뀌었을 때만 다시 놓습니다(꺼져 있으면 아무것도 없습니다)
+  updateBodyLook();       // 개발자 모드의 캐릭터·적 색 후보(꺼져 있으면 아무것도 하지 않습니다). 몹과 용이 제 몸빛을 정한 뒤에 불러야 합니다
   updatePlayerGlow();   // 캐릭터 둘레의 은은한 빛을 캐릭터 자리로 옮깁니다
   updateLights(rawDt, player.position);   // 화로의 불빛 흔들림. 진짜 광원 2개는 플레이어와 가까운 화로에 붙입니다
   game.shake = Math.max(0, game.shake - rawDt * 2.5);

@@ -58,6 +58,33 @@ export const CONFIG = {
       return CONFIG.colors.allyVariants[CONFIG.colors.allyVariant].core;
     },
 
+    // 캐릭터와 적의 기준색 후보(디렉터, 2026-11-29. G-1 추가. 전부 임시값이고 **개발자 모드에서만 보입니다**. 기본은 0 = 지금 모습: 위의 player와 enemy.types의 색 그대로).
+    //   디렉터의 결정: 플레이어 캐릭터 4종은 전부 흰색 계열(구분은 색이 아니라 실루엣과 무기) / 적(몹 4종, 엘리트, 용)은 "침식된 존재": 평소에는 어둡고 채도 낮은 몸,
+    //   공격을 예고할 때만 몸의 침식 균열(가는 선)이 보라로 켜집니다("늘 켜진 것은 차분하게, 순간만 강하게". 적의 네온 금지의 유일한 예외).
+    //   밝기만으로 나와 적이 갈려야 합니다: 플레이어 = 화면에서 가장 밝은 몸, 적 = 어두운 몸. 엘리트도 같은 색입니다(크기와 특성 꼬리표로 구분. 새 색 없음).
+    //   디렉터가 고르면 그 값을 player와 enemy.types의 색, 팔레트의 칸에 넣고 이 후보는 지웁니다. 견준 표는 docs/style/body_color_candidates.md(node tools/body-colors.mjs)
+    //   player / enemy  지금 보이는 후보의 번호(0 = 지금 모습, 1부터 아래 목록의 차례). 개발자 모드의 버튼이 바꿉니다(bodylook.js)
+    //   shade           그늘 면의 색 = 밝은 면 × 이 값(팔레트의 어두운 칸과 같은 배수). 지금의 도형은 조명이 음영을 만들므로 밝은 면의 색만 칠합니다
+    //   playerDark      무기·띠 같은 작은 부분의 어두운 색(지금 도형에서는 얼굴 방향을 알리는 코)
+    //   crack           적의 침식 균열: idle 평소의 색 = 몸 색 × 이 값(꺼진 선) / width 선의 굵기(칸. 몸이 1칸일 때)
+    bodyLooks: {
+      player: 0,
+      enemy: 0,
+      shade: 0.7,
+      playerList: [
+        { name: "A 회백", color: 0xe8ecef },
+        { name: "B 아이보리", color: 0xede8df },
+        { name: "C 순백", color: 0xffffff },
+      ],
+      playerDark: 0x3a4048,
+      enemyList: [
+        { name: "A 보랏빛 회색", color: 0x4a4458 },
+        { name: "B 푸른 회색", color: 0x3e4452 },
+        { name: "C 거의 검정", color: 0x2a2730 },
+      ],
+      crack: { idle: 0.45, width: 0.09 },
+    },
+
     // 장식의 빛: 배경 장식이 내는 빛의 색. 외곽 타일의 빛나는 선(env.edgeGlow)과 방 안 기둥 밑동의 고리에 씁니다.
     //   값을 따로 갖지 않고 지금 바이옴의 조명색(env.biomes의 lightColor)을 가리킵니다. 바이옴이 바뀌면 같이 바뀝니다.
     //   (get: 읽을 때마다 아래 함수가 계산해서 돌려주는 값입니다. 쓰는 쪽은 CONFIG.colors.decorGlow로 다른 색과 똑같이 읽습니다)
@@ -1433,7 +1460,9 @@ export const CONFIG = {
       faceImage: null,         // 시계 판 그림(정사각형, 투명 배경). null이면 임시 원판
       fillImage: null,         // 남은 시간 고리 그림(가득 찬 모습으로 그린 정사각형 그림. 코드가 시계 방향으로 잘라 냅니다). null이면 임시 고리
       // 색은 UI 토큰의 이름으로 적습니다(src/ui/tokens.js. 2026-11-22). 그전에는 전부 보라였습니다(fillColor "danger", hitColor "danger", flashColor "dangerHot")
-      fillColor: "glow",       // 남은 시간 고리의 평소 색: 발광선(지금 바이옴의 조명색 × 0.7)
+      fillColor: "trim",       // 남은 시간 고리의 평소 색: 장식 선의 색(지금 바이옴의 trim. 문틀과 같은 가라앉은 색).
+                               // 디렉터, 2026-11-29(G-1의 정리): "UI에는 늘 켜 두는 발광이 없다. 빛은 점등 문법의 순간에만". 그전 값은 "glow"(발광선 = 조명색 × 0.7)였습니다.
+                               // 위기의 보라 맥동, 맞았을 때의 흰 조각은 순간의 신호라 그대로입니다
       dangerColor: "danger",   // 위기일 때(timerDangerSeconds 이하)의 고리와 테두리의 색: 침식의 보라
       hitColor: "hit",         // 맞았을 때 떨어지는 조각과 "-4s"의 색: 흰색(피격 신호)
       flashColor: "hit",       // 맞은 순간의 번쩍임: 흰색
@@ -1576,7 +1605,7 @@ export const CONFIG = {
   //   clips  역할마다 모델에 있어야 하는 동작의 이름(모델 파일의 동작 이름과 글자까지 같아야 합니다. 소문자).
   //          하나라도 없거나 이름이 다르면 그 모델을 쓰지 않고 지금의 도형으로 돌아가며 콘솔에 무엇이 없는지 적습니다.
   //            player  idle 서기 / run 달리기 / attack 공격 / roll 구르기 / hit 맞음
-  //            mob     windup 예고 / attack 공격 / hit 맞음 / die 쓰러짐  (걷기 run과 서기 idle은 있으면 쓰고 없으면 예고의 첫 자세로 섭니다: 정할 것)
+  //            mob     idle 서기 / run 걷기 / windup 예고 / attack 공격 / hit 맞음 / die 쓰러짐
   //            boss    용은 패턴의 이름 그대로(boss.patterns): claw 할퀴기 / breath 브레스 / charge 돌진 / tail 꼬리 휩쓸기 / backstep 백스텝 / roar 포효, 그리고 idle, hit, die
   //   blend  이어지는 동작 사이를 섞는 시간(초). 0이면 뚝 바뀝니다
   //   runRate  걷기 속도(player.speed = 8)로 걸을 때 달리기 동작을 트는 빠르기(1 = 만든 그대로). 발이 미끄러져 보이면 이 값 하나로 맞춥니다:
@@ -1587,7 +1616,7 @@ export const CONFIG = {
   anim: {
     clips: {
       player: ["idle", "run", "attack", "roll", "hit"],
-      mob: ["windup", "attack", "hit", "die"],
+      mob: ["idle", "run", "windup", "attack", "hit", "die"],   // 걷기(run)와 서기(idle)를 넣었습니다(디렉터, 2026-11-29: 몹도 쫓아오고 사수·침식술사는 섭니다)
       boss: ["idle", "claw", "breath", "charge", "tail", "backstep", "roar", "hit", "die"],
     },
     blend: 0.08,
@@ -2116,8 +2145,8 @@ export const CONFIG = {
       width: 0.07,
       brightness: 0.55,
       saturation: 0.6,
-      bloom: true,
-      parts: { wallTop: true, doorFrame: true, band: true },
+      bloom: false,            // 디렉터, 2026-11-29: "블룸은 두 곳에만(화로의 불꽃, 열린 문의 테두리)"을 지킵니다. 그전 true
+      parts: { wallTop: true, doorFrame: false, band: false },   // 디렉터, 2026-11-29: 벽 윗선에만. 문틀(열린 문의 정보색과 겹침)과 띠의 홈("띠는 스스로 빛나지 않는다")은 기존 규칙대로 뺍니다
     },
 
     // 보스 방의 여러 색 조합(디렉터, 2026-11-29. G-1단계. 그레이박스: 지금 도형 그대로 네온과 바닥에 번지는 빛만 더합니다. 기본은 0 = 지금 모습).
