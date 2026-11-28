@@ -35,6 +35,7 @@ import { updateFloor } from "./floor.js";
 import { updateLobby, interactLobby } from "./lobby.js";
 import { newRun, updateRun, updateTransition } from "./run.js";
 import { initDevMode } from "./devmode.js";
+import { updateHitView } from "./hitview.js";
 import { updateIgnite } from "./ui/ignite.js";
 
 // ─────────────────────────────────────────────
@@ -206,6 +207,7 @@ function frame() {
   updateAreaFx(rawDt);
   updateAllyFx(rawDt);   // 플레이어 편 마법의 사라지는 빛(번개의 줄, 터진 균열, 궤적)
   updateDebugView();   // 디버그용 물체는 방이 바뀌면 치웁니다
+  updateHitView(rawDt);   // 개발자 모드의 "판정 보기": 몸 반지름과 공격 범위를 선으로(꺼져 있으면 아무것도 하지 않습니다)
   updatePlayerGlow();   // 캐릭터 둘레의 은은한 빛을 캐릭터 자리로 옮깁니다
   updateLights(rawDt, player.position);   // 화로의 불빛 흔들림. 진짜 광원 2개는 플레이어와 가까운 화로에 붙입니다
   game.shake = Math.max(0, game.shake - rawDt * 2.5);

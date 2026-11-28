@@ -125,14 +125,17 @@ igniteKeyframes("pcShade", function (value) { return "opacity: calc(var(--pcShad
 // 등장 연출의 시간표(초). index: 카드의 차례, rarity: 등급, mode: "full" 전체 / "quick" 짧게 / "none" 없음, blocks: 순차 등장하는 블록의 수
 //   igniteAt 네온이 켜지기 시작하는 때 / textAt 첫 블록이 나타나기 시작하는 때 / done 안쪽 면의 내용이 다 보이는 때
 // shop.js도 이 값으로 "언제부터 클릭이 고르기인가"를 정합니다
+// 모든 시간에 등장 연출의 빠르기(CONFIG.ui.perkCard.revealSpeed. 1 = 지금, 0.75 = 4분의 3의 시간)를 곱합니다(디렉터, 2026-11-29. F단계: 개발자 모드에서 후보를 바꿔 봅니다).
+// 카드의 스타일 변수(perkCardHtml)도 같은 배수를 곱하므로 화면의 연출과 "클릭이 고르기가 되는 때"가 같이 줄어듭니다
 export function revealTimes(index, rarity, mode, blocks) {
   const card = CONFIG.ui.perkCard;
   const text = card.textReveal;
-  const igniteAt = rarity === 3 ? CONFIG.ui.mythicReveal.igniteAt : index * CONFIG.ui.ignite.stagger;   // 신화는 균열 → 흔들림 → 섬광 뒤에 켜집니다
+  const k = card.revealSpeed;
+  const igniteAt = (rarity === 3 ? CONFIG.ui.mythicReveal.igniteAt : index * CONFIG.ui.ignite.stagger) * k;   // 신화는 균열 → 흔들림 → 섬광 뒤에 켜집니다
   if (mode === "none") return { igniteAt: 0, textAt: 0, done: 0 };
-  if (mode === "quick") return { igniteAt: igniteAt, textAt: igniteAt, done: igniteAt + text.quick };
-  const textAt = igniteAt + igniteStableAt();   // 네온이 안정된 직후
-  return { igniteAt: igniteAt, textAt: textAt, done: textAt + (Math.max(1, blocks || 5) - 1) * text.stagger + text.block };
+  if (mode === "quick") return { igniteAt: igniteAt, textAt: igniteAt, done: igniteAt + text.quick * k };
+  const textAt = igniteAt + igniteStableAt() * k;   // 네온이 안정된 직후
+  return { igniteAt: igniteAt, textAt: textAt, done: textAt + ((Math.max(1, blocks || 5) - 1) * text.stagger + text.block) * k };
 }
 
 // 카드 한 장의 HTML. choice: { perk, rarity }, index: 놓이는 차례(점등의 엇갈림),
@@ -155,12 +158,17 @@ export function perkCardHtml(choice, index, mode, view) {
   const blocks = perk.family ? 5 : 4;
   const times = revealTimes(index, choice.rarity, mode, blocks);
   // 네온(pcIgnite)과 안쪽 면의 빛 반응(pcLit)이 같은 값(--igniteAt, --igniteTime)을 써서 박자가 어긋나지 않습니다
+  // 등장 연출의 빠르기(revealSpeed): 한 번뿐인 연출의 시간에 전부 같은 배수를 곱합니다(점등의 길이 --igniteTime도 이 카드 안에서만 줄입니다: 문의 점등은 그대로).
+  // 켜진 뒤의 지속 효과(맥동, 도는 빛 --mChase, 불씨)는 곱하지 않습니다
+  const k = card.revealSpeed;
+  const sec = function (value) { return (value * k).toFixed(3) + "s"; };
   let style = "--c:" + grade.css + ";--core:" + core + ";--spill:" + rgba(grade.css, 0.14) +
-    ";--igniteAt:" + times.igniteAt.toFixed(3) + "s;--pcShade:" + (1 - text.dark).toFixed(3) +
-    ";--trAt:" + times.textAt.toFixed(3) + "s;--trStagger:" + text.stagger + "s;--trBlock:" + text.block + "s;--trRise:" + text.rise + ";--trQuick:" + text.quick +
-    "s;--pipAt:" + times.done.toFixed(3) + "s";
+    ";--igniteAt:" + times.igniteAt.toFixed(3) + "s;--igniteTime:" + sec(CONFIG.ui.ignite.duration) + ";--pcShade:" + (1 - text.dark).toFixed(3) +
+    ";--trAt:" + times.textAt.toFixed(3) + "s;--trStagger:" + sec(text.stagger) + ";--trBlock:" + sec(text.block) + ";--trRise:" + text.rise + ";--trQuick:" + sec(text.quick) +
+    ";--pipAt:" + times.done.toFixed(3) + "s";
   if (mythic) {
-    style += ";--mCrack:" + reveal.crack + "s;--mShakeAt:" + reveal.shakeAt + "s;--mShake:" + reveal.shake + "s;--mFlashAt:" + reveal.flashAt + "s;--mFlash:" + reveal.flash + "s;--mIgniteAt:" + reveal.igniteAt + "s;--mChase:" + reveal.chase + "s";
+    style += ";--mCrack:" + sec(reveal.crack) + ";--mShakeAt:" + sec(reveal.shakeAt) + ";--mShake:" + sec(reveal.shake) + ";--mFlashAt:" + sec(reveal.flashAt) + ";--mFlash:" + sec(reveal.flash) +
+      ";--mIgniteAt:" + sec(reveal.igniteAt) + ";--mChase:" + reveal.chase + "s";
   }
   let html = '<div class="pc g' + choice.rarity + (mythic ? " myth" : "") + (mode === "full" ? " pcFull" : mode === "quick" ? " pcQuick" : " pcSkip") + '" data-index="' + index + '" style="' + style + '"><div class="pcInner">';
   if (mythic) html += '<span class="pcAura"></span>';

@@ -321,6 +321,8 @@
       position: absolute; right: var(--safe); top: calc(var(--safe) + 6vh); display: none; pointer-events: auto;
       width: 30vh; padding: 1.2vh 1.4vh; text-align: left; font-size: 1.5vh; color: #e9edf2;
       background: rgba(18, 20, 24, 0.94); border: 0.14vh solid #4a4d51;
+      /* 버튼이 늘어 패널이 화면보다 길어졌습니다(2026-11-29): 화면 높이 안에서 멈추고 안쪽을 스크롤합니다 */
+      max-height: calc(100vh - var(--safe) * 2 - 6vh); overflow-y: auto; box-sizing: border-box;
     }
     #devPanel.show { display: block; }
     #devPanel h2 { margin: 0 0 0.8vh; font-size: 1.6vh; font-weight: 800; }
@@ -540,6 +542,9 @@
       <button id="devPerkGive">퍼크 주기 / 등급 바꾸기</button>
       <button id="devAlly">플레이어 편 색</button>
       <button id="devPets">펫 수 바꾸기</button>
+      <button id="devHitView">판정 보기</button>
+      <button id="devSpeed">이동 속도 후보</button>
+      <button id="devReveal">3택 연출 속도</button>
       <label>층 이동 <input id="devFloor" type="number" min="1" step="1"></label>
       <button id="devJump">그 층으로 이동</button>
       <button id="devSkip">탑 건너뛰기</button>

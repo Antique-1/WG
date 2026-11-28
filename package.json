@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "sheet": "node tools/make-sheet.mjs",
+    "spec": "node tools/make-combat-spec.mjs",
     "sim": "node tools/simulate.mjs",
     "frames": "node tools/capture-frames.mjs",
     "lobbyshots": "node tools/capture-lobby.mjs",

@@ -3,6 +3,7 @@ import { game } from "./state.js";
 import { skipTower, jumpToFloor } from "./run.js";
 import { refreshShop } from "./shop.js";
 import { refreshRelicStand } from "./lobby.js";
+import { setHitView, hitViewOn } from "./hitview.js";
 import { addXp } from "./progress.js";
 import { availableRelics, takeRelic, perkById, startRelics, setStartRelic, relicById } from "./perk.js";
 import { showToast } from "./toast.js";
@@ -61,6 +62,18 @@ const perkGradeEl = document.getElementById("devPerkGrade");
 const perkGiveEl = document.getElementById("devPerkGive");
 const allyEl = document.getElementById("devAlly");
 const petsEl = document.getElementById("devPets");
+const hitViewEl = document.getElementById("devHitView");
+const speedEl = document.getElementById("devSpeed");
+const revealEl = document.getElementById("devReveal");
+// 지금의 이동 속도가 후보 가운데 몇 번째인지(걷기 속도로 찾습니다. 없으면 0 = A)
+function speedIndex() {
+  const index = CONFIG.player.speedCandidates.findIndex(function (c) { return c.speed === CONFIG.player.speed; });
+  return index < 0 ? 0 : index;
+}
+function revealIndex() {
+  const index = CONFIG.ui.perkCard.revealSpeedCandidates.indexOf(CONFIG.ui.perkCard.revealSpeed);
+  return index < 0 ? 0 : index;
+}
 const mobKindEl = document.getElementById("devMobKind");
 const mobEl = document.getElementById("devMob");
 const eliteEl = document.getElementById("devElite");
@@ -112,6 +125,11 @@ function sync() {
   startRelicEl.textContent = "시작 유물 바꾸기 (지금 " + (startRelic ? startRelic.name : "없음") + ")";
   allyEl.textContent = "플레이어 편 색: " + CONFIG.colors.allyVariants[CONFIG.colors.allyVariant].name + " (눌러서 다음)";
   petsEl.textContent = "펫 수 바꾸기 (지금 " + devPetCount() + "마리)";
+  hitViewEl.textContent = "판정 보기: " + (hitViewOn() ? "켜짐" : "꺼짐");
+  const speed = CONFIG.player.speedCandidates[speedIndex()];
+  speedEl.textContent = "이동 속도 후보: " + speed.name + " (걷기 " + speed.speed + " · 구르기 " + Math.round(speed.rollSpeed * CONFIG.player.rollTime * 10) / 10 + "칸)";
+  const reveal = CONFIG.ui.perkCard.revealSpeed;
+  revealEl.textContent = "3택 연출 속도: " + (reveal === 1 ? "지금(1배)" : reveal + "배");
   mobEl.disabled = !inTower;
   eliteEl.disabled = !inTower;
   erosionEl.textContent = erosionOn ? "칸 침식 끄기" : "칸 침식 켜기";
@@ -277,6 +295,31 @@ export function initDevMode() {
     showToast("개발자 모드: 펫 " + next + "마리");
     refreshShop();
     petsEl.blur();
+    sync();
+  });
+  // 판정 보기(F단계. 2026-11-29. hitview.js): 몸 반지름(원)과 공격 범위(부채꼴, 띠)를 무채색 선으로 그립니다. 다시 누르면 끕니다
+  hitViewEl.addEventListener("click", function () {
+    setHitView(!hitViewOn());
+    showToast("개발자 모드: 판정 보기 " + (hitViewOn() ? "켜짐" : "꺼짐"));
+    hitViewEl.blur();
+    sync();
+  });
+  // 이동 속도 후보(F단계): A → B → C → A. 걷기 속도와 구르기 속도(걷기의 2배)를 그 후보의 값으로 바꿉니다. 바로 적용되고 판을 다시 시작해도 그대로입니다(새로 고치면 A)
+  speedEl.addEventListener("click", function () {
+    const list = CONFIG.player.speedCandidates;
+    const next = list[(speedIndex() + 1) % list.length];
+    CONFIG.player.speed = next.speed;
+    CONFIG.player.rollSpeed = next.rollSpeed;
+    showToast("개발자 모드: 이동 속도 " + next.name + " (걷기 " + next.speed + ", 구르기 " + Math.round(next.rollSpeed * CONFIG.player.rollTime * 10) / 10 + "칸)");
+    speedEl.blur();
+    sync();
+  });
+  // 3택 연출 속도(F단계): 지금 → 0.75배 → 0.6배 → 지금. 다음에 뜨는 3택부터 적용됩니다
+  revealEl.addEventListener("click", function () {
+    const list = CONFIG.ui.perkCard.revealSpeedCandidates;
+    CONFIG.ui.perkCard.revealSpeed = list[(revealIndex() + 1) % list.length];
+    showToast("개발자 모드: 3택 연출 속도 " + CONFIG.ui.perkCard.revealSpeed + "배");
+    revealEl.blur();
     sync();
   });
   // 플레이어 편 색: 후보를 차례로

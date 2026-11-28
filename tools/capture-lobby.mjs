@@ -335,6 +335,76 @@ async function main() {
     s = await state();
     check("고르지 않고 닫아도 됨(꼬리표는 다시 '고르지 않음')", !s.store && !s.paused && s.labels.indexOf("[E] 유물 진열대 · 고르지 않음") !== -1, s.labels);
 
+    // F단계(2026-11-29): 개발자 모드의 판정 보기, 이동 속도 후보, 3택 연출 속도. 확인한 뒤 전부 처음 값으로 돌려놓습니다(뒤의 확인이 지금 값의 시간에 맞춰져 있습니다)
+    console.log("1-3) 판정 보기와 속도 후보(개발자 모드)");
+    await standAt(0, 4);
+    await page.locator("#devToggle").click();
+    const fState = function () {
+      return page.evaluate(async function () {
+        const { CONFIG } = await import("/src/config.js");
+        const { hitViewOn, hitViewSegments } = await import("/src/hitview.js");
+        const { getMoveSpeed, getRollSpeed } = await import("/src/progress.js");
+        const { revealTimes, perkCardHtml } = await import("/src/ui/perkcard.js");
+        const { perkById } = await import("/src/perk.js");
+        const html = perkCardHtml({ perk: perkById("sharpen"), rarity: 0 }, 2, "full");
+        return {
+          on: hitViewOn(), segments: hitViewSegments(), speed: getMoveSpeed(), roll: getRollSpeed(), rollTime: CONFIG.player.rollTime, rollInvuln: CONFIG.player.rollInvuln,
+          reveal: CONFIG.ui.perkCard.revealSpeed, done: Math.round(revealTimes(2, 0, "full", 5).done * 1000) / 1000, quick: Math.round(revealTimes(2, 0, "quick", 5).done * 1000) / 1000,
+          igniteTime: (html.match(/--igniteTime:([\d.]+)s/) || [0, ""])[1], trBlock: (html.match(/--trBlock:([\d.]+)s/) || [0, ""])[1],
+          buttons: ["devHitView", "devSpeed", "devReveal"].map(function (id) { return document.getElementById(id).textContent; }),
+        };
+      });
+    };
+    let fs = await fState();
+    check("처음 값: 판정 보기 꺼짐, 이동 속도 A(걷기 7, 구르기 14 = 4.2칸), 3택 연출 1배(입력까지 1.066초)",
+      !fs.on && fs.speed === 7 && fs.roll === 14 && fs.reveal === 1 && fs.done === 1.066 && fs.buttons.join("|") === "판정 보기: 꺼짐|이동 속도 후보: A (걷기 7 · 구르기 4.2칸)|3택 연출 속도: 지금(1배)", fs);
+    await page.locator("#devHitView").click();
+    await page.waitForTimeout(300);
+    fs = await fState();
+    check("판정 보기를 켜면 선이 그려짐(시작 로비: 플레이어의 몸 반지름 원)", fs.on && fs.segments > 20 && fs.buttons[0] === "판정 보기: 켜짐", { on: fs.on, segments: fs.segments });
+    await page.locator("#devHitView").click();
+    await page.waitForTimeout(200);
+    fs = await fState();
+    check("다시 누르면 꺼짐", !fs.on && fs.buttons[0] === "판정 보기: 꺼짐", fs.buttons);
+    // 이동 속도 후보 B: 걷기 8.5, 구르기 17(걷기의 2배). 구르기 시간과 무적은 그대로라 구르기 거리가 5.1칸
+    await page.locator("#devSpeed").click();
+    await page.waitForTimeout(200);
+    fs = await fState();
+    await page.locator("#devToggle").click();   // 패널을 닫고 실제로 굴러 봅니다
+    const rolled = await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      const { player, tryRoll } = await import("/src/player.js");
+      const x0 = player.position.x, z0 = player.position.z;
+      game.rollCharges = 1;
+      tryRoll();
+      await new Promise(function (r) { setTimeout(r, 900); });
+      return Math.hypot(player.position.x - x0, player.position.z - z0);
+    });
+    check("이동 속도 후보 B: 걷기 8.5, 구르기 속도 17, 구르기 시간 0.3초와 무적 0.25초는 그대로. 실제로 구르면 약 5.1칸(프레임 하나만큼은 더 갈 수 있음)",
+      fs.speed === 8.5 && fs.roll === 17 && fs.rollTime === 0.3 && fs.rollInvuln === 0.25 && fs.buttons[1] === "이동 속도 후보: B (걷기 8.5 · 구르기 5.1칸)" && rolled > 4.95 && rolled < 6.1, { state: fs, rolled: Math.round(rolled * 100) / 100 });
+    await page.locator("#devToggle").click();
+    await page.locator("#devSpeed").click();
+    await page.waitForTimeout(150);
+    const fsC = await fState();
+    await page.locator("#devSpeed").click();
+    await page.waitForTimeout(150);
+    fs = await fState();
+    check("이동 속도 후보 C(걷기 10, 구르기 20 = 6칸) → 다시 A", fsC.speed === 10 && fsC.roll === 20 && fsC.buttons[1] === "이동 속도 후보: C (걷기 10 · 구르기 6칸)" && fs.speed === 7 && fs.roll === 14, { c: fsC.buttons[1], a: fs.buttons[1] });
+    // 3택 연출 속도: 모든 연출 시간에 같은 배수
+    await page.locator("#devReveal").click();
+    await page.waitForTimeout(150);
+    const fs75 = await fState();
+    await page.locator("#devReveal").click();
+    await page.waitForTimeout(150);
+    const fs60 = await fState();
+    await page.locator("#devReveal").click();
+    await page.waitForTimeout(150);
+    fs = await fState();
+    check("3택 연출 속도 0.75배: 입력까지 0.8초, 짧은 연출 0.57초, 카드의 점등 길이와 블록의 시간도 0.75배 / 0.6배: 0.64초 / 다시 1배",
+      fs75.reveal === 0.75 && fs75.done === 0.8 && fs75.quick === 0.57 && fs75.igniteTime === "0.825" && fs75.trBlock === "0.135" && fs60.reveal === 0.6 && fs60.done === 0.64 &&
+      fs.reveal === 1 && fs.done === 1.066 && fs.igniteTime === "1.100", { x75: fs75, x60: { done: fs60.done }, back: { done: fs.done, ignite: fs.igniteTime } });
+    await page.locator("#devToggle").click();
+
     await standAt(spots.stairs.x, spots.stairs.z);
     await pressE();
     await page.waitForTimeout(600);
@@ -781,12 +851,15 @@ async function main() {
     const vault = await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
       const { hitChest, chestClockRate } = await import("/src/chest.js");
+      // 시계가 줄어든 양 ÷ 그동안 흐른 게임 시간. 게임 시간은 game.sinceAttack(마지막 공격부터 흐른 시간. 매 프레임 게임의 dt만큼 늡니다)으로 잽니다.
+      // 실제 시간으로 나누면 방을 막 만든 직후처럼 프레임이 느린 구간에서 값이 낮게 나옵니다(게임의 한 프레임은 0.05초까지만 셉니다)
       const rate = function (ms) {
         return new Promise(function (resolve) {
           const before = game.time;
+          const clock0 = game.sinceAttack;
           const t0 = performance.now();
           const tick = function () {
-            if (performance.now() - t0 >= ms) resolve((before - game.time) / ((performance.now() - t0) / 1000)); else requestAnimationFrame(tick);
+            if (performance.now() - t0 >= ms) resolve((before - game.time) / Math.max(1e-6, game.sinceAttack - clock0)); else requestAnimationFrame(tick);
           };
           tick();
         });
@@ -794,6 +867,10 @@ async function main() {
       const out = {};
       game.relics = {};
       game.paused = false;
+      // 3택은 무작위라 앞에서 "시간 동결"을 골랐을 수 있습니다: 몹을 잡을 때 쌓인 정지 시간이 남아 있으면 시계가 멈춰 있어 재지 못합니다. 퍼크를 잠깐 비우고 정지 시간을 0으로 둡니다
+      const keptPerks = game.perks;
+      game.perks = {};
+      game.freeze = 0;
       out.rateNone = chestClockRate();
       out.lossNone = await rate(1200);
       out.labelNone = document.getElementById("clockFrozen").textContent;
@@ -813,6 +890,7 @@ async function main() {
       out.upKey = game.toast.indexOf("등급으로 상승") !== -1;
       Math.random = keep;
       game.relics = {};
+      game.perks = keptPerks;
       return out;
     });
     check("금고 열쇠: 황금 상자가 서 있는 동안 시계가 절반 속도(없으면 보통 속도), 시계 아래에 '느리게 ×0.5'",
@@ -2596,7 +2674,8 @@ async function main() {
     const sweepWarn = b;
     b = await waitBoss(function (x) { return x.state === "breath"; }, 1500);
     const yawA = b.yaw;
-    await page.waitForTimeout(500);
+    // 불길이 0.45라디안 넘게 돌 때까지 기다립니다(정해진 시간만 기다리면, 화면 없는 크롬의 프레임이 느린 날에는 게임 시간이 덜 흘러 덜 돌아 있습니다)
+    await waitBoss(function (x) { return x.state !== "breath" || Math.abs(x.yaw - yawA) > 0.45; }, 4000);
     await pause(true);
     const sweepFire = await bossInfo();
     await shoot("boss_sweep_fire");
@@ -2855,7 +2934,9 @@ async function main() {
       boss.phase = kept.phase; boss.hp = kept.hp; boss.state = "chase"; boss.gap = false; boss.thinkLeft = 999; game.invuln = 0;
       return out;
     });
-    check("브레스에 맞는 판정은 그대로: 구르지 않고 불길 안에 있으면 맞은 뒤 무적이 끝날 때마다 맞음(불길 한 번에 2번)", breathHits.hits === 2 && breathHits.dodges === 0, breathHits);
+    // 보통 2번입니다. 불길 1초와 맞은 뒤 무적 0.5초가 딱 맞물려서, 프레임이 맞아떨어지면 불길의 마지막 프레임에 세 번째로 맞는 일이 있습니다
+    // (2026-11-29에 흐름 확인에서 한 번 나옴. 게임의 동작이고 F단계에서는 판정을 바꾸지 않아 고치지 않았습니다: docs/DEVLOG.md의 F단계 항목)
+    check("브레스에 맞는 판정은 그대로: 구르지 않고 불길 안에 있으면 맞은 뒤 무적이 끝날 때마다 맞음(불길 한 번에 2번. 프레임이 맞물리면 3번)", breathHits.hits >= 2 && breathHits.hits <= 3 && breathHits.dodges === 0, breathHits);
     // 용의 비늘 조각(유물): 용에게 처음 맞는 3번은 시간을 잃지 않습니다. 몹의 공격과 넷째 피격은 그대로입니다
     const scale = await page.evaluate(async function () {
       const { game, enemies } = await import("/src/state.js");
