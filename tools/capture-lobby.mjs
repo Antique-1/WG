@@ -568,8 +568,8 @@ async function main() {
       return out;
     });
     const near = function (a, b) { let d = Math.abs(a - b) % 360; if (d > 180) d = 360 - d; return d <= 3; };
-    check("검사 모델의 동작 여섯: 설정의 clips, 길이 run 0.4 · roll 0.3 · hit 0.267초, 구르기 동작의 길이가 구르기 시간(0.3초)과 반 프레임 안. 임시값: 달리기 재생 1.4, 기울기 12도, 도는 빠르기 1080도/초, 구르기·맞음으로 들어갈 때 섞기 0.03초",
-      body.clips === "idle,run,attack,attack2,roll,hit" && body.lengths === "0.4,0.3,0.267" && Math.abs(body.roll[0] - body.roll[1]) <= body.roll[2] && body.defaults === "1.4,12,1080,0.03,0.03", { clips: body.clips, lengths: body.lengths, roll: body.roll, defaults: body.defaults });
+    check("검사 모델의 동작 여섯: 설정의 clips, 길이 run 0.4 · roll 0.3 · hit 0.267초, 구르기 동작의 길이가 구르기 시간(0.3초)과 반 프레임 안. 디렉터가 고른 값: 달리기 재생 1배, 기울기 12도. 임시값: 도는 빠르기 1080도/초, 구르기·맞음으로 들어갈 때 섞기 0.03초",
+      body.clips === "idle,run,attack,attack2,roll,hit" && body.lengths === "0.4,0.3,0.267" && Math.abs(body.roll[0] - body.roll[1]) <= body.roll[2] && body.defaults === "1,12,1080,0.03,0.03", { clips: body.clips, lengths: body.lengths, roll: body.roll, defaults: body.defaults });
     check("몸 방향: 서 있으면 조준 방향, 위로 달리면 몸은 위(180도)·조준은 그대로, 달리다 공격하면 그 순간 몸이 조준 방향, 공격이 끝나면 다시 달리는 방향, 왼쪽으로 구르면 그 순간 몸이 왼쪽(-90도)",
       near(body.stand.body, body.stand.aim) && body.stand.clip === "idle" && body.runUp.clip === "run" && near(body.runUp.body, 180) && !near(body.runUp.aim, 180) &&
       body.attackNow.clip === "attack" && body.attackNow.body === body.attackNow.aim && near(body.attackMid.body, body.attackMid.aim) && body.runAgain.clip === "run" && near(body.runAgain.body, 180) &&
@@ -580,19 +580,11 @@ async function main() {
       { hitInAttack: body.hitInAttack.clip, hitInRoll: body.hitInRoll.clip, hitRunning: body.hitRunning.clip, hitStanding: body.hitStanding.clip, attackCutsHit: body.attackCutsHit.clip, end: body.end.clip });
     check("모델 기울기: 모델이 세계의 x축으로 12도 기울어 있음(위쪽 방향 = [0, cos 12도, -sin 12도]. 머리가 화면 위쪽으로). 몸 방향과 관계없음",
       Math.abs(body.tiltUp[0] - body.tiltWant[0]) < 0.002 && Math.abs(body.tiltUp[1] - body.tiltWant[1]) < 0.002 && Math.abs(body.tiltUp[2] - body.tiltWant[2]) < 0.002, { up: body.tiltUp, want: body.tiltWant });
-    const steps = { run: [], tilt: [] };
-    for (let i = 0; i < 4; i++) {
-      steps.run.push(await page.locator("#devRunRate").textContent());
-      if (i < 3) await page.locator("#devRunRate").click();   // 값이 셋이라 세 번 누르면 처음 값으로 돌아옵니다
-    }
-    for (let i = 0; i < 4; i++) {
-      steps.tilt.push(await page.locator("#devTilt").textContent());
-      if (i < 3) await page.locator("#devTilt").click();   // 값이 셋이라 세 번 누르면 처음 값으로 돌아옵니다
-    }
-    const stepsEnd = await page.evaluate(async function () { const { CONFIG } = await import("/src/config.js"); return [CONFIG.anim.runRate, CONFIG.anim.cameraTilt].join(); });
-    check("개발자 모드의 달리기 재생(1.4 → 1.8 → 1 → 1.4)과 모델 기울기(12 → 22 → 0 → 12): 차례로 돌고 처음 값으로 돌아옴",
-      steps.run.map(function (s) { return s.replace("달리기 재생: ", "").replace("배 (눌러서 다음)", ""); }).join() === "1.4,1.8,1,1.4" &&
-      steps.tilt.map(function (s) { return s.replace("모델 기울기: ", "").replace("도 (눌러서 다음)", ""); }).join() === "12,22,0,12" && stepsEnd === "1.4,12", { steps, stepsEnd });
+    const g2bButtons = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      return { buttons: [document.getElementById("devRunRate"), document.getElementById("devTilt")].filter(Boolean).length, lists: CONFIG.anim.runRateSteps === undefined && CONFIG.anim.cameraTiltSteps === undefined };
+    });
+    check("달리기 재생·모델 기울기의 후보 버튼과 후보 목록은 디렉터가 고른 뒤 없음(재생 1배, 기울기 12도)", g2bButtons.buttons === 0 && g2bButtons.lists, g2bButtons);
 
     // 환경 네온과 보스 방 후보: 버튼은 켜고 끄기만 하고, 실제로 놓이는지는 "지금 방의 바이옴"으로 정해집니다.
     // 시작 로비에서는 아무것도 놓이지 않아야 하고, 바이옴만 잠깐 바꿔서(다시 그리지는 않고) 어디에 놓이는지를 봅니다.

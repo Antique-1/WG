@@ -21,55 +21,73 @@ import { applyRim, updateRim } from "./rim.js";
 // ── 회전을 섞을 때 튀지 않게(2026-11-29. G-2b단계) ──
 // three.js는 두 자세의 회전을 섞을 때 "가까운 쪽 길"로 돕니다. 두 동작에서 한 뼈의 방향이 반 바퀴(180도) 가까이 다르면 어느 쪽이 가까운지가
 // 프레임마다 뒤바뀔 수 있고, 그 순간 섞인 자세가 한 프레임에 반대쪽으로 튑니다(검사 모델: 서기와 달리기에서 검을 든 손목이 172 ~ 180도 다릅니다.
-// 서기 ↔ 달리기를 섞는 도중에 검 끝이 한 프레임에 2.4칸 튀었습니다). 두 가지로 막습니다:
-//   1) alignClips: 동작마다 뼈의 회전 값(사원수)의 부호를 맞춥니다. 같은 회전을 +와 - 두 값으로 적을 수 있는데, 한 동작 안에서는 이웃한 키끼리,
-//      동작끼리는 기준(서기의 첫 자세) 쪽으로 맞춰 둡니다. 회전 자체는 달라지지 않습니다(동작은 그대로 재생됩니다)
-//   2) steadyMix: 섞을 때 어느 쪽 길로 돌지를 프레임마다 새로 정하지 않습니다. 두 회전이 반 바퀴에 가까워 어느 쪽이 가까운지 애매한 동안(MIX_BAND)에는
-//      바로 앞에서 고른 쪽을 그대로 씁니다(처음에는 1)에서 맞춰 둔 값 그대로). 분명히 한쪽이 가까울 때만 그쪽으로 바꿉니다.
-//      (가까운 쪽 뒤집기를 아예 없애 보기도 했는데, 그러면 분명히 먼 길인 경우에 몸이 한 프레임에 크게 돌았습니다: 공격 → 구르기 → 공격에서 검 끝 4.1칸)
-// 2)는 three.js의 안쪽 부품(동작마다의 _propertyBindings와 그 _mixBufferRegion)을 바꿔 끼우는 것이라, 그 부품이 없으면(판이 바뀌면) 아무것도 하지 않고 그전처럼 섞습니다
-const aligned = new WeakSet();
+// 서기 ↔ 달리기를 섞는 도중에 검 끝이 한 프레임에 2.4칸 튀었습니다).
+// 막는 법: **뼈마다 기준 회전을 하나 정하고, 섞을 때 "가까운 쪽"을 고르지 않고 언제나 "기준과 같은 쪽"의 값으로 섞습니다.**
+//   회전 하나는 +와 - 두 값(사원수)으로 적을 수 있고, 어느 값으로 섞느냐에 따라 도는 길이 달라집니다. 기준과 같은 쪽으로 고정하면 길이 프레임마다 같습니다.
+//   기준은 그 뼈가 모든 동작에서 취하는 회전들에서 "가장 멀리 떨어지지 않는" 것으로 고릅니다(pickReferences): 어떤 자세도 기준의 반대편 경계(기준에서 180도) 가까이에
+//   오지 않아야 쪽이 뒤바뀌지 않기 때문입니다. 서기를 기준으로 삼으면 달리기의 손목이 바로 그 경계에 놓여서 안 됩니다(서기와 달리기의 가운데쯤이 기준이 됩니다).
+// 해 본 것: (1) 가까운 쪽 고르기를 그냥 없애기 → 값의 부호가 동작의 이음매(되풀이의 끝 → 처음)에서 바뀌면 튐. (2) 애매할 때만 앞의 선택을 유지 → 달리기의 빠르기에 따라 남음
+// 섞는 부품은 three.js의 안쪽 것(동작마다의 _propertyBindings와 그 _mixBufferRegion)을 바꿔 끼웁니다. 그 부품이 없으면(판이 바뀌면) 아무것도 하지 않고 그전처럼 섞습니다
+const references = new WeakMap();   // 동작들의 배열 → { 뼈 이름: [x, y, z, w] }
 
-function alignClips(clipList) {
-  if (clipList.length === 0 || aligned.has(clipList)) return;
-  aligned.add(clipList);
-  const reference = {};   // 뼈의 트랙 이름 → 기준 사원수(서기의 첫 키. 서기에 없는 뼈는 처음 나온 동작의 첫 키)
-  const ordered = clipList.slice().sort(function (a, b) { return (a.name === "idle" ? 0 : 1) - (b.name === "idle" ? 0 : 1); });
-  for (const clip of ordered) {
+// 뼈마다의 기준 회전을 고릅니다(모델마다 한 번). 후보: 그 뼈의 모든 키, 그리고 동작끼리의 가운데(평균의 합과 차).
+// 점수 = 모든 키와 기준 사이의 |내적| 가운데 가장 작은 값(클수록 어떤 자세도 경계에 가깝지 않음)
+function pickReferences(clipList) {
+  if (references.has(clipList)) return references.get(clipList);
+  const keysOf = {};    // 뼈 이름 → 키들
+  const meansOf = {};   // 뼈 이름 → 동작마다의 평균(부호를 맞춘 뒤)
+  for (const clip of clipList) {
     for (const track of clip.tracks) {
       if (track.ValueTypeName !== "quaternion") continue;
+      const bone = track.name.replace(/\.quaternion$/, "");
       const v = track.values;
-      // 한 동작 안: 이웃한 키끼리 같은 쪽으로
-      for (let i = 4; i < v.length; i += 4) {
-        if (v[i] * v[i - 4] + v[i + 1] * v[i - 3] + v[i + 2] * v[i - 2] + v[i + 3] * v[i - 1] < 0) {
-          v[i] = -v[i]; v[i + 1] = -v[i + 1]; v[i + 2] = -v[i + 2]; v[i + 3] = -v[i + 3];
-        }
+      const list = keysOf[bone] || (keysOf[bone] = []);
+      const mean = [0, 0, 0, 0];
+      for (let i = 0; i < v.length; i += 4) {
+        const q = [v[i], v[i + 1], v[i + 2], v[i + 3]];
+        list.push(q);
+        const s = q[0] * v[0] + q[1] * v[1] + q[2] * v[2] + q[3] * v[3] < 0 ? -1 : 1;   // 그 동작의 첫 키와 같은 쪽으로 모아 평균
+        mean[0] += q[0] * s; mean[1] += q[1] * s; mean[2] += q[2] * s; mean[3] += q[3] * s;
       }
-      // 동작끼리: 기준 쪽으로(키 전체의 부호를 한꺼번에)
-      const ref = reference[track.name];
-      if (!ref) {
-        reference[track.name] = [v[0], v[1], v[2], v[3]];
-        continue;
-      }
-      let sum = 0;
-      for (let i = 0; i < v.length; i += 4) sum += v[i] * ref[0] + v[i + 1] * ref[1] + v[i + 2] * ref[2] + v[i + 3] * ref[3];
-      if (sum < 0) for (let i = 0; i < v.length; i++) v[i] = -v[i];
+      (meansOf[bone] || (meansOf[bone] = [])).push(mean);
     }
   }
+  const unit = function (q) { const n = Math.hypot(q[0], q[1], q[2], q[3]) || 1; return [q[0] / n, q[1] / n, q[2] / n, q[3] / n]; };
+  const out = {};
+  for (const bone in keysOf) {
+    const keys = keysOf[bone];
+    const candidates = keys.slice();
+    const means = meansOf[bone].map(unit);
+    for (let a = 0; a < means.length; a++) {
+      candidates.push(means[a]);
+      for (let b = a + 1; b < means.length; b++) {
+        candidates.push(unit([means[a][0] + means[b][0], means[a][1] + means[b][1], means[a][2] + means[b][2], means[a][3] + means[b][3]]));
+        candidates.push(unit([means[a][0] - means[b][0], means[a][1] - means[b][1], means[a][2] - means[b][2], means[a][3] - means[b][3]]));
+      }
+    }
+    let best = candidates[0], bestScore = -1;
+    for (const c of candidates) {
+      let score = 1;
+      for (const k of keys) {
+        const d = Math.abs(c[0] * k[0] + c[1] * k[1] + c[2] * k[2] + c[3] * k[3]);
+        if (d < score) score = d;
+        if (score <= bestScore) break;
+      }
+      if (score > bestScore) { bestScore = score; best = c; }
+    }
+    out[bone] = { q: best, score: bestScore };
+  }
+  references.set(clipList, out);
+  return out;
 }
 
-// 두 회전의 내적이 이 값보다 0에 가까우면(약 145 ~ 215도 차이) "어느 쪽이 가까운지 애매하다"고 보고 바로 앞에서 고른 쪽을 유지합니다
-const MIX_BAND = 0.3;
-
-// 사원수 둘을 섞는 함수를 만듭니다(뼈 하나의 부품마다 하나: 바로 앞에서 고른 쪽을 기억합니다).
-// buffer의 dst 자리에 src 자리의 값을 t만큼 섞습니다(three.js의 PropertyMixer가 부르는 꼴 그대로)
-function makeSteadyMix() {
-  let side = 1;   // 지금 고른 쪽(1 = 값 그대로, -1 = 들어오는 값을 뒤집어서)
+// 사원수 둘을 섞는 함수를 만듭니다(뼈 하나의 부품마다 하나). ref: 그 뼈의 기준 회전.
+// buffer의 dst 자리에 src 자리의 값을 t만큼 섞습니다(three.js의 PropertyMixer가 부르는 꼴 그대로). 두 값을 기준과 같은 쪽으로 맞춘 뒤 그대로 섞습니다
+function makeSteadyMix(ref) {
   return function (buffer, dst, src, t) {
-    const dot = buffer[dst] * buffer[src] + buffer[dst + 1] * buffer[src + 1] + buffer[dst + 2] * buffer[src + 2] + buffer[dst + 3] * buffer[src + 3];
-    if (dot < -MIX_BAND) side = -1;
-    else if (dot > MIX_BAND) side = 1;
-    const s = 1 - t, k = t * side;
+    const a = buffer[dst] * ref[0] + buffer[dst + 1] * ref[1] + buffer[dst + 2] * ref[2] + buffer[dst + 3] * ref[3] < 0 ? -1 : 1;
+    const b = buffer[src] * ref[0] + buffer[src + 1] * ref[1] + buffer[src + 2] * ref[2] + buffer[src + 3] * ref[3] < 0 ? -1 : 1;
+    const s = (1 - t) * a, k = t * b;
     const x = buffer[dst] * s + buffer[src] * k;
     const y = buffer[dst + 1] * s + buffer[src + 1] * k;
     const z = buffer[dst + 2] * s + buffer[src + 2] * k;
@@ -113,17 +131,18 @@ export function createActor(name) {
     addModelOutline(mesh, info.scale);
   }
 
-  alignClips(clipList);   // 회전 값의 부호를 맞춰 둡니다(위의 설명. 모델마다 한 번)
+  const refs = pickReferences(clipList);   // 뼈마다의 기준 회전(위의 설명. 모델마다 한 번)
   const mixer = new THREE.AnimationMixer(root);
   const actions = {};
   for (const clipName in byName) {
     actions[clipName] = mixer.clipAction(byName[clipName]);
     // 회전을 섞는 부품을 "뒤집지 않는" 것으로 바꿔 끼웁니다(같은 뼈의 부품은 동작들이 같이 씁니다)
     for (const binding of actions[clipName]._propertyBindings || []) {
-      if (binding && binding.valueSize === 4 && typeof binding._mixBufferRegion === "function" && !binding.steady) {
-        binding._mixBufferRegion = makeSteadyMix();
-        binding.steady = true;
-      }
+      if (!binding || binding.valueSize !== 4 || typeof binding._mixBufferRegion !== "function" || binding.steady) continue;
+      const bone = binding.binding && binding.binding.parsedPath ? binding.binding.parsedPath.nodeName : null;
+      if (!bone || !refs[bone]) continue;
+      binding._mixBufferRegion = makeSteadyMix(refs[bone].q);
+      binding.steady = true;
     }
   }
   let current = null;       // 지금 틀고 있는 동작의 이름
@@ -221,6 +240,10 @@ export function createActor(name) {
       }
       stepWeights(dt);
       mixer.update(dt);
+    },
+    // 도구용: 섞을 때의 기준 회전이 가장 아슬아슬한 뼈들([{ bone, score }]. score = 그 뼈의 모든 자세와 기준 사이의 |내적| 가운데 가장 작은 값. 0에 가까우면 섞을 때 쪽이 뒤바뀔 수 있습니다)
+    mixScores: function () {
+      return Object.keys(refs).map(function (bone) { return { bone: bone, score: Math.round(refs[bone].score * 100) / 100 }; }).sort(function (a, b) { return a.score - b.score; }).slice(0, 5);
     },
     // 도구용: 동작마다의 지금 무게({ 이름: 0 ~ 1 }. 0인 것은 뺍니다)
     weights: function () {

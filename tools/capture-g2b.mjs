@@ -185,6 +185,7 @@ async function main() {
       return { model: P.playerModelName(), home: home, pillarGap: Math.round(best * 10) / 10, report: P.playerModelReport() };
     });
     console.log("준비:", JSON.stringify(ready));
+    console.log("섞을 때의 기준 회전이 가장 아슬아슬한 뼈(점수가 0에 가까우면 쪽이 뒤바뀔 수 있음):", JSON.stringify(await page.evaluate(async function () { const P = await import("/src/player.js"); return P.playerActor().mixScores(); })));
     // 처음 상태로 돌린 뒤 카메라가 캐릭터를 따라와 멈출 때까지 기다리고(조준은 "마우스가 가리키는 바닥"이라 카메라가 움직이는 중이면 방향이 달라집니다) 몸을 다시 조준 쪽으로 돌립니다
     const reset = async function (opts) {
       await page.evaluate(function (o) { window.__reset(o); }, opts || null);
@@ -313,16 +314,18 @@ async function main() {
     await sheet("tilt", shots, 3, "모델 기울기: 위에서부터 0 / 12 / 22도. 왼쪽부터 앞 / 옆 / 뒤. 어느 쪽을 보든 화면에서 같은 방향(위)으로 기웁니다");
 
     // ── 6) 144fps에서 한 프레임 튀는 곳 ──
-    const pops = async function (label, script, hold) {
+    const pops = async function (label, script, hold, rate) {
       await reset({ mouse: MOUSE_RIGHT });
       const res = await page.evaluate(async function (args) {
         const { CONFIG } = await import("/src/config.js");
-        const keep = CONFIG.anim.attackHold;
+        const keep = CONFIG.anim.attackHold, keepRate = CONFIG.anim.runRate;
         if (args.hold !== null) CONFIG.anim.attackHold = args.hold;
+        if (args.rate !== null) CONFIG.anim.runRate = args.rate;
         const out = window.__sim(args.script);
         CONFIG.anim.attackHold = keep;
+        CONFIG.anim.runRate = keepRate;
         return out;
-      }, { script: script, hold: hold === undefined ? null : hold });
+      }, { script: script, hold: hold === undefined || hold === null ? null : hold, rate: rate === undefined ? null : rate });
       console.log("  " + label + ": 가장 큰 한 프레임 이동 " + res.maxMove + "칸 · 튄 곳 " + res.spikes.length + "곳" + (res.spikes.length ? "" : "(없음)"));
       console.log("      동작: " + res.order);
       for (const s of res.spikes) console.log("      튄 곳 " + s.t + "초: " + s.which + " " + s.move + "칸(앞 " + s.before + ", 뒤 " + s.after + ") · " + s.clip + " · " + s.did + " · 무게 " + JSON.stringify(s.weights));
@@ -337,6 +340,10 @@ async function main() {
     await pops("달리면서 연타(위로 달리며 오른쪽으로)", { fps: 144, seconds: 2.0, events: [{ at: 0.05, keys: ["KeyW"] }, { at: 0.3, do: "hold" }, { at: 1.5, do: "release" }] });
     await pops("공격 → 바로 구르기(공격 0.1초 뒤) → 구르기가 끝나자마자 공격", { fps: 144, seconds: 1.6, events: [{ at: 0.1, do: "attack" }, { at: 0.2, do: "roll" }, { at: 0.51, do: "attack" }] });
     await pops("서기 ↔ 달리기를 짧게 되풀이(0.05초마다 눌렀다 뗌: 섞는 도중에 끼어들기)", { fps: 144, seconds: 1.0, events: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(function (i) { return { at: 0.1 + i * 0.05, keys: i % 2 === 0 ? ["KeyD"] : [] }; }) });
+    const TOGGLE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(function (i) { return { at: 0.1 + i * 0.05, keys: i % 2 === 0 ? ["KeyD"] : [] }; });
+    await pops("서기 ↔ 달리기를 짧게 되풀이 · 달리기 재생 1.4배(견줄 값)", { fps: 144, seconds: 1.0, events: TOGGLE }, null, 1.4);
+    await pops("서기 ↔ 달리기를 짧게 되풀이 · 달리기 재생 1.8배(견줄 값)", { fps: 144, seconds: 1.0, events: TOGGLE }, null, 1.8);
+    await pops("서기 ↔ 달리기를 짧게 되풀이 · 60fps", { fps: 60, seconds: 1.0, events: TOGGLE });
     await pops("달리다 맞고 → 맞음 도중에 공격 → 구르기", { fps: 144, seconds: 1.6, events: [{ at: 0.05, keys: ["KeyA"] }, { at: 0.3, do: "hit" }, { at: 0.4, do: "attack" }, { at: 0.9, do: "roll" }] });
     await pops("서서 공격을 끝내고 서기로(머물기 0.05초)", { fps: 144, seconds: 1.0, events: [{ at: 0.1, do: "attack" }] });
 

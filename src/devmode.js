@@ -74,8 +74,6 @@ const hitViewEl = document.getElementById("devHitView");
 const perfEl = document.getElementById("devPerf");
 const modelEl = document.getElementById("devModel");
 const charModelEl = document.getElementById("devCharModel");
-const runRateEl = document.getElementById("devRunRate");
-const tiltEl = document.getElementById("devTilt");
 const neonEl = document.getElementById("devNeon");
 const bossLookEl = document.getElementById("devBossLook");
 const mobKindEl = document.getElementById("devMobKind");
@@ -133,8 +131,6 @@ function sync() {
   perfEl.textContent = "성능 표시: " + (perfViewOn() ? "켜짐" : "꺼짐");
   modelEl.textContent = "시험 모델(막대 인형): " + (playerModelOn() ? "켜짐" : "꺼짐");
   charModelEl.textContent = "캐릭터 모델: " + (characterModelOn() ? "켜짐" : "꺼짐(도형)");
-  runRateEl.textContent = "달리기 재생: " + CONFIG.anim.runRate + "배 (눌러서 다음)";
-  tiltEl.textContent = "모델 기울기: " + CONFIG.anim.cameraTilt + "도 (눌러서 다음)";
   neonEl.textContent = "환경 네온(탑의 벽 윗선): " + (envNeonOn() ? "켜짐" : "꺼짐");
   bossLookEl.textContent = "보스 방 후보: " + bossLookName() + " (눌러서 다음)";
   mobEl.disabled = !inTower;
@@ -378,20 +374,7 @@ export function initDevMode() {
     charModelEl.blur();
     sync();
   });
-  // 달리기 재생과 모델 기울기(G-2b단계. 2026-11-29): 후보 값을 차례로 바꿔 봅니다(anim.runRateSteps, anim.cameraTiltSteps). 겉모습만 바뀝니다
-  const nextOf = function (list, now) { return list[(list.indexOf(now) + 1) % list.length]; };
-  runRateEl.addEventListener("click", function () {
-    CONFIG.anim.runRate = nextOf(CONFIG.anim.runRateSteps, CONFIG.anim.runRate);
-    showToast("개발자 모드: 달리기 동작의 재생 " + CONFIG.anim.runRate + "배(걷는 속도는 그대로입니다)");
-    runRateEl.blur();
-    sync();
-  });
-  tiltEl.addEventListener("click", function () {
-    CONFIG.anim.cameraTilt = nextOf(CONFIG.anim.cameraTiltSteps, CONFIG.anim.cameraTilt);
-    showToast("개발자 모드: 모델 기울기 " + CONFIG.anim.cameraTilt + "도");
-    tiltEl.blur();
-    sync();
-  });
+  // (달리기 재생과 모델 기울기의 버튼은 디렉터가 값을 고른 뒤 2026-11-29에 없앴습니다: 재생 1배, 기울기 12도)
   neonEl.addEventListener("click", function () {
     setEnvNeon(!envNeonOn());
     showToast("개발자 모드: 환경 네온 " + (envNeonOn() ? "켜짐(탑의 방의 벽 윗선)" : "꺼짐"));
