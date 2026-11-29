@@ -3,7 +3,8 @@
 //
 //   node tools/capture-g2d.mjs [꼬리표] [fight]   → docs/style/compare/g2d_*_<꼬리표>.png   (fight를 붙이면 화면과 1)을 건너뛰고 2)만 잽니다)
 //
-// 디렉터가 검사의 공격 동작을 다시 만들었고(1타 = 오른쪽 뒤에서 왼쪽 뒤로, 2타 = 그 반대) 판정의 각도를 동작에 맞춰 다시 고릅니다(후보: characters.sword.arcSteps).
+// 디렉터가 검사의 공격 동작을 다시 만들었고(1타 = 오른쪽 뒤에서 왼쪽 뒤로, 2타 = 그 반대) 판정의 각도를 동작에 맞춰 다시 골랐습니다:
+// 90 / 120 / 150 / 180도를 견줘 보고 **100도**로 정했고, 대검도 120 → 140도로 넓혔습니다(2026-11-29). 견준 값은 이 파일의 ARCS에 기록으로 남아 있습니다(설정에는 고른 값만 있습니다).
 // 찍는 것
 //   g2d_arc_sheet     각도 후보마다 한 줄: 1타와 2타의 0 ~ 3프레임(판정 보기 켬. 흰 선 = 몸 반지름과 그 각도의 부채꼴). 캐릭터는 화면 아래(카메라 쪽)를 봅니다
 //   g2d_arc<각도>     그 각도의 한 줄만 크게
@@ -15,6 +16,7 @@
 //                "모아서" = 다가오는 몹(근접, 돌진)이 살아 있는 동안에는 걸어가지 않고 제자리에서 기다렸다가 가장 많이 맞는 방향을 조준(몹을 모아 치는 사람. 넓은 각도에 가장 유리한 쪽).
 //                앞의 둘은 닿는 거리 밖이면 가장 가까운 몹에게 걸어가고, 셋 다 닿는 거리 안에 몹이 있으면 공격을 누릅니다. 구르지 않고 피하지 않습니다(맞아도 멈추지 않으므로 치우는 시간에는 영향이 없습니다).
 //      방과 몹의 자리는 시드로 정해서 각도마다 같은 방에서 시작합니다. **밸런스 값은 바꾸지 않습니다(재기만 합니다)**
+//      대검도 같은 방법으로 그전 각도(120)와 지금 각도(140)를 잽니다
 // 모델, 판정 각도의 후보, 공격 동작을 고치면 다시 돌립니다
 // ─────────────────────────────────────────────
 import { createServer } from "vite";
@@ -32,6 +34,8 @@ const FPS = 30;          // 동작을 만든 프레임(30fps)
 const ROOMS = 12;        // 각도·조작·층마다 치워 보는 방의 수
 const FLOORS = [[1, "1층(근접 3 + 돌진 2)"], [16, "16층(근접 2 + 돌진·사수·침식술사)"]];
 const ONLY_FIGHT = process.argv[3] === "fight";
+const ARCS = [90, 100, 120, 150, 180];   // 견줘 본 검사의 판정 각도(도). 고른 값은 100
+const GREAT_ARCS = [120, 140];           // 대검: 그전 값과 지금 값
 
 async function main() {
   mkdirSync(OUT_DIR, { recursive: true });
@@ -110,10 +114,9 @@ async function main() {
       window.__arc0 = CONFIG.characters.sword.attackArcDeg;
       window.__swingHits = 0;
       onSwing(function (info) { window.__swingHits = info.hits.length; });
-      return { model: P.playerModelName(), arc: CONFIG.characters.sword.attackArcDeg, steps: CONFIG.characters.sword.arcSteps, report: P.playerModelReport() };
+      return { model: P.playerModelName(), arc: CONFIG.characters.sword.attackArcDeg, report: P.playerModelReport() };
     });
     console.log("준비:", JSON.stringify(ready));
-    const ARCS = ready.steps;
     await page.waitForTimeout(500);
 
     // ── 화면: 각도마다 1타와 2타의 0 ~ 3프레임(동작 그대로의 자세: 섞지 않습니다) ──
@@ -262,8 +265,9 @@ async function main() {
         let s = o.seed >>> 0;
         const realRandom = Math.random;
         Math.random = function () { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-        const sword = CONFIG.characters.sword;
-        const keep = { arc: sword.attackArcDeg, mobs: CONFIG.enemy.mobsPerRoom };
+        const sword = CONFIG.characters[o.char || "sword"];   // 재는 캐릭터(이름은 sword지만 대검도 이 값으로 잽니다)
+        const keep = { arc: sword.attackArcDeg, mobs: CONFIG.enemy.mobsPerRoom, char: game.character };
+        game.character = o.char || "sword";
         sword.attackArcDeg = o.arc;
         CONFIG.enemy.mobsPerRoom = [keep.mobs[1], keep.mobs[1]];   // 몹이 가장 많은 방
         game.seed = o.seed;
@@ -336,21 +340,23 @@ async function main() {
         for (const k in keys) keys[k] = false;
         collectAllDrops();
         sword.attackArcDeg = keep.arc;
+        game.character = keep.char;
         CONFIG.enemy.mobsPerRoom = keep.mobs;
         Math.random = realRandom;
         return { mobs: mobs, time: t, swings: swings, hitSwings: hitSwings, hits: hits, max: max, counts: counts, left: left };
       }, opts);
     };
     const r2 = function (n) { return Math.round(n * 100) / 100; };
+    for (const who of [["sword", "검사", ARCS], ["great", "대검", GREAT_ARCS]])
     for (const policy of [["near", "가까운 몹을 조준"], ["best", "가장 많이 맞는 방향을 조준"], ["wait", "모아서(다가오는 몹을 제자리에서 기다렸다가 가장 많이 맞는 방향)"]]) {
       for (const floor of FLOORS) {
-        console.log("\n한 번 휘두를 때 맞는 몹의 수 · " + floor[1] + " · 조작: " + policy[1] + " · 방 " + ROOMS + "개(몹 5마리)" +
+        console.log("\n" + who[1] + " · 한 번 휘두를 때 맞는 몹의 수 · " + floor[1] + " · 조작: " + policy[1] + " · 방 " + ROOMS + "개(몹 5마리)" +
           "\n  각도 | 맞힌 휘두르기 한 번의 평균 | 최대 | 1 / 2 / 3 / 4 / 5마리가 맞은 휘두르기의 비율 | 빈 휘두르기 | 방 하나를 치우는 시간(평균 · 가장 빠른 방 ~ 가장 느린 방) | 방 하나의 휘두르기 수 | 못 치운 방");
-        for (const arc of ARCS) {
+        for (const arc of who[2]) {
           let swings = 0, hitSwings = 0, hits = 0, max = 0, time = 0, fast = 1e9, slow = 0, stuck = 0;
           const counts = [0, 0, 0, 0, 0, 0];
           for (let i = 0; i < ROOMS; i++) {
-            const r = await fight({ arc: arc, floor: floor[0], seed: 7000 + floor[0] * 100 + i, policy: policy[0] });
+            const r = await fight({ arc: arc, floor: floor[0], seed: 7000 + floor[0] * 100 + i, policy: policy[0], char: who[0] });
             swings += r.swings; hitSwings += r.hitSwings; hits += r.hits; max = Math.max(max, r.max); time += r.time;
             fast = Math.min(fast, r.time); slow = Math.max(slow, r.time);
             if (r.left > 0) stuck += 1;

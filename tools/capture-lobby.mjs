@@ -630,45 +630,34 @@ async function main() {
     check("개발자 모드의 모델 기울기: 12 → 22 → 0 → 12도로 돌고 처음 값으로 돌아옴. 달리기 재생의 후보 버튼과 목록은 디렉터가 고른 뒤 없음(1배)",
       tiltSteps.map(function (s) { return s.replace("모델 기울기: ", "").replace("도 (눌러서 다음)", ""); }).join() === "12,22,0,12" && g2bButtons.tilt === 12 && !g2bButtons.runButton && !g2bButtons.runList, { tiltSteps, g2bButtons });
 
-    // G-2d단계: 검 판정 각도(디렉터가 다시 고르는 중. 임시 150도). 개발자 모드의 버튼이 150 → 180 → 90 → 120 → 150으로 돌고, 판정이 그 값을 그대로 따라가는지 봅니다.
-    // 값마다 죽지 않는 표적을 조준 방향에서 70도 옆(2칸), 100도 옆(2칸), 거의 뒤(0.9칸)에 놓고 휘둘러 봅니다:
-    //   70도 옆은 150·180도에서만 맞고(절반 75 · 90도), 100도 옆은 어느 값에서도 안 맞고, 1칸 안은 각도와 관계없이 맞습니다(그대로인 규칙)
-    const arcSteps = [];
-    for (let i = 0; i < 5; i++) {
-      const text = await page.locator("#devArc").textContent();
-      const got = await page.evaluate(async function () {
-        const { CONFIG } = await import("/src/config.js");
-        const { game } = await import("/src/state.js");
-        const { spawnDummy, removeEnemy } = await import("/src/enemy.js");
-        const { attack } = await import("/src/combat.js");
-        const { getAttackArc, getAttackRange } = await import("/src/progress.js");
-        const P = await import("/src/player.js");
-        const yaw = P.player.rotation.y;
-        const swing = function (deg, dist) {
-          const a = yaw + deg * Math.PI / 180;
-          const d = spawnDummy(P.player.position.x + Math.sin(a) * dist, P.player.position.z + Math.cos(a) * dist, CONFIG.lobby.dummy);
-          const hp = d.hp;
-          game.attackCd = 0;
-          attack();
-          const hit = d.hp < hp;
-          removeEnemy(d);
-          return hit;
-        };
-        const sword = CONFIG.characters.sword;
-        return { config: sword.attackArcDeg, arc: Math.round(getAttackArc() * 180 / Math.PI), range: getAttackRange(), cooldown: sword.attackCooldown, side70: swing(70, 2), side100: swing(100, 2), close: swing(170, 0.9),
-          others: [CONFIG.characters.spear.attackArcDeg, CONFIG.characters.dual.attackArcDeg, CONFIG.characters.great.attackArcDeg].join(), steps: sword.arcSteps.join() };
-      });
-      got.text = text.replace("검 판정 각도: ", "").replace("도 (눌러서 다음)", "");
-      arcSteps.push(got);
-      if (i < 4) await page.locator("#devArc").click();   // 값이 넷이라 네 번 누르면 처음 값으로 돌아옵니다
-    }
-    const arcCol = function (name) { return arcSteps.map(function (s) { return s[name]; }).join(); };
-    check("개발자 모드의 검 판정 각도(G-2d단계. 임시 150도): 150 → 180 → 90 → 120 → 150도로 돌고 버튼에 지금 값이 보임. 설정과 게임이 읽는 값이 같이 바뀜. 창 24 · 쌍검 60 · 대검 120도는 그대로",
-      arcCol("text") === "150,180,90,120,150" && arcCol("config") === "150,180,90,120,150" && arcCol("arc") === "150,180,90,120,150" && arcSteps[0].steps === "90,120,150,180" && arcSteps[0].others === "24,60,120",
-      { text: arcCol("text"), config: arcCol("config"), arc: arcCol("arc"), others: arcSteps[0].others });
-    check("판정이 그 각도를 따라감: 조준에서 70도 옆(2칸)의 표적은 150·180도에서만 맞고 90·120도에서는 안 맞음. 100도 옆은 어느 값에서도 안 맞음. 1칸 안이면 각도와 관계없이 맞음. 공격 거리 2.6칸과 공격 간격 0.38초는 그대로",
-      arcCol("side70") === "true,true,false,false,true" && arcCol("side100") === "false,false,false,false,false" && arcCol("close") === "true,true,true,true,true" && arcCol("range") === "2.6,2.6,2.6,2.6,2.6" && arcCol("cooldown") === "0.38,0.38,0.38,0.38,0.38",
-      { side70: arcCol("side70"), side100: arcCol("side100"), close: arcCol("close"), range: arcSteps[0].range, cooldown: arcSteps[0].cooldown });
+    // G-2d단계: 검사의 판정 각도는 디렉터가 100도로 골랐고(공격 동작을 다시 만든 뒤 90 / 120 / 150 / 180을 견줘 보고), 대검은 120 → 140도로 넓혔습니다. 후보 버튼과 목록은 없습니다.
+    // 판정이 그 값을 따르는지: 죽지 않는 표적을 조준 방향에서 45도 옆(2칸), 55도 옆(2칸), 거의 뒤(0.9칸)에 놓고 휘둘러 봅니다(절반이 50도라 45도는 맞고 55도는 안 맞습니다. 1칸 안은 각도와 관계없이 맞습니다)
+    const arcPick = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { game } = await import("/src/state.js");
+      const { spawnDummy, removeEnemy } = await import("/src/enemy.js");
+      const { attack } = await import("/src/combat.js");
+      const { getAttackArc, getAttackRange } = await import("/src/progress.js");
+      const P = await import("/src/player.js");
+      const yaw = P.player.rotation.y;
+      const swing = function (deg, dist) {
+        const a = yaw + deg * Math.PI / 180;
+        const d = spawnDummy(P.player.position.x + Math.sin(a) * dist, P.player.position.z + Math.cos(a) * dist, CONFIG.lobby.dummy);
+        const hp = d.hp;
+        game.attackCd = 0;
+        attack();
+        const hit = d.hp < hp;
+        removeEnemy(d);
+        return hit;
+      };
+      const C = CONFIG.characters;
+      return { arcs: [C.sword.attackArcDeg, C.spear.attackArcDeg, C.dual.attackArcDeg, C.great.attackArcDeg].join(), arc: Math.round(getAttackArc() * 180 / Math.PI), range: getAttackRange(), cooldown: C.sword.attackCooldown,
+        button: document.getElementById("devArc") !== null, list: C.sword.arcSteps !== undefined, side45: swing(45, 2), side45b: swing(-45, 2), side55: swing(55, 2), side55b: swing(-55, 2), close: swing(170, 0.9) };
+    });
+    check("판정 각도(디렉터가 고름, G-2d단계): 검사 100도 · 창 24 · 쌍검 60 · 대검 140도. 검 판정 각도의 후보 버튼과 목록은 고른 뒤 없음. 공격 거리 2.6칸과 공격 간격 0.38초는 그대로",
+      arcPick.arcs === "100,24,60,140" && arcPick.arc === 100 && !arcPick.button && !arcPick.list && arcPick.range === 2.6 && arcPick.cooldown === 0.38, arcPick);
+    check("검사의 판정이 100도를 따름: 조준에서 좌우 45도 옆(2칸)의 표적은 맞고 55도 옆은 안 맞음. 1칸 안이면 각도와 관계없이 맞음",
+      arcPick.side45 && arcPick.side45b && !arcPick.side55 && !arcPick.side55b && arcPick.close, { side45: [arcPick.side45, arcPick.side45b], side55: [arcPick.side55, arcPick.side55b], close: arcPick.close });
 
     // 환경 네온과 보스 방 후보: 버튼은 켜고 끄기만 하고, 실제로 놓이는지는 "지금 방의 바이옴"으로 정해집니다.
     // 시작 로비에서는 아무것도 놓이지 않아야 하고, 바이옴만 잠깐 바꿔서(다시 그리지는 않고) 어디에 놓이는지를 봅니다.
