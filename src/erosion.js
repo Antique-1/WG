@@ -23,33 +23,106 @@ import { addErosionLoss } from "./runlog.js";
 // 칸의 자리: 바닥 타일과 같은 격자입니다. 방의 걸을 수 있는 범위(room.halfW, halfH)의 왼쪽 위 귀퉁이에서 tileSize마다 한 칸(roomart.js의 placeFloor와 같은 계산).
 // 이 파일은 바닥 타일을 건드리지 않고, 칸 위에 덧판을 얹어 그립니다(바닥 재질과 타일별 조명은 그대로)
 //
+// **그리기(2026-11-29. H 전에 묶음. 디렉터 승인)**: 칸마다 물체를 만들지 않습니다. 모든 칸을 층 셋(막, 보라 기운, 테두리)의 도형 세 개에 모아 그립니다.
+//   그전에는 칸 하나가 물체 여섯(막, 기운, 테두리 넷)이라 용 2페이즈(172칸)에서 그리기 호출이 약 660번이었습니다(G-1단계에서 잰 값).
+//   지금은 칸이 몇 개든 그리기 호출이 층마다 하나입니다. 칸마다 다른 불투명도는 꼭짓점 색의 알파로 넘깁니다(겉모습은 그전과 같습니다).
+//   칸이 생기거나 사라지거나 밝기가 바뀌면 도형의 자료를 통째로 다시 채웁니다(flush. 칸이 가장 많을 때 432칸 × 꼭짓점 24개라 가볍습니다)
+//
 // 시계(clock.js)에 "지금 침식된 칸 위에 있다"를 game.onErosion으로 알립니다. 시계는 그동안 고리가 보라로 맥동합니다
 // ─────────────────────────────────────────────
 
 const cfg = CONFIG.erosion;
 const look = cfg.look;
 
-const cells = new Map();   // 지금 상태가 있는 칸들. 열쇠 "ix,iz" → { ix, iz, x, z, state, owner, life, age, group, fill, tint, lines, offMode }
+const cells = new Map();   // 지금 상태가 있는 칸들. 열쇠 "ix,iz" → { ix, iz, x, z, state, owner, life, age, offMode, fillA, tintA, lineA(층마다의 지금 불투명도) }
 
-// 칸 한 장을 그리는 데 쓰는 도형(모든 칸이 같이 씁니다. 재질은 칸마다 따로: 칸마다 불투명도가 달라서)
-let geometries = null;
-function shared() {
-  if (geometries) return geometries;
-  const t = CONFIG.env.tileSize;
-  const inner = t - look.inset * 2;   // 칸 안쪽 면의 한 변
-  geometries = {
-    face: new THREE.PlaneGeometry(inner, inner),
-    lineH: new THREE.PlaneGeometry(inner, look.line),            // 위·아래 테두리
-    lineV: new THREE.PlaneGeometry(look.line, inner - look.line * 2),   // 왼쪽·오른쪽 테두리(귀퉁이가 겹치지 않게 짧게)
-    half: inner / 2 - look.line / 2,
-  };
-  return geometries;
+// ── 그리기: 층 셋(막, 보라 기운, 테두리)을 도형 하나씩에 모읍니다 ──
+// 층마다 네모(quad)들을 담는 도형 하나와 물체 하나. 네모 하나 = 꼭짓점 4개(자리 3 + 색 4: 알파가 그 칸의 불투명도).
+// 그리는 차례(renderOrder)와 높이는 그전의 칸마다의 물체와 같습니다: 막 -0.6 → 기운 -0.5 → 테두리 -0.4.
+// 캐릭터 둘레의 빛(playerglow.js, -1.5)보다 나중에 그려서 캐릭터가 칸 위에 서도 막이 밝아지지 않습니다(가장 위험한 자리가 가장 잘 보여야 합니다)
+function makeLayer(order, quadsPerCell, glow) {
+  const geometry = new THREE.BufferGeometry();
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.renderOrder = order;
+  mesh.frustumCulled = false;   // 도형의 자료가 매번 바뀌므로 화면 밖 판정(경계 구)을 쓰지 않습니다
+  if (glow) markGlow(mesh);
+  scene.add(mesh);
+  return { mesh: mesh, geometry: geometry, quadsPerCell: quadsPerCell, capacity: 0, position: null, color: null, count: 0 };
+}
+const layers = {
+  fill: makeLayer(-0.6, 1, false),            // 막: 바닥을 어둡게 누르는 반투명한 면
+  tint: makeLayer(-0.5, 1, false),            // 보라 기운: 막 위에 얹는 보라. 예고 동안에는 이것만 진해집니다(공격 예고와 같은 문법)
+  line: makeLayer(-0.4, 4, look.lineGlow),    // 테두리 네 줄(보라. look.lineGlow면 빛 번짐이 걸립니다)
+};
+let dirty = false;   // 칸이 생기거나 사라지거나 밝기가 바뀌어 도형을 다시 채워야 하는지
+
+// 층의 도형이 네모 quads개를 담을 수 있게 자리를 늘립니다(모자랄 때만 두 배씩)
+function reserve(layer, quads) {
+  if (quads <= layer.capacity) return;
+  const capacity = Math.max(quads, layer.capacity * 2, 64);
+  layer.position = new THREE.BufferAttribute(new Float32Array(capacity * 12), 3);
+  layer.color = new THREE.BufferAttribute(new Float32Array(capacity * 16), 4);
+  layer.position.setUsage(THREE.DynamicDrawUsage);
+  layer.color.setUsage(THREE.DynamicDrawUsage);
+  const index = new Uint32Array(capacity * 6);
+  for (let q = 0; q < capacity; q++) index.set([q * 4, q * 4 + 2, q * 4 + 1, q * 4 + 1, q * 4 + 2, q * 4 + 3], q * 6);
+  layer.geometry.dispose();   // 그전 크기의 자료를 그래픽 카드에서 내립니다
+  layer.geometry.setAttribute("position", layer.position);
+  layer.geometry.setAttribute("color", layer.color);
+  layer.geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  layer.capacity = capacity;
 }
 
-function layFlat(mesh, y) {
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = y;
-  return mesh;
+// 층에 바닥에 누운 네모 하나를 더합니다: 가운데 (cx, cz), 높이 y, 가로 w(x), 세로 d(z), 색 c(작업 색 공간의 Color), 불투명도 a
+function pushQuad(layer, cx, y, cz, w, d, c, a) {
+  const p = layer.position.array, k = layer.color.array;
+  const at = layer.count * 12, ct = layer.count * 16;
+  const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
+  p[at] = x0; p[at + 1] = y; p[at + 2] = z0;
+  p[at + 3] = x1; p[at + 4] = y; p[at + 5] = z0;
+  p[at + 6] = x0; p[at + 7] = y; p[at + 8] = z1;
+  p[at + 9] = x1; p[at + 10] = y; p[at + 11] = z1;
+  for (let i = 0; i < 4; i++) { k[ct + i * 4] = c.r; k[ct + i * 4 + 1] = c.g; k[ct + i * 4 + 2] = c.b; k[ct + i * 4 + 3] = a; }
+  layer.count += 1;
+}
+
+const filmColor = new THREE.Color();
+const dangerColor = new THREE.Color();
+
+// 지금의 칸들로 세 층의 도형을 다시 채웁니다(바뀐 것이 있을 때만)
+function flush() {
+  if (!dirty) return;
+  dirty = false;
+  const size = CONFIG.env.tileSize;
+  const inner = size - look.inset * 2;        // 칸 안쪽 면의 한 변
+  const half = inner / 2 - look.line / 2;     // 가운데에서 테두리의 가운데까지
+  filmColor.set(look.film);
+  dangerColor.set(CONFIG.colors.danger);
+  for (const key in layers) {
+    reserve(layers[key], cells.size * layers[key].quadsPerCell);
+    layers[key].count = 0;
+  }
+  for (const cell of cells.values()) {
+    if (cell.fillA > 0) pushQuad(layers.fill, cell.x, look.y, cell.z, inner, inner, filmColor, cell.fillA);
+    if (cell.tintA > 0) pushQuad(layers.tint, cell.x, look.y + 0.004, cell.z, inner, inner, dangerColor, cell.tintA);
+    if (cell.lineA > 0) {
+      // 위·아래 테두리는 칸의 폭 그대로, 왼쪽·오른쪽은 귀퉁이가 겹치지 않게 짧게
+      for (const s of [-1, 1]) {
+        pushQuad(layers.line, cell.x, look.y + 0.008, cell.z + s * half, inner, look.line, dangerColor, cell.lineA);
+        pushQuad(layers.line, cell.x + s * half, look.y + 0.008, cell.z, look.line, inner - look.line * 2, dangerColor, cell.lineA);
+      }
+    }
+  }
+  for (const key in layers) {
+    const layer = layers[key];
+    layer.geometry.setDrawRange(0, layer.count * 6);
+    layer.mesh.visible = layer.count > 0;
+    if (layer.capacity > 0) {
+      layer.position.needsUpdate = true;
+      layer.color.needsUpdate = true;
+    }
+  }
 }
 
 // ── 격자 ──
@@ -157,47 +230,16 @@ export function activeCount(owner) {
 // ── 칸 만들기와 치우기 ──
 
 function makeCell(ix, iz, owner, life, state) {
-  const g = shared();
   const c = cellCenter(ix, iz);
-  const group = new THREE.Group();
-  group.position.set(c.x, 0, c.z);
-  // 막: 바닥을 어둡게 누르는 반투명한 면. 캐릭터 둘레의 빛(playerglow.js, 그리기 순서 -1.5)보다 나중에 그려서,
-  // 캐릭터가 칸 위에 서도 막이 밝아지지 않게 합니다(가장 위험한 자리가 가장 잘 보여야 합니다)
-  const fill = layFlat(new THREE.Mesh(g.face, new THREE.MeshBasicMaterial({ color: look.film, transparent: true, opacity: 0, depthWrite: false })), look.y);
-  fill.renderOrder = -0.6;
-  // 보라 기운: 막 위에 얹는 보라(colors.danger). 예고 동안에는 이것만 진해집니다(공격 예고와 같은 문법)
-  const tint = layFlat(new THREE.Mesh(g.face, new THREE.MeshBasicMaterial({ color: CONFIG.colors.danger, transparent: true, opacity: 0, depthWrite: false })), look.y + 0.004);
-  tint.renderOrder = -0.5;
-  group.add(fill, tint);
-  // 테두리 네 줄(보라. look.lineGlow면 빛 번짐이 걸립니다)
-  const lineMat = new THREE.MeshBasicMaterial({ color: CONFIG.colors.danger, transparent: true, opacity: 0, depthWrite: false });
-  const lines = [];
-  for (const s of [-1, 1]) {
-    const h = layFlat(new THREE.Mesh(g.lineH, lineMat), look.y + 0.008);
-    h.position.z = s * g.half;
-    const v = layFlat(new THREE.Mesh(g.lineV, lineMat), look.y + 0.008);
-    v.position.x = s * g.half;
-    lines.push(h, v);
-  }
-  for (const line of lines) {
-    line.renderOrder = -0.4;
-    if (look.lineGlow) markGlow(line);
-    group.add(line);
-  }
-  scene.add(group);
-  const cell = { ix: ix, iz: iz, x: c.x, z: c.z, state: state, owner: owner, life: life, age: 0, group: group, fill: fill, tint: tint, lineMat: lineMat, offMode: "" };
+  const cell = { ix: ix, iz: iz, x: c.x, z: c.z, state: state, owner: owner, life: life, age: 0, offMode: "", fillA: 0, tintA: 0, lineA: 0 };
   cells.set(ix + "," + iz, cell);
-  paint(cell);   // 만드는 순간 칠합니다(게임이 멈춰 있어도 바로 보이게. 다음 칠하기는 updateErosion)
+  paint(cell);   // 만드는 순간 칠합니다(게임이 멈춰 있어도 바로 보이게. 부른 쪽이 flush로 도형에 옮깁니다. 다음 칠하기는 updateErosion)
   return cell;
 }
 
 function dropCell(cell) {
-  scene.remove(cell.group);
-  // 도형은 모든 칸이 같이 쓰므로 지우지 않고, 칸마다 만든 재질만 지웁니다
-  cell.fill.material.dispose();
-  cell.tint.material.dispose();
-  cell.lineMat.dispose();
   cells.delete(cell.ix + "," + cell.iz);
+  dirty = true;
 }
 
 // 예고를 시작합니다: 칸들이 warnTime초 동안 깜빡인 뒤 침식됩니다. life는 침식된 뒤 남는 시간(초. 없으면 영원)
@@ -206,6 +248,7 @@ export function warnCells(list, owner, life) {
     if (cells.has(c.ix + "," + c.iz)) continue;
     makeCell(c.ix, c.iz, owner, life === undefined ? Infinity : life, "warn");
   }
+  flush();
 }
 
 // 예고 없이 바로 침식합니다(엘리트의 침식 흔적). 이미 같은 쪽이 만든 침식된 칸이면 남는 시간만 새로 채우고, 다른 쪽이 만든 칸이면 건드리지 않습니다
@@ -221,6 +264,7 @@ export function erodeCells(list, owner, life) {
     }
     makeCell(c.ix, c.iz, owner, life === undefined ? Infinity : life, "eroded");
   }
+  flush();
 }
 
 // 만든 쪽(owner)의 칸을 전부 정상으로 돌립니다: 점등 문법을 거꾸로 돌려 짧게 깜빡이며 꺼집니다(침식술사나 엘리트를 잡았을 때. enemy.js의 removeEnemy)
@@ -235,11 +279,13 @@ export function releaseOwner(owner) {
     cell.offMode = "flicker";
     cell.age = 0;
   }
+  flush();
 }
 
 // 전부 바로 지웁니다(방을 나갈 때, 새 판. enemy.js의 clearEnemies가 부릅니다)
 export function clearErosion() {
   for (const cell of Array.from(cells.values())) dropCell(cell);
+  flush();
   game.onErosion = false;
 }
 
@@ -291,6 +337,7 @@ export function updateErosion(dt) {
     }
     paint(cell);
   }
+  flush();   // 바뀐 밝기와 칸을 도형에 옮깁니다
 
   // 플레이어: 발(footRadius)이 침식된 칸에 들어가 있으면 초당 lossPerSecond초. 탑과 보스전에서만 줄어듭니다(loseTime이 단계를 봅니다).
   // 방을 끝내고 구슬을 받는 동안(game.settling)에는 시계가 멈춰 있으므로 줄이지 않습니다
@@ -305,31 +352,38 @@ export function updateErosion(dt) {
   }
 }
 
-// 칸의 겉모습을 지금 상태에 맞춥니다
+// 칸의 겉모습(층마다의 불투명도)을 지금 상태에 맞춥니다. 값이 바뀌었으면 도형을 다시 채우게 표시합니다(실제로 옮기는 것은 flush)
 function paint(cell) {
+  let fillA, tintA, lineA;
   if (cell.state === "warn") {
     // 예고: 테두리가 깜빡이고(초당 warnBlink번), 안쪽 면의 보라가 점점 진해집니다. 막(어둡게 누르는 면)은 아직 없습니다
     const progress = Math.min(1, cell.age / cfg.warnTime);
     const blinkOn = Math.floor(cell.age * look.warnBlink * 2) % 2 === 0;
-    cell.lineMat.opacity = blinkOn ? look.lineOpacity : 0.15;
-    cell.tint.material.opacity = look.warnFill[0] + (look.warnFill[1] - look.warnFill[0]) * progress;
-    cell.fill.material.opacity = 0;
-    return;
-  }
-  // 침식된 칸의 밝기(1 = 다 켜짐)
-  let v = 1;
-  if (cell.state === "off") {
-    if (cell.offMode === "flicker") {
-      // 점등 곡선을 거꾸로: 켜지는 깜빡임(igniteStableAt초)을 끝에서 처음으로 offTime초 동안 되감습니다
-      const u = Math.min(1, cell.age / look.offTime);
-      v = igniteValue(igniteStableAt() * (1 - u));
-    } else {
-      v = Math.max(0, 1 - cell.age / look.fadeTime);
+    lineA = blinkOn ? look.lineOpacity : 0.15;
+    tintA = look.warnFill[0] + (look.warnFill[1] - look.warnFill[0]) * progress;
+    fillA = 0;
+  } else {
+    // 침식된 칸의 밝기(1 = 다 켜짐)
+    let v = 1;
+    if (cell.state === "off") {
+      if (cell.offMode === "flicker") {
+        // 점등 곡선을 거꾸로: 켜지는 깜빡임(igniteStableAt초)을 끝에서 처음으로 offTime초 동안 되감습니다
+        const u = Math.min(1, cell.age / look.offTime);
+        v = igniteValue(igniteStableAt() * (1 - u));
+      } else {
+        v = Math.max(0, 1 - cell.age / look.fadeTime);
+      }
     }
+    fillA = look.filmOpacity * v;
+    tintA = look.tint * v;
+    lineA = look.lineOpacity * v;
   }
-  cell.fill.material.opacity = look.filmOpacity * v;
-  cell.tint.material.opacity = look.tint * v;
-  cell.lineMat.opacity = look.lineOpacity * v;
+  if (fillA !== cell.fillA || tintA !== cell.tintA || lineA !== cell.lineA) {
+    cell.fillA = fillA;
+    cell.tintA = tintA;
+    cell.lineA = lineA;
+    dirty = true;
+  }
 }
 
 // 도구용(화면을 찍는 스크립트): 예고 중인 칸들의 경과 시간을 seconds로 맞추고 겉모습을 다시 칠합니다(게임을 멈춘 채 예고의 한 순간을 찍으려고)
@@ -339,4 +393,10 @@ export function debugSetWarnAge(seconds) {
     cell.age = seconds;
     paint(cell);
   }
+  flush();
+}
+
+// 도구용: 침식 칸을 그리는 물체의 수(칸의 수와 관계없이 층마다 하나)와 지금 담긴 네모의 수
+export function erosionDrawInfo() {
+  return { meshes: Object.keys(layers).length, quads: layers.fill.count + layers.tint.count + layers.line.count, cells: cells.size };
 }

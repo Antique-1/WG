@@ -884,6 +884,29 @@ async function main() {
     check("적의 몸빛: 맞은 순간에는 몸 전체가 흰색이고 균열과 림은 예고를 계속 알림",
       mobLook.hit.glow === "ffffff" && mobLook.hit.crack === mobLook.windup.crack && mobLook.hit.rim === "9b5cff", mobLook.hit);
 
+    // 침식 칸의 그리기(2026-11-29. H 전에 묶음): 칸이 몇 개든 그리는 물체는 층 셋(막, 보라 기운, 테두리)뿐이고 칸마다 물체를 만들지 않습니다
+    const erosionDraw = await page.evaluate(async function () {
+      const { scene } = await import("/src/scene.js");
+      const { pickCells, erodeCells, warnCells, clearErosion, erosionDrawInfo } = await import("/src/erosion.js");
+      const { player } = await import("/src/player.js");
+      const count = function () { let n = 0; scene.traverse(function () { n += 1; }); return n; };
+      const out = { before: erosionDrawInfo(), objects: count() };
+      const eroded = pickCells(player.position.x, player.position.z, 40, 5);
+      erodeCells(eroded, "check");
+      out.eroded = erosionDrawInfo();
+      const warned = pickCells(player.position.x, player.position.z, 40, 2);
+      warnCells(warned, "check");
+      out.warned = erosionDrawInfo();
+      out.objectsWith = count();
+      clearErosion();
+      out.cleared = erosionDrawInfo();
+      out.picked = [eroded.length, warned.length].join();
+      return out;
+    });
+    check("침식 칸의 그리기: 칸이 늘어도 장면의 물체 수는 그대로(층 셋에 모아 그림). 침식된 칸 5개 = 네모 30개(막 1 + 기운 1 + 테두리 4), 예고 중인 칸 2개 = 네모 10개(막 없음), 지우면 0",
+      erosionDraw.before.cells === 0 && erosionDraw.before.meshes === 3 && erosionDraw.picked === "5,2" && erosionDraw.eroded.quads === 30 && erosionDraw.warned.quads === 40 && erosionDraw.warned.cells === 7 &&
+      erosionDraw.objectsWith === erosionDraw.objects && erosionDraw.cleared.quads === 0 && erosionDraw.cleared.cells === 0, erosionDraw);
+
     const relicRules = await page.evaluate(async function () {
       const { CONFIG } = await import("/src/config.js");
       const { game } = await import("/src/state.js");

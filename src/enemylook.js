@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { ensureOutlineNormals } from "./outline.js";
 import { applyRim, setRim } from "./rim.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // ─────────────────────────────────────────────
 // 적의 몸빛(디렉터, 2026-11-29. G-1 추가에서 고른 것: 적 A 보랏빛 회색 + 예고하는 동안 림 라이트를 보라로)
@@ -38,30 +39,37 @@ export function makeEnemyBody(size, color) {
 }
 
 // 상자 몸(body. 크기 size)의 윗면과 앞면에 균열(가는 선)을 붙입니다. 위에서 내려다보는 카메라라 윗면의 선이 가장 잘 보입니다.
-// 선은 조명을 받지 않는 재질 하나를 같이 씁니다(색을 바꾸면 그 몸의 선이 전부 바뀝니다). 빛 번짐은 걸지 않습니다("블룸은 두 곳에만")
+// 선은 조명을 받지 않는 재질 하나이고, 선분들을 도형 하나로 모아 물체 하나로 그립니다(몹마다 그리기 호출 하나). 빛 번짐은 걸지 않습니다("블룸은 두 곳에만")
 export function addCracks(body, size) {
   const w = size[0], h = size[1], d = size[2];
   const cw = CONFIG.enemy.look.crack.width * Math.max(w, d);
   const material = new THREE.MeshBasicMaterial({ color: 0x000000 });
   const lift = 0.012;
+  const pieces = [];
+  const place = new THREE.Object3D();
+  const put = function (geometry) {
+    place.updateMatrix();
+    pieces.push(geometry.applyMatrix4(place.matrix));
+  };
   // 윗면: 꺾인 선 하나(몸의 크기에 대한 비율로 적은 점들)
   const top = [[-0.36, -0.4], [0.06, -0.12], [-0.16, 0.14], [0.3, 0.46]];
   for (let i = 0; i + 1 < top.length; i++) {
     const ax = top[i][0] * w, az = top[i][1] * d, bx = top[i + 1][0] * w, bz = top[i + 1][1] * d;
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(cw, 0.02, Math.hypot(bx - ax, bz - az) + cw), material);
-    mesh.position.set((ax + bx) / 2, h / 2 + lift, (az + bz) / 2);
-    mesh.rotation.y = Math.atan2(bx - ax, bz - az);
-    body.add(mesh);
+    place.position.set((ax + bx) / 2, h / 2 + lift, (az + bz) / 2);
+    place.rotation.set(0, Math.atan2(bx - ax, bz - az), 0);
+    put(new THREE.BoxGeometry(cw, 0.02, Math.hypot(bx - ax, bz - az) + cw));
   }
   // 앞면: 윗면의 선이 모서리를 넘어 내려옵니다
   const front = [[0.3, 0.5], [0.08, 0.12], [0.24, -0.26]];
   for (let i = 0; i + 1 < front.length; i++) {
     const ax = front[i][0] * w, ay = front[i][1] * h, bx = front[i + 1][0] * w, by = front[i + 1][1] * h;
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(cw, Math.hypot(bx - ax, by - ay) + cw, 0.02), material);
-    mesh.position.set((ax + bx) / 2, (ay + by) / 2, d / 2 + lift);
-    mesh.rotation.z = -Math.atan2(bx - ax, by - ay);
-    body.add(mesh);
+    place.position.set((ax + bx) / 2, (ay + by) / 2, d / 2 + lift);
+    place.rotation.set(0, 0, -Math.atan2(bx - ax, by - ay));
+    put(new THREE.BoxGeometry(cw, Math.hypot(bx - ax, by - ay) + cw, 0.02));
   }
+  const merged = mergeGeometries(pieces);
+  for (const piece of pieces) piece.dispose();
+  body.add(new THREE.Mesh(merged, material));
   return material;
 }
 
