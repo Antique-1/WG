@@ -57,6 +57,7 @@ add();
 add("- 대상: **검사**(플레이어. H단계에서 먼저 모델을 만들 캐릭터), **몹 4종**(근접, 돌진, 사수, 침식술사), **엘리트**, **용**");
 add("- 넣지 않은 것(고정 대상이 아님): 창병·쌍검·대검, 황금 상자, 그림자 펫, 투사체의 속도·크기·사거리");
 add("- 같은 날 디렉터가 값을 골라 고정한 것: **이동 속도**(걷기 " + n(CONFIG.player.speed) + ", 구르기 " + n(CONFIG.player.rollSpeed * CONFIG.player.rollTime) + "칸. 그전 걷기 7, 구르기 4.2칸)와 **퍼크 3택의 연출 속도**(" + n(CONFIG.ui.perkCard.revealSpeed) + "배). 6번");
+add("- **다시 고르는 중인 값(G-2d단계, 2026-11-29): 검사의 부채꼴 각도.** 디렉터가 검사의 공격 동작을 다시 만들어(1타 = 오른쪽 뒤에서 왼쪽 뒤로, 2타 = 그 반대) 판정의 각도를 동작에 맞춘다. 지금은 임시 " + n(S.attackArcDeg) + "도이고 개발자 모드의 \"검 판정 각도\"로 " + S.arcSteps.join(" / ") + "도를 견준다. 공격 거리, 공격 간격, 맞는 시점(누르는 순간)은 그대로 고정이다. 값이 정해지면 F 고정 표시를 다시 건다");
 add();
 
 // ── 0. 읽는 법 ──
@@ -90,7 +91,8 @@ add();
 table(["값", "수치", "config 키"], [
   ["몸 반지름", n(P.radius) + "칸", key("player.radius")],
   ["공격 거리", n(S.attackRange) + "칸(몸 가운데에서)", key("characters.sword.attackRange")],
-  ["부채꼴 각도", n(S.attackArcDeg) + "도(바라보는 방향의 좌우 " + n(S.attackArcDeg / 2) + "도씩)", key("characters.sword.attackArcDeg")],
+  // 부채꼴 각도는 디렉터가 다시 고르는 중입니다(G-2d단계, 2026-11-29. 공격 동작을 다시 만들어 판정의 각도를 동작에 맞춥니다). 값이 정해지면 "임시"의 글을 지우고 config.js의 그 줄에 "F 고정"을 다시 붙입니다
+  ["부채꼴 각도", "**" + n(S.attackArcDeg) + "도: 디렉터가 다시 고르는 중(임시 " + n(S.attackArcDeg) + ". 후보 " + S.arcSteps.join(" / ") + "도)**. 바라보는 방향의 좌우 " + n(S.attackArcDeg / 2) + "도씩", key("characters.sword.attackArcDeg") + " (지금은 F 고정이 아니다)"],
   ["적의 몸까지 닿는 거리(적의 가운데 기준)", "일반 몹 " + n(S.attackRange + E.radius) + "칸 / 엘리트 " + n(S.attackRange + E.elite.radius) + "칸 / 용 " + n(S.attackRange + bossR) + "칸", "공격 거리 + 적의 몸 반지름"],
 ]);
 add("### 타이밍");

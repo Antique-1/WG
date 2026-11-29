@@ -7,7 +7,7 @@
 //   g2_stand_<장소>   게임의 기본 확대(가로 20타일)에서 서 있는 모습. 장소: lobby(시작 로비의 캐릭터 거치대 근처), blue, teal, green, lime
 //   g2_close_<장소>   가까이 당긴 화면(가로 8타일). 림 라이트와 외곽선을 보는 용도
 //   g2_attack_sheet   1타(attack)와 2타(attack2)의 연속 화면(0, 1, 2, 3, 5, 8, 11프레임. 판정 보기를 켠 채)
-//   g2_hitview        판정 보기와 겹친 화면(몸 반지름 0.5칸, 공격 범위 2.6칸 · 90도. 1타의 0프레임과 3프레임, 2타의 0프레임과 3프레임)
+//   g2_hitview        판정 보기와 겹친 화면(몸 반지름 0.5칸, 공격 범위 2.6칸 · 지금의 판정 각도. 1타의 0프레임과 3프레임, 2타의 0프레임과 3프레임)
 //   g2_rim_sheet      림 라이트: 끔 / 지금 값 / 제안 값을 장소마다 나란히
 // 재는 것(콘솔에 찍습니다)
 //   몸의 크기(키, 가장 넓은 반지름, 머리의 폭), 검 끝의 자리(동작의 프레임마다: 닿는 거리와 방향), 연타할 때 동작이 튀는 곳(검 끝이 한 프레임에 움직인 거리),
@@ -360,7 +360,8 @@ async function main() {
         if ((f === 0 || f === 3)) await page.screenshot({ path: file("hitview_hit" + hit + "_f" + f), type: "png", clip: await crop() });
       }
     }
-    await sheet("attack_sheet", strip, SHOW.length, "검사 모델의 번갈아 베기: 위 = 1타(attack. 오른쪽 → 왼쪽), 아래 = 2타(attack2. 왼쪽 → 오른쪽). 흰 선 = 판정(몸 반지름 0.5칸, 공격 범위 2.6칸 · 90도)");
+    const arcNow = await page.evaluate(async function () { const { CONFIG } = await import("/src/config.js"); return CONFIG.characters.sword.attackArcDeg; });
+    await sheet("attack_sheet", strip, SHOW.length, "검사 모델의 번갈아 베기: 위 = 1타(attack. 오른쪽 → 왼쪽), 아래 = 2타(attack2. 왼쪽 → 오른쪽). 흰 선 = 판정(몸 반지름 0.5칸, 공격 범위 2.6칸 · " + arcNow + "도)");
 
     // ── 4) 연타할 때 동작이 튀는 곳: 60fps로 동작의 시계를 옮기며 검 끝이 한 프레임에 움직인 거리를 봅니다 ──
     const chain = async function (interval, hold, label, fps) {
