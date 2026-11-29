@@ -12,6 +12,7 @@ import { applyRim, updateRim } from "./rim.js";
 // 이 파일이 하는 일
 //   - 동작 이름 규칙 확인: 모델에 있어야 하는 동작(CONFIG.models의 clips, 없으면 역할의 anim.clips)이 하나라도 없으면
 //     모델을 쓰지 않고 null을 돌려줍니다(쓰는 쪽은 도형으로 돌아갑니다). 무엇이 없는지는 콘솔에 적습니다
+//   - 상체와 하체를 따로 틀 수 있습니다(모델의 설정에 split이 있을 때. G-2c단계): 이동하며 공격하면 상체는 공격, 하체는 달리기
 //   - 이어지는 동작 사이를 짧게 섞습니다(anim.blend초). 섞는 무게는 이 파일이 직접 셉니다(아래 mix): 섞는 도중에 다른 동작이 끼어들어도 그 순간의 무게에서 이어 갑니다
 //   - 외곽선(outline.js의 addModelOutline)과 림 라이트(rim.js)를 모델의 메시에 붙입니다
 // 하지 않는 일: 동작의 길이를 게임의 시간에 맞추려고 재생 속도를 바꾸지 않습니다(달리기의 runRate만 예외. 발 미끄러짐 맞춤용).
@@ -97,6 +98,42 @@ function makeSteadyMix(ref) {
   };
 }
 
+// ── 상체와 하체로 나눈 동작(2026-11-29. G-2c단계) ──
+// split: 모델의 설정(CONFIG.models의 split) = { prefix 뼈 이름의 앞머리, lower: [하체의 뼈 이름들] }. 적지 않은 모델은 null(나누지 않습니다).
+// 동작마다 뼈 이름으로 트랙을 걸러 "하체만"과 "상체만(나머지 전부)"의 동작을 만듭니다. 길이는 원래 동작과 같습니다. 모델마다 한 번만 만듭니다.
+// 뼈 이름: 파일에서는 "mixamorig:Hips" 꼴인데 three.js가 불러오며 콜론을 뺍니다("mixamorigHips"). 설정에는 앞머리와 이름을 따로 적습니다.
+// 설정에 적은 하체의 뼈가 파일에 하나도 없으면 나누지 않고(온몸으로 틉니다) 콘솔에 알립니다
+const splitCache = new WeakMap();
+
+function splitClips(clipList, split) {
+  if (!split || !split.lower || clipList.length === 0) return null;
+  if (splitCache.has(clipList)) return splitCache.get(clipList);
+  const lowerBones = {};
+  for (const bone of split.lower) lowerBones[(split.prefix || "") + bone] = false;
+  const out = { upper: {}, lower: {} };
+  for (const clip of clipList) {
+    const upperTracks = [], lowerTracks = [];
+    for (const track of clip.tracks) {
+      const bone = track.name.slice(0, track.name.indexOf("."));
+      if (bone in lowerBones) { lowerBones[bone] = true; lowerTracks.push(track); }
+      else upperTracks.push(track);
+    }
+    out.upper[clip.name] = new THREE.AnimationClip(clip.name + "@upper", clip.duration, upperTracks);
+    out.lower[clip.name] = new THREE.AnimationClip(clip.name + "@lower", clip.duration, lowerTracks);
+  }
+  const found = Object.keys(lowerBones).filter(function (bone) { return lowerBones[bone]; });
+  const absent = Object.keys(lowerBones).filter(function (bone) { return !lowerBones[bone]; });
+  let result = out;
+  if (found.length === 0) {
+    console.warn("상체와 하체를 나누려 했는데 설정의 하체 뼈가 동작에 하나도 없습니다(" + absent.slice(0, 3).join(", ") + " …). 온몸으로 틉니다.");
+    result = null;
+  } else if (absent.length > 0) {
+    console.warn("설정의 하체 뼈 가운데 동작에 없는 것: " + absent.join(", "));
+  }
+  splitCache.set(clipList, result);
+  return result;
+}
+
 // 모델 name으로 액터를 만듭니다. 아직 못 불렀거나, 있어야 하는 동작이 없으면 null(이유는 reason에 담아 콘솔에도 적습니다).
 //   돌려주는 것: { root, name, has(동작), duration(동작), play(동작, 빠르기), playOnce(동작), playing(), update(dt), setVisible(보일지), dispose(), missing: [규칙에는 있는데 이 모델에 없는 동작] }
 export function createActor(name) {
@@ -133,73 +170,99 @@ export function createActor(name) {
 
   const refs = pickReferences(clipList);   // 뼈마다의 기준 회전(위의 설명. 모델마다 한 번)
   const mixer = new THREE.AnimationMixer(root);
-  const actions = {};
-  for (const clipName in byName) {
-    actions[clipName] = mixer.clipAction(byName[clipName]);
-    // 회전을 섞는 부품을 "뒤집지 않는" 것으로 바꿔 끼웁니다(같은 뼈의 부품은 동작들이 같이 씁니다)
-    for (const binding of actions[clipName]._propertyBindings || []) {
-      if (!binding || binding.valueSize !== 4 || typeof binding._mixBufferRegion !== "function" || binding.steady) continue;
-      const bone = binding.binding && binding.binding.parsedPath ? binding.binding.parsedPath.nodeName : null;
-      if (!bone || !refs[bone]) continue;
-      binding._mixBufferRegion = makeSteadyMix(refs[bone].q);
-      binding.steady = true;
+
+  // ── 층(2026-11-29. G-2c단계): 상체와 하체를 따로 틉니다 ──
+  // 모델의 설정에 split(하체의 뼈 이름들)이 있으면 동작마다 "상체만"·"하체만"의 동작을 따로 만들어(splitClips) 두 층으로 틉니다.
+  // 보통은 두 층이 같은 동작을 같은 박자로 틀어 온몸 동작과 똑같이 보입니다. 이동하며 공격하거나 달리다 맞을 때만 층이 갈립니다:
+  //   상체 = 공격(또는 맞음), 하체 = 달리기(공격 전부터 달리던 박자 그대로).
+  // split이 없는 모델(시험 인형, 나중의 다른 모델)은 층이 하나("all")이고 그전처럼 온몸으로 틉니다.
+  // 층마다 제 동작들과 제 무게를 가집니다(층 안에서 무게의 합은 언제나 1. 한 뼈는 한 층에만 속하므로 층끼리는 섞이지 않습니다)
+  const parts = splitClips(clipList, info.split);
+  const layerNames = parts ? ["upper", "lower"] : ["all"];
+  const layers = {};
+  for (const layerName of layerNames) {
+    const layer = { actions: {}, mix: {}, current: null, fadeTime: 0, fadeAt: 0 };
+    for (const clipName in byName) {
+      const clip = parts ? parts[layerName][clipName] : byName[clipName];
+      const action = mixer.clipAction(clip);
+      layer.actions[clipName] = action;
+      layer.mix[clipName] = { w: 0, from: 0, to: 0 };   // w 지금 무게 / from 섞기를 시작할 때의 무게 / to 섞기가 끝났을 때의 무게
+      // 회전을 섞는 부품을 "뒤집지 않는" 것으로 바꿔 끼웁니다(같은 뼈의 부품은 동작들이 같이 씁니다)
+      for (const binding of action._propertyBindings || []) {
+        if (!binding || binding.valueSize !== 4 || typeof binding._mixBufferRegion !== "function" || binding.steady) continue;
+        const bone = binding.binding && binding.binding.parsedPath ? binding.binding.parsedPath.nodeName : null;
+        if (!bone || !refs[bone]) continue;
+        binding._mixBufferRegion = makeSteadyMix(refs[bone].q);
+        binding.steady = true;
+      }
     }
+    layers[layerName] = layer;
   }
-  let current = null;       // 지금 틀고 있는 동작의 이름
+  const main = layers[layerNames[0]];   // 동작의 이름을 대표하는 층(상체, 또는 하나뿐인 층)
+  const lower = parts ? layers.lower : null;
+  const has = function (clipName) { return !!byName[clipName]; };
   let once = null;          // 한 번만 트는 동작이 돌고 있으면 그 이름(끝날 때까지 play가 끼어들지 않습니다)
   let onceLeft = 0;
 
   // ── 섞기(2026-11-29. G-2b단계에서 고침) ──
-  // 동작마다의 무게를 이 파일이 직접 셉니다: w 지금 무게 / from 섞기를 시작할 때의 무게 / to 섞기가 끝났을 때의 무게(새 동작 1, 나머지 0).
-  // 그전에는 three.js의 crossFadeTo에 맡겼는데, 그 함수는 "사라지는 쪽의 무게를 언제나 1에서" 시작합니다.
+  // 동작마다의 무게를 이 파일이 직접 셉니다. 그전에는 three.js의 crossFadeTo에 맡겼는데, 그 함수는 "사라지는 쪽의 무게를 언제나 1에서" 시작합니다.
   // 그래서 섞는 도중(예: 공격 → 서기로 0.2만큼 넘어간 때)에 다른 동작이 끼어들면 서기의 무게가 0.2에서 1로 튀어 자세가 한 프레임에 크게 움직였습니다
   // (G-2단계의 기록: 144fps에서 연타할 때 검 끝이 한 프레임에 1.7칸). 지금은 끼어든 순간의 무게에서 그대로 이어 갑니다.
   // 무게의 합은 언제나 1입니다(합이 1보다 작으면 three.js가 모자란 만큼을 뼈대의 처음 자세로 채워 몸이 일그러집니다)
-  const mix = {};
-  for (const clipName in actions) mix[clipName] = { w: 0, from: 0, to: 0 };
-  let fadeTime = 0;         // 지금 섞기의 전체 시간(0이면 섞는 중이 아님)
-  let fadeAt = 0;           // 지금 섞기에서 흐른 시간
-
-  const applyWeights = function (k) {
-    for (const clipName in mix) {
-      const m = mix[clipName];
+  const applyWeights = function (layer, k) {
+    for (const clipName in layer.mix) {
+      const m = layer.mix[clipName];
       m.w = m.from + (m.to - m.from) * k;
-      const action = actions[clipName];
+      const action = layer.actions[clipName];
       action.setEffectiveWeight(m.w);
       // 다 사라진 동작은 멈춥니다(무게 0으로 계속 돌게 두지 않습니다)
-      if (k >= 1 && m.w <= 0 && clipName !== current && action.isRunning()) action.stop();
+      if (k >= 1 && m.w <= 0 && clipName !== layer.current && (action.isRunning() || action.paused)) action.stop();
     }
   };
   const stepWeights = function (dt) {
-    if (fadeTime <= 0) return;
-    fadeAt += dt;
-    const k = Math.min(1, fadeAt / fadeTime);
-    applyWeights(k);
-    if (k >= 1) fadeTime = 0;
+    for (const layerName of layerNames) {
+      const layer = layers[layerName];
+      if (layer.fadeTime <= 0) continue;
+      layer.fadeAt += dt;
+      const k = Math.min(1, layer.fadeAt / layer.fadeTime);
+      applyWeights(layer, k);
+      if (k >= 1) layer.fadeTime = 0;
+    }
   };
 
-  // blendTime: 이 동작으로 들어갈 때 섞는 시간(초). 적지 않으면 anim.blend
-  const start = function (clipName, loop, blendTime) {
-    const next = actions[clipName];
+  // 층 layer에서 동작 clipName을 틉니다. loop: 되풀이할지 / blendTime: 들어갈 때 섞는 시간(초. 적지 않으면 anim.blend)
+  //   at: 처음이 아니라 이 시각(초)에서 시작합니다(다른 층의 같은 동작과 박자를 맞출 때)
+  const start = function (layer, clipName, loop, blendTime, at) {
+    const next = layer.actions[clipName];
     // 처음 트는 동작은 섞을 앞 동작이 없으므로 바로 무게 1로 시작합니다
-    const blend = current === null ? 0 : (blendTime === undefined ? CONFIG.anim.blend : blendTime);
+    const blend = layer.current === null ? 0 : (blendTime === undefined ? CONFIG.anim.blend : blendTime);
     // 되풀이하는 동작이 아직 사라지는 중(무게가 남음)에 다시 불리면 처음부터 틀지 않고 돌던 자리에서 이어 갑니다.
     // 처음으로 되감으면 그 동작의 자세가 남은 무게만큼 한 프레임에 튑니다(달리기 → 서기 → 곧바로 다시 달리기)
-    const resume = loop && mix[clipName].w > 0 && next.isRunning();
-    if (!resume) next.reset();
+    const resume = loop && layer.mix[clipName].w > 0 && next.isRunning();
+    if (!resume) {
+      next.reset();
+      if (at !== undefined) next.time = Math.max(0, Math.min(at, byName[clipName].duration));
+    }
     next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
     next.clampWhenFinished = !loop;
     next.enabled = true;
     next.play();
-    current = clipName;
-    for (const name in mix) {
-      mix[name].from = mix[name].w;        // 끼어든 순간의 무게에서 이어 갑니다
-      mix[name].to = name === clipName ? 1 : 0;
+    layer.current = clipName;
+    for (const name in layer.mix) {
+      layer.mix[name].from = layer.mix[name].w;        // 끼어든 순간의 무게에서 이어 갑니다
+      layer.mix[name].to = name === clipName ? 1 : 0;
     }
-    fadeAt = 0;
-    fadeTime = blend;
-    if (blend <= 0) applyWeights(1);
-    else applyWeights(0);
+    layer.fadeAt = 0;
+    layer.fadeTime = blend;
+    applyWeights(layer, blend <= 0 ? 1 : 0);
+  };
+  // 다른 층에서 같은 동작이 돌고 있으면 그 시각(박자를 맞추려고). 없으면 undefined
+  const timeElsewhere = function (layer, clipName) {
+    for (const layerName of layerNames) {
+      const other = layers[layerName];
+      if (other !== layer && other.current === clipName && other.actions[clipName].isRunning()) return other.actions[clipName].time;
+    }
+    return undefined;
   };
 
   const actor = {
@@ -208,28 +271,61 @@ export function createActor(name) {
     missing: missing,
     materials: materials,
     meshes: meshes,
-    has: function (clipName) { return !!actions[clipName]; },
+    layered: !!parts,   // 상체와 하체를 따로 틀 수 있는 모델인지
+    has: has,
     duration: function (clipName) { return byName[clipName] ? byName[clipName].duration : 0; },
-    // 되풀이하는 동작으로 바꿉니다(이미 그 동작이면 빠르기만 맞춥니다). 없는 동작이면 idle. 한 번만 트는 동작이 도는 중이면 그것이 끝난 뒤에 바뀝니다
+    // 되풀이하는 동작으로 바꿉니다(이미 그 동작이면 빠르기만 맞춥니다). 없는 동작이면 idle. 한 번만 트는 동작이 도는 중이면 그것이 끝난 뒤에 바뀝니다.
+    // 모든 층을 그 동작으로 맞춥니다(이미 그 동작인 층은 그대로 이어 갑니다: 이동하며 공격한 뒤의 하체의 달리기)
     play: function (clipName, rate) {
-      const target = actions[clipName] ? clipName : "idle";
-      if (!actions[target]) return;
+      const target = has(clipName) ? clipName : "idle";
+      if (!has(target)) return;
       if (once) return;
-      if (current !== target) start(target, true);
-      actions[target].timeScale = rate === undefined ? 1 : rate;
+      for (const layerName of layerNames) {
+        const layer = layers[layerName];
+        if (layer.current !== target) start(layer, target, true, undefined, timeElsewhere(layer, target));
+        layer.actions[target].timeScale = rate === undefined ? 1 : rate;
+      }
     },
-    // 한 번만 트는 동작(공격, 맞음)을 처음부터 틉니다. 만든 빠르기 그대로입니다. 없는 동작이면 아무것도 하지 않습니다
+    // 한 번만 트는 동작(공격, 구르기, 맞음)을 처음부터 틉니다. 만든 빠르기 그대로입니다. 없는 동작이면 아무것도 하지 않습니다
     //   options.blend  이 동작으로 들어갈 때 섞는 시간(초. 적지 않으면 anim.blend). 공격은 0프레임이 베는 자세라 짧게 줍니다
     //   options.hold   동작이 끝난 뒤 마지막 자세로 머무는 시간(초. 적지 않으면 0). 그동안에는 play가 끼어들지 않습니다(이어지는 공격이 서기를 거치지 않게)
+    //   options.legs   하체가 계속 틀 되풀이 동작의 이름(이동하며 공격할 때의 "run"). 적으면 상체만 이 동작을 틀고 하체는 그 동작을 이어 갑니다
+    //                  (층이 하나뿐인 모델이면 무시하고 온몸으로 틉니다). 도는 동안에는 setLegs로 바꿀 수 있습니다
     playOnce: function (clipName, options) {
-      if (!actions[clipName]) return false;
-      start(clipName, false, options && options.blend);
-      actions[clipName].timeScale = 1;
+      if (!has(clipName)) return false;
+      const blend = options && options.blend;
+      start(main, clipName, false, blend);
+      main.actions[clipName].timeScale = 1;
       once = clipName;
       onceLeft = byName[clipName].duration + ((options && options.hold) || 0);
+      if (lower) {
+        const legs = options && options.legs && has(options.legs) ? options.legs : null;
+        if (legs) {
+          if (lower.current !== legs) start(lower, legs, true, undefined, timeElsewhere(lower, legs));
+        } else {
+          start(lower, clipName, false, blend);
+          lower.actions[clipName].timeScale = 1;
+        }
+      }
       return true;
     },
-    playing: function () { return current; },
+    // 한 번짜리 동작이 도는 동안 하체가 무엇을 틀지 바꿉니다(매 프레임 불러도 됩니다: 바뀔 때만 일합니다).
+    //   legs  되풀이 동작의 이름("run") = 하체는 그 동작 / null = 하체도 상체와 같은 한 번짜리 동작(상체가 지금 도는 자리에서 이어서)
+    //   rate  그 되풀이 동작의 빠르기
+    // 하체만 anim.blend로 섞습니다. 상체의 동작은 끊기지도 처음으로 돌아가지도 않습니다
+    setLegs: function (legs, rate) {
+      if (!lower || !once) return;
+      const target = legs && has(legs) ? legs : once;
+      if (lower.current !== target) {
+        if (target === once) start(lower, target, false, undefined, main.actions[once].time);
+        else start(lower, target, true, undefined, timeElsewhere(lower, target));
+      }
+      if (target !== once) lower.actions[target].timeScale = rate === undefined ? 1 : rate;
+      else lower.actions[target].timeScale = 1;
+    },
+    playing: function () { return main.current; },
+    // 하체가 틀고 있는 동작의 이름(층이 하나뿐인 모델은 playing과 같습니다)
+    legsPlaying: function () { return lower ? lower.current : main.current; },
     // 한 번만 트는 동작이 도는 중이면 그 이름(끝난 뒤 머무는 시간까지), 아니면 null
     busy: function () { return once; },
     update: function (dt) {
@@ -245,11 +341,17 @@ export function createActor(name) {
     mixScores: function () {
       return Object.keys(refs).map(function (bone) { return { bone: bone, score: Math.round(refs[bone].score * 100) / 100 }; }).sort(function (a, b) { return a.score - b.score; }).slice(0, 5);
     },
-    // 도구용: 동작마다의 지금 무게({ 이름: 0 ~ 1 }. 0인 것은 뺍니다)
+    // 도구용: 동작마다의 지금 무게({ 이름: 0 ~ 1 }. 0인 것은 뺍니다). 층이 둘이면 하체의 것은 "legs:이름"으로 같이 적습니다
     weights: function () {
       const out = {};
-      for (const clipName in mix) if (mix[clipName].w > 0) out[clipName] = Math.round(mix[clipName].w * 1000) / 1000;
+      for (const clipName in main.mix) if (main.mix[clipName].w > 0) out[clipName] = Math.round(main.mix[clipName].w * 1000) / 1000;
+      if (lower) for (const clipName in lower.mix) if (lower.mix[clipName].w > 0) out["legs:" + clipName] = Math.round(lower.mix[clipName].w * 1000) / 1000;
       return out;
+    },
+    // 도구용: 층 layerName("upper" / "lower" / "all")에서 동작 clipName이 지금 도는 시각(초). 돌고 있지 않으면 -1
+    timeOf: function (layerName, clipName) {
+      const layer = layers[layerName] || main;
+      return layer.actions[clipName] && layer.actions[clipName].isRunning() ? layer.actions[clipName].time : -1;
     },
     setVisible: function (visible) { root.visible = visible; },
     dispose: function () {

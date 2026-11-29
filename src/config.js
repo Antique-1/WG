@@ -1582,7 +1582,16 @@ export const CONFIG = {
     //   파일: 메시 둘(몸 5,574 삼각형 = 뼈대에 묶임, 검 118 = 오른손 뼈의 자식), 뼈 28, 재질 1, 동작 idle 1.000초 · attack 0.367초(1타: 오른쪽 → 왼쪽) · attack2 0.367초(2타: 왼쪽 → 오른쪽).
     //   달리기·구르기·맞음(run, roll, hit)은 아직 없어서 clips에 셋만 적었습니다(없는 동작의 상태에서는 서기를 틉니다). 넣으면 clips를 지워 역할의 규칙 전부를 보게 합니다
     //   2026-11-29(G-2b단계): 디렉터가 달리기 run 0.4초 · 구르기 roll 0.3초 · 맞음 hit 0.267초를 넣은 파일로 바꿨습니다. 역할의 동작이 다 있습니다(attack2는 이 모델만의 것이라 clips에 적습니다)
-    catSwordsman: { file: "cat_swordsman.glb", scale: 1.945, rotationY: 0, envIntensity: 0, palette: true, role: "player", clips: ["idle", "run", "attack", "attack2", "roll", "hit"] },
+    //   split(G-2c단계): 상체와 하체를 따로 틀 수 있게 하체의 뼈를 적습니다(prefix = 뼈 이름의 앞머리. 파일의 "mixamorig:Hips"를 three.js가 "mixamorigHips"로 읽습니다).
+    //     나머지 뼈(Spine · Spine1 · Spine2 · Neck · Head · HeadTop_End, 양쪽 Shoulder · Arm · ForeArm · Hand)는 상체입니다. 이동하며 공격하거나 달리다 맞을 때
+    //     상체는 그 동작, 하체는 달리기를 틉니다(actor.js). 적지 않은 모델은 온몸으로만 틉니다
+    catSwordsman: {
+      file: "cat_swordsman.glb", scale: 1.945, rotationY: 0, envIntensity: 0, palette: true, role: "player", clips: ["idle", "run", "attack", "attack2", "roll", "hit"],
+      split: {
+        prefix: "mixamorig",
+        lower: ["Hips", "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase", "LeftToe_End", "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase", "RightToe_End", "Tail1", "Tail2", "Tail3"],
+      },
+    },
   },
 
   // 팔레트 텍스처(디렉터, 2026-11-29. G-1단계): 모든 모델이 같이 쓰는 색 그림 한 장. AI가 만든 텍스처는 쓰지 않습니다.
@@ -1640,9 +1649,11 @@ export const CONFIG = {
     turnSpeed: 1080,     // 몸이 이동 방향이나 조준 방향으로 도는 빠르기(도/초). 공격과 구르기를 시작하는 순간에는 이 값과 관계없이 바로 돕니다
     rollBlend: 0.03,     // 구르기 동작으로 들어갈 때 섞는 시간(초)
     hitBlend: 0.03,      // 맞음 동작으로 들어갈 때 섞는 시간(초)
-    cameraTilt: 12,      // 모델을 카메라 쪽 보정으로 기울이는 각도(도. 발을 축으로 머리가 화면 위쪽으로). 0이면 끔. 디렉터가 고름(2026-11-29: 0 / 12 / 22를 해 보고 12도).
+    cameraTilt: 12,      // 모델을 카메라 쪽 보정으로 기울이는 각도(도. 머리가 화면 위쪽으로). 0이면 끔. 디렉터가 고름(2026-11-29: 0 / 12 / 22를 해 보고 12도).
+                         // **돌리지 않고 밉니다(G-2c단계)**: 높이 h인 점을 h × tan(각도)만큼 화면 위쪽으로. 높이는 그대로라 어떤 것도 바닥 밑으로 내려가지 않습니다
+    cameraTiltSteps: [0, 12, 22],   // 개발자 모드의 "모델 기울기"가 차례로 바꿔 보는 값(G-2c단계에서 미는 방식으로 바꾸며 다시 넣었습니다. 디렉터: 버튼은 그대로)
                          // 지금은 플레이어의 모델에만 겁니다(몹·보스의 모델이 생기면 같은 값을 씁니다). 도형에는 걸지 않습니다. 몸이 판정 원에서 화면 위로 약 0.2칸(머리 0.3칸) 밀려 보입니다
-    // (후보 목록 runRateSteps, cameraTiltSteps와 개발자 모드의 "달리기 재생"·"모델 기울기" 버튼은 고른 뒤 지웠습니다)
+    // (달리기 재생의 후보 목록 runRateSteps와 개발자 모드의 "달리기 재생" 버튼은 고른 뒤 지웠습니다)
     lengthTolerance: 1 / 60,
     testModel: "testRig",
     // 번갈아 베기(디렉터, 2026-11-29. G-2단계. 겉모습만: 판정·피해·공격 간격은 그대로입니다). 모델에 attack2가 있으면 공격할 때마다 attack → attack2 → attack … 순서로 틉니다

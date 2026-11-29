@@ -74,6 +74,7 @@ const hitViewEl = document.getElementById("devHitView");
 const perfEl = document.getElementById("devPerf");
 const modelEl = document.getElementById("devModel");
 const charModelEl = document.getElementById("devCharModel");
+const tiltEl = document.getElementById("devTilt");
 const neonEl = document.getElementById("devNeon");
 const bossLookEl = document.getElementById("devBossLook");
 const mobKindEl = document.getElementById("devMobKind");
@@ -131,6 +132,7 @@ function sync() {
   perfEl.textContent = "성능 표시: " + (perfViewOn() ? "켜짐" : "꺼짐");
   modelEl.textContent = "시험 모델(막대 인형): " + (playerModelOn() ? "켜짐" : "꺼짐");
   charModelEl.textContent = "캐릭터 모델: " + (characterModelOn() ? "켜짐" : "꺼짐(도형)");
+  tiltEl.textContent = "모델 기울기: " + CONFIG.anim.cameraTilt + "도 (눌러서 다음)";
   neonEl.textContent = "환경 네온(탑의 벽 윗선): " + (envNeonOn() ? "켜짐" : "꺼짐");
   bossLookEl.textContent = "보스 방 후보: " + bossLookName() + " (눌러서 다음)";
   mobEl.disabled = !inTower;
@@ -374,7 +376,15 @@ export function initDevMode() {
     charModelEl.blur();
     sync();
   });
-  // (달리기 재생과 모델 기울기의 버튼은 디렉터가 값을 고른 뒤 2026-11-29에 없앴습니다: 재생 1배, 기울기 12도)
+  // 모델 기울기(G-2b단계 → G-2c단계에서 미는 방식으로): 0 → 12 → 22도를 차례로(anim.cameraTiltSteps). 기본은 디렉터가 고른 12도입니다.
+  // (달리기 재생의 버튼은 디렉터가 1배를 고른 뒤 없앴습니다)
+  tiltEl.addEventListener("click", function () {
+    const list = CONFIG.anim.cameraTiltSteps;
+    CONFIG.anim.cameraTilt = list[(list.indexOf(CONFIG.anim.cameraTilt) + 1) % list.length];
+    showToast("개발자 모드: 모델 기울기 " + CONFIG.anim.cameraTilt + "도");
+    tiltEl.blur();
+    sync();
+  });
   neonEl.addEventListener("click", function () {
     setEnvNeon(!envNeonOn());
     showToast("개발자 모드: 환경 네온 " + (envNeonOn() ? "켜짐(탑의 방의 벽 윗선)" : "꺼짐"));

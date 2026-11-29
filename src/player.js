@@ -77,25 +77,34 @@ let sinceSwing = 999;      // 마지막 공격부터 흐른 시간(초. 게임 �
 // 모델만 따로 돕니다(bodyYaw. 세계 기준의 각도): 그전에는 몸이 언제나 마우스 쪽을 봐서 뒤·옆으로 달리거나 구를 때 동작이 이동 방향과 어긋났습니다.
 //   구르는 중 = 구르는 방향 / 공격 동작이 도는 중(끝난 뒤 머무는 시간까지) = 조준 방향 / 그 밖에 이동 중 = 이동 방향 / 서 있음 = 조준 방향
 //   공격과 구르기를 시작하는 순간에는 바로 그 방향으로 돌리고(공격은 누르는 즉시 판정이라 늦게 돌면 안 됩니다), 그 밖에는 anim.turnSpeed(도/초)로 돕니다.
-// 기울기(anim.cameraTilt): 위에서 내려다보는 카메라라 모델이 눌려 보여서, 발을 축으로 머리가 화면 위쪽(카메라에서 멀어지는 쪽 = 세계의 -z)으로 눕게 기울입니다.
-//   몸이 어느 쪽을 보든 화면에서 같은 방향으로 기웁니다(몸을 돌린 "뒤에" 세계 기준으로 기울입니다). 캐릭터의 자리(판정, 둘레의 빛, 공격 궤적)는 그대로입니다.
-// 모델은 player의 자식인 modelHolder 아래에 답니다. modelHolder의 방향 = (조준 방향을 되돌림) × (세계의 x축으로 기울임) × (몸 방향)
+// 기울기(anim.cameraTilt): 위에서 내려다보는 카메라라 모델이 눌려 보여서, 머리가 화면 위쪽(카메라에서 멀어지는 쪽 = 세계의 -z)으로 가게 기울입니다.
+//   **돌리지 않고 밉니다(2026-11-29. G-2c단계)**: 높이는 그대로 두고, 높이 h인 점을 h × tan(각도)만큼 화면 위쪽(-z)으로 밉니다. 발과 바닥 높이의 점은 제자리이고
+//   어떤 것도 더 낮아지지 않습니다. (G-2b에서는 발을 축으로 돌렸는데, 그러면 캐릭터 앞쪽(카메라 쪽)에 있는 것이 바닥 밑으로 내려갔습니다:
+//   카메라 쪽을 벨 때 검 끝이 12도에서 약 0.4칸.)
+//   몸이 어느 쪽을 보든 화면에서 같은 방향으로 기웁니다(몸을 돌린 "뒤에" 세계 기준으로 밉니다). 캐릭터의 자리(판정, 둘레의 빛, 공격 궤적)는 그대로입니다.
+// 모델은 player의 자식인 modelHolder 아래에 답니다. modelHolder의 변환 = (조준 방향을 되돌림) × (높이에 비례해 -z로 밂) × (몸 방향).
+//   "미는" 변환은 자리·회전·크기로 나타낼 수 없어서 modelHolder의 행렬을 직접 씁니다(matrixAutoUpdate를 끕니다)
 const modelHolder = new THREE.Group();
+modelHolder.matrixAutoUpdate = false;
 player.add(modelHolder);
 let bodyYaw = 0;           // 몸이 보는 방향(세계 기준. 라디안)
 let moveDirX = 0;          // 마지막으로 움직인 방향(이동 중일 때의 몸 방향)
 let moveDirZ = 1;
-const AXIS_X = new THREE.Vector3(1, 0, 0);
-const AXIS_Y = new THREE.Vector3(0, 1, 0);
-const quatA = new THREE.Quaternion();
-const quatB = new THREE.Quaternion();
+const shearMatrix = new THREE.Matrix4();
+const turnMatrix = new THREE.Matrix4();
 
-// modelHolder의 방향을 지금의 조준 방향, 몸 방향, 기울기로 맞춥니다
+// modelHolder의 변환을 지금의 조준 방향, 몸 방향, 기울기로 맞춥니다
 function poseModel() {
-  const tilt = CONFIG.anim.cameraTilt * Math.PI / 180;
-  modelHolder.quaternion.setFromAxisAngle(AXIS_Y, -player.rotation.y)
-    .multiply(quatA.setFromAxisAngle(AXIS_X, -tilt))
-    .multiply(quatB.setFromAxisAngle(AXIS_Y, bodyYaw));
+  const k = Math.tan(CONFIG.anim.cameraTilt * Math.PI / 180);
+  // 높이 y에 비례해 z를 -k × y만큼 옮기는 행렬(x와 y는 그대로)
+  shearMatrix.set(
+    1, 0, 0, 0,
+    0, 1, 0, 0,
+    0, -k, 1, 0,
+    0, 0, 0, 1
+  );
+  modelHolder.matrix.makeRotationY(-player.rotation.y).multiply(shearMatrix).multiply(turnMatrix.makeRotationY(bodyYaw));
+  modelHolder.matrixWorldNeedsUpdate = true;
 }
 
 // from에서 to 쪽으로(가까운 쪽으로 돌아) 최대 step만큼 돈 각도
@@ -243,7 +252,8 @@ export function showSwing(range, arc) {
     const anim = CONFIG.anim;
     if (sinceSwing > anim.comboReset) comboStep = 0;
     const second = comboStep === 1 && actor.has("attack2");
-    actor.playOnce(second ? "attack2" : "attack", { blend: anim.attackBlend, hold: anim.attackHold });
+    // 이동하며 공격하면 상체만 공격 동작을 틀고 하체는 달리기를 이어 갑니다(G-2c단계. 상체와 하체를 나눌 수 있는 모델만. 서서 공격하면 온몸)
+    actor.playOnce(second ? "attack2" : "attack", { blend: anim.attackBlend, hold: anim.attackHold, legs: movedThisFrame && game.roll <= 0 ? "run" : undefined });
     comboStep = second || !actor.has("attack2") ? 0 : 1;
     // 공격을 시작하는 순간 몸을 바로 조준 방향으로(달리던 방향에서 돌아오기를 기다리지 않습니다: 판정은 이미 조준 방향으로 났습니다)
     bodyYaw = player.rotation.y;
@@ -373,10 +383,16 @@ export function updatePlayer(dt) {
     const anim = CONFIG.anim;
     // 맞아서 시간을 잃은 순간: 맞음 동작은 서 있거나 달릴 때만 틉니다(디렉터, 2026-11-29). 공격 동작이 도는 중(끝난 뒤 머무는 시간까지)이거나 구르는 중이면 틀지 않습니다
     // (깜빡임과 화면 흔들림은 그대로). 맞음 동작이 도는 중에 공격하거나 구르면 그 동작이 맞음을 끊고 바로 시작합니다(조작은 막지 않습니다)
-    if (game.hitLossSeq > hitSeqSeen && !rolling && !actor.busy()) actor.playOnce("hit", { blend: anim.hitBlend });
+    const running = movedThisFrame && !rolling;
+    const runRate = anim.runRate * getMoveSpeed() / cfg.speed;
+    // 달리다 맞으면 상체만 맞음 동작을 틀고 하체는 달리기를 잇습니다(G-2c단계). 서 있으면 온몸
+    if (game.hitLossSeq > hitSeqSeen && !rolling && !actor.busy()) actor.playOnce("hit", { blend: anim.hitBlend, legs: running ? "run" : undefined });
     hitSeqSeen = game.hitLossSeq;
+    // 공격이나 맞음 동작이 도는 동안 이동을 시작하거나 멈추면 하체만 달리기 ↔ 그 동작의 하체로 바꿉니다(상체의 동작은 그대로 이어집니다). 구르기는 온몸 동작입니다
+    const doing = actor.busy();
+    if (doing && doing !== "roll") actor.setLegs(running ? "run" : null, runRate);
     // 되풀이하는 동작: 달리기나 서기(한 번짜리 동작이 도는 동안에는 끼어들지 않습니다). 구르기는 tryRoll이 한 번짜리로 틀었습니다
-    if (movedThisFrame && !rolling) actor.play("run", anim.runRate * getMoveSpeed() / cfg.speed);
+    if (running) actor.play("run", runRate);
     else actor.play("idle");
     // 몸 방향(위의 규칙)
     const busy = actor.busy();

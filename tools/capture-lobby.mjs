@@ -559,11 +559,42 @@ async function main() {
       out.attackCutsHit = read();
       await wait(700);
       out.end = read();
-      // 기울기: 모델을 든 그룹이 세계의 x축으로 기울어 있는지(머리가 화면 위쪽 = -z로). 몸 방향과 관계없이 같습니다
+      // 기울기(G-2c단계: 돌리지 않고 밉니다): 모델을 든 그룹의 위쪽 방향이 세계에서 [0, 1, -tan(각도)]인지(높이는 그대로, 높이에 비례해 화면 위쪽 = -z로). 몸 방향과 관계없이 같습니다
       const actor = P.playerActor();
-      const up = new P.player.position.constructor(0, 1, 0).applyQuaternion(actor.root.parent.getWorldQuaternion(new P.player.quaternion.constructor()));
+      P.player.updateMatrixWorld(true);
+      const V3 = P.player.position.constructor;
+      const holder = actor.root.parent;
+      const up = new V3(0, 1, 0).applyMatrix4(holder.matrixWorld).sub(new V3(0, 0, 0).applyMatrix4(holder.matrixWorld));
       out.tiltUp = [up.x, up.y, up.z].map(function (v) { return Math.round(v * 1000) / 1000; });
-      out.tiltWant = [0, Math.round(Math.cos(CONFIG.anim.cameraTilt * Math.PI / 180) * 1000) / 1000, -Math.round(Math.sin(CONFIG.anim.cameraTilt * Math.PI / 180) * 1000) / 1000];
+      out.tiltWant = [0, 1, -Math.round(Math.tan(CONFIG.anim.cameraTilt * Math.PI / 180) * 1000) / 1000];
+      // G-2c단계: 이동하며 공격하면 상체는 공격·하체는 달리기, 서서 공격하면 온몸. 공격 도중에 이동을 시작하거나 멈추면 하체만 바뀌고 상체의 동작은 이어짐. 달리다 맞으면 상체만 맞음
+      const legs = function () { return { clip: actor.playing(), legs: actor.legsPlaying(), upperAt: Math.round(actor.timeOf("upper", actor.playing()) * 1000) / 1000 }; };
+      out.layered = actor.layered;
+      out.split = CONFIG.models.catSwordsman.split.lower.length;
+      await wait(700);
+      attack(); await wait(80);
+      out.standAttack = legs();
+      keys.KeyW = true; await wait(140);        // 공격 도중에 이동 시작
+      out.startMove = legs();
+      await wait(500);                          // 공격이 끝나고 달리는 중
+      out.running = legs();
+      const runAt0 = actor.timeOf("lower", "run");
+      attack(); await wait(60);                 // 이동하며 공격
+      out.moveAttack = legs();
+      // 달리기가 처음으로 되감기지 않고 달리던 박자에서 이어졌는지: 그 사이(약 0.06초)에 흐른 만큼만 나아갔는지(한 바퀴 0.4초)
+      const runStep = actor.timeOf("lower", "run") === -1 ? -1 : (((actor.timeOf("lower", "run") - runAt0) % 0.4) + 0.4) % 0.4;
+      out.runKept = runStep > 0.02 && runStep < 0.2;
+      out.runAtAfter = Math.round(actor.timeOf("lower", "run") * 1000) / 1000;
+      out.runAtBefore = Math.round(runAt0 * 1000) / 1000;
+      keys.KeyW = false; await wait(140);       // 공격 도중에 멈춤
+      out.stopMove = legs();
+      await wait(600);
+      keys.KeyA = true; await wait(300);
+      game.invuln = 0; game.hitLossSeq += 1; await wait(80);   // 달리다 맞음
+      out.runHit = legs();
+      keys.KeyA = false;
+      await wait(600);
+      out.final = legs();
       back();
       return out;
     });
@@ -578,13 +609,26 @@ async function main() {
     check("맞음 동작: 서 있거나 달릴 때만 틂(공격 동작 중과 구르는 중에는 틀지 않음). 맞음 동작 도중에 공격하면 끊고 바로 공격. 끝나면 idle",
       body.hitInAttack.clip === "attack" && body.hitInRoll.clip === "roll" && body.hitRunning.clip === "hit" && body.hitStanding.clip === "hit" && body.attackCutsHit.clip.indexOf("attack") === 0 && body.end.clip === "idle",
       { hitInAttack: body.hitInAttack.clip, hitInRoll: body.hitInRoll.clip, hitRunning: body.hitRunning.clip, hitStanding: body.hitStanding.clip, attackCutsHit: body.attackCutsHit.clip, end: body.end.clip });
-    check("모델 기울기: 모델이 세계의 x축으로 12도 기울어 있음(위쪽 방향 = [0, cos 12도, -sin 12도]. 머리가 화면 위쪽으로). 몸 방향과 관계없음",
+    check("모델 기울기(미는 방식): 높이는 그대로 두고 높이에 비례해 화면 위쪽으로 밂(위쪽 방향 = [0, 1, -tan 12도]. 돌리지 않으므로 어떤 것도 낮아지지 않음). 몸 방향과 관계없음",
       Math.abs(body.tiltUp[0] - body.tiltWant[0]) < 0.002 && Math.abs(body.tiltUp[1] - body.tiltWant[1]) < 0.002 && Math.abs(body.tiltUp[2] - body.tiltWant[2]) < 0.002, { up: body.tiltUp, want: body.tiltWant });
+    check("상체와 하체를 따로 틂(G-2c단계): 서서 공격 = 온몸(하체도 attack), 공격 도중에 이동을 시작하면 하체만 run(상체의 공격은 이어짐), 이동하며 공격 = 상체 공격·하체 run(달리던 박자 그대로), 도중에 멈추면 하체만 공격의 하체로, 달리다 맞으면 상체 hit·하체 run",
+      body.layered && body.split === 14 && body.standAttack.clip.indexOf("attack") === 0 && body.standAttack.legs === body.standAttack.clip &&
+      body.startMove.clip === body.standAttack.clip && body.startMove.legs === "run" && body.startMove.upperAt > body.standAttack.upperAt &&
+      body.running.clip === "run" && body.running.legs === "run" && body.moveAttack.clip.indexOf("attack") === 0 && body.moveAttack.legs === "run" && body.runKept &&
+      body.stopMove.clip === body.moveAttack.clip && body.stopMove.legs === body.moveAttack.clip && body.stopMove.upperAt > body.moveAttack.upperAt &&
+      body.runHit.clip === "hit" && body.runHit.legs === "run" && body.final.clip === "idle" && body.final.legs === "idle",
+      { standAttack: body.standAttack, startMove: body.startMove, running: body.running, moveAttack: body.moveAttack, runAt: [body.runAtBefore, body.runAtAfter], stopMove: body.stopMove, runHit: body.runHit, final: body.final });
+    const tiltSteps = [];
+    for (let i = 0; i < 4; i++) {
+      tiltSteps.push(await page.locator("#devTilt").textContent());
+      if (i < 3) await page.locator("#devTilt").click();   // 값이 셋이라 세 번 누르면 처음 값으로 돌아옵니다
+    }
     const g2bButtons = await page.evaluate(async function () {
       const { CONFIG } = await import("/src/config.js");
-      return { buttons: [document.getElementById("devRunRate"), document.getElementById("devTilt")].filter(Boolean).length, lists: CONFIG.anim.runRateSteps === undefined && CONFIG.anim.cameraTiltSteps === undefined };
+      return { runButton: document.getElementById("devRunRate") !== null, runList: CONFIG.anim.runRateSteps !== undefined, tilt: CONFIG.anim.cameraTilt };
     });
-    check("달리기 재생·모델 기울기의 후보 버튼과 후보 목록은 디렉터가 고른 뒤 없음(재생 1배, 기울기 12도)", g2bButtons.buttons === 0 && g2bButtons.lists, g2bButtons);
+    check("개발자 모드의 모델 기울기: 12 → 22 → 0 → 12도로 돌고 처음 값으로 돌아옴. 달리기 재생의 후보 버튼과 목록은 디렉터가 고른 뒤 없음(1배)",
+      tiltSteps.map(function (s) { return s.replace("모델 기울기: ", "").replace("도 (눌러서 다음)", ""); }).join() === "12,22,0,12" && g2bButtons.tilt === 12 && !g2bButtons.runButton && !g2bButtons.runList, { tiltSteps, g2bButtons });
 
     // 환경 네온과 보스 방 후보: 버튼은 켜고 끄기만 하고, 실제로 놓이는지는 "지금 방의 바이옴"으로 정해집니다.
     // 시작 로비에서는 아무것도 놓이지 않아야 하고, 바이옴만 잠깐 바꿔서(다시 그리지는 않고) 어디에 놓이는지를 봅니다.
