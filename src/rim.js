@@ -33,13 +33,13 @@ const rimOwn = new WeakMap();
 //   끄면(기본) 모든 재질이 같이 보는 값(지금 바이옴의 조명색. updateRim)을 씁니다
 export function applyRim(material, own) {
   if (!material.isMeshStandardMaterial) return;
-  const mine = own ? { rimColor: { value: new THREE.Color() }, rimStrength: { value: 0 }, rimPower: { value: 2 } } : null;
+  const mine = own ? { rimColor: { value: new THREE.Color() }, rimStrength: { value: 0 }, rimPower: { value: 2 }, rimTopBias: { value: 0 } } : null;
   rimOwn.set(material, mine);
   material.onBeforeCompile = function (shader) {
     shader.uniforms.rimColor = mine ? mine.rimColor : uniforms.rimColor;
     shader.uniforms.rimStrength = mine ? mine.rimStrength : uniforms.rimStrength;
     shader.uniforms.rimPower = mine ? mine.rimPower : uniforms.rimPower;
-    shader.uniforms.rimTopBias = uniforms.rimTopBias;
+    shader.uniforms.rimTopBias = mine ? mine.rimTopBias : uniforms.rimTopBias;
     // 꼭짓점 쪽: 평균한 법선을 (뼈가 있으면 뼈를 따라 돌린 뒤) 카메라 기준으로 바꿔 넘깁니다. skinMatrix는 바로 앞의 뼈대 계산이 만들어 둔 값입니다
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec3 outlineNormal;\nvarying vec3 vRimNormal;")
@@ -77,17 +77,18 @@ export function updateRim() {
   uniforms.rimTopBias.value = cfg.topBias;
 }
 
-// own으로 건 재질의 림 라이트를 바꿉니다(색 hex, 세기, 몰림). 적의 몸이 매 프레임 부릅니다(enemylook.js): 평소 = 바이옴의 조명색, 예고·공격 = 보라
-export function setRim(material, color, strength, power) {
+// own으로 건 재질의 림 라이트를 바꿉니다(색 hex, 세기, 몰림, 위쪽 치우침). 적의 몸이 매 프레임 부릅니다(enemylook.js): 평소 = 바이옴의 조명색, 예고·공격 = 보라
+export function setRim(material, color, strength, power, topBias) {
   const mine = rimOwn.get(material);
   if (!mine) return;
   mine.rimColor.value.set(color);
   mine.rimStrength.value = strength;
   mine.rimPower.value = power;
+  mine.rimTopBias.value = topBias;
 }
 
 // 도구용: own으로 건 재질의 지금 림 라이트({ color hex, strength, power }. own이 아니면 null)
 export function rimOf(material) {
   const mine = rimOwn.get(material);
-  return mine ? { color: mine.rimColor.value.getHex(), strength: mine.rimStrength.value, power: mine.rimPower.value } : null;
+  return mine ? { color: mine.rimColor.value.getHex(), strength: mine.rimStrength.value, power: mine.rimPower.value, topBias: mine.rimTopBias.value } : null;
 }

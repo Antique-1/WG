@@ -190,6 +190,8 @@ export function makeEnemyDummy(kind) {
   const body = makeEnemyBody(type.size, type.color);
   const shell = { mat: body.material, crackMat: addCracks(body, type.size), type: type };
   paintEnemy(shell, false, "none", 0);
+  // 모형은 매 프레임 칠하는 쪽이 없으므로 그려지기 직전에 다시 칠합니다(림 라이트의 색이 지금 바이옴의 조명색을 따라가게. 바이옴을 바꿔 가며 찍는 도구에서 처음의 색으로 남았습니다)
+  body.onBeforeRender = function () { paintEnemy(shell, false, "none", 0); };
   body.position.y = type.size[1] / 2;
   body.castShadow = true;
   addOutline(body, "box");

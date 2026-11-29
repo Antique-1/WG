@@ -1,2 +1,5 @@
 node_modules
 dist
+
+# Blender가 저장할 때마다 만드는 자동 백업(원본은 art/의 .blend)
+*.blend1

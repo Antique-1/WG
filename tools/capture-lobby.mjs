@@ -953,7 +953,7 @@ async function main() {
       m.state = "recover"; m.timer = 5;
       updateEnemies(0.001);
       out.after = read(m);
-      out.want = { rim: Math.round(CONFIG.enemy.look.rim.strength * 0.9 * 100) / 100, calm: CONFIG.rim.strength };
+      out.want = { rim: Math.round(CONFIG.enemy.look.rim.strength * 0.9 * 100) / 100, calm: CONFIG.enemy.look.rim.calm.strength };   // 적의 평소 림은 캐릭터의 림(CONFIG.rim)과 따로입니다
       removeEnemy(m);
       removeEnemy(el);
       return out;

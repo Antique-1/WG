@@ -34,7 +34,8 @@ export function makeEnemyBody(size, color) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]), material);
   ensureOutlineNormals(mesh.geometry);
   applyRim(material, true);
-  setRim(material, CONFIG.colors.decorGlow, CONFIG.rim.strength, CONFIG.rim.power);
+  const rim = CONFIG.enemy.look.rim;
+  setRim(material, CONFIG.colors.decorGlow, rim.calm.strength, rim.calm.power, rim.topBias);
   return mesh;
 }
 
@@ -99,8 +100,9 @@ export function paintEnemy(e, flash, signal, level) {
     } else {
       mat.emissiveIntensity = 0;
     }
-    if (warn) setRim(mat, hex, look.rim.strength * power, look.rim.power);
-    else setRim(mat, CONFIG.colors.decorGlow, CONFIG.rim.strength, CONFIG.rim.power);
+    // 평소의 림은 캐릭터의 림(CONFIG.rim)과 따로입니다(enemy.look.rim.calm): 캐릭터용으로 고른 "가는 테"를 어두운 상자 몸에 그대로 쓰면 아래쪽 모서리가 조명색으로 밝게 빛나 네온처럼 보입니다
+    if (warn) setRim(mat, hex, look.rim.strength * power, look.rim.power, look.rim.topBias);
+    else setRim(mat, CONFIG.colors.decorGlow, look.rim.calm.strength, look.rim.calm.power, look.rim.topBias);
   }
 
   if (!e.crackIdle) e.crackIdle = crackIdleColor(e.type.color);

@@ -31,8 +31,8 @@ const TOWER = [["blue", 1], ["teal", 6], ["green", 11], ["lime", 16]];
 const RIM_TRIES = [
   { name: "끔", strength: 0, power: 2.2, topBias: 0.6 },
   { name: "지금", strength: null, power: null, topBias: null },
-  { name: "제안 1(가는 테)", strength: 1.2, power: 3.5, topBias: 0.3 },
-  { name: "제안 2(넓고 세게)", strength: 1.6, power: 2.2, topBias: 0.3 },
+  { name: "그전 값", strength: 0.9, power: 2.2, topBias: 0.6 },                // 2026-11-29에 디렉터가 "가는 테"(1.2 · 3.5 · 0.3)를 골라 지금 값이 됐습니다
+  { name: "고르지 않은 제안(넓고 세게)", strength: 1.6, power: 2.2, topBias: 0.3 },
 ];
 const CROP_SIZE = 600;   // 가까이 찍는 화면의 한 변(픽셀). 캐릭터가 화면의 어디에 있든 캐릭터를 가운데에 두고 자릅니다(아래 crop)
 
@@ -228,7 +228,7 @@ async function main() {
       await shoot("close_" + place[0], await crop());
       await rimPass(place[0]);
     }
-    await sheet("rim_sheet", rimShots, RIM_TRIES.length, "림 라이트: 끔 / 지금 / 제안(값은 바꾸지 않았습니다). 가로 8타일로 당긴 화면");
+    await sheet("rim_sheet", rimShots, RIM_TRIES.length, "림 라이트: 끔 / 지금 값(디렉터가 고른 가는 테) / 그전 값 / 고르지 않은 제안. 가로 8타일로 당긴 화면");
     console.log("\n림 라이트 | 장소 | 후보 | 세기 | 몰림 | 위쪽 치우침 | 몸의 픽셀 가운데 달라진 비율 | 더해진 밝기(평균) | 최대");
     for (const row of rimRows) console.log("  " + row);
 
