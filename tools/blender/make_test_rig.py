@@ -40,9 +40,9 @@ def cell_uv(source):
     raise SystemExit("팔레트에 없는 색: " + source)
 
 
-UV_BODY = cell_uv("colors.player")              # 몸: 캐릭터의 임시 노랑(밝은 면)
+UV_BODY = cell_uv("colors.player")              # 몸: 캐릭터의 회백(밝은 면)
 UV_LIMB = cell_uv("colors.player × 0.7")        # 팔다리: 같은 색의 어두운 면
-UV_BLADE = cell_uv("player.js의 코 / HUD --ink")  # 검: 중립 회백(팔레트에 쇠의 색이 아직 없습니다)
+UV_BLADE = cell_uv("HUD --ink")  # 검: 중립 회백(팔레트에 쇠의 색이 아직 없습니다)
 
 # ── 뼈대 ──
 arm_data = bpy.data.armatures.new("rig")

@@ -48,7 +48,7 @@ async function main() {
         const { CONFIG } = await import("/src/config.js");
         const { game, enemies, room } = await import("/src/state.js");
         const { startRun } = await import("/src/run.js");
-        const { removeEnemy } = await import("/src/enemy.js");
+        const { removeEnemy, poseSignal } = await import("/src/enemy.js");
         const { player } = await import("/src/player.js");
         const { changeViewTiles } = await import("/src/scene.js");
         const { repaintRoom } = await import("/src/room.js");
@@ -171,7 +171,7 @@ async function main() {
         const { renderer } = await import("/src/scene.js");
         const { renderFrame } = await import("/src/postfx.js");
         const { setEnvNeon, updateNeon, neonInfo } = await import("/src/neon.js");
-        const { spawnMob, removeEnemy } = await import("/src/enemy.js");
+        const { spawnMob, removeEnemy, poseSignal } = await import("/src/enemy.js");
         const { makeDropDummy } = await import("/src/drop.js");
         const { scene } = await import("/src/scene.js");
         const { attack } = await import("/src/combat.js");
@@ -223,12 +223,10 @@ async function main() {
         mob.state = "windup"; mob.attack = "melee";
         mob.marks.melee.visible = true;
         mob.marks.melee.material.opacity = 0.15 + 0.4 * 0.6;
-        mob.mat.emissive.set(CONFIG.colors.danger);
-        mob.mat.emissiveIntensity = 0.9;
+        poseSignal(mob, "windup", 0.9);   // 예고의 몸빛: 침식 균열과 보라 림 라이트(enemylook.js)
         out["적의 예고(바닥의 보라 부채꼴 + 몸빛. 근접 몹)"] = diff(plain, grab());
         mob.marks.melee.visible = false;
-        mob.mat.emissive.set(CONFIG.colors.dangerHot);
-        mob.mat.emissiveIntensity = 1;
+        poseSignal(mob, "strike", 1);   // 예고의 몸빛: 침식 균열과 보라 림 라이트(enemylook.js)
         out["적이 공격하는 순간의 몸빛(밝은 보라)"] = diff(plain, grab());
         removeEnemy(mob);
 
@@ -260,7 +258,7 @@ async function main() {
       // 신호들과 같이 놓인 화면: 예고 중인 근접 몹, 구슬, 열린 문
       await page.evaluate(async function () {
         const { CONFIG } = await import("/src/config.js");
-        const { spawnMob } = await import("/src/enemy.js");
+        const { spawnMob, poseSignal } = await import("/src/enemy.js");
         const { makeDropDummy } = await import("/src/drop.js");
         const { scene } = await import("/src/scene.js");
         const { player } = await import("/src/player.js");
@@ -269,8 +267,7 @@ async function main() {
         mob.state = "windup"; mob.attack = "melee";
         mob.marks.melee.visible = true;
         mob.marks.melee.material.opacity = 0.39;
-        mob.mat.emissive.set(CONFIG.colors.danger);
-        mob.mat.emissiveIntensity = 0.9;
+        poseSignal(mob, "windup", 0.9);   // 예고의 몸빛: 침식 균열과 보라 림 라이트(enemylook.js)
         ["small", "mid", "big"].forEach(function (id, i) {
           const orb = makeDropDummy(id);
           orb.position.set(player.position.x - 3 - i * 1.4, 0.5, player.position.z + 2.5);

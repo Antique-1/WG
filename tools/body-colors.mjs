@@ -3,7 +3,9 @@
 //
 //   node tools/body-colors.mjs   → docs/style/body_color_candidates.md
 //
-// 후보(src/config.js의 colors.bodyLooks)마다 신호색, 등급색, 방 종류 색, 장소마다의 조명색과 바닥색과의 CIELAB ΔE76을 잽니다
+// **디렉터가 캐릭터 A, 적 A를 골랐습니다(2026-11-29).** 고른 값은 src/config.js(colors.player, colors.playerDark, ENEMY_BODY, enemy.look)에 들어갔고 설정의 후보 목록은 지웠습니다.
+// 이 도구는 그때 견준 후보 셋씩을 기록으로 가지고 있습니다(아래 L). 신호색이나 장소의 색이 바뀌면 다시 돌려 고른 색이 여전히 괜찮은지 봅니다.
+// 후보(아래 L)마다 신호색, 등급색, 방 종류 색, 장소마다의 조명색과 바닥색과의 CIELAB ΔE76을 잽니다
 // (tools/ally-colors.mjs, tools/color-conflicts.mjs와 같은 방법. 25 미만 = 헷갈림 / 25 ~ 40 = 주의 / 40 이상 = 괜찮음).
 // 몸의 색은 "밝은 면"과 "그늘 면(× bodyLooks.shade)" 두 톤을 다 잽니다. 색을 바꾸지 않습니다. 후보를 고치면 다시 돌립니다.
 // 주의: 표의 색은 칠한 색 그대로입니다. 게임 화면의 몸은 조명을 받아 이보다 밝거나 어둡게 보입니다(화면에서 잰 값은 tools/capture-bodycolors.mjs)
@@ -30,7 +32,24 @@ const luminance = function (c) { return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) 
 const deltaE = function (a, b) { const p = lab(a), q = lab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
 const scale = function (c, k) { return c.map(function (v) { return v * k; }); };
 
-const L = CONFIG.colors.bodyLooks;
+// 견준 후보(2026-11-29). 표의 첫 열(A)이 고른 색입니다. 균열의 꺼진 색의 배수는 설정(enemy.look.crack)에서 읽습니다
+const L = {
+  shade: 0.7,
+  playerList: [
+    { name: "A 회백(고름)", color: 0xe8ecef },
+    { name: "B 아이보리", color: 0xede8df },
+    { name: "C 순백", color: 0xffffff },
+  ],
+  playerDark: CONFIG.colors.playerDark,
+  enemyList: [
+    { name: "A 보랏빛 회색(고름)", color: 0x4a4458 },
+    { name: "B 푸른 회색", color: 0x3e4452 },
+    { name: "C 거의 검정", color: 0x2a2730 },
+  ],
+  crack: CONFIG.enemy.look.crack,
+};
+// 고르기 전의 색(견줄 값으로 표의 끝에 적습니다)
+const BEFORE = [["캐릭터", 0xffd84a], ["근접 몹", 0xc8524a], ["돌진 몹", 0x7ed46a], ["사수", 0x4a86e8], ["침식술사", 0xc8b48a], ["엘리트", 0xb03a5a], ["용", 0x7a1f2e]];
 const C = CONFIG.colors;
 const B = CONFIG.env.biomes;
 const PLACES = [["blue", "하늘색"], ["teal", "청록"], ["green", "초록"], ["lime", "황록"], ["boss", "보스 방"], ["lobby", "로비"]];
@@ -90,7 +109,7 @@ function section(title, note, list) {
 
 add("# 캐릭터와 적의 기준색 후보: 색 거리 표");
 add("");
-add("**이 파일은 `node tools/body-colors.mjs`가 `src/config.js`의 `colors.bodyLooks`로 만든다. 직접 고치지 않는다.** 색은 바꾸지 않았다(후보는 개발자 모드에서만 보인다).");
+add("**이 파일은 `node tools/body-colors.mjs`가 만든다. 직접 고치지 않는다.** 디렉터가 캐릭터 A(`#e8ecef`), 적 A(`#4a4458`)를 골랐다(2026-11-29). 고른 값은 `src/config.js`에 들어갔고 후보는 이 도구에 기록으로 남아 있다.");
 add("");
 add("- 방법: CIELAB의 ΔE76. **굵은 숫자 = 25 미만(헷갈림)**, \"주의\" = 25 ~ 40, 그 밖은 괜찮음(40 이상)");
 add("- 몸의 색은 두 톤이다: 밝은 면(칠한 색)과 그늘 면(× " + L.shade + ")");
@@ -117,10 +136,7 @@ add("| 공격하는 순간의 균열(밝은 보라)과 몸의 ΔE / 휘도의 �
 add("| 평소의 균열(몸 색 × " + L.crack.idle + ")과 몸의 ΔE | " + L.enemyList.map(function (e) { return deltaE(scale(rgb(e.color), L.crack.idle), rgb(e.color)).toFixed(0); }).join(" | ") + " |");
 add("| 침식된 칸의 막과 몸의 ΔE | " + L.enemyList.map(function (e) { return mark(deltaE(rgb(CONFIG.erosion.look.film), rgb(e.color))); }).join(" | ") + " |");
 add("");
-add("(견줄 값) 지금의 색: 캐릭터 `" + toHex(rgb(C.player)) + "`(휘도 " + luminance(rgb(C.player)).toFixed(2) + "), 근접 몹 `" + toHex(rgb(CONFIG.enemy.types.melee.color)) + "`(" + luminance(rgb(CONFIG.enemy.types.melee.color)).toFixed(2) +
-  "), 돌진 몹 `" + toHex(rgb(CONFIG.enemy.types.lunger.color)) + "`(" + luminance(rgb(CONFIG.enemy.types.lunger.color)).toFixed(2) + "), 사수 `" + toHex(rgb(CONFIG.enemy.types.shooter.color)) + "`(" + luminance(rgb(CONFIG.enemy.types.shooter.color)).toFixed(2) +
-  "), 침식술사 `" + toHex(rgb(CONFIG.enemy.types.eroder.color)) + "`(" + luminance(rgb(CONFIG.enemy.types.eroder.color)).toFixed(2) + "), 엘리트 `" + toHex(rgb(CONFIG.enemy.elite.color)) + "`(" + luminance(rgb(CONFIG.enemy.elite.color)).toFixed(2) +
-  "), 용 `" + toHex(rgb(CONFIG.enemy.types.boss.color)) + "`(" + luminance(rgb(CONFIG.enemy.types.boss.color)).toFixed(2) + ")");
+add("(견줄 값) 고르기 전의 색: " + BEFORE.map(function (x) { return x[0] + " `" + toHex(rgb(x[1])) + "`(휘도 " + luminance(rgb(x[1])).toFixed(2) + ")"; }).join(", "));
 add("");
 writeFileSync(path.join(ROOT, "docs", "style", "body_color_candidates.md"), lines.join("\n"), "utf8");
 console.log("만들었습니다: docs/style/body_color_candidates.md");

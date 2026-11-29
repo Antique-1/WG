@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
-import { randInt, pickWeighted } from "./utils.js";
+import { randInt, pickWeighted, disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
-import { markGlow } from "./postfx.js";
 import { addOutline } from "./outline.js";
+import { makeEnemyBody, crackIdleColor, paintEnemy } from "./enemylook.js";
 import { game, room, enemies } from "./state.js";
 import { collide } from "./room.js";
 import { player, hitPlayer } from "./player.js";
@@ -84,7 +84,9 @@ function sweepArrow(r, yaw0, yaw1, dir) {
   return group;
 }
 
-// 용의 몸(임시 도형): 몸통, 목과 머리(앞 = +z), 꼬리(뒤). 눈과 등줄기는 자홍으로 빛납니다(보스 전용 색)
+// 용의 몸(임시 도형): 몸통, 목과 머리(앞 = +z), 꼬리(뒤).
+// 눈과 등줄기는 침식 균열입니다(2026-11-29. 디렉터: 적에 늘 켜진 네온 없음. 그전에는 늘 자홍으로 빛났습니다): 평소에는 꺼진 어두운 조각이고
+// 공격을 예고할 때 보라로 켜집니다(enemylook.js의 paintEnemy). 빛 번짐은 걸지 않습니다("블룸은 두 곳에만")
 function buildDragon(e) {
   const look = cfg.look;
   const type = e.type;
@@ -93,20 +95,19 @@ function buildDragon(e) {
   // 몸 전체의 배율(look.scale): 모든 치수와 자리에 곱합니다. 그룹을 통째로 키우지 않는 이유: 바닥 표시(buildMarks)가 같은 그룹의 자식이라 같이 커지면 판정과 어긋납니다
   const k = look.scale;
   const part = function (size, x, y, z, outline) {
-    const mat = new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.6 });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0] * k, size[1] * k, size[2] * k), mat);
+    const mesh = makeEnemyBody([size[0] * k, size[1] * k, size[2] * k], type.color);   // 어두운 몸 + 림 라이트(몹과 같은 몸. enemylook.js)
     mesh.position.set(x * k, y * k, z * k);
     mesh.castShadow = true;
     if (outline) addOutline(mesh, "box");
     e.group.add(mesh);
-    bodyMats.push(mat);
+    bodyMats.push(mesh.material);
     return mesh;
   };
+  const idle = crackIdleColor(type.color);
   const glowPart = function (size, x, y, z) {
-    const mat = new THREE.MeshStandardMaterial({ color: CONFIG.colors.roomType.boss, emissive: CONFIG.colors.roomType.boss, emissiveIntensity: look.glow, roughness: 0.4 });
+    const mat = new THREE.MeshStandardMaterial({ color: idle, emissive: CONFIG.colors.danger, emissiveIntensity: 0, roughness: 0.4 });
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0] * k, size[1] * k, size[2] * k), mat);
     mesh.position.set(x * k, y * k, z * k);
-    markGlow(mesh);
     e.group.add(mesh);
     glowMats.push(mat);
   };
@@ -178,8 +179,8 @@ export function spawnDragon() {
   const e = spawnEnemy("boss", { position: { x: 0, y: 0, z: -room.halfH + cfg.spawnBack }, hp: cfg.hp, hitPenalty: cfg.hitPenalty });
   // spawnEnemy가 만든 상자 몸은 치우고 용의 몸을 붙입니다
   e.group.remove(e.body);
-  e.body.geometry.dispose();
-  e.body.material.dispose();
+  disposeObject(e.body);   // 상자와 거기 붙은 균열, 외곽선까지
+  e.crackMat = null;       // 용의 균열은 눈과 등줄기입니다(glowMats)
   buildDragon(e);
   buildMarks(e);
   e.phase = 1;
@@ -469,19 +470,15 @@ function poseTail(e, progress, dt) {
 
 function paintBody(e, progress, dt) {
   e.flash = Math.max(0, e.flash - dt);
-  let color = null;
-  let intensity = 0;
-  if (e.flash > 0) { color = CONFIG.colors.impact; intensity = 1; }
-  else if (e.state === "windup") { color = CONFIG.colors.danger; intensity = 0.4 + 0.5 * progress; }
-  else if (e.state === "lunge" || e.state === "breath" || e.state === "tail") { color = CONFIG.colors.dangerHot; intensity = 0.8; }
-  for (const mat of e.bodyMats) {
-    if (color !== null) mat.emissive.set(color);
-    mat.emissiveIntensity = intensity;
-  }
-  // 눈과 등줄기의 자홍 빛: 1페이즈 look.glow, 포효하는 동안 점등 곡선으로 다시 켜져 2페이즈 glowBoost
-  let glow = cfg.look.glow;
-  if (e.phase >= 2) glow = e.roarAge >= 0 ? cfg.phase2.glowBoost * igniteValue(e.roarAge) : cfg.phase2.glowBoost;
-  for (const mat of e.glowMats) mat.emissiveIntensity = glow;
+  // 맞은 순간 = 몸 전체가 흰색. 예고 = 균열(눈, 등줄기)과 림 라이트가 보라로 차오름, 공격하는 동안 = 밝은 보라.
+  // 포효하는 동안에는 균열만 점등 곡선으로 켜집니다(2페이즈로 넘어가는 순간의 신호. 공격의 예고가 아니라서 림은 그대로).
+  // 2026-11-29(디렉터): 그전에는 예고할 때 몸 전체가 보라로 빛났고 눈과 등줄기는 늘 자홍(2페이즈에 더 밝게)이었습니다
+  let signal = "none";
+  let level = 0;
+  if (e.state === "windup") { signal = "windup"; level = 0.4 + 0.5 * progress; }
+  else if (e.state === "lunge" || e.state === "breath" || e.state === "tail") { signal = "strike"; level = 0.8; }
+  else if (e.state === "roar") { signal = "roar"; level = igniteValue(Math.max(0, e.roarAge)); }
+  paintEnemy(e, e.flash > 0, signal, level);
 }
 
 // 매 프레임 호출(main.js. 탑의 몹 다음): 보스전의 용을 움직입니다. 보스가 없으면 아무것도 하지 않습니다

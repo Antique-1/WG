@@ -64,22 +64,21 @@ PLACES.forEach(function (place, row) {
   });
 });
 
-const types = CONFIG.enemy.types;
+// 몸 색(디렉터, 2026-11-29. G-1 추가에서 고름): 캐릭터 4종은 회백 하나, 적(몹 4종, 엘리트, 용)은 보랏빛 회색 하나입니다(그전에는 종류마다 다른 색이라 칸이 일곱이었습니다).
+// 첫 칸(캐릭터의 몸)의 자리는 그전과 같습니다: 시험 인형의 UV가 그 칸을 가리킵니다
 const BODIES = [
-  ["캐릭터(임시 노랑)", CONFIG.colors.player, "colors.player"],
-  ["근접 몹", types.melee.color, "enemy.types.melee.color"],
-  ["돌진 몹", types.lunger.color, "enemy.types.lunger.color"],
-  ["사수", types.shooter.color, "enemy.types.shooter.color"],
-  ["침식술사", types.eroder.color, "enemy.types.eroder.color"],
-  ["엘리트", CONFIG.enemy.elite.color, "enemy.elite.color"],
-  ["용", types.boss.color, "enemy.types.boss.color"],
+  ["캐릭터의 몸(회백)", CONFIG.colors.player, "colors.player"],
+  ["적의 몸(몹·엘리트·용)", CONFIG.colors.enemyBody, "colors.enemyBody"],
+  ["캐릭터의 작은 부분(무기·띠)", CONFIG.colors.playerDark, "colors.playerDark"],
   ["그림자 펫의 몸", CONFIG.pet.bodyColor, "pet.bodyColor"],
 ];
 BODIES.forEach(function (body, col) {
   put(col, 6, body[1], body[0] + " · 밝은 면", body[2]);
   put(col, 7, shade(body[1], TOON_DARK), body[0] + " · 어두운 면", body[2] + " × " + TOON_DARK);
 });
-put(8, 6, 0xe9edf2, "중립 회백(지금 캐릭터의 코, HUD 글자색)", "player.js의 코 / HUD --ink");
+// 적의 침식 균열의 꺼진 색(몸 색 × enemy.look.crack.idle). 켜진 색(보라)은 모델의 칸이 아니라 게임이 예고할 때 켜는 빛입니다
+put(BODIES.length, 6, shade(CONFIG.colors.enemyBody, CONFIG.enemy.look.crack.idle), "적의 침식 균열 · 꺼진 색", "colors.enemyBody × " + CONFIG.enemy.look.crack.idle);
+put(8, 6, 0xe9edf2, "중립 회백(HUD 글자색. 시험 인형의 검)", "HUD --ink");
 put(8, 7, CONFIG.outline.color, "외곽선의 색(거의 검정)", "outline.color");
 
 // 신호색 가운데 모델에 쓰는 것만: 금(보상인 것: 황금 상자, 구슬), 민트(플레이어 편: 펫의 눈). 보라와 흰색은 모델이 아니라 이펙트의 색이라 넣지 않습니다
@@ -172,8 +171,8 @@ add("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
 PLACES.forEach(function (place, row) {
   add("| " + row + " " + place[1] + " | " + STONE.map(function (t) { return t[0]; }).join(" | ") + " |");
 });
-add("| 6 몸 색 · 밝은 면 | " + BODIES.map(function (b) { return b[0]; }).join(" | ") + " | 중립 회백 |");
-add("| 7 몸 색 · 어두운 면(× " + TOON_DARK + ") | " + BODIES.map(function (b) { return b[0]; }).join(" | ") + " | 외곽선의 색 |");
+add("| 6 몸 색 · 밝은 면 | " + BODIES.map(function (b) { return b[0]; }).join(" | ") + " | 침식 균열(꺼짐) | | | | 중립 회백 |");
+add("| 7 몸 색 · 어두운 면(× " + TOON_DARK + ") | " + BODIES.map(function (b) { return b[0]; }).join(" | ") + " | | | | | 외곽선의 색 |");
 add("| 8 신호색(모델에 쓰는 것만) | 금 · 밝은 면 | 금 · 어두운 면 | 민트 | 민트의 심지 | | | | | |");
 add("");
 add("## 칸마다의 값");

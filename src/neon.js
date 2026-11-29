@@ -5,7 +5,8 @@ import { markGlow } from "./postfx.js";
 import { room } from "./state.js";
 
 // ─────────────────────────────────────────────
-// 환경 네온의 시험과 보스 방의 여러 색 조합(디렉터, 2026-11-29. G-1단계. 전부 개발자 모드에서만 켭니다. 기본은 꺼짐 = 지금 모습)
+// 환경 네온과 보스 방의 여러 색 조합(디렉터, 2026-11-29. G-1단계)
+//   환경 네온은 기본으로 켜져 있습니다(디렉터, 2026-11-29. env.neon.on. 개발자 모드에서 끄고 켜 볼 수 있습니다). 보스 방의 후보는 개발자 모드에서만 켭니다(기본 = 지금 모습)
 //
 // 1) 환경 네온(setEnvNeon): 탑의 하늘색 바이옴(env.neon.biomes)의 방에 늘 켜진 가는 네온관을 놓습니다.
 //      벽 윗선(뒤쪽·좌우 벽의 윗면 안쪽 모서리, 앞쪽 턱의 윗면) / 문틀의 바깥 모서리 / 외곽 띠의 바깥쪽 홈(띠의 가는 선의 자리)
@@ -22,7 +23,7 @@ import { room } from "./state.js";
 
 const group = new THREE.Group();
 scene.add(group);
-let envOn = false;
+let envOn = CONFIG.env.neon.on;
 let builtFor = "";   // 지금 놓인 것이 어떤 방·어떤 설정으로 만든 것인지(달라지면 다시 만듭니다)
 
 // 조명색 hex의 채도를 amount만큼 올리고(lighting.js의 vividLight와 같은 계산: 가장 밝은 성분은 두고 흰 기운만 뺍니다) 밝기를 bright배로

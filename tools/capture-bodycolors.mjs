@@ -1,15 +1,16 @@
 // ─────────────────────────────────────────────
-// 캐릭터와 적의 기준색 후보: 화면과 밝기 측정(게임 코드가 아닙니다. 2026-11-29. G-1 추가)
+// 캐릭터와 적의 기준색: 화면과 밝기 측정(게임 코드가 아닙니다. 2026-11-29. G-1 추가)
 //
-//   node tools/capture-bodycolors.mjs [꼬리표]   → docs/style/compare/bodycolor_<장소>_<후보>_<꼬리표>.png
+//   node tools/capture-bodycolors.mjs [꼬리표]   → docs/style/compare/bodycolor_<장소>_pick_<꼬리표>.png
 //
-// 장소 다섯(하늘색 1층, 청록 6층, 초록 11층, 황록 16층, 보스 방)에서 후보 넷(지금 모습, A, B, C. 캐릭터와 적을 같은 글자끼리 짝지음)을 찍습니다.
+// 장소 다섯(하늘색 1층, 청록 6층, 초록 11층, 황록 16층, 보스 방)에서 디렉터가 고른 색(캐릭터 A 회백, 적 A 보랏빛 회색 + 예고할 때 보라 림 라이트)을 찍습니다.
+// (후보 넷을 견준 판은 v1입니다: bodycolor_<장소>_<now | A | B | C>_v1.png. 그때는 개발자 모드의 후보 버튼(bodylook.js)이 있었고 고른 뒤 지웠습니다. 고른 색의 판은 v2부터)
 //   탑의 장면: 캐릭터, 휘두르기를 예고하는 근접 몹, 돌진을 예고하는 돌진 몹, 서 있는 사수와 침식술사, 서 있는 엘리트, 침식된 칸, 구슬, 민트의 고리
 //   보스 방의 장면: 캐릭터, 할퀴기를 예고하는 용, 침식된 칸, 민트의 고리
 // 탑의 화면은 가로 타일 14칸으로 조금 당겨 찍습니다(게임은 20칸). 보스 방은 게임의 확대 그대로입니다.
 // 그리고 잽니다(같은 장면을 "그것이 없을 때"와 "있을 때" 두 번 그려 달라진 픽셀의 상대 휘도. tools/capture-g1.mjs와 같은 방법):
-//   캐릭터의 몸 / 흰 궤적(타격) / 적의 평소 몸 / 예고(지금: 몸 전체의 빛, 후보: 균열) / 공격하는 순간 / 바닥
-// 후보의 값(colors.bodyLooks)을 고치면 다시 돌립니다
+//   캐릭터의 몸 / 흰 궤적(타격) / 적의 평소 몸 / 예고(균열 + 보라 림 라이트) / 공격하는 순간 / 바닥
+// 몸의 색(colors.player, 파일 맨 위의 ENEMY_BODY)이나 예고의 몸빛(enemy.look)을 고치면 다시 돌립니다
 // ─────────────────────────────────────────────
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
@@ -19,10 +20,10 @@ import path from "node:path";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "docs", "style", "compare");
-const TAG = process.argv[2] || "v1";
+const TAG = process.argv[2] || "v2";
 const PORT = 5196;
 const PLACES = [["blue", 1], ["teal", 6], ["green", 11], ["lime", 16], ["boss", 0]];
-const LOOKS = ["now", "A", "B", "C"];
+const LOOKS = ["pick"];
 
 async function main() {
   mkdirSync(OUT_DIR, { recursive: true });
@@ -61,7 +62,7 @@ async function main() {
         const { game, enemies, room } = await import("/src/state.js");
         const { startFloor } = await import("/src/floor.js");
         const { startBoss } = await import("/src/run.js");
-        const { removeEnemy, spawnMob, spawnElite } = await import("/src/enemy.js");
+        const { removeEnemy, spawnMob, spawnElite, poseSignal } = await import("/src/enemy.js");
         const { forceBossPattern } = await import("/src/boss.js");
         const { player } = await import("/src/player.js");
         const { clearErosion, pickCells, erodeCells } = await import("/src/erosion.js");
@@ -69,10 +70,7 @@ async function main() {
         const { scene } = await import("/src/scene.js");
         const { repaintRoom } = await import("/src/room.js");
         const { ringFx, clearAllyFx } = await import("/src/allyfx.js");
-        const { cycleBodyLook } = await import("/src/bodylook.js");
         const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
-        cycleBodyLook("player", 0);
-        cycleBodyLook("enemy", 0);
         for (const orb of window.__orbs || []) scene.remove(orb);
         window.__orbs = [];
         clearAllyFx();
@@ -94,8 +92,7 @@ async function main() {
             e.lungeDir.set(dx / dist, 0, dz / dist);
             e.marks[attack].visible = true;
             e.marks[attack].material.opacity = 0.39;
-            e.mat.emissive.set(CONFIG.colors.danger);
-            e.mat.emissiveIntensity = 0.9;
+            poseSignal(e, "windup", 0.9);   // 예고의 몸빛: 침식 균열과 보라 림 라이트(enemylook.js)
             e.body.scale.setScalar(1.18);
           };
           const melee = spawnMob("melee", { x: -1.4, y: 0, z: 0.9 });
@@ -150,10 +147,8 @@ async function main() {
         const { renderFrame } = await import("/src/postfx.js");
         const { playerBodyParts, updateSwingEffect } = await import("/src/player.js");
         const { attack } = await import("/src/combat.js");
-        const { cycleBodyLook, updateBodyLook } = await import("/src/bodylook.js");
-        cycleBodyLook("player", index);
-        cycleBodyLook("enemy", index);
-        updateBodyLook();
+        const { poseSignal } = await import("/src/enemy.js");
+        const { updateRim } = await import("/src/rim.js");
         const canvas = window.__canvas || (window.__canvas = document.createElement("canvas"));
         canvas.width = renderer.domElement.width;
         canvas.height = renderer.domElement.height;
@@ -161,7 +156,7 @@ async function main() {
         const lin = new Float32Array(256);
         for (let i = 0; i < 256; i++) { const c = i / 255; lin[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
         const grab = function () {
-          updateBodyLook();
+          updateRim();
           renderFrame();
           ctx.drawImage(renderer.domElement, 0, 0);
           const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -187,25 +182,20 @@ async function main() {
         out.player = diff(noPlayer, base);
         const sorted = Array.from(base).sort(function (a, b) { return a - b; });
         out.floor = r3(sorted[Math.floor(sorted.length / 2)]);
-        // 적의 평소 몸과 예고. 예고의 신호를 껐다 켭니다(지금 모습: 몸 전체의 빛 / 후보: 균열)
+        // 적의 평소 몸과 예고. 예고의 신호(균열 + 보라 림 라이트)를 껐다 켭니다
         const a = window.__actors;
-        const mats = function (e) { return e.bodyMats || [e.mat]; };
-        const signal = function (e, color, power) {
-          if (e.bodyLook) e.bodyLook.signal = power > 0 ? { color: color, power: power } : null;
-          else for (const m of mats(e)) { m.emissive.set(color); m.emissiveIntensity = power; }
-        };
-        const keep = a.windup.bodyLook && a.windup.bodyLook.signal ? a.windup.bodyLook.signal : { color: a.windup.mat.emissive.getHex(), power: a.windup.mat.emissiveIntensity };
-        signal(a.windup, CONFIG.colors.danger, 0);
+        const keep = a.windup.signalLevel || 0.9;
+        poseSignal(a.windup, "none", 0);
         const calm = grab();
         a.idle.group.visible = false;
         const noIdle = grab();
         a.idle.group.visible = true;
         out.enemyBody = diff(noIdle, calm);
-        signal(a.windup, CONFIG.colors.danger, 0.9);
+        poseSignal(a.windup, "windup", 0.9);
         out.windup = diff(calm, grab());
-        signal(a.windup, CONFIG.colors.dangerHot, 1);
+        poseSignal(a.windup, "strike", 1);
         out.strike = diff(calm, grab());
-        signal(a.windup, keep.color || CONFIG.colors.danger, keep.power || 0.9);
+        poseSignal(a.windup, "windup", keep);
         // 흰 궤적(타격): 후보와 관계없지만 같은 화면에서 견주려고 잽니다
         const still = grab();
         attack();

@@ -4,6 +4,7 @@ import { rand, randInt, disposeObject, hexToCss } from "./utils.js";
 import { scene } from "./scene.js";
 import { markGlow } from "./postfx.js";
 import { addOutline } from "./outline.js";
+import { makeEnemyBody, addCracks, paintEnemy } from "./enemylook.js";
 import { game, room, enemies } from "./state.js";
 import { collide, makeLabel } from "./room.js";
 import { player, hitPlayer } from "./player.js";
@@ -185,10 +186,10 @@ function updateProjectiles(dt) {
 export function makeEnemyDummy(kind) {
   const type = CONFIG.enemy.types[kind];
   const group = new THREE.Group();
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(type.size[0], type.size[1], type.size[2]),
-    new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.6 })
-  );
+  // 게임의 몹과 같은 몸(어두운 몸 + 꺼진 균열 + 림 라이트. enemylook.js)
+  const body = makeEnemyBody(type.size, type.color);
+  const shell = { mat: body.material, crackMat: addCracks(body, type.size), type: type };
+  paintEnemy(shell, false, "none", 0);
   body.position.y = type.size[1] / 2;
   body.castShadow = true;
   addOutline(body, "box");
@@ -260,8 +261,13 @@ export function spawnEnemy(kind, options = {}) {
   const radius = type.radius || cfg.radius;
 
   const group = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.6 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(type.size[0], type.size[1], type.size[2]), mat);
+  // 몸: 적은 어두운 몸 + 침식 균열 + 림 라이트(enemylook.js. 2026-11-29). 정비소의 허수아비는 적이 아니라서 그전의 상자 그대로입니다
+  const isFoe = kind !== "dummy";
+  const body = isFoe
+    ? makeEnemyBody(type.size, type.color)
+    : new THREE.Mesh(new THREE.BoxGeometry(type.size[0], type.size[1], type.size[2]), new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.6 }));
+  const mat = body.material;
+  const crackMat = isFoe ? addCracks(body, type.size) : null;
   body.position.y = type.size[1] / 2;
   body.castShadow = true;
   addOutline(body, "box");   // 어두운 외곽선(밝은 바닥 위에서도 윤곽이 보이게). 몸의 자식이라 공격할 때 몸과 같이 부풉니다
@@ -311,6 +317,8 @@ export function spawnEnemy(kind, options = {}) {
     type: type,      // 이 종류의 설정값 (CONFIG.enemy.types 안의 항목. 엘리트는 makeEliteType이 만든 것)
     radius: radius,  // 몸 크기(충돌 반지름)
     group: group, body: body, mat: mat, bar: bar, barWidth: barWidth, marks: marks, traitLabel: traitLabel,
+    crackMat: crackMat,   // 침식 균열의 재질(예고할 때 보라로 켜집니다. enemylook.js의 paintEnemy). 허수아비는 null
+    signal: "none", signalLevel: 0,   // 지금 몸이 알리는 신호(paintEnemy가 적습니다. 도구가 읽습니다)
     hp: hp, maxHp: hp,
     // 한 대 맞히면 깎는 시간(초)의 기본값. 실제로는 위험도 단계의 배수를 곱합니다(penaltyOf)
     hitPenalty: options.hitPenalty || cfg.baseHitPenalty,
@@ -339,6 +347,11 @@ export function spawnEnemy(kind, options = {}) {
 // 맞았을 때의 번쩍임은 flashEnemy로 lobby.js가 처리합니다. 치울 때는 다른 적처럼 removeEnemy나 clearEnemies
 export function spawnDummy(x, z, type) {
   return spawnEnemy("dummy", { type: type, position: new THREE.Vector3(x, 0, z), hp: 1e9 });
+}
+
+// 도구용: 멈춰 둔 장면에서 적 e의 몸빛을 정합니다(signal: "none" / "windup" / "strike". level 0 ~ 1). 게임에서는 updateEnemies와 boss.js가 매 프레임 정합니다
+export function poseSignal(e, signal, level) {
+  paintEnemy(e, false, signal, level === undefined ? 0.9 : level);
 }
 
 // 맞은 순간의 흰 번쩍임만 처리합니다(updateEnemies가 돌지 않는 로비의 허수아비용. 탑의 몹은 updateEnemies가 같은 일을 합니다)
@@ -725,24 +738,13 @@ export function updateEnemies(frameDt) {
       if (cell) erodeCells([cell], e, CONFIG.enemy.eliteTraits.list.trail.life);
     }
 
-    // 겉모습: 피격 시 흰색, 예고 중에는 보라색으로 부풀어 오름, 돌진 중에는 더 밝은 보라색
-    // (색의 의미는 CONFIG.colors: 흰색 = 타격 순간, 보라 = 위험)
+    // 겉모습: 피격 시 몸 전체가 흰색. 예고 중에는 부풀어 오르며 몸의 침식 균열과 림 라이트가 보라로, 돌진 중에는 더 밝은 보라로 켜집니다
+    // (색의 의미는 CONFIG.colors: 흰색 = 타격 순간, 보라 = 위험. 2026-11-29(디렉터): 그전에는 예고할 때 몸 전체가 보라로 빛났습니다. enemylook.js)
     // progress는 예고가 얼마나 진행됐는지 (0에서 시작해 1이 되면 공격)
     const inWindup = e.state === "windup";
     const progress = inWindup ? 1 - e.timer / Math.max(1e-6, e.windupTotal) : 0;
     e.flash = Math.max(0, e.flash - dt);
-    if (e.flash > 0) {
-      e.mat.emissive.set(CONFIG.colors.impact);
-      e.mat.emissiveIntensity = 1;
-    } else if (inWindup) {
-      e.mat.emissive.set(CONFIG.colors.danger);
-      e.mat.emissiveIntensity = 0.9;
-    } else if (e.state === "lunge") {
-      e.mat.emissive.set(CONFIG.colors.dangerHot);
-      e.mat.emissiveIntensity = 1;
-    } else {
-      e.mat.emissiveIntensity = 0;
-    }
+    paintEnemy(e, e.flash > 0, inWindup ? "windup" : e.state === "lunge" ? "strike" : "none", inWindup ? 0.9 : 1);
     const swell = e.state === "lunge" ? 1.3 : 1 + 0.3 * progress;
     e.body.scale.set(swell, swell, swell);
     showStunMark(e, e.state === "stun", e.stunAge || 0);

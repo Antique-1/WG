@@ -382,121 +382,72 @@
   {
    "col": 0,
    "row": 6,
-   "hex": "#ffd84a",
-   "name": "캐릭터(임시 노랑) · 밝은 면",
+   "hex": "#e8ecef",
+   "name": "캐릭터의 몸(회백) · 밝은 면",
    "from": "colors.player"
   },
   {
    "col": 0,
    "row": 7,
-   "hex": "#b39734",
-   "name": "캐릭터(임시 노랑) · 어두운 면",
+   "hex": "#a2a5a7",
+   "name": "캐릭터의 몸(회백) · 어두운 면",
    "from": "colors.player × 0.7"
   },
   {
    "col": 1,
    "row": 6,
-   "hex": "#c8524a",
-   "name": "근접 몹 · 밝은 면",
-   "from": "enemy.types.melee.color"
+   "hex": "#4a4458",
+   "name": "적의 몸(몹·엘리트·용) · 밝은 면",
+   "from": "colors.enemyBody"
   },
   {
    "col": 1,
    "row": 7,
-   "hex": "#8c3934",
-   "name": "근접 몹 · 어두운 면",
-   "from": "enemy.types.melee.color × 0.7"
+   "hex": "#34303e",
+   "name": "적의 몸(몹·엘리트·용) · 어두운 면",
+   "from": "colors.enemyBody × 0.7"
   },
   {
    "col": 2,
    "row": 6,
-   "hex": "#7ed46a",
-   "name": "돌진 몹 · 밝은 면",
-   "from": "enemy.types.lunger.color"
+   "hex": "#3a4048",
+   "name": "캐릭터의 작은 부분(무기·띠) · 밝은 면",
+   "from": "colors.playerDark"
   },
   {
    "col": 2,
    "row": 7,
-   "hex": "#58944a",
-   "name": "돌진 몹 · 어두운 면",
-   "from": "enemy.types.lunger.color × 0.7"
+   "hex": "#292d32",
+   "name": "캐릭터의 작은 부분(무기·띠) · 어두운 면",
+   "from": "colors.playerDark × 0.7"
   },
   {
    "col": 3,
-   "row": 6,
-   "hex": "#4a86e8",
-   "name": "사수 · 밝은 면",
-   "from": "enemy.types.shooter.color"
-  },
-  {
-   "col": 3,
-   "row": 7,
-   "hex": "#345ea2",
-   "name": "사수 · 어두운 면",
-   "from": "enemy.types.shooter.color × 0.7"
-  },
-  {
-   "col": 4,
-   "row": 6,
-   "hex": "#c8b48a",
-   "name": "침식술사 · 밝은 면",
-   "from": "enemy.types.eroder.color"
-  },
-  {
-   "col": 4,
-   "row": 7,
-   "hex": "#8c7e61",
-   "name": "침식술사 · 어두운 면",
-   "from": "enemy.types.eroder.color × 0.7"
-  },
-  {
-   "col": 5,
-   "row": 6,
-   "hex": "#b03a5a",
-   "name": "엘리트 · 밝은 면",
-   "from": "enemy.elite.color"
-  },
-  {
-   "col": 5,
-   "row": 7,
-   "hex": "#7b293f",
-   "name": "엘리트 · 어두운 면",
-   "from": "enemy.elite.color × 0.7"
-  },
-  {
-   "col": 6,
-   "row": 6,
-   "hex": "#7a1f2e",
-   "name": "용 · 밝은 면",
-   "from": "enemy.types.boss.color"
-  },
-  {
-   "col": 6,
-   "row": 7,
-   "hex": "#551620",
-   "name": "용 · 어두운 면",
-   "from": "enemy.types.boss.color × 0.7"
-  },
-  {
-   "col": 7,
    "row": 6,
    "hex": "#0c1014",
    "name": "그림자 펫의 몸 · 밝은 면",
    "from": "pet.bodyColor"
   },
   {
-   "col": 7,
+   "col": 3,
    "row": 7,
    "hex": "#080b0e",
    "name": "그림자 펫의 몸 · 어두운 면",
    "from": "pet.bodyColor × 0.7"
   },
   {
+   "col": 4,
+   "row": 6,
+   "hex": "#211f28",
+   "name": "적의 침식 균열 · 꺼진 색",
+   "from": "colors.enemyBody × 0.45"
+  },
+  {
    "col": 8,
    "row": 6,
    "hex": "#e9edf2",
-   "name": "중립 회백(지금 캐릭터의 코, HUD 글자색)",
-   "from": "player.js의 코 / HUD --ink"
+   "name": "중립 회백(HUD 글자색. 시험 인형의 검)",
+   "from": "HUD --ink"
   },
   {
    "col": 8,

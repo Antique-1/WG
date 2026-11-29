@@ -127,7 +127,7 @@ const w3 = function (base) { return tiers.map(function (tier) { return t(base * 
     ["부채꼴 각도", deg(m.melee.arc), key("enemy.types.melee.melee.arc")],
   ]);
   table(["동작", "1 ~ 5층 / 6 ~ 10층 / 11 ~ 20층", "config 키", "비고"], [
-    ["예고", w3(m.melee.windup), key("enemy.types.melee.melee.windup"), "몸이 보라로 부풀고 바닥에 부채꼴"],
+    ["예고", w3(m.melee.windup), key("enemy.types.melee.melee.windup"), "몸이 부풀며 균열과 가장자리가 보라로 켜지고 바닥에 부채꼴"],
     ["휘두르기(타격)", "예고가 끝나는 순간 (0f)", "-", "한 프레임 판정"],
     ["2연타의 예고", "없음 / " + t(m.combo.windup * tiers[1].windup) + " / " + t(m.combo.windup * tiers[2].windup), key("enemy.types.melee.combo.windup"), "6층부터. 플레이어 쪽으로 다시 돌아선 뒤 한 번 더"],
     ["빈틈", t(m.recover), key("enemy.types.melee.recover"), "마지막 휘두르기 뒤"],
@@ -191,7 +191,7 @@ const w3 = function (base) { return tiers.map(function (tier) { return t(base * 
     ["침식 칸", "한 칸 = " + tile + " × " + tile + "칸(바닥 타일). 플레이어 둘레 " + n(m.erode.radius) + "칸 안에서 " + m.erode.cells[0] + " ~ " + m.erode.cells[1] + "칸", key("enemy.types.eroder.erode.radius") + ", " + key("….cells")],
   ]);
   table(["동작", "1 ~ 5층 / 6 ~ 10층 / 11 ~ 20층", "config 키", "비고"], [
-    ["예고(몸)", w3(m.erode.windup), key("enemy.types.eroder.erode.windup"), "몸이 보라로 부푼다. 바닥 표시는 없다"],
+    ["예고(몸)", w3(m.erode.windup), key("enemy.types.eroder.erode.windup"), "몸이 부풀며 균열과 가장자리가 보라로 켜진다. 바닥 표시는 없다"],
     ["시전", "예고가 끝나는 순간 (0f)", "-", "고른 칸들이 깜빡이기 시작한다"],
     ["칸의 예고", t(CONFIG.erosion.warnTime), key("erosion.warnTime"), "칸의 테두리가 보라로 깜빡인 뒤 침식된다"],
     ["칸이 남는 시간", t(m.erode.life), key("enemy.types.eroder.erode.life"), "침식술사를 잡으면 바로 꺼진다"],

@@ -56,7 +56,7 @@ const groups = [
   ["바이옴의 기본 바닥", Object.keys(BIOME_NAMES).map(function (k) { return [BIOME_NAMES[k], biomes[k].floor]; })],
   ["몸의 색", [
     ["근접 몹", CONFIG.enemy.types.melee.color], ["돌진 몹", CONFIG.enemy.types.lunger.color], ["사수", CONFIG.enemy.types.shooter.color], ["침식술사", CONFIG.enemy.types.eroder.color],
-    ["엘리트", CONFIG.enemy.elite.color], ["용", CONFIG.enemy.types.boss.color], ["캐릭터(임시 노랑)", CONFIG.colors.player],
+    ["엘리트", CONFIG.enemy.elite.color], ["용", CONFIG.enemy.types.boss.color], ["캐릭터의 몸(회백)", CONFIG.colors.player],
   ]],
 ];
 

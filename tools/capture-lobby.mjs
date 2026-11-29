@@ -426,8 +426,13 @@ async function main() {
     check("시험 모델: 다시 누르면 도형으로 돌아옴(모델과 뼈가 치워짐)", !modelOff.on && modelOff.bones === 0 && modelOff.capsuleShown === true && modelOff.button === "시험 모델(막대 인형): 꺼짐", modelOff);
 
     // 환경 네온과 보스 방 후보: 버튼은 켜고 끄기만 하고, 실제로 놓이는지는 "지금 방의 바이옴"으로 정해집니다.
-    // 시작 로비에서는 아무것도 놓이지 않아야 하고, 바이옴만 잠깐 바꿔서(다시 그리지는 않고) 어디에 놓이는지를 봅니다
-    await page.locator("#devNeon").click();
+    // 시작 로비에서는 아무것도 놓이지 않아야 하고, 바이옴만 잠깐 바꿔서(다시 그리지는 않고) 어디에 놓이는지를 봅니다.
+    // 환경 네온은 기본으로 켜져 있습니다(디렉터, 2026-11-29): 버튼을 누르지 않고 기본 상태를 보고, 끄기는 버튼으로 눌러 봅니다
+    const neonDefault = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { envNeonOn } = await import("/src/neon.js");
+      return { config: CONFIG.env.neon.on, on: envNeonOn(), button: document.getElementById("devNeon").textContent };
+    });
     const lookNames = [await page.evaluate(function () { return document.getElementById("devBossLook").textContent; })];
     for (let i = 0; i < 4; i++) {
       await page.locator("#devBossLook").click();
@@ -443,39 +448,45 @@ async function main() {
       setBossLook(2); out.bossB = at("boss");
       setBossLook(3); out.bossC = at("boss");
       setBossLook(0);
-      setEnvNeon(false);
-      out.blueOff = at("blue");
       out.after = at(keep);
       out.defaults = [CONFIG.env.bossLooks.look, envNeonOn()].join();
       return out;
     });
-    check("환경 네온: 켜도 하늘색 구간의 방에만 놓임(로비, 청록, 초록, 황록, 보스 방에는 없음). 끄면 하늘색에서도 사라짐",
-      g1.on && g1.button === "환경 네온(하늘색 구간): 켜짐" && g1.lobby === ":0" && g1.blue === "env:1" && g1.teal === ":0" && g1.green === ":0" && g1.lime === ":0" && g1.bossNow === ":0" && g1.blueOff === ":0", g1);
+    await page.locator("#devNeon").click();   // 끕니다
+    const neonOff = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { updateNeon, neonInfo, envNeonOn } = await import("/src/neon.js");
+      const keep = CONFIG.env.biome;
+      CONFIG.env.biome = "blue"; updateNeon();
+      const blue = neonInfo().built + ":" + neonInfo().meshes;
+      CONFIG.env.biome = keep; updateNeon();
+      return { on: envNeonOn(), blue: blue, button: document.getElementById("devNeon").textContent };
+    });
+    await page.locator("#devNeon").click();   // 다시 켭니다(기본 상태로)
+    g1.blueOff = neonOff.blue;
+    g1.backOn = await page.evaluate(async function () { const { envNeonOn } = await import("/src/neon.js"); return envNeonOn(); });
+    check("환경 네온: 기본으로 켜져 있고(디렉터, 2026-11-29) 하늘색 구간의 방에만 놓임(로비, 청록, 초록, 황록, 보스 방에는 없음). 개발자 모드에서 끄면 하늘색에서도 사라지고 다시 누르면 켜짐",
+      neonDefault.config === true && neonDefault.on && neonDefault.button === "환경 네온(하늘색 구간): 켜짐" && g1.on && g1.lobby === ":0" && g1.blue === "env:1" && g1.teal === ":0" && g1.green === ":0" && g1.lime === ":0" && g1.bossNow === ":0" &&
+      !neonOff.on && neonOff.button === "환경 네온(하늘색 구간): 꺼짐" && g1.blueOff === ":0" && g1.backOn, { neonDefault, neonOff, g1 });
     check("보스 방 후보: 버튼이 지금 모습 → A → B → C → 지금 모습으로 돌고, 후보는 보스 방에서만 놓임. 기본은 지금 모습(아무것도 없음)",
       lookNames.map(function (s) { return s.replace("보스 방 후보: ", "").replace(" (눌러서 다음)", "").slice(0, 1); }).join("") === "지ABC지" &&
-      g1.bossA.indexOf("boss1:") === 0 && g1.bossB.indexOf("boss2:") === 0 && g1.bossC.indexOf("boss3:") === 0 && g1.after === ":0" && g1.defaults === "0,false", { lookNames, g1 });
+      g1.bossA.indexOf("boss1:") === 0 && g1.bossB.indexOf("boss2:") === 0 && g1.bossC.indexOf("boss3:") === 0 && g1.after === ":0" && g1.defaults === "0,true", { lookNames, g1 });
 
-    // G-1 추가(2026-11-29): 캐릭터·적 색 후보의 버튼(기본은 지금 모습), 그리고 디렉터의 정리(시계의 고리와 경험치 막대에 늘 켜 두는 발광 없음, 네온은 벽 윗선만, 몹의 동작 이름)
-    const bodyNames = { player: [], enemy: [] };
-    for (const kind of ["player", "enemy"]) {
-      const id = kind === "player" ? "#devBodyPlayer" : "#devBodyEnemy";
-      bodyNames[kind].push(await page.locator(id).textContent());
-      for (let i = 0; i < 4; i++) {
-        await page.locator(id).click();
-        bodyNames[kind].push(await page.locator(id).textContent());
-      }
-    }
+    // G-1 추가(2026-11-29. 디렉터가 고른 뒤): 캐릭터는 회백(A), 적은 전부 보랏빛 회색(A), 후보의 버튼은 없음. 시계의 고리는 발광선으로 되돌림.
+    // 적의 예고(균열과 보라 림 라이트)는 탑에서 몹을 놓고 아래의 "적의 몸빛" 확인에서 봅니다
     g1 = await page.evaluate(async function () {
       const { CONFIG } = await import("/src/config.js");
       const { playerBodyParts } = await import("/src/player.js");
-      const { cycleBodyLook, updateBodyLook } = await import("/src/bodylook.js");
       const parts = playerBodyParts();
-      const hex = function () { return parts.body.material.color.getHexString() + "/" + parts.nose.material.color.getHexString(); };
-      const out = { defaults: [CONFIG.colors.bodyLooks.player, CONFIG.colors.bodyLooks.enemy].join(), now: hex() };
-      cycleBodyLook("player", 1); updateBodyLook(); out.a = hex(); out.rim = parts.body.material.userData.bodyRim === true;
-      cycleBodyLook("player", 0); updateBodyLook(); out.back = hex(); out.rimOff = parts.body.material.userData.bodyRim === false;
+      const out = { body: parts.body.material.color.getHexString() + "/" + parts.nose.material.color.getHexString() };
+      out.player = CONFIG.colors.player.toString(16) + "/" + CONFIG.colors.playerDark.toString(16);
+      const types = CONFIG.enemy.types;
+      out.enemies = [types.melee.color, types.lunger.color, types.shooter.color, types.eroder.color, types.boss.color, CONFIG.enemy.elite.color, CONFIG.colors.enemyBody]
+        .map(function (c) { return c.toString(16); }).filter(function (c, i, list) { return list.indexOf(c) === i; }).join();
+      out.buttons = [document.getElementById("devBodyPlayer"), document.getElementById("devBodyEnemy")].filter(Boolean).length;
+      out.candidates = CONFIG.colors.bodyLooks === undefined;
       const hud = getComputedStyle(document.getElementById("hud"));
-      // 색 변수는 풀린 값으로 돌아옵니다: 고리의 색이 지금 장소의 장식 선(--ui-trim)과 같고 발광선(--ui-glow)과 다른지를 봅니다
+      // 색 변수는 풀린 값으로 돌아옵니다: 고리의 색이 지금 장소의 발광선(--ui-glow)과 같고 장식 선(--ui-trim)과 다른지를 봅니다
       const body = getComputedStyle(document.body);
       out.clockFill = hud.getPropertyValue("--hudFill").trim();
       out.trim = body.getPropertyValue("--ui-trim").trim();
@@ -483,15 +494,12 @@ async function main() {
       out.xpFill = getComputedStyle(document.getElementById("xpFill")).backgroundImage;
       out.neon = JSON.stringify(CONFIG.env.neon.parts) + CONFIG.env.neon.bloom;
       out.mobClips = CONFIG.anim.clips.mob.join();
-      out.player = CONFIG.colors.player.toString(16);
       return out;
     });
-    const letters = function (list) { return list.map(function (s) { return s.replace(/^.*후보: /, "").slice(0, 1); }).join(""); };
-    check("캐릭터 색 후보 · 적 색 후보: 버튼이 지금 모습 → A → B → C → 지금 모습으로 돌고 기본은 지금 모습. 캐릭터 후보 A면 몸 회백·코 어두운 색·림 라이트, 끄면 그전 색으로",
-      letters(bodyNames.player) === "지ABC지" && letters(bodyNames.enemy) === "지ABC지" && g1.defaults === "0,0" && g1.now === "ffd84a/e9edf2" && g1.a === "e8ecef/3a4048" && g1.rim && g1.back === "ffd84a/e9edf2" && g1.rimOff && g1.player === "ffd84a",
-      { bodyNames, g1 });
-    check("디렉터의 정리(2026-11-29): 시계의 고리는 발광선이 아니라 장식 선의 색, 경험치 막대의 채움에 그라데이션 발광 없음, 환경 네온은 벽 윗선만·빛 번짐 없음, 몹의 동작 이름에 idle·run",
-      g1.clockFill !== "" && g1.clockFill === g1.trim && g1.clockFill !== g1.glow && g1.xpFill === "none" && g1.neon === '{"wallTop":true,"doorFrame":false,"band":false}false' && g1.mobClips === "idle,run,windup,attack,hit,die",
+    check("기준색(디렉터, 2026-11-29): 캐릭터의 몸은 회백 e8ecef·코는 어두운 색 3a4048, 몹 4종·엘리트·용의 몸 색은 전부 4a4458 하나. 후보의 버튼과 후보 목록은 없음",
+      g1.body === "e8ecef/3a4048" && g1.player === "e8ecef/3a4048" && g1.enemies === "4a4458" && g1.buttons === 0 && g1.candidates, g1);
+    check("디렉터의 정리(2026-11-29): 시계의 고리는 발광선(되돌림), 경험치 막대의 채움에 그라데이션 발광 없음, 환경 네온은 벽 윗선만·빛 번짐 없음, 몹의 동작 이름에 idle·run",
+      g1.clockFill !== "" && g1.clockFill === g1.glow && g1.clockFill !== g1.trim && g1.xpFill === "none" && g1.neon === '{"wallTop":true,"doorFrame":false,"band":false}false' && g1.mobClips === "idle,run,windup,attack,hit,die",
       { clockFill: g1.clockFill, trim: g1.trim, glow: g1.glow, xpFill: g1.xpFill, neon: g1.neon, mobClips: g1.mobClips });
     await page.locator("#devToggle").click();
     const rolled = await page.evaluate(async function () {
@@ -832,6 +840,50 @@ async function main() {
     check("유물의 확률: 엘리트 10%, 제단 10%(제단 결과의 합은 1)", chanceCheck.elite === 0.1 && chanceCheck.altar === 0.1 && Math.abs(chanceCheck.sum - 1) < 0.0001, chanceCheck);
 
     // 유물의 규칙(D-3단계. 2026-11-29): 유물을 쥐었다 놓으며 값을 확인한 뒤 유물이 없는 상태로 돌려놓습니다(뒤의 확인이 유물의 영향을 받지 않게)
+    // 적의 몸빛(디렉터, 2026-11-29): 예고할 때 몸 전체가 빛나지 않고 침식 균열과 림 라이트가 보라로 켜집니다. 게임의 몹 갱신(updateEnemies)을 한 프레임씩 돌려 봅니다
+    const mobLook = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { spawnMob, spawnElite, removeEnemy, updateEnemies } = await import("/src/enemy.js");
+      const { rimOf } = await import("/src/rim.js");
+      const read = function (e) {
+        const rim = rimOf(e.mat);
+        return { signal: e.signal, body: e.mat.color.getHexString(), glow: e.mat.emissiveIntensity > 0 ? e.mat.emissive.getHexString() : "", crack: e.crackMat.color.getHexString(), rim: rim.color.toString(16), rimStrength: Math.round(rim.strength * 100) / 100 };
+      };
+      const m = spawnMob("melee", { x: 8, y: 0, z: 8 });
+      const el = spawnElite("shooter", ["swift"], { x: 10, y: 0, z: 8 });
+      const out = { eliteBody: el.mat.color.getHexString(), eliteCrack: !!el.crackMat, light: CONFIG.colors.decorGlow.toString(16) };
+      m.state = "recover"; m.timer = 5; m.flash = 0;
+      updateEnemies(0.001);
+      out.idle = read(m);
+      m.state = "windup"; m.attack = "melee"; m.timer = 0.2; m.windupTotal = 0.3;
+      updateEnemies(0.001);
+      out.windup = read(m);
+      m.flash = 0.1;
+      updateEnemies(0.001);
+      out.hit = read(m);
+      m.flash = 0;
+      // 공격하는 순간의 몸빛은 돌진 중인 돌진 몹으로 봅니다(근접 몹의 휘두르기는 예고가 끝나는 순간에 판정이라 그 상태가 없습니다)
+      const dash = spawnMob("lunger", { x: 9, y: 0, z: 6 });
+      dash.state = "lunge"; dash.attack = "lunge"; dash.timer = 5; dash.lungeHit = true;
+      updateEnemies(0.001);
+      out.strike = read(dash);
+      removeEnemy(dash);
+      m.state = "recover"; m.timer = 5;
+      updateEnemies(0.001);
+      out.after = read(m);
+      out.want = { rim: Math.round(CONFIG.enemy.look.rim.strength * 0.9 * 100) / 100, calm: CONFIG.rim.strength };
+      removeEnemy(m);
+      removeEnemy(el);
+      return out;
+    });
+    check("적의 몸빛: 평소에는 어두운 몸(4a4458)·꺼진 균열·림은 조명색. 예고 = 몸은 빛나지 않고 균열과 림이 보라(9b5cff), 공격하는 순간 = 밝은 보라(d9c2ff), 끝나면 평소로. 엘리트도 같은 몸 색과 균열",
+      mobLook.idle.signal === "none" && mobLook.idle.body === "4a4458" && mobLook.idle.glow === "" && mobLook.idle.rim === mobLook.light && mobLook.idle.rimStrength === mobLook.want.calm &&
+      mobLook.windup.signal === "windup" && mobLook.windup.glow === "" && mobLook.windup.crack !== mobLook.idle.crack && mobLook.windup.rim === "9b5cff" && mobLook.windup.rimStrength === mobLook.want.rim &&
+      mobLook.strike.signal === "strike" && mobLook.strike.rim === "d9c2ff" && mobLook.strike.glow === "" &&
+      mobLook.after.crack === mobLook.idle.crack && mobLook.after.rim === mobLook.light && mobLook.eliteBody === "4a4458" && mobLook.eliteCrack, mobLook);
+    check("적의 몸빛: 맞은 순간에는 몸 전체가 흰색이고 균열과 림은 예고를 계속 알림",
+      mobLook.hit.glow === "ffffff" && mobLook.hit.crack === mobLook.windup.crack && mobLook.hit.rim === "9b5cff", mobLook.hit);
+
     const relicRules = await page.evaluate(async function () {
       const { CONFIG } = await import("/src/config.js");
       const { game } = await import("/src/state.js");
@@ -1349,8 +1401,8 @@ async function main() {
       return { base: e.baseKind, traits: e.traits.slice().sort(), speed: e.type.speed / base.speed, recover: e.type.recover / base.recover, size: e.type.size[1] / base.size[1],
         label: e.traitLabel ? e.traitLabel.visible : false, color: e.type.color.toString(16) };
     });
-    check("4구간의 엘리트: 특성 2개(신속 · 침식 흔적), 신속 = 이동 × 1.35 · 빈틈 × 0.7, 크기 × 1.6, 체력 막대 위에 특성 꼬리표",
-      eliteHigh.traits.join(",") === "swift,trail" && Math.abs(eliteHigh.speed - 1.35) < 1e-6 && Math.abs(eliteHigh.recover - 0.7) < 1e-6 && Math.abs(eliteHigh.size - 1.6) < 1e-6 && eliteHigh.label && eliteHigh.color === "b03a5a", eliteHigh);
+    check("4구간의 엘리트: 특성 2개(신속 · 침식 흔적), 신속 = 이동 × 1.35 · 빈틈 × 0.7, 크기 × 1.6, 체력 막대 위에 특성 꼬리표, 몸 색은 적의 몸 색",
+      eliteHigh.traits.join(",") === "swift,trail" && Math.abs(eliteHigh.speed - 1.35) < 1e-6 && Math.abs(eliteHigh.recover - 0.7) < 1e-6 && Math.abs(eliteHigh.size - 1.6) < 1e-6 && eliteHigh.label && eliteHigh.color === "4a4458", eliteHigh);   // 엘리트의 몸 색은 적의 몸 색 하나입니다(2026-11-29. 그전 b03a5a)
     await page.waitForTimeout(1800);
     const trail = await page.evaluate(async function () {
       const { erosionCells } = await import("/src/erosion.js");
@@ -2520,6 +2572,34 @@ async function main() {
 
     let b = await bossInfo();
     check("용: 보스 체력 막대에 50% 표시, 이름 '용'", b.half && b.name === "용" && b.phase === 1 && b.bossPhase === 1, { name: b.name, phase: b.phase });
+    // 용의 몸빛(디렉터, 2026-11-29): 몸은 적의 몸 색, 눈과 등줄기는 늘 켜진 자홍이 아니라 침식 균열(평소 꺼짐, 예고할 때 보라)
+    const dragonLook = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { enemies } = await import("/src/state.js");
+      const { poseSignal } = await import("/src/enemy.js");
+      const { rimOf } = await import("/src/rim.js");
+      const e = enemies.find(function (x) { return x.kind === "boss"; });
+      const read = function () {
+        return {
+          body: e.bodyMats.map(function (m) { return m.color.getHexString(); }).filter(function (c, i, l) { return l.indexOf(c) === i; }).join(),
+          bodyGlow: Math.max.apply(null, e.bodyMats.map(function (m) { return m.emissiveIntensity; })),
+          eyes: Math.max.apply(null, e.glowMats.map(function (m) { return m.emissiveIntensity; })),
+          eyeColor: e.glowMats[0].emissive.getHexString(),
+          rim: rimOf(e.mat).color.toString(16),
+        };
+      };
+      const keep = { signal: e.signal, level: e.signalLevel };
+      const out = { parts: e.glowMats.length, magenta: CONFIG.colors.roomType.boss.toString(16), light: CONFIG.colors.decorGlow.toString(16) };
+      poseSignal(e, "none", 0); out.idle = read();
+      poseSignal(e, "windup", 0.9); out.windup = read();
+      poseSignal(e, "roar", 1); out.roar = read();
+      poseSignal(e, keep.signal, keep.level);
+      return out;
+    });
+    check("용의 몸빛: 몸은 4a4458, 눈과 등줄기(균열 5개)는 평소에 꺼져 있고(늘 켜진 자홍 없음) 예고할 때 보라로 켜지며 림도 보라. 포효에는 균열만 켜지고 림은 조명색",
+      dragonLook.idle.body === "4a4458" && dragonLook.parts === 5 && dragonLook.idle.eyes === 0 && dragonLook.idle.bodyGlow === 0 && dragonLook.idle.rim === dragonLook.light &&
+      dragonLook.windup.eyes === 0.9 && dragonLook.windup.eyeColor === "9b5cff" && dragonLook.windup.bodyGlow === 0 && dragonLook.windup.rim === "9b5cff" &&
+      dragonLook.roar.eyes === 1 && dragonLook.roar.rim === dragonLook.light, dragonLook);
 
     // 할퀴기: 가까이(3.5칸) → 부채꼴 예고 → 2연타. 그 자리에 서 있으면 두 번 다 맞음 → 빈틈과 흰 테두리. 백스텝은 하지 않음
     await bossSetup(3.5);

@@ -47,7 +47,7 @@ async function main() {
       await page.evaluate(async function (floor) {
         const { game, enemies } = await import("/src/state.js");
         const { startFloor } = await import("/src/floor.js");
-        const { removeEnemy, spawnMob } = await import("/src/enemy.js");
+        const { removeEnemy, spawnMob, poseSignal } = await import("/src/enemy.js");
         const { player } = await import("/src/player.js");
         const { CONFIG } = await import("/src/config.js");
         const { cellAt, erodeCells, warnCells, debugSetWarnAge } = await import("/src/erosion.js");
@@ -73,8 +73,7 @@ async function main() {
           e.attack = key;
           e.marks[key].visible = true;
           e.marks[key].material.opacity = 0.15 + 0.4 * 0.6;
-          e.mat.emissive.set(CONFIG.colors.danger);
-          e.mat.emissiveIntensity = 0.9;
+          poseSignal(e, "windup", 0.9);   // 예고의 몸빛: 침식 균열과 보라 림 라이트(enemylook.js)
           e.body.scale.setScalar(1.18);
         };
         windup(spawnMob("melee", { x: 0, y: 0, z: 0.2 }), "melee");

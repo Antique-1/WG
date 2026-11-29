@@ -84,7 +84,7 @@ async function main() {
         const { game, enemies, room } = await import("/src/state.js");
         const { startFloor } = await import("/src/floor.js");
         const { startBoss } = await import("/src/run.js");
-        const { removeEnemy, spawnMob } = await import("/src/enemy.js");
+        const { removeEnemy, spawnMob, poseSignal } = await import("/src/enemy.js");
         const { perkById } = await import("/src/perk.js");
         const { player } = await import("/src/player.js");
         const { clearMagic } = await import("/src/magic.js");
@@ -149,8 +149,7 @@ async function main() {
           e.state = "windup"; e.attack = key;
           e.marks[key].visible = true;
           e.marks[key].material.opacity = 0.15 + 0.4 * 0.6;
-          e.mat.emissive.set(CONFIG.colors.danger);
-          e.mat.emissiveIntensity = 0.9;
+          poseSignal(e, "windup", 0.9);   // 예고의 몸빛: 침식 균열과 보라 림 라이트(enemylook.js)
           e.body.scale.setScalar(1.18);
         };
         let tx = 0, tz = 0.4, tr = 0.5, ty = 0.8;   // 펫이 때리는 대상의 자리와 몸 반지름, 빛 줄기의 높이
@@ -159,7 +158,7 @@ async function main() {
           boss.state = "windup"; boss.attack = "claw";
           boss.bossMarks.claw.visible = true;
           boss.bossMarks.claw.material.opacity = 0.15 + 0.4 * 0.6;
-          for (const mat of boss.bodyMats) { mat.emissive.set(CONFIG.colors.danger); mat.emissiveIntensity = 0.7; }
+          poseSignal(boss, "windup", 0.7);
           tx = boss.group.position.x; tz = boss.group.position.z; tr = boss.radius; ty = 1.0;
           if (arg.scene !== "one") boss.markLeft = 3;
         } else {

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { scene, camera } from "./scene.js";
-import { addOutline } from "./outline.js";
+import { addOutline, ensureOutlineNormals } from "./outline.js";
+import { applyRim } from "./rim.js";
 import { createActor } from "./actor.js";
 import { game } from "./state.js";
 import { collide } from "./room.js";
@@ -25,22 +26,27 @@ const playerBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 0.9, 6, 14), pl
 playerBody.position.y = 0.95;
 playerBody.castShadow = true;
 addOutline(playerBody, "round");   // 어두운 외곽선(밝은 바닥 위에서도 윤곽이 보이게)
+// 림 라이트(2026-11-29. 디렉터가 기준색을 고른 뒤): 가장자리에 지금 바이옴의 조명색. 흰 몸에서는 약하게만 보입니다(분리는 밝기와 외곽선이 맡습니다)
+ensureOutlineNormals(playerBody.geometry);
+applyRim(playerMat);
 player.add(playerBody);
 
 // 캐릭터의 겉모습을 맞춥니다 (판을 시작할 때 run.js가 호출). 지금은 몸 색만 칠합니다
 export function applyCharacterLook() {
-  // 몸 색은 어느 캐릭터든 같은 노랑입니다(배경에 없는 색이라 어디서든 눈에 띕니다. docs/ART_DIRECTION.md).
+  // 몸 색은 어느 캐릭터든 같은 회백입니다(디렉터, 2026-11-29: 캐릭터 4종은 전부 흰색 계열, 구분은 실루엣과 무기. 화면에서 가장 밝은 몸 = 나. 그전에는 노랑).
   // 캐릭터마다 다른 색(CONFIG.characters의 color)은 선택 화면의 카드에만 씁니다
   playerMat.color.set(CONFIG.colors.player);
 }
 
-// 바라보는 방향 표시
+// 바라보는 방향 표시(코). 색은 캐릭터의 작은 부분의 어두운 색(colors.playerDark. 흰 몸 위에서 보이게. 그전에는 중립 회백)
 const nose = new THREE.Mesh(
   new THREE.BoxGeometry(0.28, 0.28, 0.55),
-  new THREE.MeshStandardMaterial({ color: 0xe9edf2 })
+  new THREE.MeshStandardMaterial({ color: CONFIG.colors.playerDark })
 );
 nose.position.set(0, 1.15, 0.55);
 addOutline(nose, "box");
+ensureOutlineNormals(nose.geometry);
+applyRim(nose.material);
 player.add(nose);
 
 // ── 모델(2026-11-29. G-1단계): 캐릭터 자리에 뼈대 있는 모델을 넣고 게임 상태에 맞는 동작을 틉니다 ──
@@ -96,7 +102,7 @@ export function playerModelClip() {
   return actor ? actor.playing() : null;
 }
 
-// 도형의 몸과 코(색 후보를 바꿔 보는 bodylook.js가 색을 칠합니다. 2026-11-29)
+// 도구용: 도형의 몸과 코(흐름 확인이 색을 읽습니다)
 export function playerBodyParts() {
   return { body: playerBody, nose: nose };
 }

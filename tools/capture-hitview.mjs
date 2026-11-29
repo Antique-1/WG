@@ -57,7 +57,7 @@ async function main() {
         const { CONFIG } = await import("/src/config.js");
         const { game, enemies, room } = await import("/src/state.js");
         const { startFloor } = await import("/src/floor.js");
-        const { removeEnemy, spawnMob, spawnElite } = await import("/src/enemy.js");
+        const { removeEnemy, spawnMob, spawnElite, poseSignal } = await import("/src/enemy.js");
         const { player } = await import("/src/player.js");
         const { attack } = await import("/src/combat.js");
         const { setHitView } = await import("/src/hitview.js");
@@ -83,8 +83,7 @@ async function main() {
           e.lungeDir.set(dx / dist, 0, dz / dist);
           e.marks[item.attack].visible = true;
           e.marks[item.attack].material.opacity = 0.15 + 0.4 * 0.6;
-          e.mat.emissive.set(CONFIG.colors.danger);
-          e.mat.emissiveIntensity = 0.9;
+          poseSignal(e, "windup", 0.9);   // 예고의 몸빛: 침식 균열과 보라 림 라이트(enemylook.js)
           e.body.scale.setScalar(1.18);
         }
         game.buffs.invuln = 999;

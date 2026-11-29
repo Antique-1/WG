@@ -5,8 +5,9 @@ import { CONFIG } from "./config.js";
 // 림 라이트(디렉터, 2026-11-29. G-1단계): 캐릭터와 몹의 모델을 어두운 배경에서 떼어 내는 가장자리의 빛
 //
 // 규칙: 캐릭터와 몹에는 네온을 쓰지 않습니다. 배경과의 분리는 "지금 바이옴의 조명색으로 빛나는 가장자리"로 합니다(Hades에서 가져오는 것).
-// **지금은 모델(개발자 모드의 시험 인형)에만 걸립니다.** 임시 도형(캡슐, 상자)에는 걸지 않았습니다: 지금 화면을 바꾸지 않으려는 것이고,
-// 진짜 모델을 넣는 단계(G-2, H)에서 모델을 쓰는 쪽(actor.js)이 이 파일의 applyRim을 부릅니다.
+// 걸리는 곳(2026-11-29. 디렉터가 기준색을 고른 뒤): 캐릭터의 몸(player.js), 몹·엘리트·용의 몸(enemylook.js), 모델(actor.js).
+// 적의 몸은 재질마다 제 색을 갖습니다: 평소에는 바이옴의 조명색, **공격을 예고하는 동안과 공격하는 순간에는 보라**(디렉터, 2026-11-29. setRim).
+// (처음(G-1단계)에는 시험 인형에만 걸었습니다: 그때는 화면을 바꾸지 않으려고)
 //
 // 방법: 재질의 셰이더에 몇 줄을 덧붙입니다. 면이 카메라를 비스듬히 볼수록(가장자리일수록) 조명색을 더합니다(프레넬).
 // 화면의 위쪽을 향한 면에 더 몰아 주어(rim.topBias) 뒤쪽 위에서 비추는 빛처럼 보이게 합니다.
@@ -24,14 +25,20 @@ const uniforms = {
   rimPower: { value: 2 },
   rimTopBias: { value: 0 },
 };
+// 재질마다의 제 값(applyRim의 own). 재질의 userData에 두지 않는 이유: 재질을 복사할 때 userData가 글로 옮겨져 색 객체가 깨집니다
+const rimOwn = new WeakMap();
 
 // material에 림 라이트를 겁니다(재질을 복사한 뒤에 부릅니다: 복사는 이 덧붙임을 옮기지 않습니다)
-export function applyRim(material) {
+//   own을 켜면 그 재질만의 색·세기·몰림을 갖습니다(setRim으로 바꿉니다). 적의 몸이 씁니다(2026-11-29. 디렉터: 예고하는 동안 림 라이트를 보라로).
+//   끄면(기본) 모든 재질이 같이 보는 값(지금 바이옴의 조명색. updateRim)을 씁니다
+export function applyRim(material, own) {
   if (!material.isMeshStandardMaterial) return;
+  const mine = own ? { rimColor: { value: new THREE.Color() }, rimStrength: { value: 0 }, rimPower: { value: 2 } } : null;
+  rimOwn.set(material, mine);
   material.onBeforeCompile = function (shader) {
-    shader.uniforms.rimColor = uniforms.rimColor;
-    shader.uniforms.rimStrength = uniforms.rimStrength;
-    shader.uniforms.rimPower = uniforms.rimPower;
+    shader.uniforms.rimColor = mine ? mine.rimColor : uniforms.rimColor;
+    shader.uniforms.rimStrength = mine ? mine.rimStrength : uniforms.rimStrength;
+    shader.uniforms.rimPower = mine ? mine.rimPower : uniforms.rimPower;
     shader.uniforms.rimTopBias = uniforms.rimTopBias;
     // 꼭짓점 쪽: 평균한 법선을 (뼈가 있으면 뼈를 따라 돌린 뒤) 카메라 기준으로 바꿔 넘깁니다. skinMatrix는 바로 앞의 뼈대 계산이 만들어 둔 값입니다
     shader.vertexShader = shader.vertexShader
@@ -70,10 +77,17 @@ export function updateRim() {
   uniforms.rimTopBias.value = cfg.topBias;
 }
 
-// material에서 림 라이트를 걷어 냅니다(개발자 모드에서 색 후보를 끌 때. 덧붙인 셰이더를 빼고 다시 만들게 합니다)
-export function removeRim(material) {
-  if (!material.isMeshStandardMaterial) return;
-  material.onBeforeCompile = function () {};
-  material.customProgramCacheKey = function () { return ""; };
-  material.needsUpdate = true;
+// own으로 건 재질의 림 라이트를 바꿉니다(색 hex, 세기, 몰림). 적의 몸이 매 프레임 부릅니다(enemylook.js): 평소 = 바이옴의 조명색, 예고·공격 = 보라
+export function setRim(material, color, strength, power) {
+  const mine = rimOwn.get(material);
+  if (!mine) return;
+  mine.rimColor.value.set(color);
+  mine.rimStrength.value = strength;
+  mine.rimPower.value = power;
+}
+
+// 도구용: own으로 건 재질의 지금 림 라이트({ color hex, strength, power }. own이 아니면 null)
+export function rimOf(material) {
+  const mine = rimOwn.get(material);
+  return mine ? { color: mine.rimColor.value.getHex(), strength: mine.rimStrength.value, power: mine.rimPower.value } : null;
 }
