@@ -516,7 +516,7 @@ async function main() {
       const { keys, mouse } = await import("/src/input.js");
       const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
       const deg = function (rad) { let d = Math.round(rad * 180 / Math.PI) % 360; if (d > 180) d -= 360; if (d <= -180) d += 360; return d; };
-      const read = function () { const f = P.playerFacing(); return { clip: P.playerModelClip(), busy: P.playerActor().busy(), body: deg(f.body), aim: deg(f.aim) }; };
+      const read = function () { const f = P.playerFacing(); return { clip: P.playerModelClip(), busy: P.playerActor().busy(), body: deg(f.body), aim: deg(f.aim), upper: deg(f.upper), twist: deg(f.twist) }; };
       const out = { clips: CONFIG.models.catSwordsman.clips.join(), roll: [P.playerActor().duration("roll"), CONFIG.player.rollTime, CONFIG.anim.lengthTolerance],
         lengths: ["run", "roll", "hit"].map(function (c) { return Math.round(P.playerActor().duration(c) * 1000) / 1000; }).join(), defaults: [CONFIG.anim.runRate, CONFIG.anim.cameraTilt, CONFIG.anim.turnSpeed, CONFIG.anim.rollBlend, CONFIG.anim.hitBlend].join() };
       const home = { x: P.player.position.x, z: P.player.position.z };
@@ -527,7 +527,7 @@ async function main() {
       keys.KeyW = true;         // 위로 달리기
       await wait(350);
       out.runUp = read();
-      attack();                 // 달리는 중에 공격: 그 순간 몸이 조준 방향으로
+      attack();                 // 달리는 중에 공격: 다리는 달리던 방향 그대로, 상체만 그 순간 조준 방향으로(허리 비틀기)
       out.attackNow = read();
       await wait(120);
       out.attackMid = read();
@@ -601,11 +601,12 @@ async function main() {
     const near = function (a, b) { let d = Math.abs(a - b) % 360; if (d > 180) d = 360 - d; return d <= 3; };
     check("검사 모델의 동작 여섯: 설정의 clips, 길이 run 0.4 · roll 0.3 · hit 0.267초, 구르기 동작의 길이가 구르기 시간(0.3초)과 반 프레임 안. 디렉터가 고른 값: 달리기 재생 1배, 기울기 12도. 임시값: 도는 빠르기 1080도/초, 구르기·맞음으로 들어갈 때 섞기 0.03초",
       body.clips === "idle,run,attack,attack2,roll,hit" && body.lengths === "0.4,0.3,0.267" && Math.abs(body.roll[0] - body.roll[1]) <= body.roll[2] && body.defaults === "1,12,1080,0.03,0.03", { clips: body.clips, lengths: body.lengths, roll: body.roll, defaults: body.defaults });
-    check("몸 방향: 서 있으면 조준 방향, 위로 달리면 몸은 위(180도)·조준은 그대로, 달리다 공격하면 그 순간 몸이 조준 방향, 공격이 끝나면 다시 달리는 방향, 왼쪽으로 구르면 그 순간 몸이 왼쪽(-90도)",
-      near(body.stand.body, body.stand.aim) && body.stand.clip === "idle" && body.runUp.clip === "run" && near(body.runUp.body, 180) && !near(body.runUp.aim, 180) &&
-      body.attackNow.clip === "attack" && body.attackNow.body === body.attackNow.aim && near(body.attackMid.body, body.attackMid.aim) && body.runAgain.clip === "run" && near(body.runAgain.body, 180) &&
-      body.rollNow.clip === "roll" && near(body.rollNow.body, -90) && near(body.rollMid.body, -90) && body.runLeft.clip === "run" && near(body.runLeft.body, -90),
-      { stand: body.stand, runUp: body.runUp, attackNow: body.attackNow, runAgain: body.runAgain, rollNow: body.rollNow, runLeft: body.runLeft });
+    check("몸 방향: 서 있으면 조준 방향, 위로 달리면 몸은 위(180도)·조준은 그대로, 달리다 공격하면 다리는 달리던 방향(180도) 그대로이고 상체만 그 순간 조준 방향(허리 비틀기 = 조준 - 다리), 공격이 끝나면 비틀기가 풀려 상체도 달리는 방향, 왼쪽으로 구르면 그 순간 몸이 왼쪽(-90도)이고 비틀기 0",
+      near(body.stand.body, body.stand.aim) && body.stand.twist === 0 && body.stand.clip === "idle" && body.runUp.clip === "run" && near(body.runUp.body, 180) && !near(body.runUp.aim, 180) && body.runUp.twist === 0 &&
+      body.attackNow.clip === "attack" && near(body.attackNow.body, 180) && near(body.attackNow.upper, body.attackNow.aim) && body.attackNow.twist !== 0 &&
+      near(body.attackMid.body, 180) && near(body.attackMid.upper, body.attackMid.aim) && body.runAgain.clip === "run" && near(body.runAgain.body, 180) && body.runAgain.twist === 0 &&
+      body.rollNow.clip === "roll" && near(body.rollNow.body, -90) && body.rollNow.twist === 0 && near(body.rollMid.body, -90) && body.runLeft.clip === "run" && near(body.runLeft.body, -90),
+      { stand: body.stand, runUp: body.runUp, attackNow: body.attackNow, attackMid: body.attackMid, runAgain: body.runAgain, rollNow: body.rollNow, runLeft: body.runLeft });
     check("맞음 동작: 서 있거나 달릴 때만 틂(공격 동작 중과 구르는 중에는 틀지 않음). 맞음 동작 도중에 공격하면 끊고 바로 공격. 끝나면 idle",
       body.hitInAttack.clip === "attack" && body.hitInRoll.clip === "roll" && body.hitRunning.clip === "hit" && body.hitStanding.clip === "hit" && body.attackCutsHit.clip.indexOf("attack") === 0 && body.end.clip === "idle",
       { hitInAttack: body.hitInAttack.clip, hitInRoll: body.hitInRoll.clip, hitRunning: body.hitRunning.clip, hitStanding: body.hitStanding.clip, attackCutsHit: body.attackCutsHit.clip, end: body.end.clip });
@@ -618,17 +619,13 @@ async function main() {
       body.stopMove.clip === body.moveAttack.clip && body.stopMove.legs === body.moveAttack.clip && body.stopMove.upperAt > body.moveAttack.upperAt &&
       body.runHit.clip === "hit" && body.runHit.legs === "run" && body.final.clip === "idle" && body.final.legs === "idle",
       { standAttack: body.standAttack, startMove: body.startMove, running: body.running, moveAttack: body.moveAttack, runAt: [body.runAtBefore, body.runAtAfter], stopMove: body.stopMove, runHit: body.runHit, final: body.final });
-    const tiltSteps = [];
-    for (let i = 0; i < 4; i++) {
-      tiltSteps.push(await page.locator("#devTilt").textContent());
-      if (i < 3) await page.locator("#devTilt").click();   // 값이 셋이라 세 번 누르면 처음 값으로 돌아옵니다
-    }
     const g2bButtons = await page.evaluate(async function () {
       const { CONFIG } = await import("/src/config.js");
-      return { runButton: document.getElementById("devRunRate") !== null, runList: CONFIG.anim.runRateSteps !== undefined, tilt: CONFIG.anim.cameraTilt };
+      return { buttons: [document.getElementById("devRunRate"), document.getElementById("devTilt")].filter(Boolean).length, lists: CONFIG.anim.runRateSteps === undefined && CONFIG.anim.cameraTiltSteps === undefined,
+        tilt: CONFIG.anim.cameraTilt, rate: CONFIG.anim.runRate, twist: CONFIG.models.catSwordsman.split.twist.join(), flip: CONFIG.anim.twistFlip };
     });
-    check("개발자 모드의 모델 기울기: 12 → 22 → 0 → 12도로 돌고 처음 값으로 돌아옴. 달리기 재생의 후보 버튼과 목록은 디렉터가 고른 뒤 없음(1배)",
-      tiltSteps.map(function (s) { return s.replace("모델 기울기: ", "").replace("도 (눌러서 다음)", ""); }).join() === "12,22,0,12" && g2bButtons.tilt === 12 && !g2bButtons.runButton && !g2bButtons.runList, { tiltSteps, g2bButtons });
+    check("달리기 재생·모델 기울기의 후보 버튼과 후보 목록은 디렉터가 고른 뒤 없음(재생 1배, 기울기 12도). 허리를 비트는 뼈는 셋(Spine, Spine1, Spine2)",
+      g2bButtons.buttons === 0 && g2bButtons.lists && g2bButtons.tilt === 12 && g2bButtons.rate === 1 && g2bButtons.twist === "Spine,Spine1,Spine2", g2bButtons);
 
     // G-2d단계: 검사의 판정 각도는 디렉터가 100도로 골랐고(공격 동작을 다시 만든 뒤 90 / 120 / 150 / 180을 견줘 보고), 대검은 120 → 140도로 넓혔습니다. 후보 버튼과 목록은 없습니다.
     // 판정이 그 값을 따르는지: 죽지 않는 표적을 조준 방향에서 45도 옆(2칸), 55도 옆(2칸), 거의 뒤(0.9칸)에 놓고 휘둘러 봅니다(절반이 50도라 45도는 맞고 55도는 안 맞습니다. 1칸 안은 각도와 관계없이 맞습니다)

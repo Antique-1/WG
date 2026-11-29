@@ -167,7 +167,7 @@ async function main() {
           const actor = actorOf();
           const f = P.playerFacing();
           log.push({ t: Math.round(t * 1000) / 1000, clip: actor.playing(), busy: actor.busy(), did: did.join("+"), move: Math.round(move * 1000) / 1000, which: which,
-            body: Math.round(f.body * 180 / Math.PI), aim: Math.round(f.aim * 180 / Math.PI), weights: actor.weights() });
+            body: Math.round(f.body * 180 / Math.PI), aim: Math.round(f.aim * 180 / Math.PI), upper: Math.round(f.upper * 180 / Math.PI), twist: Math.round(f.twist * 1800 / Math.PI) / 10, weights: actor.weights() });
           t += dt;
         }
         // 동작이 바뀐 차례
@@ -175,8 +175,12 @@ async function main() {
         for (const row of log) if (order.length === 0 || order[order.length - 1].clip !== row.clip) order.push({ t: row.t, clip: row.clip });
         // 한 프레임 튀는 곳: 그 프레임의 이동이 앞뒤 프레임의 3배를 넘고 0.12칸을 넘는 곳
         const spikes = [];
+        let turns = 0;
         for (let i = 1; i + 1 < log.length; i++) {
           const around = Math.max(log[i - 1].move, log[i + 1].move, 0.02);
+          // 공격을 시작하는 프레임에 상체를 바로 조준 쪽으로 돌리는 것(허리 비틀기가 한 프레임에 20도 넘게 바뀐 곳)은 튄 것으로 세지 않습니다:
+          // 의도한 돌리기입니다(그전에는 모델 전체를 돌렸고, 그것은 "몸을 돌린 것"이라 이 측정에 들지 않았습니다). turns에 따로 셉니다
+          if (log[i].move > 0.12 && log[i].move > around * 3 && (Math.abs(log[i].twist - log[i - 1].twist) >= 20 || Math.abs(log[i].aim - log[i - 1].aim) >= 5)) { turns += 1; continue; }   // 조준이 한 프레임에 5도 넘게 옮겨 간 프레임(도구가 마우스를 순간 이동시킨 곳)도 같습니다: 상체가 조준을 그대로 따라간 것입니다
           if (log[i].move > 0.12 && log[i].move > around * 3) spikes.push({ t: log[i].t, move: log[i].move, which: log[i].which, before: log[i - 1].move, after: log[i + 1].move, clip: log[i].clip, did: log[i].did, weights: log[i].weights });
         }
         return { order: order.map(function (o) { return o.t + "초 " + o.clip; }).join(" → "), spikes: spikes, maxMove: Math.max.apply(null, log.map(function (r) { return r.move; })),
@@ -258,16 +262,16 @@ async function main() {
     console.log("\n위로 달리다 공격(조준은 오른쪽) | 공격 직전: 몸 " + r.last.body + "도 / 조준 " + r.last.aim + "도");
     shots.push({ label: "공격 직전(위로 달리는 중) · 몸 " + r.last.body + "도", buffer: await snap() });
     r = await sim({ fps: 60, seconds: 1 / 60, events: [{ at: 0, do: "attack" }] });
-    console.log("  공격한 프레임: 동작 " + r.last.clip + " · 몸 " + r.last.body + "도 / 조준 " + r.last.aim + "도 · 무게 " + JSON.stringify(r.last.weights));
-    shots.push({ label: "공격한 프레임 · 몸 " + r.last.body + "도(섞기 시작: 자세는 아직 달리기)", buffer: await snap() });
+    console.log("  공격한 프레임: 동작 " + r.last.clip + " · 다리 " + r.last.body + "도 / 상체 " + r.last.upper + "도 / 조준 " + r.last.aim + "도 · 무게 " + JSON.stringify(r.last.weights));
+    shots.push({ label: "공격한 프레임 · 다리 " + r.last.body + "도 / 상체 " + r.last.upper + "도(섞기 시작: 자세는 아직 달리기)", buffer: await snap() });
     for (const n of [1, 2, 4]) {
       r = await sim({ fps: 60, seconds: (n === 4 ? 2 : 1) / 60, events: [] });
-      shots.push({ label: "공격 뒤 " + n + "프레임(" + (n / 60).toFixed(3) + "초) · 몸 " + r.last.body + "도 · " + r.last.clip, buffer: await snap() });
+      shots.push({ label: "공격 뒤 " + n + "프레임(" + (n / 60).toFixed(3) + "초) · 다리 " + r.last.body + "도 / 상체 " + r.last.upper + "도 · " + r.last.clip, buffer: await snap() });
     }
     r = await sim({ fps: 60, seconds: 0.6, events: [] });
     console.log("  공격이 끝난 뒤(계속 위로 달림): 동작 " + r.last.clip + " · 몸 " + r.last.body + "도");
     shots.push({ label: "공격이 끝난 뒤(다시 위로) · 몸 " + r.last.body + "도 · " + r.last.clip, buffer: await snap() });
-    await sheet("runattack", shots, 6, "위로 달리다 오른쪽으로 공격: 공격한 프레임에 몸이 바로 조준 방향(90도)으로 돕니다");
+    await sheet("runattack", shots, 6, "위로 달리다 오른쪽으로 공격: 다리는 달리던 방향(위) 그대로, 상체만 허리에서 조준 방향(오른쪽)으로 돕니다");
 
     // ── 5) 기울기 0 / 12 / 22도 × 앞 / 옆 / 뒤 ──
     shots.length = 0;
