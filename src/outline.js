@@ -62,7 +62,7 @@ export function addOutline(mesh, shape, look) {
   return outline;
 }
 
-// ── 모델용 외곽선(2026-11-29. G-1단계. 지금은 개발자 모드의 시험 모델에만 씁니다) ──
+// ── 모델용 외곽선(2026-11-29. G-1단계. 검사 모델(고양이)과 개발자 모드의 시험 모델이 씁니다) ──
 // 위의 addOutline은 임시 도형(캡슐, 상자)용이라 모델에는 두 가지가 맞지 않습니다:
 //   1) 뼈대 있는 메시: 껍데기가 보통 메시라서 뼈를 따라 움직이지 않고 처음 자세에 그대로 서 있습니다.
 //      → 껍데기도 같은 뼈대에 묶습니다(SkinnedMesh + 같은 skeleton). 부풀리는 것은 뼈가 움직이기 전의 자리에서 하므로 그대로 따라갑니다
@@ -102,8 +102,12 @@ export function addModelOutline(mesh, scale, look) {
   const cfg = look || CONFIG.outline;
   if (cfg.width <= 0) return null;
   ensureOutlineNormals(mesh.geometry);
+  // 모델의 껍데기는 "안쪽 면만" 그립니다(BackSide. 2026-11-29. G-2단계). 임시 도형의 껍데기(위의 addOutline)는 양쪽 면을 다 그리고 깊이를 밀어 가리는데,
+  // 그 방법은 면을 비스듬히 볼 때 어긋납니다: 껍데기를 옆으로 굵기만큼 밀면 비스듬한 면에서는 깊이가 그보다 훨씬 많이 달라져서, 밀어 둔 깊이로는 가려지지 않습니다.
+  // 검사 모델의 칼날(얇고 넓은 면)이 그랬습니다: 칼날을 비스듬히 보는 방향에서 껍데기의 앞면이 칼날 앞으로 나와 검은 줄무늬가 생겼습니다.
+  // 안쪽 면만 그리면 카메라를 향한 껍데기는 아예 그리지 않으므로 그런 일이 없습니다(상자의 옆 윤곽에 선이 안 생기는 문제는 평균한 법선으로 귀퉁이를 비스듬히 밀어서 피합니다)
   const material = new THREE.MeshBasicMaterial({
-    color: cfg.color, side: THREE.DoubleSide,
+    color: cfg.color, side: THREE.BackSide,
     polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 0,
   });
   material.onBeforeCompile = function (shader) {

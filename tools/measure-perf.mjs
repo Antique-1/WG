@@ -1,9 +1,10 @@
 // ─────────────────────────────────────────────
 // 성능 측정(게임 코드가 아닙니다. 2026-11-29. G-1단계)
 //
-//   node tools/measure-perf.mjs [headed]
+//   node tools/measure-perf.mjs [headed] [shapes]
 //
-// 지금 상태(임시 도형)의 fps, 그리기 호출 수, 삼각형 수를 세 장면에서 잽니다(값은 src/perf.js가 세는 것과 같습니다).
+// 지금 상태의 fps, 그리기 호출 수, 삼각형 수를 장면마다 잽니다(값은 src/perf.js가 세는 것과 같습니다).
+// 캐릭터는 검사입니다: 기본은 게임 그대로(검사의 모델 = 고양이. 2026-11-29. G-2단계). shapes를 붙이면 모델을 끄고 도형(캡슐)으로 잽니다(모델을 넣기 전과 견줄 때)
 //   1) 몹이 가장 많은 방: 전투 방의 최대 몹 수(enemy.mobsPerRoom의 큰 값 = 5마리), 넷째 구간(네 종류가 다 나옵니다)
 //   2) 엘리트 방: 5마리 + 엘리트 1마리(특성 둘)
 //   3) 용 2페이즈: 침식 칸이 최대(바닥의 40%)로 깔린 보스 방
@@ -18,6 +19,7 @@ import path from "node:path";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HEADED = process.argv.indexOf("headed") !== -1;
+const SHAPES = process.argv.indexOf("shapes") !== -1;   // 검사의 모델을 끄고 도형으로
 const PORT = 5199;
 
 async function main() {
@@ -43,6 +45,8 @@ async function main() {
     });
     console.log("그리는 장치: " + device.renderer + " · 화면 " + device.size.join(" × ") + " (배율 " + device.pixelRatio + ")" + (HEADED ? " · 창을 띄움" : " · 화면 없는 크롬"));
     const client = await context.newCDPSession(page);
+    await page.evaluate(function (shapes) { window.__shapes = shapes; }, SHAPES);
+    console.log("캐릭터: 검사 · " + (SHAPES ? "도형(모델 끔)" : "모델(고양이)"));
 
     // 장면을 놓습니다
     const scenes = {
@@ -56,8 +60,10 @@ async function main() {
           const { debugPetsOff } = await import("/src/pet.js");
           CONFIG.rooms.eliteRelicChance = 0;
           debugPetsOff(true);
+          const { setCharacterModel } = await import("/src/player.js");
           game.seed = 20261129;
           startRun("sword");
+          setCharacterModel(!window.__shapes);
           await new Promise(function (r) { setTimeout(r, 1600); });
           game.paused = false;
           game.floor = 16;
@@ -98,7 +104,9 @@ async function main() {
           while (enemies.length > 0) removeEnemy(enemies[0]);
           spawnMob("eroder", { x: 0, y: 0, z: -60 });   // 방이 끝나 문이 열리지 않게 화면 밖에 지킴이 하나(멀어서 아무것도 하지 않습니다)
           enemies[0].group.visible = false;
+          const { setCharacterModel } = await import("/src/player.js");
           setPlayerModel(false);
+          setCharacterModel(false);
           game.buffs.invuln = 9999;
           game.time = 9999;
         });
@@ -109,13 +117,22 @@ async function main() {
           setPlayerModel(true);
         });
       },
+      "빈 방(몹 없음. 16층) · 검사 모델(고양이)": async function () {
+        await page.evaluate(async function () {
+          const { setPlayerModel, setCharacterModel } = await import("/src/player.js");
+          setPlayerModel(false);
+          setCharacterModel(true);
+        });
+      },
       "용 1페이즈(침식 없음)": async function () {
         await page.evaluate(async function () {
           const { game } = await import("/src/state.js");
           const { startBoss } = await import("/src/run.js");
           const { setPlayerModel } = await import("/src/player.js");
           const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+          const { setCharacterModel } = await import("/src/player.js");
           setPlayerModel(false);
+          setCharacterModel(!window.__shapes);
           game.paused = false;
           startBoss();
           await wait(2600);

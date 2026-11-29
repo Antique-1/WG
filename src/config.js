@@ -178,6 +178,7 @@ export const CONFIG = {
   characters: {
     sword: {
       name: "검사", desc: "고르게 넓은 베기", color: 0x4fb3ff,
+      model: "catSwordsman",   // 이 캐릭터의 모델(models의 이름. 2026-11-29. G-2단계). 적지 않은 캐릭터는 도형(캡슐)입니다. 못 불렀거나 동작이 모자라면 도형으로 돌아갑니다
       attackRange: 2.6, attackArcDeg: 90, attackCooldown: 0.38, damageMult: 1, knockback: 6,   // 각도는 108 → 80 → 90 (넓어 보여 줄였다가, 해 보고 디렉터가 90으로 정함) · F 고정(2026-11-29): 바꾸면 모델·애니메이션도 다시
       rollCooldown: 0.8, chestHits: 8,   // rollCooldown은 F 고정(2026-11-29): 바꾸면 모델·애니메이션도 다시
       unlock: null,
@@ -1572,19 +1573,37 @@ export const CONFIG = {
     //     clips    이 모델에 있어야 하는 동작의 이름. 적지 않으면 역할의 규칙(anim.clips) 전부. 하나라도 없으면 모델을 쓰지 않고 도형으로 돌아갑니다.
     //              시험 인형은 서기와 공격 둘만 가진 채로 길을 확인하려는 것이라 둘만 적었습니다(없는 동작의 상태에서는 서기를 틉니다)
     testRig: { file: "test_rig.glb", scale: 1, rotationY: 0, envIntensity: 0, palette: true, role: "player", clips: ["idle", "attack"] },
+    // 검사 모델(고양이. 디렉터가 만듦, 2026-11-29. G-2단계: Tripo → Blender. 원본은 art/cat_swordsman.blend). 캐릭터가 검사일 때 이 모델이 나옵니다(characters.sword.model).
+    //   scale 1.945: 게임에서의 키 1.9칸(지금 도형과 같음. 디렉터) ÷ 파일의 키 0.977.
+    //   파일: 메시 둘(몸 5,574 삼각형 = 뼈대에 묶임, 검 118 = 오른손 뼈의 자식), 뼈 28, 재질 1, 동작 idle 1.000초 · attack 0.367초(1타: 오른쪽 → 왼쪽) · attack2 0.367초(2타: 왼쪽 → 오른쪽).
+    //   달리기·구르기·맞음(run, roll, hit)은 아직 없어서 clips에 셋만 적었습니다(없는 동작의 상태에서는 서기를 틉니다). 넣으면 clips를 지워 역할의 규칙 전부를 보게 합니다
+    catSwordsman: { file: "cat_swordsman.glb", scale: 1.945, rotationY: 0, envIntensity: 0, palette: true, role: "player", clips: ["idle", "attack", "attack2"] },
   },
 
   // 팔레트 텍스처(디렉터, 2026-11-29. G-1단계): 모든 모델이 같이 쓰는 색 그림 한 장. AI가 만든 텍스처는 쓰지 않습니다.
   //   그림은 npm run palette(tools/make-palette.mjs)가 이 파일의 색으로 만듭니다(public/textures/). 칸의 배치표는 docs/style/palette_layout.md.
   //   한 칸이 한 색이라 게임은 "가장 가까운 픽셀" 방식으로 읽습니다(칸의 경계에서 이웃 칸의 색이 섞이지 않게)
-  palette: { file: "palette.png" },
+  //   neutrals  무채색 줄(디렉터, 2026-11-29. G-2단계. 임시값): 팔레트의 9번 줄 0 ~ 5칸. 캐릭터 모델의 작은 부분(눈, 칼날, 쇠붙이, 장비)에 씁니다.
+  //             검사 모델의 UV가 이 칸들을 가리키고 있으므로 **차례와 줄을 바꾸지 않습니다**(색의 값만 고칩니다. 고치면 npm run palette)
+  palette: {
+    file: "palette.png",
+    neutralRow: 9,
+    neutrals: [
+      { color: 0xf4f6f8, use: "눈 흰자, 하이라이트" },
+      { color: 0xd5dadf, use: "칼날" },
+      { color: 0x9aa1a8, use: "버클, 단추, 가드, 폼멜" },
+      { color: 0x5f666e, use: "눈동자, 눈썹" },
+      { color: 0x3a4048, use: "장비(조끼, 망토, 벨트, 손목 띠)" },
+      { color: 0x1e2126, use: "코, 입, 눈매 선, 동공, 손잡이" },
+    ],
+  },
 
   // 모델 예산(디렉터, 2026-11-29. G-1단계. 임시값): 모델 하나를 받을 때 넘으면 안 되는 수. 기준은 "내장 그래픽 노트북에서 60fps"입니다.
   //   잰 값과 근거는 docs/ART_DIRECTION.md의 "G. 아트 기준"과 docs/DEVLOG.md의 G-1 항목. 확인: npm run inspect -- <파일.glb> <역할>
   //   triangles  역할마다의 삼각형 수(엘리트는 몹 모델을 그대로 키웁니다) / bones 뼈 수 / materials 모델마다의 재질 수(팔레트 하나)
   //   textures   모델마다의 그림 수(팔레트 한 장) / drawCalls 화면 전체의 그리기 호출 수의 목표(개발자 모드의 "성능 표시"로 봅니다)
   modelBudget: {
-    triangles: { player: 4000, mob: 2000, boss: 12000, prop: 500 },
+    triangles: { player: 6000, mob: 2000, boss: 12000, prop: 500 },   // player: 4000 → 6000(디렉터, 2026-11-29. G-2단계: 검사 모델이 5,692개. 화면에 하나뿐이라 올림)
     bones: 40,
     materials: 1,
     textures: 1,
@@ -1613,6 +1632,11 @@ export const CONFIG = {
     runRate: 1,
     lengthTolerance: 1 / 60,
     testModel: "testRig",
+    // 번갈아 베기(디렉터, 2026-11-29. G-2단계. 겉모습만: 판정·피해·공격 간격은 그대로입니다). 모델에 attack2가 있으면 공격할 때마다 attack → attack2 → attack … 순서로 틉니다
+    comboReset: 0.6,     // 마지막 공격에서 이만큼(초) 넘게 쉬면 다시 attack(1타)부터. 임시값
+    attackBlend: 0.03,   // 공격 동작으로 들어갈 때 섞는 시간(초). 공격 동작은 0프레임이 이미 베는 자세라(누르는 즉시 판정) 길게 섞으면 늦게 보입니다. 임시값. 끝나서 서기로 돌아갈 때는 위의 blend
+    attackHold: 0.05,    // 공격 동작이 끝난 뒤 마지막 자세로 머무는 시간(초). 임시값. 공격 간격(0.38초)이 동작(0.367초)보다 0.013초 길어서, 바로 서기로 돌아가면
+                         // 연타할 때 1타와 2타 사이에 서기 쪽으로 한 프레임 움찔합니다(2타는 1타가 끝난 자세에서 시작합니다). 그 틈을 마지막 자세로 메웁니다. 0이면 끕니다
   },
 
   // 림 라이트(디렉터, 2026-11-29. G-1단계): 캐릭터와 몹의 모델을 배경에서 떼어 내는 가장자리의 빛. 색은 지금 바이옴의 조명색입니다(캐릭터와 몹에 네온은 쓰지 않습니다).

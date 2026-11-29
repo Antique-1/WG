@@ -87,6 +87,12 @@ put(1, 8, shade(CONFIG.colors.reward, TOON_DARK), "보상의 금 · 어두운 �
 put(2, 8, CONFIG.colors.ally, "플레이어 편 민트(펫의 눈과 선에만)", "colors.ally");
 put(3, 8, CONFIG.colors.allyCore, "플레이어 편 민트의 심지", "colors.allyCore");
 
+// 무채색 줄(디렉터, 2026-11-29. G-2단계. 임시값): 캐릭터 모델의 작은 부분(눈, 칼날, 쇠붙이, 장비). 검사 모델의 UV가 이 칸들을 가리킵니다(차례와 줄을 바꾸지 않습니다)
+const NEUTRAL_ROW = CONFIG.palette.neutralRow;
+CONFIG.palette.neutrals.forEach(function (cell, col) {
+  put(col, NEUTRAL_ROW, cell.color, "무채색 " + col + " · " + cell.use, "palette.neutrals[" + col + "]");
+});
+
 // ── 그림 만들기 ──
 const pixels = new Uint8Array(SIZE * SIZE * 4);
 for (let i = 0; i < SIZE * SIZE; i++) pixels[i * 4 + 3] = 255;   // 빈 칸은 검정(불투명)
@@ -174,6 +180,7 @@ PLACES.forEach(function (place, row) {
 add("| 6 몸 색 · 밝은 면 | " + BODIES.map(function (b) { return b[0]; }).join(" | ") + " | 침식 균열(꺼짐) | | | | 중립 회백 |");
 add("| 7 몸 색 · 어두운 면(× " + TOON_DARK + ") | " + BODIES.map(function (b) { return b[0]; }).join(" | ") + " | | | | | 외곽선의 색 |");
 add("| 8 신호색(모델에 쓰는 것만) | 금 · 밝은 면 | 금 · 어두운 면 | 민트 | 민트의 심지 | | | | | |");
+add("| " + NEUTRAL_ROW + " 무채색(캐릭터 모델의 작은 부분) | " + CONFIG.palette.neutrals.map(function (c) { return c.use; }).join(" | ") + " | | | |");
 add("");
 add("## 칸마다의 값");
 add("");

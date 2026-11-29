@@ -483,6 +483,48 @@
    "hex": "#d9fff1",
    "name": "플레이어 편 민트의 심지",
    "from": "colors.allyCore"
+  },
+  {
+   "col": 0,
+   "row": 9,
+   "hex": "#f4f6f8",
+   "name": "무채색 0 · 눈 흰자, 하이라이트",
+   "from": "palette.neutrals[0]"
+  },
+  {
+   "col": 1,
+   "row": 9,
+   "hex": "#d5dadf",
+   "name": "무채색 1 · 칼날",
+   "from": "palette.neutrals[1]"
+  },
+  {
+   "col": 2,
+   "row": 9,
+   "hex": "#9aa1a8",
+   "name": "무채색 2 · 버클, 단추, 가드, 폼멜",
+   "from": "palette.neutrals[2]"
+  },
+  {
+   "col": 3,
+   "row": 9,
+   "hex": "#5f666e",
+   "name": "무채색 3 · 눈동자, 눈썹",
+   "from": "palette.neutrals[3]"
+  },
+  {
+   "col": 4,
+   "row": 9,
+   "hex": "#3a4048",
+   "name": "무채색 4 · 장비(조끼, 망토, 벨트, 손목 띠)",
+   "from": "palette.neutrals[4]"
+  },
+  {
+   "col": 5,
+   "row": 9,
+   "hex": "#1e2126",
+   "name": "무채색 5 · 코, 입, 눈매 선, 동공, 손잡이",
+   "from": "palette.neutrals[5]"
   }
  ]
 }

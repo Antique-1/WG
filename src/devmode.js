@@ -9,7 +9,7 @@ import { setEnvNeon, envNeonOn, setBossLook, bossLookName } from "./neon.js";
 import { addXp } from "./progress.js";
 import { availableRelics, takeRelic, perkById, startRelics, setStartRelic, relicById } from "./perk.js";
 import { showToast } from "./toast.js";
-import { player, setPlayerModel, playerModelOn } from "./player.js";
+import { player, setPlayerModel, playerModelOn, setCharacterModel, characterModelOn, playerModelName } from "./player.js";
 import { spawnMob, spawnElite } from "./enemy.js";
 import { pickCells, warnCells, releaseOwner } from "./erosion.js";
 import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
@@ -73,6 +73,7 @@ const petsEl = document.getElementById("devPets");
 const hitViewEl = document.getElementById("devHitView");
 const perfEl = document.getElementById("devPerf");
 const modelEl = document.getElementById("devModel");
+const charModelEl = document.getElementById("devCharModel");
 const neonEl = document.getElementById("devNeon");
 const bossLookEl = document.getElementById("devBossLook");
 const mobKindEl = document.getElementById("devMobKind");
@@ -129,6 +130,7 @@ function sync() {
   hitViewEl.textContent = "판정 보기: " + (hitViewOn() ? "켜짐" : "꺼짐");
   perfEl.textContent = "성능 표시: " + (perfViewOn() ? "켜짐" : "꺼짐");
   modelEl.textContent = "시험 모델(막대 인형): " + (playerModelOn() ? "켜짐" : "꺼짐");
+  charModelEl.textContent = "캐릭터 모델: " + (characterModelOn() ? "켜짐" : "꺼짐(도형)");
   neonEl.textContent = "환경 네온(탑의 벽 윗선): " + (envNeonOn() ? "켜짐" : "꺼짐");
   bossLookEl.textContent = "보스 방 후보: " + bossLookName() + " (눌러서 다음)";
   mobEl.disabled = !inTower;
@@ -362,6 +364,14 @@ export function initDevMode() {
     showToast("개발자 모드: 시험 모델 " + (playerModelOn() ? "켜짐" : result.ok ? "꺼짐" : "못 켬 · " + result.message));
     if (playerModelOn()) console.info("시험 모델: " + result.message);
     modelEl.blur();
+    sync();
+  });
+  // 캐릭터 모델(G-2단계. 2026-11-29): 모델이 있는 캐릭터(지금은 검사)를 모델 대신 도형으로 봅니다. 기본은 켜짐(모델). 견줘 보는 용도입니다
+  charModelEl.addEventListener("click", function () {
+    setCharacterModel(!characterModelOn());
+    const name = playerModelName();
+    showToast("개발자 모드: 캐릭터 모델 " + (characterModelOn() ? "켜짐" + (name ? "" : "(이 캐릭터는 모델이 없어 도형입니다)") : "꺼짐(도형)"));
+    charModelEl.blur();
     sync();
   });
   neonEl.addEventListener("click", function () {

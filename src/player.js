@@ -4,6 +4,7 @@ import { scene, camera } from "./scene.js";
 import { addOutline, ensureOutlineNormals } from "./outline.js";
 import { applyRim } from "./rim.js";
 import { createActor } from "./actor.js";
+import { modelInfo } from "./models.js";
 import { game } from "./state.js";
 import { collide } from "./room.js";
 import { mouse, readMoveInput } from "./input.js";
@@ -36,6 +37,8 @@ export function applyCharacterLook() {
   // 몸 색은 어느 캐릭터든 같은 회백입니다(디렉터, 2026-11-29: 캐릭터 4종은 전부 흰색 계열, 구분은 실루엣과 무기. 화면에서 가장 밝은 몸 = 나. 그전에는 노랑).
   // 캐릭터마다 다른 색(CONFIG.characters의 color)은 선택 화면의 카드에만 씁니다
   playerMat.color.set(CONFIG.colors.player);
+  // 모델이 있는 캐릭터(지금은 검사)면 모델을, 아니면 도형을 세웁니다(아래 syncModel)
+  syncModel();
 }
 
 // 바라보는 방향 표시(코). 색은 캐릭터의 작은 부분의 어두운 색(colors.playerDark. 흰 몸 위에서 보이게. 그전에는 중립 회백)
@@ -49,36 +52,98 @@ ensureOutlineNormals(nose.geometry);
 applyRim(nose.material);
 player.add(nose);
 
-// ── 모델(2026-11-29. G-1단계): 캐릭터 자리에 뼈대 있는 모델을 넣고 게임 상태에 맞는 동작을 틉니다 ──
-// 지금은 개발자 모드의 "시험 모델"(막대 인형)만 이 길을 씁니다. 기본은 위의 도형(캡슐과 코)입니다.
-// 상태와 동작: 서 있음 = idle / 걷는 중 = run(빠르기는 anim.runRate × 지금 이동 속도 ÷ 걷기 속도) / 구르는 중 = roll /
-//             휘두른 순간 = attack(한 번. 만든 빠르기 그대로) / 맞아서 시간을 잃은 순간 = hit(한 번)
+// ── 모델: 캐릭터 자리에 뼈대 있는 모델을 넣고 게임 상태에 맞는 동작을 틉니다(2026-11-29. G-1단계의 틀 → G-2단계에서 검사의 진짜 모델) ──
+// 어떤 모델을 세울지(wantedModel): 캐릭터의 설정에 모델이 적혀 있으면 그 모델(characters의 model. 지금은 검사 = 고양이), 없으면 도형(캡슐과 코).
+//   개발자 모드: "캐릭터 모델"을 끄면 모델이 있는 캐릭터도 도형으로, "시험 모델"을 켜면 어느 캐릭터든 막대 인형으로 봅니다.
+//   모델 파일은 게임이 켜진 뒤에 불러와지므로(models.js) 아직 못 불렀으면 도형으로 서 있다가 불러온 프레임에 바뀝니다. 파일이 없거나 동작이 모자라면 도형 그대로입니다
+// 상태와 동작: 서 있음 = idle / 걷는 중 = run(빠르기는 anim.runRate × 지금 이동 속도 ÷ 걷기 속도) / 구르는 중 = roll / 맞아서 시간을 잃은 순간 = hit(한 번)
+//             휘두른 순간 = attack(한 번. 만든 빠르기 그대로). **모델에 attack2가 있으면 번갈아 벱니다**: attack → attack2 → attack …
+//             (마지막 공격에서 anim.comboReset초 넘게 쉬면 다시 attack부터. 디렉터, 2026-11-29). 없는 동작의 상태에서는 idle을 틉니다
 // 판정과 타이밍은 그대로입니다: 모델은 게임의 상태를 보고 동작을 틀 뿐이고, 게임이 동작을 기다리지 않습니다
+// 도형에 있던 표현을 모델에도 잇습니다: 맞은 직후 무적 동안의 깜빡임, 침식 제단의 무적 버프(몸이 흰색으로 맥동), 구르는 동안 몸을 낮추기(구르기 동작이 없는 모델),
+//   그림자(models.js가 켭니다), 외곽선과 림 라이트(actor.js). 캐릭터 둘레의 빛(playerglow.js)과 공격 궤적은 캐릭터의 자리를 따라가므로 그대로입니다.
+//   코(얼굴 방향 표시)는 모델에 얼굴과 검이 있어서 숨깁니다
 let actor = null;          // 캐릭터 자리에 넣은 모델(actor.js). 없으면 도형
 let hitSeqSeen = 0;        // 맞음 동작을 튼 마지막 피격 번호(game.hitLossSeq)
 let movedThisFrame = false;
+let testOn = false;        // 개발자 모드의 "시험 모델"이 켜져 있는지
+let shapesOnly = false;    // 개발자 모드의 "캐릭터 모델"을 꺼서 도형으로 보는 중인지
+const unusable = {};       // 쓸 수 없다고 판정한 모델(동작이 모자람): 프레임마다 다시 만들어 보지 않게
+let comboStep = 0;         // 다음 공격이 몇 번째 베기인지(0 = attack, 1 = attack2)
+let sinceSwing = 999;      // 마지막 공격부터 흐른 시간(초. 게임 시간)
 
-// 모델을 켜거나 끕니다. { ok, message }를 돌려줍니다(못 켰으면 ok가 false이고 도형 그대로입니다. 이유는 콘솔에도 나옵니다)
-export function setPlayerModel(on) {
+// 지금 세워야 하는 모델의 이름(없으면 null = 도형)
+function wantedModel() {
+  if (testOn) return CONFIG.anim.testModel;
+  if (shapesOnly) return null;
+  const character = CONFIG.characters[game.character];
+  return (character && character.model) || null;
+}
+
+// 세워야 하는 모델과 지금 서 있는 것이 다르면 바꿉니다(판을 시작할 때, 캐릭터를 바꿨을 때, 개발자 모드의 버튼, 그리고 모델을 다 불러온 프레임)
+function syncModel() {
+  let want = wantedModel();
+  if (want && unusable[want]) want = null;
+  const have = actor ? actor.name : null;
+  if (want === have) return;
+  if (want && !modelInfo(want)) return;   // 아직 못 불렀습니다: 불러올 때까지 지금 모습 그대로(매 프레임 다시 봅니다)
   if (actor) {
     actor.dispose();
     actor = null;
   }
   playerBody.visible = true;
   nose.visible = true;
-  if (!on) return { ok: true, message: "도형으로 돌아왔습니다" };
-  actor = createActor(CONFIG.anim.testModel);
-  if (!actor) return { ok: false, message: "모델을 쓸 수 없어 도형으로 둡니다(이유는 콘솔)" };
+  comboStep = 0;
+  if (!want) return;
+  const made = createActor(want);
+  if (!made) {
+    unusable[want] = true;   // 이유는 actor.js가 콘솔에 적었습니다. 도형으로 둡니다
+    return;
+  }
+  actor = made;
   player.add(actor.root);
   playerBody.visible = false;
   nose.visible = false;
   hitSeqSeen = game.hitLossSeq;
   actor.play("idle");
+}
+
+// 개발자 모드의 "시험 모델": 켜면 어느 캐릭터든 막대 인형으로, 끄면 그 캐릭터의 본래 모습(모델이 있으면 모델, 없으면 도형)으로 돌아갑니다.
+// { ok, message }를 돌려줍니다(못 켰으면 ok가 false. 이유는 콘솔에도 나옵니다)
+export function setPlayerModel(on) {
+  testOn = !!on;
+  syncModel();
+  if (!on) return { ok: true, message: actor ? "캐릭터의 모델로 돌아왔습니다" : "도형으로 돌아왔습니다" };
+  if (!actor || actor.name !== CONFIG.anim.testModel) {
+    testOn = false;
+    syncModel();
+    return { ok: false, message: "모델을 쓸 수 없어 그전 모습으로 둡니다(이유는 콘솔)" };
+  }
   return { ok: true, message: playerModelReport() };
 }
 
+// 시험 모델이 켜져 있는지
 export function playerModelOn() {
-  return actor !== null;
+  return actor !== null && actor.name === CONFIG.anim.testModel;
+}
+
+// 개발자 모드의 "캐릭터 모델": 끄면 모델이 있는 캐릭터도 도형(캡슐)으로 봅니다(견줘 보는 용도. 기본은 켜짐)
+export function setCharacterModel(on) {
+  shapesOnly = !on;
+  syncModel();
+}
+export function characterModelOn() {
+  return !shapesOnly;
+}
+
+// 지금 서 있는 모델의 이름(도형이면 null)
+export function playerModelName() {
+  return actor ? actor.name : null;
+}
+
+// 도구용: 지금 서 있는 모델의 액터(actor.js. 도형이면 null). 화면을 찍는 도구가 동작의 한 순간을 놓고 뼈와 검의 자리를 잽니다
+export function playerActor() {
+  return actor;
 }
 
 // 켜져 있는 모델의 숫자를 한 줄로(개발자 모드가 알림과 콘솔에 띄웁니다): 삼각형, 뼈, 재질, 동작의 길이, 공격 동작의 길이가 공격 간격과 맞는지
@@ -130,7 +195,16 @@ export function showSwing(range, arc) {
     swingArc = arc;
   }
   game.swing = SWING_TIME;
-  if (actor) actor.playOnce("attack");   // 휘두른 순간에 공격 동작을 처음부터(판정은 이미 났습니다: 검사의 공격은 누르는 즉시 판정)
+  // 휘두른 순간에 공격 동작을 처음부터(판정은 이미 났습니다: 검사의 공격은 누르는 즉시 판정).
+  // 번갈아 베기: 모델에 attack2가 있으면 attack → attack2 → attack … (마지막 공격에서 anim.comboReset초 넘게 쉬었으면 다시 attack부터). 겉모습만 바뀝니다
+  if (actor) {
+    const anim = CONFIG.anim;
+    if (sinceSwing > anim.comboReset) comboStep = 0;
+    const second = comboStep === 1 && actor.has("attack2");
+    actor.playOnce(second ? "attack2" : "attack", { blend: anim.attackBlend, hold: anim.attackHold });
+    comboStep = second || !actor.has("attack2") ? 0 : 1;
+  }
+  sinceSwing = 0;
 }
 
 // 조준 계산용 (매 프레임 새로 만들지 않도록 한 번만 만들어 재사용)
@@ -164,6 +238,8 @@ export function tryRoll() {
 export function updatePlayer(dt) {
   const cfg = CONFIG.player;
   const rolling = game.roll > 0;
+  syncModel();        // 세워야 하는 모델이 바뀌었거나 방금 다 불러왔으면 바꿉니다(대부분의 프레임에는 아무 일도 없습니다)
+  sinceSwing += dt;   // 마지막 공격부터 흐른 시간(번갈아 베기의 차례를 처음으로 돌릴지 정합니다)
 
   if (rolling) {
     // 구르는 동안에는 이동 키를 무시하고 처음 정한 방향으로만 움직입니다
@@ -219,13 +295,13 @@ export function updatePlayer(dt) {
   playerBody.visible = blink && !actor;
   // 침식 제단의 무적 버프: 몸이 은은하게 빛나며 느리게 맥동합니다(맞은 직후의 빠른 깜빡임과 구분됩니다).
   // 끝나기 2초 전부터는 빠르게 깜빡여 곧 끝난다는 것을 알립니다
+  let buffGlow = 0;
   if (game.buffs.invuln > 0) {
     const fast = game.buffs.invuln < 2;
+    buffGlow = 0.3 + 0.25 * Math.sin(game.buffs.invuln * (fast ? 24 : 7));
     playerMat.emissive.set(CONFIG.colors.impact);
-    playerMat.emissiveIntensity = 0.3 + 0.25 * Math.sin(game.buffs.invuln * (fast ? 24 : 7));
-  } else {
-    playerMat.emissiveIntensity = 0;
   }
+  playerMat.emissiveIntensity = buffGlow;
 
   // 구르는 동안 몸을 낮게 눌러서 표시 (임시 도형용 연출, 나중에 애니메이션으로 교체)
   playerBody.scale.y = rolling ? 0.6 : 1;
@@ -234,6 +310,11 @@ export function updatePlayer(dt) {
   // 모델이 켜져 있으면 지금 상태에 맞는 동작을 틉니다
   if (actor) {
     actor.setVisible(blink);
+    // 침식 제단의 무적 버프의 몸빛을 모델의 재질에도(도형과 같은 흰색 맥동)
+    for (const material of actor.materials) {
+      material.emissive.set(CONFIG.colors.impact);
+      material.emissiveIntensity = buffGlow;
+    }
     if (game.hitLossSeq > hitSeqSeen) actor.playOnce("hit");   // 맞아서 시간을 잃은 순간
     hitSeqSeen = game.hitLossSeq;
     if (rolling) actor.play("roll");

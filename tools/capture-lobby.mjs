@@ -423,7 +423,89 @@ async function main() {
       g1.info.clips.map(function (c) { return c.name; }).sort().join() === "attack,idle" && g1.button === "시험 모델(막대 인형): 켜짐", g1);
     check("시험 모델: 서 있으면 idle, 휘두른 순간 attack, 끝나면 다시 idle. 공격 동작의 길이는 공격 간격과 반 프레임 안(보고에 '맞음')",
       g1.idle === "idle" && g1.atSwing === "attack" && g1.afterSwing === "idle" && /공격 간격 0\.38초: 맞음/.test(g1.report), { idle: g1.idle, atSwing: g1.atSwing, afterSwing: g1.afterSwing, report: g1.report });
-    check("시험 모델: 다시 누르면 도형으로 돌아옴(모델과 뼈가 치워짐)", !modelOff.on && modelOff.bones === 0 && modelOff.capsuleShown === true && modelOff.button === "시험 모델(막대 인형): 꺼짐", modelOff);
+    check("시험 모델: 다시 누르면 그 캐릭터의 본래 모습으로 돌아옴(검사 = 고양이 모델: 뼈 28. 막대 인형의 뼈는 치워짐)", !modelOff.on && modelOff.bones === 28 && modelOff.capsuleShown === false && modelOff.button === "시험 모델(막대 인형): 꺼짐", modelOff);
+
+    // G-2단계(2026-11-29): 검사의 진짜 모델(고양이). 검사만 모델이고 다른 캐릭터는 도형, 번갈아 베기, 도형에 있던 표현(깜빡임, 무적 버프의 몸빛), 개발자 모드의 "캐릭터 모델"
+    const cat = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { game } = await import("/src/state.js");
+      const { player, playerModelName, playerModelClip, playerActor, applyCharacterLook } = await import("/src/player.js");
+      const { modelInfo } = await import("/src/models.js");
+      const { attack } = await import("/src/combat.js");
+      const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      const look = function () {
+        let outlines = 0, bones = 0, skinned = 0, plain = 0, capsule = null, rim = 0;
+        player.traverse(function (o) {
+          if (o.userData.isOutline) { outlines += 1; return; }
+          if (o.isBone) bones += 1;
+          if (o.isSkinnedMesh) skinned += 1;
+          if (o.isMesh && o.geometry.type === "CapsuleGeometry" && capsule === null) capsule = o.visible;
+        });
+        const actor = playerActor();
+        if (actor) for (const mesh of actor.meshes) { if (!mesh.isSkinnedMesh) plain += 1; if (mesh.material.customProgramCacheKey && mesh.material.customProgramCacheKey() === "rim") rim += 1; }
+        return { name: playerModelName(), bones: bones, skinned: skinned, sword: plain, outlines: outlines, rim: rim, capsuleShown: capsule };
+      };
+      const out = { character: game.character, sword: look(), info: modelInfo("catSwordsman"), budget: CONFIG.modelBudget.triangles.player, model: CONFIG.models.catSwordsman,
+        palette: CONFIG.palette.neutralRow + ":" + CONFIG.palette.neutrals.map(function (c) { return c.color.toString(16); }).join() };
+      // 번갈아 베기: 0.38초 간격으로 세 번, 0.75초 쉬고 한 번
+      out.order = [];
+      await wait(700);
+      attack(); out.order.push(playerModelClip());
+      await wait(380); attack(); out.order.push(playerModelClip());
+      await wait(380); attack(); out.order.push(playerModelClip());
+      await wait(750); attack(); out.order.push(playerModelClip());
+      await wait(700);
+      out.after = playerModelClip();
+      // 침식 제단의 무적 버프의 몸빛, 맞은 직후의 깜빡임이 모델에도
+      const actor = playerActor();
+      game.buffs.invuln = 5;
+      await wait(120);
+      out.buffGlow = Math.max.apply(null, actor.materials.map(function (m) { return m.emissiveIntensity; }));
+      out.buffColor = actor.materials[0].emissive.getHexString();
+      game.buffs.invuln = 0;
+      game.invuln = 0.5;
+      const seen = {};
+      for (let i = 0; i < 30; i++) { seen[actor.root.visible] = true; await wait(16); }
+      out.blink = Object.keys(seen).sort().join();
+      game.invuln = 0;
+      await wait(60);
+      out.glowOff = Math.max.apply(null, actor.materials.map(function (m) { return m.emissiveIntensity; }));
+      out.shownAgain = actor.root.visible;
+      // 다른 캐릭터는 도형
+      game.character = "spear";
+      applyCharacterLook();
+      out.spear = look();
+      game.character = "sword";
+      applyCharacterLook();
+      out.back = look();
+      return out;
+    });
+    check("검사 모델: 검사일 때 캐릭터 자리에 고양이 모델(뼈 28, 몸은 뼈대에 묶인 메시 하나, 검은 손 뼈에 붙은 메시 하나, 재질 1, 삼각형 5,692 = 예산 6,000 안, 동작 idle·attack·attack2)이 서고 도형은 숨음. 몸과 검에 외곽선과 림 라이트",
+      cat.character === "sword" && cat.sword.name === "catSwordsman" && cat.sword.bones === 28 && cat.sword.skinned === 1 && cat.sword.sword === 1 && cat.sword.outlines === 2 && cat.sword.rim === 2 && cat.sword.capsuleShown === false &&
+      cat.info.triangles === 5692 && cat.info.materials === 1 && cat.info.textures === 1 && cat.info.over.length === 0 && cat.budget === 6000 && cat.model.scale === 1.945 &&
+      cat.info.clips.map(function (c) { return c.name; }).sort().join() === "attack,attack2,idle" && cat.palette === "9:f4f6f8,d5dadf,9aa1a8,5f666e,3a4048,1e2126", cat);
+    check("검사 모델: 번갈아 베기(0.38초 간격으로 attack → attack2 → attack, 0.75초 쉬면 다시 attack부터). 끝나면 idle",
+      cat.order.join() === "attack,attack2,attack,attack" && cat.after === "idle", { order: cat.order, after: cat.after });
+    check("검사 모델: 도형에 있던 표현이 모델에도(침식 제단의 무적 버프 = 몸이 흰색으로 빛남, 맞은 직후의 무적 = 깜빡임). 끝나면 꺼지고 보임",
+      cat.buffGlow > 0 && cat.buffColor === "ffffff" && cat.blink === "false,true" && cat.glowOff === 0 && cat.shownAgain === true, { buffGlow: cat.buffGlow, blink: cat.blink, glowOff: cat.glowOff });
+    check("검사만 모델: 창병은 도형(캡슐. 뼈 없음), 검사로 돌아오면 다시 고양이 모델",
+      cat.spear.name === null && cat.spear.bones === 0 && cat.spear.capsuleShown === true && cat.back.name === "catSwordsman" && cat.back.capsuleShown === false, { spear: cat.spear, back: cat.back });
+    await page.locator("#devCharModel").click();
+    await page.waitForTimeout(200);
+    const catOff = await page.evaluate(async function () {
+      const { player, playerModelName } = await import("/src/player.js");
+      let bones = 0, capsule = null;
+      player.traverse(function (o) { if (o.isBone) bones += 1; if (o.isMesh && o.geometry.type === "CapsuleGeometry" && capsule === null) capsule = o.visible; });
+      return { name: playerModelName(), bones: bones, capsuleShown: capsule, button: document.getElementById("devCharModel").textContent };
+    });
+    await page.locator("#devCharModel").click();
+    await page.waitForTimeout(200);
+    const catOn = await page.evaluate(async function () {
+      const { playerModelName } = await import("/src/player.js");
+      return { name: playerModelName(), button: document.getElementById("devCharModel").textContent };
+    });
+    check("개발자 모드의 캐릭터 모델: 끄면 검사도 도형(캡슐)으로, 다시 누르면 고양이 모델로. 기본은 켜짐",
+      catOff.name === null && catOff.bones === 0 && catOff.capsuleShown === true && catOff.button === "캐릭터 모델: 꺼짐(도형)" && catOn.name === "catSwordsman" && catOn.button === "캐릭터 모델: 켜짐", { catOff, catOn });
 
     // 환경 네온과 보스 방 후보: 버튼은 켜고 끄기만 하고, 실제로 놓이는지는 "지금 방의 바이옴"으로 정해집니다.
     // 시작 로비에서는 아무것도 놓이지 않아야 하고, 바이옴만 잠깐 바꿔서(다시 그리지는 않고) 어디에 놓이는지를 봅니다.
@@ -2086,11 +2168,13 @@ async function main() {
     }, s.doors[0]);
     await page.waitForTimeout(120);
     s = await state();
-    check("그 문에 닿으면 화면이 어두워지며 시계가 멈춤", s.phase === "farming" && s.paused && s.fade > 0, { phase: s.phase, paused: s.paused, fade: s.fade });
+    // 문에 닿아 시계가 멈춘 때의 시간. 문 앞에서 읽은 값(timeAtDoor)과 닿는 순간 사이에 시계가 조금 흐르므로(정수 초의 경계를 넘으면 화면의 글과 1초 어긋납니다. 2026-11-29에 한 번 그랬습니다) 멈춘 뒤의 값을 기준으로 삼습니다
+    const timeStopped = s.time;
+    check("그 문에 닿으면 화면이 어두워지며 시계가 멈춤(문 앞에서 읽은 시간과 0.5초 안)", s.phase === "farming" && s.paused && s.fade > 0 && timeAtDoor - timeStopped >= 0 && timeAtDoor - timeStopped < 0.5, { phase: s.phase, paused: s.paused, fade: s.fade, timeAtDoor: timeAtDoor, timeStopped: timeStopped });
     await page.waitForTimeout(650);
     s = await state();
     check("들어서면 정비소. 화면 가운데에 '남은 시간 N초 · 여기서 쓰고 남은 시간으로 보스와 싸웁니다'",
-      s.phase === "lobby" && s.stage === "after" && s.title.indexOf("정비소") === 0 && s.title.indexOf("남은 시간 " + Math.floor(timeAtDoor) + "초 · 여기서 쓰고 남은 시간으로 보스와 싸웁니다") !== -1,
+      s.phase === "lobby" && s.stage === "after" && s.title.indexOf("정비소") === 0 && s.title.indexOf("남은 시간 " + Math.floor(timeStopped) + "초 · 여기서 쓰고 남은 시간으로 보스와 싸웁니다") !== -1,
       { phase: s.phase, stage: s.stage, title: s.title });
     check("막 들어선 때의 대문은 봉인된 모습", !s.gateUnsealed, s.gateUnsealed);
     await page.waitForTimeout(250);
@@ -2106,7 +2190,7 @@ async function main() {
     await page.waitForTimeout(2200);   // 대문의 봉인이 풀립니다(점등)
     s = await state();
     check("조금 뒤에 대문의 봉인이 풀림", s.gateUnsealed, s.gateUnsealed);
-    check("정비소: 시계와 경험치 막대는 숨고, 위쪽에 장소의 이름, 오른쪽 아래에 남은 시간", !s.clock && !s.xpBar && s.goal === "정비소 · 다음: 보스 · 남은 시간 " + Math.floor(timeAtDoor) + "초" && s.wallet === "남은 시간" + Math.floor(timeAtDoor) + "초",
+    check("정비소: 시계와 경험치 막대는 숨고, 위쪽에 장소의 이름, 오른쪽 아래에 남은 시간", !s.clock && !s.xpBar && s.goal === "정비소 · 다음: 보스 · 남은 시간 " + Math.floor(timeStopped) + "초" && s.wallet === "남은 시간" + Math.floor(timeStopped) + "초",
       { goal: s.goal, wallet: s.wallet });
     const timeInShop = s.time;
     check("탑에서 남은 시간이 그대로 보존됨", Math.abs(timeInShop - timeAtDoor) < 0.5, { door: timeAtDoor, workshop: timeInShop });

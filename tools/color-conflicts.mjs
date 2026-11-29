@@ -51,7 +51,7 @@ function tube(hex, bright) {
 
 const B = CONFIG.env.biomes;
 const C = CONFIG.colors;
-const NAMES = { blue: "하늘색", teal: "청록", green: "초록", lime: "황록", boss: "보스 방" };
+const NAMES = { blue: "하늘색", teal: "청록", green: "초록", lime: "황록", boss: "보스 방", lobby: "로비" };
 const neonBright = CONFIG.env.neon.brightness;
 const bossBright = CONFIG.env.bossLooks.brightness;
 
@@ -136,6 +136,30 @@ add("## 4. 보스 방 후보에서 민트가 네온과 만날 때");
 add("");
 table("민트 ↔ 보스 방 후보의 네온", "보스 방에 지나온 바이옴의 색을 모으면 청록·초록·황록의 관이 민트의 마법과 한 화면에 나온다.", mint, "민트",
   CONFIG.env.biomeOrder.map(function (name) { return ["보스 방 후보의 네온: " + NAMES[name], tube(B[name].lightColor, bossBright)]; }));
+
+// 5. 팔레트의 무채색 줄(캐릭터 모델의 작은 부분. 2026-11-29. G-2단계) ↔ 신호색과 장소의 조명색
+add("## 5. 팔레트의 무채색 줄 ↔ 신호색과 조명색");
+add("");
+add("검사 모델의 눈, 칼날, 쇠붙이, 장비가 쓰는 여섯 칸(`palette.neutrals`. 임시값)이다. 모델의 작은 면에 칠하는 색이라 화면에서는 조명을 받아 이보다 어둡거나 밝게 보인다. **굵은 숫자 = 25 미만**.");
+add("");
+{
+  const against = [
+    ["흰색(타격)", rgb(C.impact)], ["보라(예고)", rgb(C.danger)], ["밝은 보라(공격)", rgb(C.dangerHot)], ["금(보상)", rgb(C.reward)],
+    ["민트", rgb(C.ally)], ["민트의 심지", rgb(C.allyCore)], ["캐릭터의 몸", rgb(C.player)], ["적의 몸", rgb(C.enemyBody)],
+  ].concat(["blue", "teal", "green", "lime", "boss", "lobby"].map(function (name) { return [(NAMES[name] || name) + " 조명색", rgb(B[name].lightColor)]; }));
+  add("| 칸 | 값 | 쓰임 | 휘도 | " + against.map(function (a) { return a[0]; }).join(" | ") + " |");
+  add("| --- | --- | --- | --- | " + against.map(function () { return "---"; }).join(" | ") + " |");
+  CONFIG.palette.neutrals.forEach(function (cell, col) {
+    const c = rgb(cell.color);
+    const cols = against.map(function (a) {
+      const d = deltaE(c, a[1]);
+      if (d < 40) rows.push({ pair: "무채색 " + col + "(" + cell.use + ") ↔ " + a[0], d: d });
+      return d < 25 ? "**" + d.toFixed(0) + "**" : d.toFixed(0);
+    });
+    add("| " + col + " | `" + toHex(c) + "` | " + cell.use + " | " + luminance(c).toFixed(2) + " | " + cols.join(" | ") + " |");
+  });
+  add("");
+}
 
 // 요약: 헷갈림과 주의만
 const risky = rows.filter(function (r) { return r.d < 40; }).sort(function (a, b) { return a.d - b.d; });

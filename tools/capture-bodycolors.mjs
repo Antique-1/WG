@@ -175,9 +175,11 @@ async function main() {
         const out = {};
         const parts = playerBodyParts();
         // 캐릭터의 몸
-        parts.body.visible = false; parts.nose.visible = false;
+        // 캐릭터 전체를 숨겼다 보입니다(검사는 모델이라 도형의 부품만 숨겨서는 재지지 않습니다. 2026-11-29)
+        const { player } = await import("/src/player.js");
+        player.visible = false;
         const noPlayer = grab();
-        parts.body.visible = true; parts.nose.visible = true;
+        player.visible = true;
         const base = grab();
         out.player = diff(noPlayer, base);
         const sorted = Array.from(base).sort(function (a, b) { return a - b; });

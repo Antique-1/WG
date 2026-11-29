@@ -40,11 +40,12 @@ export function createActor(name) {
   }
   // 역할의 규칙에는 있는데 이 모델이 면제받은 동작(시험 인형의 run, roll, hit): 그 상태에서는 서기를 틉니다
   const missing = rule.filter(function (clipName) { return !byName[clipName]; });
-  if (missing.length > 0) console.info("모델 \"" + name + "\": 동작 " + missing.join(", ") + "이 없어 그 상태에서는 idle을 틉니다(시험용 모델).");
+  if (missing.length > 0) console.info("모델 \"" + name + "\": 동작 " + missing.join(", ") + "이 없어 그 상태에서는 idle을 틉니다.");
 
   // 외곽선과 림 라이트. 메시를 먼저 모은 뒤에 붙입니다(붙이는 도중에 훑으면 방금 붙인 껍데기까지 훑습니다)
   const meshes = [];
   root.traverse(function (child) { if (child.isMesh) meshes.push(child); });
+  const materials = meshes.map(function (mesh) { return mesh.material; });   // 몸의 재질들(외곽선의 껍데기는 빼고). 쓰는 쪽이 몸빛을 바꿀 때 씁니다
   for (const mesh of meshes) {
     ensureOutlineNormals(mesh.geometry);   // 외곽선과 림 라이트가 같이 쓰는 "평균한 법선"
     applyRim(mesh.material);
@@ -58,9 +59,10 @@ export function createActor(name) {
   let once = null;          // 한 번만 트는 동작이 돌고 있으면 그 이름(끝날 때까지 play가 끼어들지 않습니다)
   let onceLeft = 0;
 
-  const start = function (clipName, loop) {
+  // blendTime: 이 동작으로 들어갈 때 섞는 시간(초). 적지 않으면 anim.blend
+  const start = function (clipName, loop, blendTime) {
     const next = actions[clipName];
-    const blend = CONFIG.anim.blend;
+    const blend = blendTime === undefined ? CONFIG.anim.blend : blendTime;
     next.reset();
     next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
     next.clampWhenFinished = !loop;
@@ -75,6 +77,8 @@ export function createActor(name) {
     root: root,
     name: name,
     missing: missing,
+    materials: materials,
+    meshes: meshes,
     has: function (clipName) { return !!actions[clipName]; },
     duration: function (clipName) { return byName[clipName] ? byName[clipName].duration : 0; },
     // 되풀이하는 동작으로 바꿉니다(이미 그 동작이면 빠르기만 맞춥니다). 없는 동작이면 idle. 한 번만 트는 동작이 도는 중이면 그것이 끝난 뒤에 바뀝니다
@@ -86,12 +90,14 @@ export function createActor(name) {
       actions[target].timeScale = rate === undefined ? 1 : rate;
     },
     // 한 번만 트는 동작(공격, 맞음)을 처음부터 틉니다. 만든 빠르기 그대로입니다. 없는 동작이면 아무것도 하지 않습니다
-    playOnce: function (clipName) {
+    //   options.blend  이 동작으로 들어갈 때 섞는 시간(초. 적지 않으면 anim.blend). 공격은 0프레임이 베는 자세라 짧게 줍니다
+    //   options.hold   동작이 끝난 뒤 마지막 자세로 머무는 시간(초. 적지 않으면 0). 그동안에는 play가 끼어들지 않습니다(이어지는 공격이 서기를 거치지 않게)
+    playOnce: function (clipName, options) {
       if (!actions[clipName]) return false;
-      start(clipName, false);
+      start(clipName, false, options && options.blend);
       actions[clipName].timeScale = 1;
       once = clipName;
-      onceLeft = byName[clipName].duration;
+      onceLeft = byName[clipName].duration + ((options && options.hold) || 0);
       return true;
     },
     playing: function () { return current; },
