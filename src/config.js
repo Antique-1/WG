@@ -1581,7 +1581,8 @@ export const CONFIG = {
     //   scale 1.945: 게임에서의 키 1.9칸(지금 도형과 같음. 디렉터) ÷ 파일의 키 0.977.
     //   파일: 메시 둘(몸 5,574 삼각형 = 뼈대에 묶임, 검 118 = 오른손 뼈의 자식), 뼈 28, 재질 1, 동작 idle 1.000초 · attack 0.367초(1타: 오른쪽 → 왼쪽) · attack2 0.367초(2타: 왼쪽 → 오른쪽).
     //   달리기·구르기·맞음(run, roll, hit)은 아직 없어서 clips에 셋만 적었습니다(없는 동작의 상태에서는 서기를 틉니다). 넣으면 clips를 지워 역할의 규칙 전부를 보게 합니다
-    catSwordsman: { file: "cat_swordsman.glb", scale: 1.945, rotationY: 0, envIntensity: 0, palette: true, role: "player", clips: ["idle", "attack", "attack2"] },
+    //   2026-11-29(G-2b단계): 디렉터가 달리기 run 0.4초 · 구르기 roll 0.3초 · 맞음 hit 0.267초를 넣은 파일로 바꿨습니다. 역할의 동작이 다 있습니다(attack2는 이 모델만의 것이라 clips에 적습니다)
+    catSwordsman: { file: "cat_swordsman.glb", scale: 1.945, rotationY: 0, envIntensity: 0, palette: true, role: "player", clips: ["idle", "run", "attack", "attack2", "roll", "hit"] },
   },
 
   // 팔레트 텍스처(디렉터, 2026-11-29. G-1단계): 모든 모델이 같이 쓰는 색 그림 한 장. AI가 만든 텍스처는 쓰지 않습니다.
@@ -1633,7 +1634,14 @@ export const CONFIG = {
       boss: ["idle", "claw", "breath", "charge", "tail", "backstep", "roar", "hit", "die"],
     },
     blend: 0.08,
-    runRate: 1,
+    runRate: 1.4,        // 1 → 1.4(디렉터, 2026-11-29. G-2b단계. 임시값): 검사의 달리기 동작은 1배에서 초당 약 3칸의 보폭이고 걷기는 초당 8칸이라, 발이 미끄러지는 것은 어느 정도 받아들입니다
+    runRateSteps: [1, 1.4, 1.8],   // 개발자 모드의 "달리기 재생"이 차례로 바꿔 보는 값(고르면 지웁니다)
+    // 몸 방향과 기울기(디렉터, 2026-11-29. G-2b단계. 전부 임시값. 모델을 쓰는 캐릭터만: player.js)
+    turnSpeed: 1080,     // 몸이 이동 방향이나 조준 방향으로 도는 빠르기(도/초). 공격과 구르기를 시작하는 순간에는 이 값과 관계없이 바로 돕니다
+    rollBlend: 0.03,     // 구르기 동작으로 들어갈 때 섞는 시간(초)
+    hitBlend: 0.03,      // 맞음 동작으로 들어갈 때 섞는 시간(초)
+    cameraTilt: 12,      // 모델을 카메라 쪽 보정으로 기울이는 각도(도. 발을 축으로 머리가 화면 위쪽으로). 0이면 끔. 지금은 플레이어의 모델에만 겁니다(몹·보스의 모델이 생기면 같은 값을 씁니다). 도형에는 걸지 않습니다
+    cameraTiltSteps: [0, 12, 22],   // 개발자 모드의 "모델 기울기"가 차례로 바꿔 보는 값(고르면 지웁니다)
     lengthTolerance: 1 / 60,
     testModel: "testRig",
     // 번갈아 베기(디렉터, 2026-11-29. G-2단계. 겉모습만: 판정·피해·공격 간격은 그대로입니다). 모델에 attack2가 있으면 공격할 때마다 attack → attack2 → attack … 순서로 틉니다

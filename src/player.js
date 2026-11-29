@@ -72,6 +72,41 @@ const unusable = {};       // 쓸 수 없다고 판정한 모델(동작이 모�
 let comboStep = 0;         // 다음 공격이 몇 번째 베기인지(0 = attack, 1 = attack2)
 let sinceSwing = 999;      // 마지막 공격부터 흐른 시간(초. 게임 시간)
 
+// ── 몸 방향과 기울기(2026-11-29. G-2b단계. 모델을 쓰는 캐릭터만) ──
+// 캐릭터의 그룹(player)의 방향은 조준 방향 그대로입니다(마우스. 공격 판정, 마법, 서서 구를 때의 방향이 이 값을 씁니다: 건드리지 않습니다).
+// 모델만 따로 돕니다(bodyYaw. 세계 기준의 각도): 그전에는 몸이 언제나 마우스 쪽을 봐서 뒤·옆으로 달리거나 구를 때 동작이 이동 방향과 어긋났습니다.
+//   구르는 중 = 구르는 방향 / 공격 동작이 도는 중(끝난 뒤 머무는 시간까지) = 조준 방향 / 그 밖에 이동 중 = 이동 방향 / 서 있음 = 조준 방향
+//   공격과 구르기를 시작하는 순간에는 바로 그 방향으로 돌리고(공격은 누르는 즉시 판정이라 늦게 돌면 안 됩니다), 그 밖에는 anim.turnSpeed(도/초)로 돕니다.
+// 기울기(anim.cameraTilt): 위에서 내려다보는 카메라라 모델이 눌려 보여서, 발을 축으로 머리가 화면 위쪽(카메라에서 멀어지는 쪽 = 세계의 -z)으로 눕게 기울입니다.
+//   몸이 어느 쪽을 보든 화면에서 같은 방향으로 기웁니다(몸을 돌린 "뒤에" 세계 기준으로 기울입니다). 캐릭터의 자리(판정, 둘레의 빛, 공격 궤적)는 그대로입니다.
+// 모델은 player의 자식인 modelHolder 아래에 답니다. modelHolder의 방향 = (조준 방향을 되돌림) × (세계의 x축으로 기울임) × (몸 방향)
+const modelHolder = new THREE.Group();
+player.add(modelHolder);
+let bodyYaw = 0;           // 몸이 보는 방향(세계 기준. 라디안)
+let moveDirX = 0;          // 마지막으로 움직인 방향(이동 중일 때의 몸 방향)
+let moveDirZ = 1;
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const AXIS_Y = new THREE.Vector3(0, 1, 0);
+const quatA = new THREE.Quaternion();
+const quatB = new THREE.Quaternion();
+
+// modelHolder의 방향을 지금의 조준 방향, 몸 방향, 기울기로 맞춥니다
+function poseModel() {
+  const tilt = CONFIG.anim.cameraTilt * Math.PI / 180;
+  modelHolder.quaternion.setFromAxisAngle(AXIS_Y, -player.rotation.y)
+    .multiply(quatA.setFromAxisAngle(AXIS_X, -tilt))
+    .multiply(quatB.setFromAxisAngle(AXIS_Y, bodyYaw));
+}
+
+// from에서 to 쪽으로(가까운 쪽으로 돌아) 최대 step만큼 돈 각도
+function turnToward(from, to, step) {
+  let diff = (to - from) % (Math.PI * 2);
+  if (diff > Math.PI) diff -= Math.PI * 2;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  if (Math.abs(diff) <= step) return to;
+  return from + Math.sign(diff) * step;
+}
+
 // 지금 세워야 하는 모델의 이름(없으면 null = 도형)
 function wantedModel() {
   if (testOn) return CONFIG.anim.testModel;
@@ -101,7 +136,9 @@ function syncModel() {
     return;
   }
   actor = made;
-  player.add(actor.root);
+  modelHolder.add(actor.root);
+  bodyYaw = player.rotation.y;
+  poseModel();
   playerBody.visible = false;
   nose.visible = false;
   hitSeqSeen = game.hitLossSeq;
@@ -162,6 +199,11 @@ export function playerModelReport() {
   return text;
 }
 
+// 도구용: 몸이 보는 방향(세계 기준. 라디안)과 조준 방향
+export function playerFacing() {
+  return { body: bodyYaw, aim: player.rotation.y };
+}
+
 // 도구용: 지금 틀고 있는 동작의 이름(모델이 꺼져 있으면 null)
 export function playerModelClip() {
   return actor ? actor.playing() : null;
@@ -203,6 +245,9 @@ export function showSwing(range, arc) {
     const second = comboStep === 1 && actor.has("attack2");
     actor.playOnce(second ? "attack2" : "attack", { blend: anim.attackBlend, hold: anim.attackHold });
     comboStep = second || !actor.has("attack2") ? 0 : 1;
+    // 공격을 시작하는 순간 몸을 바로 조준 방향으로(달리던 방향에서 돌아오기를 기다리지 않습니다: 판정은 이미 조준 방향으로 났습니다)
+    bodyYaw = player.rotation.y;
+    poseModel();
   }
   sinceSwing = 0;
 }
@@ -232,6 +277,12 @@ export function tryRoll() {
   game.rollCharges -= 1;
   if (game.rollCd <= 0) game.rollCd = getRollCooldown();
   onRoll();   // 기지 선택지에 "굴렀다"를 알림 (구르기 직후 효과용)
+  // 모델: 구르는 순간 몸을 바로 구르는 방향으로 돌리고 구르기 동작을 한 번 틉니다(하던 공격·맞음의 동작은 끊깁니다). 재생 속도는 만든 그대로입니다
+  if (actor) {
+    bodyYaw = Math.atan2(game.rollDirX, game.rollDirZ);
+    actor.playOnce("roll", { blend: CONFIG.anim.rollBlend });   // 구르기 동작이 없는 모델이면 아무 일도 없습니다(몸을 낮추는 것으로 대신합니다)
+    poseModel();
+  }
   // (효과음 자리) 구르기
 }
 
@@ -252,6 +303,10 @@ export function updatePlayer(dt) {
     player.position.x += move.x * speed * dt;
     player.position.z += move.z * speed * dt;
     movedThisFrame = move.x !== 0 || move.z !== 0;
+    if (movedThisFrame) {
+      moveDirX = move.x;
+      moveDirZ = move.z;
+    }
   }
   collide(player.position, cfg.radius);
 
@@ -315,11 +370,25 @@ export function updatePlayer(dt) {
       material.emissive.set(CONFIG.colors.impact);
       material.emissiveIntensity = buffGlow;
     }
-    if (game.hitLossSeq > hitSeqSeen) actor.playOnce("hit");   // 맞아서 시간을 잃은 순간
+    const anim = CONFIG.anim;
+    // 맞아서 시간을 잃은 순간: 맞음 동작은 서 있거나 달릴 때만 틉니다(디렉터, 2026-11-29). 공격 동작이 도는 중(끝난 뒤 머무는 시간까지)이거나 구르는 중이면 틀지 않습니다
+    // (깜빡임과 화면 흔들림은 그대로). 맞음 동작이 도는 중에 공격하거나 구르면 그 동작이 맞음을 끊고 바로 시작합니다(조작은 막지 않습니다)
+    if (game.hitLossSeq > hitSeqSeen && !rolling && !actor.busy()) actor.playOnce("hit", { blend: anim.hitBlend });
     hitSeqSeen = game.hitLossSeq;
-    if (rolling) actor.play("roll");
-    else if (movedThisFrame) actor.play("run", CONFIG.anim.runRate * getMoveSpeed() / cfg.speed);
+    // 되풀이하는 동작: 달리기나 서기(한 번짜리 동작이 도는 동안에는 끼어들지 않습니다). 구르기는 tryRoll이 한 번짜리로 틀었습니다
+    if (movedThisFrame && !rolling) actor.play("run", anim.runRate * getMoveSpeed() / cfg.speed);
     else actor.play("idle");
+    // 몸 방향(위의 규칙)
+    const busy = actor.busy();
+    if (rolling) {
+      bodyYaw = Math.atan2(game.rollDirX, game.rollDirZ);
+    } else if (busy === "attack" || busy === "attack2") {
+      bodyYaw = player.rotation.y;   // 공격하는 동안에는 조준을 그대로 따라갑니다(그전과 같음)
+    } else {
+      const want = movedThisFrame ? Math.atan2(moveDirX, moveDirZ) : player.rotation.y;
+      bodyYaw = turnToward(bodyYaw, want, anim.turnSpeed * Math.PI / 180 * dt);
+    }
+    poseModel();
     // 구르기 동작이 없는 모델(시험 인형)은 도형처럼 몸을 낮춰서 구르는 중임을 알립니다
     const base = CONFIG.models[actor.name].scale;
     actor.root.scale.set(base, base * (rolling && !actor.has("roll") ? 0.6 : 1), base);

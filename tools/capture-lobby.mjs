@@ -480,10 +480,10 @@ async function main() {
       out.back = look();
       return out;
     });
-    check("검사 모델: 검사일 때 캐릭터 자리에 고양이 모델(뼈 28, 몸은 뼈대에 묶인 메시 하나, 검은 손 뼈에 붙은 메시 하나, 재질 1, 삼각형 5,692 = 예산 6,000 안, 동작 idle·attack·attack2)이 서고 도형은 숨음. 몸과 검에 외곽선과 림 라이트",
+    check("검사 모델: 검사일 때 캐릭터 자리에 고양이 모델(뼈 28, 몸은 뼈대에 묶인 메시 하나, 검은 손 뼈에 붙은 메시 하나, 재질 1, 삼각형 5,692 = 예산 6,000 안, 동작 여섯: idle·run·attack·attack2·roll·hit)이 서고 도형은 숨음. 몸과 검에 외곽선과 림 라이트",
       cat.character === "sword" && cat.sword.name === "catSwordsman" && cat.sword.bones === 28 && cat.sword.skinned === 1 && cat.sword.sword === 1 && cat.sword.outlines === 2 && cat.sword.rim === 2 && cat.sword.capsuleShown === false &&
       cat.info.triangles === 5692 && cat.info.materials === 1 && cat.info.textures === 1 && cat.info.over.length === 0 && cat.budget === 6000 && cat.model.scale === 1.945 &&
-      cat.info.clips.map(function (c) { return c.name; }).sort().join() === "attack,attack2,idle" && cat.palette === "9:f4f6f8,d5dadf,9aa1a8,5f666e,3a4048,1e2126", cat);
+      cat.info.clips.map(function (c) { return c.name; }).sort().join() === "attack,attack2,hit,idle,roll,run" && cat.palette === "9:f4f6f8,d5dadf,9aa1a8,5f666e,3a4048,1e2126", cat);
     check("검사 모델: 번갈아 베기(0.38초 간격으로 attack → attack2 → attack, 0.75초 쉬면 다시 attack부터). 끝나면 idle",
       cat.order.join() === "attack,attack2,attack,attack" && cat.after === "idle", { order: cat.order, after: cat.after });
     check("검사 모델: 도형에 있던 표현이 모델에도(침식 제단의 무적 버프 = 몸이 흰색으로 빛남, 맞은 직후의 무적 = 깜빡임). 끝나면 꺼지고 보임",
@@ -506,6 +506,93 @@ async function main() {
     });
     check("개발자 모드의 캐릭터 모델: 끄면 검사도 도형(캡슐)으로, 다시 누르면 고양이 모델로. 기본은 켜짐",
       catOff.name === null && catOff.bones === 0 && catOff.capsuleShown === true && catOff.button === "캐릭터 모델: 꺼짐(도형)" && catOn.name === "catSwordsman" && catOn.button === "캐릭터 모델: 켜짐", { catOff, catOn });
+
+    // G-2b단계(2026-11-29): 달리기·구르기·맞음의 동작, 몸 방향(이동·구르기 = 그 방향, 공격 = 조준 방향), 맞음 동작의 규칙, 개발자 모드의 달리기 재생·모델 기울기
+    const body = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { game } = await import("/src/state.js");
+      const P = await import("/src/player.js");
+      const { attack } = await import("/src/combat.js");
+      const { keys, mouse } = await import("/src/input.js");
+      const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      const deg = function (rad) { let d = Math.round(rad * 180 / Math.PI) % 360; if (d > 180) d -= 360; if (d <= -180) d += 360; return d; };
+      const read = function () { const f = P.playerFacing(); return { clip: P.playerModelClip(), busy: P.playerActor().busy(), body: deg(f.body), aim: deg(f.aim) }; };
+      const out = { clips: CONFIG.models.catSwordsman.clips.join(), roll: [P.playerActor().duration("roll"), CONFIG.player.rollTime, CONFIG.anim.lengthTolerance],
+        lengths: ["run", "roll", "hit"].map(function (c) { return Math.round(P.playerActor().duration(c) * 1000) / 1000; }).join(), defaults: [CONFIG.anim.runRate, CONFIG.anim.cameraTilt, CONFIG.anim.turnSpeed, CONFIG.anim.rollBlend, CONFIG.anim.hitBlend].join() };
+      const home = { x: P.player.position.x, z: P.player.position.z };
+      const back = function () { for (const k in keys) keys[k] = false; P.player.position.set(home.x, 0, home.z); game.roll = 0; game.rollCharges = 9; game.rollCd = 0; game.invuln = 0; };
+      mouse.ndc.set(0.6, 0);   // 조준은 화면 오른쪽
+      await wait(700);
+      out.stand = read();
+      keys.KeyW = true;         // 위로 달리기
+      await wait(350);
+      out.runUp = read();
+      attack();                 // 달리는 중에 공격: 그 순간 몸이 조준 방향으로
+      out.attackNow = read();
+      await wait(120);
+      out.attackMid = read();
+      game.hitLossSeq += 1;     // 공격 동작 중에 맞음: 맞음 동작은 틀지 않습니다
+      await wait(60);
+      out.hitInAttack = read();
+      await wait(600);
+      out.runAgain = read();
+      keys.KeyW = false; keys.KeyA = true;   // 왼쪽으로 달리다 구르기
+      await wait(300);
+      P.tryRoll();
+      out.rollNow = read();
+      await wait(120);
+      out.rollMid = read();
+      game.hitLossSeq += 1;     // 구르는 중에 맞음: 틀지 않습니다
+      await wait(50);
+      out.hitInRoll = read();
+      await wait(500);
+      out.runLeft = read();
+      game.hitLossSeq += 1;     // 달리는 중에 맞음: 맞음 동작
+      await wait(80);
+      out.hitRunning = read();
+      keys.KeyA = false;
+      await wait(500);
+      game.hitLossSeq += 1;     // 서서 맞음
+      await wait(80);
+      out.hitStanding = read();
+      attack();                 // 맞음 동작 도중에 공격: 끊고 바로 시작
+      out.attackCutsHit = read();
+      await wait(700);
+      out.end = read();
+      // 기울기: 모델을 든 그룹이 세계의 x축으로 기울어 있는지(머리가 화면 위쪽 = -z로). 몸 방향과 관계없이 같습니다
+      const actor = P.playerActor();
+      const up = new P.player.position.constructor(0, 1, 0).applyQuaternion(actor.root.parent.getWorldQuaternion(new P.player.quaternion.constructor()));
+      out.tiltUp = [up.x, up.y, up.z].map(function (v) { return Math.round(v * 1000) / 1000; });
+      out.tiltWant = [0, Math.round(Math.cos(CONFIG.anim.cameraTilt * Math.PI / 180) * 1000) / 1000, -Math.round(Math.sin(CONFIG.anim.cameraTilt * Math.PI / 180) * 1000) / 1000];
+      back();
+      return out;
+    });
+    const near = function (a, b) { let d = Math.abs(a - b) % 360; if (d > 180) d = 360 - d; return d <= 3; };
+    check("검사 모델의 동작 여섯: 설정의 clips, 길이 run 0.4 · roll 0.3 · hit 0.267초, 구르기 동작의 길이가 구르기 시간(0.3초)과 반 프레임 안. 임시값: 달리기 재생 1.4, 기울기 12도, 도는 빠르기 1080도/초, 구르기·맞음으로 들어갈 때 섞기 0.03초",
+      body.clips === "idle,run,attack,attack2,roll,hit" && body.lengths === "0.4,0.3,0.267" && Math.abs(body.roll[0] - body.roll[1]) <= body.roll[2] && body.defaults === "1.4,12,1080,0.03,0.03", { clips: body.clips, lengths: body.lengths, roll: body.roll, defaults: body.defaults });
+    check("몸 방향: 서 있으면 조준 방향, 위로 달리면 몸은 위(180도)·조준은 그대로, 달리다 공격하면 그 순간 몸이 조준 방향, 공격이 끝나면 다시 달리는 방향, 왼쪽으로 구르면 그 순간 몸이 왼쪽(-90도)",
+      near(body.stand.body, body.stand.aim) && body.stand.clip === "idle" && body.runUp.clip === "run" && near(body.runUp.body, 180) && !near(body.runUp.aim, 180) &&
+      body.attackNow.clip === "attack" && body.attackNow.body === body.attackNow.aim && near(body.attackMid.body, body.attackMid.aim) && body.runAgain.clip === "run" && near(body.runAgain.body, 180) &&
+      body.rollNow.clip === "roll" && near(body.rollNow.body, -90) && near(body.rollMid.body, -90) && body.runLeft.clip === "run" && near(body.runLeft.body, -90),
+      { stand: body.stand, runUp: body.runUp, attackNow: body.attackNow, runAgain: body.runAgain, rollNow: body.rollNow, runLeft: body.runLeft });
+    check("맞음 동작: 서 있거나 달릴 때만 틂(공격 동작 중과 구르는 중에는 틀지 않음). 맞음 동작 도중에 공격하면 끊고 바로 공격. 끝나면 idle",
+      body.hitInAttack.clip === "attack" && body.hitInRoll.clip === "roll" && body.hitRunning.clip === "hit" && body.hitStanding.clip === "hit" && body.attackCutsHit.clip.indexOf("attack") === 0 && body.end.clip === "idle",
+      { hitInAttack: body.hitInAttack.clip, hitInRoll: body.hitInRoll.clip, hitRunning: body.hitRunning.clip, hitStanding: body.hitStanding.clip, attackCutsHit: body.attackCutsHit.clip, end: body.end.clip });
+    check("모델 기울기: 모델이 세계의 x축으로 12도 기울어 있음(위쪽 방향 = [0, cos 12도, -sin 12도]. 머리가 화면 위쪽으로). 몸 방향과 관계없음",
+      Math.abs(body.tiltUp[0] - body.tiltWant[0]) < 0.002 && Math.abs(body.tiltUp[1] - body.tiltWant[1]) < 0.002 && Math.abs(body.tiltUp[2] - body.tiltWant[2]) < 0.002, { up: body.tiltUp, want: body.tiltWant });
+    const steps = { run: [], tilt: [] };
+    for (let i = 0; i < 4; i++) {
+      steps.run.push(await page.locator("#devRunRate").textContent());
+      if (i < 3) await page.locator("#devRunRate").click();   // 값이 셋이라 세 번 누르면 처음 값으로 돌아옵니다
+    }
+    for (let i = 0; i < 4; i++) {
+      steps.tilt.push(await page.locator("#devTilt").textContent());
+      if (i < 3) await page.locator("#devTilt").click();   // 값이 셋이라 세 번 누르면 처음 값으로 돌아옵니다
+    }
+    const stepsEnd = await page.evaluate(async function () { const { CONFIG } = await import("/src/config.js"); return [CONFIG.anim.runRate, CONFIG.anim.cameraTilt].join(); });
+    check("개발자 모드의 달리기 재생(1.4 → 1.8 → 1 → 1.4)과 모델 기울기(12 → 22 → 0 → 12): 차례로 돌고 처음 값으로 돌아옴",
+      steps.run.map(function (s) { return s.replace("달리기 재생: ", "").replace("배 (눌러서 다음)", ""); }).join() === "1.4,1.8,1,1.4" &&
+      steps.tilt.map(function (s) { return s.replace("모델 기울기: ", "").replace("도 (눌러서 다음)", ""); }).join() === "12,22,0,12" && stepsEnd === "1.4,12", { steps, stepsEnd });
 
     // 환경 네온과 보스 방 후보: 버튼은 켜고 끄기만 하고, 실제로 놓이는지는 "지금 방의 바이옴"으로 정해집니다.
     // 시작 로비에서는 아무것도 놓이지 않아야 하고, 바이옴만 잠깐 바꿔서(다시 그리지는 않고) 어디에 놓이는지를 봅니다.

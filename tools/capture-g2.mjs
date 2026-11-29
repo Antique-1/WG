@@ -61,12 +61,12 @@ async function main() {
       const cells = shots.map(function (s) {
         return "<figure><img src=\"data:image/png;base64," + s.buffer.toString("base64") + "\"><figcaption>" + s.label + "</figcaption></figure>";
       }).join("");
-      await pageB.setContent("<style>body{margin:0;background:#0d0f14;color:#e9edf2;font:15px sans-serif;padding:14px}h1{font-size:17px;margin:0 0 10px}" +
+      await pageB.setContent("<style>body{margin:0;display:inline-block;background:#0d0f14;color:#e9edf2;font:15px sans-serif;padding:14px}h1{font-size:17px;margin:0 0 10px}" +
         ".g{display:grid;grid-template-columns:repeat(" + cols + ",auto);gap:8px;width:max-content}figure{margin:0}img{display:block;width:300px}figcaption{padding:4px 0 6px}</style>" +
         "<h1>" + title + "</h1><div class=g>" + cells + "</div>");
       const box = await pageB.locator("body").boundingBox();
       await pageB.setViewportSize({ width: Math.ceil(box.width), height: Math.ceil(box.height) });
-      await pageB.screenshot({ path: file(name), type: "png", fullPage: true });
+      await pageB.locator("body").screenshot({ path: file(name), type: "png" });
       await pageB.close();
       console.log("저장:", path.relative(ROOT, file(name)));
     };
