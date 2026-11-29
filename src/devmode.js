@@ -36,7 +36,7 @@ import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
 //   성능 표시      초당 프레임, 한 프레임의 그리기 호출 수, 삼각형 수를 오른쪽 위에 적습니다(2026-11-29. G-1단계. perf.js)
 //   시험 모델      캐릭터 자리에 시험용 막대 인형(뼈대 있는 모델, 동작 idle·attack, 팔레트 텍스처, 손 뼈에 붙인 검)을 넣거나 도형으로 되돌립니다.
 //                  모델을 받아 게임에 넣는 길(models.js, actor.js)이 동작하는지 보는 확인용입니다. 켜면 그 모델의 숫자(삼각형, 뼈, 재질, 동작의 길이)가 알림과 콘솔에 나옵니다
-//   환경 네온      탑의 하늘색 구간(1 ~ 5층)의 방의 벽 윗선에 늘 켜진 네온관을 끄고 켭니다(neon.js. 기본은 켜짐: 디렉터, 2026-11-29)
+//   환경 네온      탑의 방(네 구간 전부)의 벽 윗선에 늘 켜진 네온관을 끄고 켭니다(neon.js. 기본은 켜짐: 디렉터, 2026-11-29)
 //   보스 방 후보   보스 방의 여러 색 조합을 지금 모습 → A → B → C로 차례로 바꿉니다(neon.js. 그레이박스)
 //   (캐릭터 색 후보 / 적 색 후보의 버튼은 디렉터가 고른 뒤 2026-11-29에 없앴습니다)
 //   몹 소환        탑 안에서 고른 종류의 몹 한 마리를 놓습니다(2026-11-27. C-1단계. enemy.js의 spawnMob. 플레이어에게서 떨어진 빈 곳에)
@@ -129,7 +129,7 @@ function sync() {
   hitViewEl.textContent = "판정 보기: " + (hitViewOn() ? "켜짐" : "꺼짐");
   perfEl.textContent = "성능 표시: " + (perfViewOn() ? "켜짐" : "꺼짐");
   modelEl.textContent = "시험 모델(막대 인형): " + (playerModelOn() ? "켜짐" : "꺼짐");
-  neonEl.textContent = "환경 네온(하늘색 구간): " + (envNeonOn() ? "켜짐" : "꺼짐");
+  neonEl.textContent = "환경 네온(탑의 벽 윗선): " + (envNeonOn() ? "켜짐" : "꺼짐");
   bossLookEl.textContent = "보스 방 후보: " + bossLookName() + " (눌러서 다음)";
   mobEl.disabled = !inTower;
   eliteEl.disabled = !inTower;
@@ -366,7 +366,7 @@ export function initDevMode() {
   });
   neonEl.addEventListener("click", function () {
     setEnvNeon(!envNeonOn());
-    showToast("개발자 모드: 환경 네온 " + (envNeonOn() ? "켜짐(탑의 하늘색 구간 1 ~ 5층의 벽 윗선)" : "꺼짐"));
+    showToast("개발자 모드: 환경 네온 " + (envNeonOn() ? "켜짐(탑의 방의 벽 윗선)" : "꺼짐"));
     neonEl.blur();
     sync();
   });

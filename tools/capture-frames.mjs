@@ -35,7 +35,7 @@ import path from "node:path";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "docs", "style", "frames");
-const VERSION = process.argv[2] || "v1";
+const VERSION = process.argv[2] || "v2";   // 지금 판은 v2(2026-11-29: 기준색과 환경 네온을 넣은 뒤. v1은 그전의 화면으로 남겨 둡니다)
 const LOBBY_ONLY = process.argv.includes("lobby");        // 로비만 찍기
 const BOSS_ONLY = process.argv.includes("boss");          // 보스 방만 찍기
 const SKIP_TOWER = LOBBY_ONLY || BOSS_ONLY;              // 탑의 바이옴 기준 화면은 건드리지 않습니다
@@ -239,9 +239,12 @@ async function main() {
         const { game } = await import("/src/state.js");
         const { clearEnemies } = await import("/src/enemy.js");
         const { openLobby, unsealMainGate } = await import("/src/lobby.js");
-        const { player } = await import("/src/player.js");
+        const { player, playerBodyParts } = await import("/src/player.js");
         const { mouse } = await import("/src/input.js");
         clearEnemies();
+        // 앞의 보스 방 장면에서 맞은 직후의 깜빡임이 남아 있으면 멈춘 화면에서 몸이 안 보인 채로 찍힙니다(2026-11-29에 실제로 그랬습니다). 깜빡임을 끝내고 몸을 보이게 합니다
+        game.invuln = 0;
+        playerBodyParts().body.visible = true;
         if (args.pattern) CONFIG.env.biomes[CONFIG.lobby.biome].edgePattern = args.pattern;
         game.phase = "lobby";
         game.lobbyStage = args.stage;

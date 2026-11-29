@@ -465,9 +465,9 @@ async function main() {
     await page.locator("#devNeon").click();   // 다시 켭니다(기본 상태로)
     g1.blueOff = neonOff.blue;
     g1.backOn = await page.evaluate(async function () { const { envNeonOn } = await import("/src/neon.js"); return envNeonOn(); });
-    check("환경 네온: 기본으로 켜져 있고(디렉터, 2026-11-29) 하늘색 구간의 방에만 놓임(로비, 청록, 초록, 황록, 보스 방에는 없음). 개발자 모드에서 끄면 하늘색에서도 사라지고 다시 누르면 켜짐",
-      neonDefault.config === true && neonDefault.on && neonDefault.button === "환경 네온(하늘색 구간): 켜짐" && g1.on && g1.lobby === ":0" && g1.blue === "env:1" && g1.teal === ":0" && g1.green === ":0" && g1.lime === ":0" && g1.bossNow === ":0" &&
-      !neonOff.on && neonOff.button === "환경 네온(하늘색 구간): 꺼짐" && g1.blueOff === ":0" && g1.backOn, { neonDefault, neonOff, g1 });
+    check("환경 네온: 기본으로 켜져 있고(디렉터, 2026-11-29) 탑의 네 구간의 방에 놓임(디렉터, 2026-11-29: 하늘색만 → 네 구간. 로비와 보스 방에는 없음). 개발자 모드에서 끄면 사라지고 다시 누르면 켜짐",
+      neonDefault.config === true && neonDefault.on && neonDefault.button === "환경 네온(탑의 벽 윗선): 켜짐" && g1.on && g1.lobby === ":0" && g1.blue === "env:1" && g1.teal === "env:1" && g1.green === "env:1" && g1.lime === "env:1" && g1.bossNow === ":0" &&
+      !neonOff.on && neonOff.button === "환경 네온(탑의 벽 윗선): 꺼짐" && g1.blueOff === ":0" && g1.backOn, { neonDefault, neonOff, g1 });
     check("보스 방 후보: 버튼이 지금 모습 → A → B → C → 지금 모습으로 돌고, 후보는 보스 방에서만 놓임. 기본은 지금 모습(아무것도 없음)",
       lookNames.map(function (s) { return s.replace("보스 방 후보: ", "").replace(" (눌러서 다음)", "").slice(0, 1); }).join("") === "지ABC지" &&
       g1.bossA.indexOf("boss1:") === 0 && g1.bossB.indexOf("boss2:") === 0 && g1.bossC.indexOf("boss3:") === 0 && g1.after === ":0" && g1.defaults === "0,true", { lookNames, g1 });
