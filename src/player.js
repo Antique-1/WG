@@ -72,14 +72,14 @@ const unusable = {};       // 쓸 수 없다고 판정한 모델(동작이 모�
 let comboStep = 0;         // 다음 공격이 몇 번째 베기인지(0 = attack, 1 = attack2)
 let sinceSwing = 999;      // 마지막 공격부터 흐른 시간(초. 게임 시간)
 
-// ── 몸 방향과 기울기(2026-11-29. G-2b단계. 모델을 쓰는 캐릭터만) ──
+// ── 몸 방향과 기울기(2026-11-29. G-2b단계 → G-2e단계에서 규칙을 바꿈. 모델을 쓰는 캐릭터만) ──
 // 캐릭터의 그룹(player)의 방향은 조준 방향 그대로입니다(마우스. 공격 판정, 마법, 서서 구를 때의 방향이 이 값을 씁니다: 건드리지 않습니다).
-// 모델만 따로 돕니다(bodyYaw. 세계 기준의 각도): 그전에는 몸이 언제나 마우스 쪽을 봐서 뒤·옆으로 달리거나 구를 때 동작이 이동 방향과 어긋났습니다.
-//   구르는 중 = 구르는 방향 / 이동 중 = 이동 방향 / 서 있음 = 조준 방향. 공격과 구르기를 시작하는 순간에는 바로, 그 밖에는 anim.turnSpeed(도/초)로 돕니다.
-//   **공격 동작이 도는 동안(끝난 뒤 머무는 시간까지)의 상체는 언제나 조준 방향입니다(디렉터, 2026-11-29)**: 다리(모델 전체 = bodyYaw)는 위의 규칙대로 이동 방향을 보고,
-//   상체만 그 차이(twist = 조준 방향 - bodyYaw)만큼 허리에서 비틉니다(actor.js의 setTwist. 허리를 비틀 수 있는 모델만: models의 split.twist).
-//   그전에는 공격하는 동안 모델 전체가 조준 방향을 봐서, 뒤·옆으로 이동하며 공격하면 다리가 조준 쪽으로 달리는 모양인 채 반대로 밀려 갔습니다.
-//   서서 공격하면 다리도 조준 방향이라 비틀기는 0입니다. 공격이 끝나면 비틀기를 turnSpeed로 풉니다. 비틀 수 없는 모델은 그전처럼 공격하는 동안 모델 전체가 조준 방향입니다.
+// 모델의 방향(bodyYaw. 세계 기준의 각도)은 따로 가집니다. **규칙(디렉터, 2026-11-29. G-2e단계): 모델은 늘 조준 방향을 봅니다**(서 있을 때, 이동할 때, 공격할 때 모두.
+//   마우스를 움직이면 바로 따라갑니다). 예외는 구르기 하나입니다: 구르는 동안에는 구르는 방향을 보고, 끝나면 anim.turnSpeed(도/초)로 조준 방향으로 돌아옵니다
+//   (돌아오는 도중에 공격하면 바로 조준 방향입니다: 판정은 누르는 즉시 조준 방향으로 납니다).
+//   이동 방향이 조준 방향과 많이 벌어지면(뒤로 이동) 달리기 동작을 거꾸로 재생합니다(뒷걸음. 아래 backpedal과 anim.backpedal).
+//   (그전의 규칙: G-2b = 이동 중에는 이동 방향·공격하는 동안만 조준 방향 / 같은 날의 허리 비틀기 = 공격 중에도 다리는 이동 방향·상체만 조준 방향.
+//    디렉터가 해 보고 둘 다 걷어 냈습니다. 허리 비틀기의 코드는 커밋 bee6866에 있습니다)
 // 기울기(anim.cameraTilt): 위에서 내려다보는 카메라라 모델이 눌려 보여서, 머리가 화면 위쪽(카메라에서 멀어지는 쪽 = 세계의 -z)으로 가게 기울입니다.
 //   **돌리지 않고 밉니다(2026-11-29. G-2c단계)**: 높이는 그대로 두고, 높이 h인 점을 h × tan(각도)만큼 화면 위쪽(-z)으로 밉니다. 발과 바닥 높이의 점은 제자리이고
 //   어떤 것도 더 낮아지지 않습니다. (G-2b에서는 발을 축으로 돌렸는데, 그러면 캐릭터 앞쪽(카메라 쪽)에 있는 것이 바닥 밑으로 내려갔습니다:
@@ -90,9 +90,10 @@ let sinceSwing = 999;      // 마지막 공격부터 흐른 시간(초. 게임 �
 const modelHolder = new THREE.Group();
 modelHolder.matrixAutoUpdate = false;
 player.add(modelHolder);
-let bodyYaw = 0;           // 몸(다리)이 보는 방향(세계 기준. 라디안)
-let twist = 0;             // 상체가 다리보다 더 돌아 있는 각도(라디안. 공격하는 동안 조준 방향 - bodyYaw)
-let moveDirX = 0;          // 마지막으로 움직인 방향(이동 중일 때의 몸 방향)
+let bodyYaw = 0;           // 모델이 보는 방향(세계 기준. 라디안)
+let returning = false;     // 구르기가 끝난 뒤 조준 방향으로 돌아오는 중인지(다 돌아오거나 공격하면 꺼집니다. 꺼져 있으면 모델이 조준을 바로 따라갑니다)
+let backpedal = false;     // 달리기를 거꾸로 재생하는 중인지(뒷걸음: 이동 방향이 조준 방향의 반대쪽)
+let moveDirX = 0;          // 마지막으로 움직인 방향(뒷걸음인지를 정할 때 조준 방향과 견줍니다)
 let moveDirZ = 1;
 const shearMatrix = new THREE.Matrix4();
 const turnMatrix = new THREE.Matrix4();
@@ -111,18 +112,12 @@ function poseModel() {
   modelHolder.matrixWorldNeedsUpdate = true;
 }
 
-// 상체를 다리에서 angle만큼 돌려야 할 때의 비틀기 값. 같은 방향을 +로 돌아서도 -로 돌아서도 갈 수 있는데(예: +170도 = -190도),
-// 보통은 가까운 쪽(-180 ~ 180도)이고, 앞 프레임에 돌던 쪽(prev)이 있으면 anim.twistFlip도까지는 그쪽을 유지합니다(정확히 뒤를 지날 때 허리가 반대로 감기지 않게)
-function twistFor(angle, prev) {
-  const full = Math.PI * 2;
-  let t = angle % full;
-  if (t > Math.PI) t -= full;
-  if (t < -Math.PI) t += full;
-  const limit = CONFIG.anim.twistFlip * Math.PI / 180;
-  for (const other of [t + full, t - full]) {
-    if (Math.abs(other) <= limit && Math.abs(other - prev) < Math.abs(t - prev)) return other;
-  }
-  return t;
+// 이동 방향(마지막으로 움직인 방향)과 조준 방향 사이의 각도(라디안. 0 = 조준 쪽으로 이동, π = 정반대로 이동)
+function moveAngle() {
+  let diff = (Math.atan2(moveDirX, moveDirZ) - player.rotation.y) % (Math.PI * 2);
+  if (diff > Math.PI) diff -= Math.PI * 2;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return Math.abs(diff);
 }
 
 // from에서 to 쪽으로(가까운 쪽으로 돌아) 최대 step만큼 돈 각도
@@ -156,7 +151,8 @@ function syncModel() {
   playerBody.visible = true;
   nose.visible = true;
   comboStep = 0;
-  twist = 0;   // 허리 비틀기도 처음으로(새 모델은 비틀지 않은 채로 시작합니다)
+  returning = false;
+  backpedal = false;
   if (!want) return;
   const made = createActor(want);
   if (!made) {
@@ -229,7 +225,7 @@ export function playerModelReport() {
 
 // 도구용: 몸이 보는 방향(세계 기준. 라디안)과 조준 방향
 export function playerFacing() {
-  return { body: bodyYaw, aim: player.rotation.y, twist: twist, upper: bodyYaw + twist };   // upper = 상체가 보는 방향(다리의 방향 + 허리 비틀기)
+  return { body: bodyYaw, aim: player.rotation.y, backpedal: backpedal, moveAngle: moveAngle() };   // backpedal = 뒷걸음(달리기를 거꾸로 재생) 중인지 / moveAngle = 이동 방향과 조준 방향 사이의 각도(라디안)
 }
 
 // 도구용: 지금 틀고 있는 동작의 이름(모델이 꺼져 있으면 null)
@@ -274,15 +270,9 @@ export function showSwing(range, arc) {
     // 이동하며 공격하면 상체만 공격 동작을 틀고 하체는 달리기를 이어 갑니다(G-2c단계. 상체와 하체를 나눌 수 있는 모델만. 서서 공격하면 온몸)
     actor.playOnce(second ? "attack2" : "attack", { blend: anim.attackBlend, hold: anim.attackHold, legs: movedThisFrame && game.roll <= 0 ? "run" : undefined });
     comboStep = second || !actor.has("attack2") ? 0 : 1;
-    // 공격을 시작하는 순간 상체를 바로 조준 방향으로(판정은 이미 조준 방향으로 났습니다).
-    // 이동 중이면 다리는 달리던 방향 그대로 두고 허리만 비틉니다(디렉터, 2026-11-29). 서 있거나 허리를 비틀 수 없는 모델이면 몸 전체를 조준 방향으로 돌립니다
-    if (movedThisFrame && game.roll <= 0 && actor.twists) {
-      twist = twistFor(player.rotation.y - bodyYaw, twist);
-    } else {
-      bodyYaw = player.rotation.y;
-      twist = 0;
-    }
-    actor.setTwist(twist);
+    // 공격을 시작하는 순간 몸은 바로 조준 방향입니다(구르기 뒤에 돌아오는 중이었어도 기다리지 않습니다: 판정은 이미 조준 방향으로 났습니다)
+    bodyYaw = player.rotation.y;
+    returning = false;
     poseModel();
   }
   sinceSwing = 0;
@@ -316,8 +306,7 @@ export function tryRoll() {
   // 모델: 구르는 순간 몸을 바로 구르는 방향으로 돌리고 구르기 동작을 한 번 틉니다(하던 공격·맞음의 동작은 끊깁니다). 재생 속도는 만든 그대로입니다
   if (actor) {
     bodyYaw = Math.atan2(game.rollDirX, game.rollDirZ);
-    twist = 0;   // 구르기는 온몸 동작입니다(허리를 비틀지 않습니다)
-    actor.setTwist(0);
+    returning = true;   // 구르기가 끝나면 조준 방향으로 turnSpeed로 돌아옵니다(updatePlayer)
     actor.playOnce("roll", { blend: CONFIG.anim.rollBlend });   // 구르기 동작이 없는 모델이면 아무 일도 없습니다(몸을 낮추는 것으로 대신합니다)
     poseModel();
   }
@@ -412,7 +401,16 @@ export function updatePlayer(dt) {
     // 맞아서 시간을 잃은 순간: 맞음 동작은 서 있거나 달릴 때만 틉니다(디렉터, 2026-11-29). 공격 동작이 도는 중(끝난 뒤 머무는 시간까지)이거나 구르는 중이면 틀지 않습니다
     // (깜빡임과 화면 흔들림은 그대로). 맞음 동작이 도는 중에 공격하거나 구르면 그 동작이 맞음을 끊고 바로 시작합니다(조작은 막지 않습니다)
     const running = movedThisFrame && !rolling;
-    const runRate = anim.runRate * getMoveSpeed() / cfg.speed;
+    // 뒷걸음(G-2e단계): 모델은 늘 조준 방향을 보므로, 조준의 반대쪽으로 이동하면 달리기를 거꾸로 재생합니다. 이동 방향이 조준에서 enter도보다 크게 벌어지면 켜고,
+    // 켜진 뒤에는 exit도 안으로 돌아와야 끕니다(틈이 있어서 90도 근처에서 깜빡이지 않습니다). 서 있는 동안에는 끕니다(다시 움직일 때 앞걸음부터 봅니다).
+    // 동작을 되감지 않고 빠르기의 부호만 바꿉니다(actor.js는 이미 도는 동작이면 빠르기만 맞춥니다). 이동하며 공격·맞음의 하체에도 같은 값이 갑니다
+    if (!movedThisFrame) backpedal = false;
+    else if (!rolling) {
+      const angle = moveAngle() * 180 / Math.PI;
+      if (!backpedal && angle > anim.backpedal.enter) backpedal = true;
+      else if (backpedal && angle < anim.backpedal.exit) backpedal = false;
+    }
+    const runRate = anim.runRate * getMoveSpeed() / cfg.speed * (backpedal ? -1 : 1);
     // 달리다 맞으면 상체만 맞음 동작을 틀고 하체는 달리기를 잇습니다(G-2c단계). 서 있으면 온몸
     if (game.hitLossSeq > hitSeqSeen && !rolling && !actor.busy()) actor.playOnce("hit", { blend: anim.hitBlend, legs: running ? "run" : undefined });
     hitSeqSeen = game.hitLossSeq;
@@ -422,24 +420,16 @@ export function updatePlayer(dt) {
     // 되풀이하는 동작: 달리기나 서기(한 번짜리 동작이 도는 동안에는 끼어들지 않습니다). 구르기는 tryRoll이 한 번짜리로 틀었습니다
     if (running) actor.play("run", runRate);
     else actor.play("idle");
-    // 몸 방향과 허리 비틀기(위의 규칙)
-    const busy = actor.busy();
-    const attacking = busy === "attack" || busy === "attack2";
-    const turnStep = anim.turnSpeed * Math.PI / 180 * dt;
+    // 몸 방향(위의 규칙): 구르는 중 = 구르는 방향, 구르기가 끝난 뒤 = 조준 방향으로 turnSpeed로 돌아옴, 그 밖에는 언제나 조준 방향 그대로
     if (rolling) {
       bodyYaw = Math.atan2(game.rollDirX, game.rollDirZ);
-      twist = 0;
-    } else if (attacking && !actor.twists) {
-      bodyYaw = player.rotation.y;   // 허리를 비틀 수 없는 모델: 공격하는 동안 몸 전체가 조준을 그대로 따라갑니다(그전과 같음)
+      returning = true;
+    } else if (returning) {
+      bodyYaw = turnToward(bodyYaw, player.rotation.y, anim.turnSpeed * Math.PI / 180 * dt);
+      if (bodyYaw === player.rotation.y) returning = false;
     } else {
-      // 다리: 이동 중 = 이동 방향, 서 있음 = 조준 방향(공격 도중에 멈추거나 움직이기 시작하면 다리가 그쪽으로 돕니다)
-      const want = movedThisFrame ? Math.atan2(moveDirX, moveDirZ) : player.rotation.y;
-      bodyYaw = turnToward(bodyYaw, want, turnStep);
-      // 상체: 공격하는 동안에는 다리가 어디를 보든 정확히 조준 방향(검이 판정의 방향으로 지나가게). 그 밖에는 비틀기를 풉니다
-      if (attacking) twist = twistFor(player.rotation.y - bodyYaw, twist);
-      else twist = Math.sign(twist) * Math.max(0, Math.abs(twist) - turnStep);
+      bodyYaw = player.rotation.y;
     }
-    actor.setTwist(twist);
     poseModel();
     // 구르기 동작이 없는 모델(시험 인형)은 도형처럼 몸을 낮춰서 구르는 중임을 알립니다
     const base = CONFIG.models[actor.name].scale;

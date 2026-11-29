@@ -78,6 +78,7 @@ async function main() {
       const { removeEnemy } = await import("/src/enemy.js");
       const { debugPetsOff } = await import("/src/pet.js");
       const { changeViewTiles } = await import("/src/scene.js");
+      const SC = await import("/src/scene.js");
       const { repaintRoom } = await import("/src/room.js");
       const P = await import("/src/player.js");
       const { attack } = await import("/src/combat.js");
@@ -120,7 +121,7 @@ async function main() {
       // 캐릭터의 갱신을 fps로 seconds초 돌립니다. events: [{ at 초, keys: ["KeyW", …](그때부터 누르고 있을 키. 빈 배열 = 뗌), do: "attack" | "roll" | "hit" | "hold"(마우스를 누름) | "release" }]
       // 돌려주는 것: 동작이 바뀐 차례, 프레임마다의 몸 방향, 뼈와 검 끝이 한 프레임에 움직인 거리(모델 기준: 몸을 돌린 것은 빼고 자세만)
       window.__sim = function (script) {
-        const dt = 1 / script.fps;
+        let dt = 1 / script.fps;
         const events = (script.events || []).slice().sort(function (a, b) { return a.at - b.at; });
         const actorOf = function () { return P.playerActor(); };
         const points = function () {
@@ -162,7 +163,17 @@ async function main() {
             if (e.do === "hold") mouse.down = true;
             if (e.do === "release") mouse.down = false;
             if (e.mouse) mouse.ndc.set(e.mouse[0], e.mouse[1]);   // 조준을 도중에 옮깁니다
+            if (e.fps) dt = 1 / e.fps;
             if (e.do === "attack") did.push("want");
+          }
+          // 조준의 길(script.aimPath: [[초, 조준 방향(도. 0 = 화면 아래, 90 = 오른쪽, 180 = 위)], …]. 사이는 곧게 잇습니다)이 있으면 마우스를 그 방향의 바닥 위에 놓습니다
+          if (script.aimPath) {
+            const path = script.aimPath;
+            let yaw = path[path.length - 1][1];
+            if (t <= path[0][0]) yaw = path[0][1];
+            else for (let k = 1; k < path.length; k++) if (t <= path[k][0]) { yaw = path[k - 1][1] + (path[k][1] - path[k - 1][1]) * (t - path[k - 1][0]) / (path[k][0] - path[k - 1][0]); break; }
+            v.set(P.player.position.x + Math.sin(yaw * Math.PI / 180) * 4, 0, P.player.position.z + Math.cos(yaw * Math.PI / 180) * 4).project(SC.camera);
+            mouse.ndc.set(v.x, v.y);
           }
           P.updatePlayer(dt);
           // 게임의 차례 그대로: 캐릭터를 갱신한 뒤, 공격할 수 있으면 공격
@@ -173,9 +184,9 @@ async function main() {
           last = now;
           const actor = actorOf();
           const f = P.playerFacing();
-          log.push({ t: Math.round(t * 1000) / 1000, clip: actor.playing(), legs: actor.legsPlaying(), runAt: actor.timeOf("lower", "run"), swordLow: swordLow(), busy: actor.busy(), did: did.join("+"), move: Math.round(move * 1000) / 1000, which: which,
-            body: Math.round(f.body * 180 / Math.PI), aim: Math.round(f.aim * 180 / Math.PI), upper: Math.round(f.upper * 180 / Math.PI), twist: Math.round(f.twist * 1800 / Math.PI) / 10,
-            // 검 끝이 조준 방향에서 어느 쪽에 있는지(도. + = 캐릭터의 왼쪽. 모델 기준의 방향 + 다리의 방향 - 조준 방향): 상체가 조준 쪽을 보고 베는지를 봅니다
+          log.push({ t: Math.round(t * 1000) / 1000, clip: actor.playing(), legs: actor.legsPlaying(), runAt: actor.timeOf("lower", "run"), runRate: actor.rateOf("lower", "run"), swordLow: swordLow(), busy: actor.busy(), did: did.join("+"), move: Math.round(move * 1000) / 1000, which: which,
+            body: Math.round(f.body * 180 / Math.PI), aim: Math.round(f.aim * 180 / Math.PI), back: f.backpedal, moveAngle: Math.round(f.moveAngle * 180 / Math.PI),
+            // 검 끝이 조준 방향에서 어느 쪽에 있는지(도. + = 캐릭터의 왼쪽. 모델 기준의 방향 + 몸의 방향 - 조준 방향)
             tipAim: (function () { let d = Math.round(Math.atan2(now.swordTip.x, now.swordTip.z) * 180 / Math.PI + (f.body - f.aim) * 180 / Math.PI) % 360; if (d > 180) d -= 360; if (d <= -180) d += 360; return d; })(),
             weights: actor.weights() });
           t += dt;
@@ -188,9 +199,8 @@ async function main() {
         let turns = 0;
         for (let i = 1; i + 1 < log.length; i++) {
           const around = Math.max(log[i - 1].move, log[i + 1].move, 0.02);
-          // 공격을 시작하는 프레임에 상체를 바로 조준 쪽으로 돌리는 것(허리 비틀기가 한 프레임에 20도 넘게 바뀐 곳)은 튄 것으로 세지 않습니다:
-          // 의도한 돌리기입니다(그전에는 모델 전체를 돌렸고, 그것은 "몸을 돌린 것"이라 이 측정에 들지 않았습니다). turns에 따로 셉니다
-          if (log[i].move > 0.12 && log[i].move > around * 3 && (Math.abs(log[i].twist - log[i - 1].twist) >= 20 || Math.abs(log[i].aim - log[i - 1].aim) >= 5)) { turns += 1; continue; }   // 조준이 한 프레임에 5도 넘게 옮겨 간 프레임(도구가 마우스를 순간 이동시킨 곳)도 같습니다: 상체가 조준을 그대로 따라간 것입니다
+          // 조준이 한 프레임에 5도 넘게 옮겨 간 프레임(도구가 마우스를 순간 이동시킨 곳)은 튄 것으로 세지 않습니다(모델은 조준을 바로 따라갑니다). turns에 따로 셉니다
+          if (log[i].move > 0.12 && log[i].move > around * 3 && Math.abs(log[i].aim - log[i - 1].aim) >= 5) { turns += 1; continue; }
           if (log[i].move > 0.12 && log[i].move > around * 3) spikes.push({ t: log[i].t, move: log[i].move, which: log[i].which, before: log[i - 1].move, after: log[i + 1].move, clip: log[i].clip, did: log[i].did, weights: log[i].weights });
         }
         // 하체의 동작이 바뀐 차례, 달리기의 박자가 튄 곳(되풀이의 끝 → 처음 말고 시각이 뒤로 가거나 한 프레임보다 많이 건너뛴 곳), 한 번짜리 동작이 이어지는 사이에 상체에 서기가 끼어든 프레임
@@ -203,16 +213,20 @@ async function main() {
           if (a0 < 0 || a1 < 0) continue;
           let step = a1 - a0;
           if (step < -period / 2) step += period;   // 되풀이의 끝 → 처음
-          if (step < -1e-6 || step > dt * 2.5 * Math.max(1, CONFIG.anim.runRate)) runJumps.push({ t: log[i].t, from: Math.round(a0 * 1000) / 1000, to: Math.round(a1 * 1000) / 1000 });
+          if (step > period / 2) step -= period;    // 거꾸로 재생(뒷걸음)할 때의 처음 → 끝
+          // 그 프레임의 재생 빠르기(음수 = 거꾸로)만큼 나아갔어야 합니다. 그보다 한 프레임 넘게 어긋나면 박자가 튄 것입니다(되감김, 건너뜀)
+          const want = dt * log[i].runRate;
+          if (Math.abs(step - want) > dt * 1.5 * Math.max(1, Math.abs(log[i].runRate))) runJumps.push({ t: log[i].t, from: Math.round(a0 * 1000) / 1000, to: Math.round(a1 * 1000) / 1000 });
         }
         let idleLeak = 0;
         // (공격으로 들어갈 때 서기가 빠져나가는 것은 세지 않습니다: 한 번짜리 동작이 도는 동안 서기의 무게가 "늘어난" 프레임만)
         for (let i = 1; i < log.length; i++) if (log[i].busy && (log[i].weights.idle || 0) > (log[i - 1].weights.idle || 0) + 1e-6) idleLeak += 1;
         let low = { y: 99 }, lowEnd = null;
         for (const row of log) { if (row.busy && row.busy.indexOf("attack") === 0 && row.swordLow < low.y) low = { y: row.swordLow, t: row.t, clip: row.clip, legs: row.legs }; }
-        let flips = 0, maxTwist = 0;   // 허리가 한 프레임에 반대로 감긴 곳(비틀기가 180도 넘게 바뀐 곳), 가장 크게 비튼 각도
-        for (let i = 1; i < log.length; i++) { if (Math.abs(log[i].twist - log[i - 1].twist) > 180) flips += 1; maxTwist = Math.max(maxTwist, Math.abs(log[i].twist)); }
-        return { turns: turns, flips: flips, maxTwist: maxTwist, legsOrder: legsOrder.map(function (o) { return o.t + "초 " + o.legs; }).join(" → "), runJumps: runJumps, idleLeak: idleLeak, swordLow: low,
+        // 앞걸음 ↔ 뒷걸음이 바뀐 차례
+        const gait = [];
+        for (const row of log) { if (row.legs !== "run") continue; const g = row.back ? "뒷걸음" : "앞걸음"; if (gait.length === 0 || gait[gait.length - 1].g !== g) gait.push({ t: row.t, g: g, angle: row.moveAngle }); }
+        return { turns: turns, gait: gait.map(function (o) { return o.t + "초 " + o.g + "(" + o.angle + "도)"; }).join(" → "), gaitChanges: Math.max(0, gait.length - 1), legsOrder: legsOrder.map(function (o) { return o.t + "초 " + o.legs; }).join(" → "), runJumps: runJumps, idleLeak: idleLeak, swordLow: low,
           order: order.map(function (o) { return o.t + "초 " + o.clip; }).join(" → "), spikes: spikes, maxMove: Math.max.apply(null, log.map(function (r) { return r.move; })),
           last: log[log.length - 1], log: script.keepLog ? log : undefined };
       };
@@ -232,18 +246,18 @@ async function main() {
     // ── 1) 서서 공격과 이동하며 공격(조준은 화면 오른쪽) ──
     const shots = [];
     const MOVES = [["서서", []], ["앞으로(조준 쪽 = 오른쪽) 이동하며", ["KeyD"]], ["옆으로(위) 이동하며", ["KeyW"]], ["뒤로(왼쪽) 이동하며", ["KeyA"]]];
-    console.log("\n서서 공격과 이동하며 공격(공격한 뒤 0.067초 = 2프레임) | 장면 | 상체의 동작 | 하체의 동작 | 다리의 방향 / 상체의 방향 / 조준(도. 90 = 화면 오른쪽) | 허리 비틀기 | 검 끝의 방향(조준 기준) | 무게");
+    console.log("\n서서 공격과 이동하며 공격(공격한 뒤 0.067초 = 2프레임) | 장면 | 상체의 동작 | 하체의 동작 | 몸의 방향 / 조준(도. 90 = 화면 오른쪽) | 걸음 | 검 끝의 방향(조준 기준) | 무게");
     for (const hit of [1, 2]) {
       for (const m of MOVES) {
         await reset({ mouse: MOUSE_RIGHT });
         const events = [{ at: 0, keys: m[1] }, { at: 0.3, do: "attack" }];
         if (hit === 2) events.push({ at: 0.69, do: "attack" });
         const r = await sim({ fps: 60, seconds: (hit === 2 ? 0.69 : 0.3) + 0.0834, events: events });
-        console.log("  " + [m[0] + " " + hit + "타", r.last.clip, r.last.legs, r.last.body + " / " + r.last.upper + " / " + r.last.aim, r.last.twist + "도", r.last.tipAim + "도", JSON.stringify(r.last.weights)].join(" | "));
-        shots.push({ label: m[0] + " " + hit + "타 · 상체 " + r.last.clip + " / 하체 " + r.last.legs + " · 허리 " + Math.round(r.last.twist) + "도", buffer: await snap() });
+        console.log("  " + [m[0] + " " + hit + "타", r.last.clip, r.last.legs, r.last.body + " / " + r.last.aim, r.last.legs === "run" ? (r.last.back ? "뒷걸음" : "앞걸음") : "-", r.last.tipAim + "도", JSON.stringify(r.last.weights)].join(" | "));
+        shots.push({ label: m[0] + " " + hit + "타 · 상체 " + r.last.clip + " / 하체 " + r.last.legs + (r.last.legs === "run" ? (r.last.back ? "(뒷걸음)" : "(앞걸음)") : ""), buffer: await snap() });
       }
     }
-    await sheet("attack", shots, 4, "서서 공격(온몸)과 이동하며 공격(상체 = 공격 · 조준 방향, 하체 = 달리기 · 이동 방향: 허리에서 비틉니다). 조준은 화면 오른쪽. 위 = 1타, 아래 = 2타");
+    await sheet("attack", shots, 4, "서서 공격(온몸)과 이동하며 공격(상체 = 공격, 하체 = 달리기. 몸은 늘 조준 방향이고 뒤로 이동하면 하체의 달리기가 거꾸로 돕니다). 조준은 화면 오른쪽. 위 = 1타, 아래 = 2타");
 
     // ── 2) 공격 도중에 이동을 시작할 때와 멈출 때 ──
     shots.length = 0;
@@ -345,7 +359,7 @@ async function main() {
     const run144 = async function (label, script) {
       await reset({ mouse: MOUSE_RIGHT });
       const res = await sim(script);
-      console.log("  " + label + ": 튄 곳 " + res.spikes.length + "곳 · 공격을 시작하며 상체를 바로 돌린 프레임 " + res.turns + " · 허리가 반대로 감긴 곳 " + res.flips + "곳 · 가장 크게 비튼 각도 " + res.maxTwist + "도 · 달리기의 박자가 튄 곳 " + res.runJumps.length + "곳 · 공격 동작 사이에 상체에 서기가 끼어든 프레임 " + res.idleLeak + " · 가장 큰 한 프레임 이동 " + res.maxMove + "칸");
+      console.log("  " + label + ": 튄 곳 " + res.spikes.length + "곳 · 달리기의 박자가 튄 곳 " + res.runJumps.length + "곳 · 공격 동작 사이에 상체에 서기가 끼어든 프레임 " + res.idleLeak + " · 가장 큰 한 프레임 이동 " + res.maxMove + "칸");
       console.log("      상체: " + res.order);
       console.log("      하체: " + res.legsOrder);
       for (const s of res.spikes) console.log("      튄 곳 " + s.t + "초: " + s.which + " " + s.move + "칸(앞 " + s.before + ", 뒤 " + s.after + ") · " + s.clip + " · 무게 " + JSON.stringify(s.weights));
@@ -354,8 +368,7 @@ async function main() {
     console.log("\n144fps(튄 곳 = 뼈와 검 끝의 한 프레임 이동이 앞뒤 프레임의 3배를 넘고 0.12칸을 넘는 곳)");
     await run144("위로 이동하며 연타(마우스를 누르고 있음. 조준은 오른쪽)", { fps: 144, seconds: 2.4, events: [{ at: 0.05, keys: ["KeyW"] }, { at: 0.3, do: "hold" }, { at: 1.9, do: "release" }] });
     await run144("뒤로 이동하며 연타", { fps: 144, seconds: 2.4, events: [{ at: 0.05, keys: ["KeyA"] }, { at: 0.3, do: "hold" }, { at: 1.9, do: "release" }] });
-    await run144("뒤로 이동하며 연타 · 조준이 정확히 뒤쪽을 0.2초마다 오르내림(허리가 반대로 감기는지)", { fps: 144, seconds: 2.4, events: [{ at: 0.05, keys: ["KeyA"] }, { at: 0.3, do: "hold" }, { at: 1.9, do: "release" }].concat([0, 1, 2, 3, 4, 5, 6, 7].map(function (i) { return { at: 0.35 + i * 0.2, mouse: [0.75, i % 2 === 0 ? 0.3 : -0.3] }; })) });
-    await run144("옆으로(위) 이동하며 연타하다 뒤로(왼쪽)로 방향을 바꿈", { fps: 144, seconds: 2.4, events: [{ at: 0.05, keys: ["KeyW"] }, { at: 0.3, do: "hold" }, { at: 1.0, keys: ["KeyA"] }, { at: 1.9, do: "release" }] });
+    await run144("옆으로(위) 이동하며 연타하다 뒤로(왼쪽)로 방향을 바꿈(하체의 달리기가 도는 자리에서 거꾸로)", { fps: 144, seconds: 2.4, events: [{ at: 0.05, keys: ["KeyW"] }, { at: 0.3, do: "hold" }, { at: 1.0, keys: ["KeyA"] }, { at: 1.9, do: "release" }] });
     await run144("연타하면서 이동을 0.15초마다 시작·멈춤", { fps: 144, seconds: 2.2, events: [{ at: 0.1, do: "hold" }, { at: 1.8, do: "release" }].concat([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (i) { return { at: 0.2 + i * 0.15, keys: i % 2 === 0 ? ["KeyW"] : [] }; })) });
     await run144("이동하며 공격 → 구르기 → 이동하며 공격 → 맞음", { fps: 144, seconds: 2.0, events: [{ at: 0.05, keys: ["KeyD"] }, { at: 0.3, do: "attack" }, { at: 0.45, do: "roll" }, { at: 0.8, do: "attack" }, { at: 1.3, do: "hit" }] });
     await run144("60fps · 위로 이동하며 연타", { fps: 60, seconds: 2.4, events: [{ at: 0.05, keys: ["KeyW"] }, { at: 0.3, do: "hold" }, { at: 1.9, do: "release" }] });

@@ -171,46 +171,6 @@ export function createActor(name) {
   const refs = pickReferences(clipList);   // 뼈마다의 기준 회전(위의 설명. 모델마다 한 번)
   const mixer = new THREE.AnimationMixer(root);
 
-  // ── 허리 비틀기(디렉터, 2026-11-29): 상체만 세로축으로 돌립니다 ──
-  // 이동하며 공격하면 다리(모델 전체)는 이동 방향을 보고 상체만 조준 방향을 봐야 합니다. 쓰는 쪽이 setTwist(각도)로 "상체가 다리보다 얼마나 더 돌아야 하는지"를 주면,
-  // 동작을 적용한 뒤에 모델의 설정(split.twist)에 적힌 허리 뼈들을 그 각도를 똑같이 나눈 만큼씩 모델의 세로축으로 더 돌립니다(그 위의 뼈는 전부 따라 돕니다).
-  // 주의: 동작의 값이 앞 프레임과 같으면 three.js가 뼈에 값을 다시 쓰지 않습니다(끝자세로 머무는 동안, 히트 스톱). 그때 뼈에는 우리가 비틀어 쓴 값이 남아 있으므로
-  // 그대로 또 비틀면 프레임마다 더 돌아갑니다. 그래서 뼈마다 "비틀기 전의 값"(base)과 "우리가 쓴 값"(written)을 기억해 두고,
-  // 뼈의 값이 우리가 쓴 값 그대로면 base에서 다시 계산하고, 달라졌으면(동작이 새 값을 썼으면) 그것을 새 base로 삼습니다
-  const twistBones = [];
-  if (info.split && info.split.twist) {
-    for (const boneName of info.split.twist) {
-      const bone = root.getObjectByName((info.split.prefix || "") + boneName);
-      if (bone) twistBones.push({ bone: bone, base: new THREE.Quaternion(), written: new THREE.Quaternion(), has: false });
-    }
-  }
-  let twistAngle = 0;
-  const twistUp = new THREE.Vector3(0, 1, 0);
-  const twistQ = new THREE.Quaternion();
-  const twistParent = new THREE.Quaternion();
-  const twistLocal = new THREE.Quaternion();
-  function applyTwist() {
-    if (twistBones.length === 0) return;
-    const part = twistAngle / twistBones.length;
-    for (const item of twistBones) {
-      const q = item.bone.quaternion;
-      if (!item.has || !q.equals(item.written)) item.base.copy(q);
-      item.has = true;
-      if (part !== 0) {
-        // 이 뼈의 부모가 모델 기준으로 어느 쪽을 보는지(뼈에서 모델의 뿌리까지 거슬러 올라가며 곱합니다. 아래의 허리 뼈를 이미 비틀었으면 그것까지 들어갑니다)
-        twistParent.identity();
-        for (let node = item.bone.parent; node && node !== root; node = node.parent) twistParent.premultiply(node.quaternion);
-        // 모델의 세로축으로 도는 회전을 부모 기준의 회전으로 옮깁니다: 부모⁻¹ × 비틀기 × 부모
-        twistQ.setFromAxisAngle(twistUp, part);
-        twistLocal.copy(twistParent).invert().multiply(twistQ).multiply(twistParent);
-        q.copy(twistLocal).multiply(item.base);
-      } else {
-        q.copy(item.base);
-      }
-      item.written.copy(q);
-    }
-  }
-
   // ── 층(2026-11-29. G-2c단계): 상체와 하체를 따로 틉니다 ──
   // 모델의 설정에 split(하체의 뼈 이름들)이 있으면 동작마다 "상체만"·"하체만"의 동작을 따로 만들어(splitClips) 두 층으로 틉니다.
   // 보통은 두 층이 같은 동작을 같은 박자로 틀어 온몸 동작과 똑같이 보입니다. 이동하며 공격하거나 달리다 맞을 때만 층이 갈립니다:
@@ -376,11 +336,7 @@ export function createActor(name) {
       }
       stepWeights(dt);
       mixer.update(dt);
-      applyTwist();   // 동작을 적용한 뒤에 허리를 비틉니다(위의 설명)
     },
-    // 상체를 다리보다 angle(라디안. + = 위에서 볼 때 반시계)만큼 더 돌립니다. 다음 update부터 보입니다. 허리 뼈가 설정에 없는 모델은 아무 일도 없습니다
-    setTwist: function (angle) { twistAngle = angle; },
-    twists: twistBones.length > 0,   // 허리를 비틀 수 있는 모델인지
     // 도구용: 섞을 때의 기준 회전이 가장 아슬아슬한 뼈들([{ bone, score }]. score = 그 뼈의 모든 자세와 기준 사이의 |내적| 가운데 가장 작은 값. 0에 가까우면 섞을 때 쪽이 뒤바뀔 수 있습니다)
     mixScores: function () {
       return Object.keys(refs).map(function (bone) { return { bone: bone, score: Math.round(refs[bone].score * 100) / 100 }; }).sort(function (a, b) { return a.score - b.score; }).slice(0, 5);
@@ -396,6 +352,11 @@ export function createActor(name) {
     timeOf: function (layerName, clipName) {
       const layer = layers[layerName] || main;
       return layer.actions[clipName] && layer.actions[clipName].isRunning() ? layer.actions[clipName].time : -1;
+    },
+    // 도구용: 층 layerName에서 동작 clipName의 재생 빠르기(음수 = 거꾸로 재생: 뒷걸음). 돌고 있지 않으면 0
+    rateOf: function (layerName, clipName) {
+      const layer = layers[layerName] || main;
+      return layer.actions[clipName] && layer.actions[clipName].isRunning() ? layer.actions[clipName].timeScale : 0;
     },
     setVisible: function (visible) { root.visible = visible; },
     dispose: function () {
