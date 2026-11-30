@@ -1190,6 +1190,31 @@ async function main() {
       mobLook.windup.signal === "windup" && mobLook.windup.glow === "" && mobLook.windup.crack !== mobLook.idle.crack && mobLook.windup.rim === "9b5cff" && mobLook.windup.rimStrength === mobLook.want.rim &&
       mobLook.strike.signal === "strike" && mobLook.strike.rim === "d9c2ff" && mobLook.strike.glow === "" &&
       mobLook.after.crack === mobLook.idle.crack && mobLook.after.rim === mobLook.light && mobLook.eliteBody === "4a4458" && mobLook.eliteCrack, mobLook);
+
+    // 용의 몸 막기(2026-11-30)는 용만입니다: 탑의 방에서는 몹과 엘리트의 몸에 겹쳐 서 있어도 밀려나지 않습니다(그전과 같음)
+    const mobPass = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { game } = await import("/src/state.js");
+      const { spawnMob, spawnElite, removeEnemy, updateEnemies } = await import("/src/enemy.js");
+      const { updateBoss } = await import("/src/boss.js");
+      const { player } = await import("/src/player.js");
+      const keepPaused = game.paused;
+      const keep = player.position.clone();
+      const out = {};
+      const list = [["mob", spawnMob("melee", { x: keep.x + 0.2, y: 0, z: keep.z })], ["elite", spawnElite("melee", [], { x: keep.x + 0.3, y: 0, z: keep.z })]];
+      for (const pair of list) {
+        const e = pair[1];
+        e.state = "recover"; e.timer = 5;   // 공격하지 않게 붙잡아 둡니다
+        for (let i = 0; i < 5; i++) { updateEnemies(0.001); updateBoss(0.001); }   // 아주 짧게만 돌립니다(방의 다른 몹이 움직여 뒤의 확인이 달라지지 않게). 막는 규칙이 있다면 한 프레임에 밀려납니다
+        out[pair[0]] = { moved: Math.round(player.position.distanceTo(keep) * 1000) / 1000, dist: Math.round(Math.hypot(player.position.x - e.group.position.x, player.position.z - e.group.position.z) * 100) / 100, touch: e.radius + CONFIG.player.radius };
+        removeEnemy(e);
+        player.position.copy(keep);
+      }
+      game.paused = keepPaused;
+      return out;
+    });
+    check("탑의 방에서는 몹과 엘리트의 몸이 플레이어를 막지 않음(용의 몸 막기는 용만): 몸에 겹쳐 서 있어도 플레이어가 밀려나지 않음",
+      mobPass.mob.moved === 0 && mobPass.mob.dist < mobPass.mob.touch && mobPass.elite.moved === 0 && mobPass.elite.dist < mobPass.elite.touch, mobPass);
     check("적의 몸빛: 맞은 순간에는 몸 전체가 흰색이고 균열과 림은 예고를 계속 알림",
       mobLook.hit.glow === "ffffff" && mobLook.hit.crack === mobLook.windup.crack && mobLook.hit.rim === "9b5cff", mobLook.hit);
 
@@ -2858,6 +2883,118 @@ async function main() {
       }, ms);
     };
 
+    // 용의 몸 막기(2026-11-30. boss.js의 blockBody): 게임을 멈춘 채 updatePlayer와 updateBoss를 60fps로 직접 돌려 봅니다(용은 기절로 세워 둡니다. 돌진만 게임의 패턴 그대로).
+    //   걸어서는 2.6칸(용의 몸 2.1 + 플레이어 0.5)에서 멈춤 / 비스듬히 걸으면 둘레를 따라 미끄러져 지나감 / 구르기로는 통과하고 끝났을 때 안이면 초당 pushSpeed로 밀려남(순간 이동 아님) /
+    //   돌진은 지나가며 한 번 맞고 끝났을 때 안이면 밀려남 / 용이 다가오면 밀려남 / 벽에 끼면 옆으로 빠지고 구석이면 겹친 채 가만히 / 끄면 그전처럼 통과
+    const block = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { game, enemies, room } = await import("/src/state.js");
+      const { player, updatePlayer, tryRoll } = await import("/src/player.js");
+      const { updateBoss, forceBossPattern } = await import("/src/boss.js");
+      const { keys, mouse } = await import("/src/input.js");
+      const boss = enemies.find(function (e) { return e.kind === "boss"; });
+      const cfg = CONFIG.boss.bodyBlock;
+      const MIN = boss.radius + CONFIG.player.radius;
+      const r3 = function (v) { return Math.round(v * 1000) / 1000; };
+      const keepPaused = game.paused, keepTime = game.time, keepBoss = boss.group.position.clone(), keepPlayer = player.position.clone();
+      game.paused = true;
+      const dist = function () { return Math.hypot(player.position.x - boss.group.position.x, player.position.z - boss.group.position.z); };
+      const hold = function (codes) { for (const code in keys) keys[code] = false; for (const code of codes) keys[code] = true; };
+      const reset = function (bx, bz, px, pz) {
+        hold([]);
+        mouse.ndc.set(0, 0);
+        game.roll = 0; game.rollInvuln = 0; game.invuln = 0; game.buffs.invuln = 0; game.rollCharges = 3; game.rollCd = 0; game.hitStop = 0;
+        boss.group.position.set(bx, 0, bz);
+        boss.knock.set(0, 0, 0);
+        boss.state = "stun"; boss.timer = 1e9; boss.stunAge = 0; boss.attack = null; boss.gap = false; boss.ejecting = false; boss.stunPending = 0;
+        player.position.set(px, 0, pz);
+      };
+      // seconds 동안 60fps로. 돌려주는 값: 가장 가까운 거리, 몸 막기가 한 프레임에 옮긴 가장 큰 거리, 미는 방향이 뒤집힌 횟수
+      const run = function (seconds, each, only) {
+        let minD = 99, maxPush = 0, flips = 0, last = null;
+        for (let i = 0; i < Math.round(seconds * 60); i++) {
+          if (each) each(1 / 60);
+          updatePlayer(1 / 60);
+          const mx = player.position.x, mz = player.position.z;
+          updateBoss(1 / 60);
+          if (only && !only()) continue;
+          const px = player.position.x - mx, pz = player.position.z - mz, push = Math.hypot(px, pz);
+          minD = Math.min(minD, dist());
+          maxPush = Math.max(maxPush, push);
+          if (push > 1e-3) { if (last && last.px * px + last.pz * pz < 0) flips += 1; last = { px: px, pz: pz }; }
+        }
+        return { minDist: r3(minD), maxPush: r3(maxPush), flips: flips, endDist: r3(dist()) };
+      };
+      const out = { config: cfg.enabled + "," + cfg.pushSpeed, min: MIN, limit: r3(cfg.pushSpeed / 60) };
+      // 걷기: 왼쪽 7칸에서 가운데로 / 길에서 1.2칸 비켜 선 용을 스쳐 지나감
+      reset(0, 0, -7, 0); hold(["KeyD"]);
+      out.walk = run(1.6);
+      reset(0, 0, -7, 1.2); hold(["KeyD"]);
+      out.slide = run(2.4);
+      out.slide.endX = r3(player.position.x);
+      // 구르기: 6칸 앞에서 가운데 쪽으로(가운데에 못 미쳐 몸 안에서 끝남) → 구르는 동안과 끝난 뒤를 따로
+      reset(0, 0, -6, 0); hold(["KeyD"]); run(2 / 60);
+      tryRoll(); hold([]);
+      out.rollDuring = run(0.6, null, function () { return game.roll > 0; });
+      reset(0, 0, -6, 0); hold(["KeyD"]); run(2 / 60);
+      tryRoll(); hold([]);
+      out.rollAfter = run(0.9, null, function () { return game.roll <= 0; });
+      out.rollAfter.endX = r3(player.position.x);
+      // 돌진: 플레이어가 용의 앞 15칸(돌진 거리)에 서 있음 → 용이 플레이어 위에서 멈춘 뒤 밀려남.
+      //   (여기서는 제단의 무적 버프를 켜 둡니다: 맞으면 시간·기록·퍼크의 "피격"이 달라져 뒤의 확인에 영향을 줍니다. 돌진이 한 번 맞히는 것은 아래의 돌진 확인과 tools/capture-bodyblock.mjs가 봅니다)
+      reset(0, -8, 0, 7);
+      game.buffs.invuln = 5;
+      boss.state = "chase"; boss.thinkLeft = 999; boss.lastPattern = null;
+      const seq = game.hitLossSeq;
+      forceBossPattern("charge");
+      const lunge = run(CONFIG.boss.patterns.charge.windup + CONFIG.boss.patterns.charge.time + 0.02, null, function () { return boss.state === "lunge"; });
+      out.charge = { hits: game.hitLossSeq - seq, lungeMin: lunge.minDist, pushedDuringLunge: lunge.maxPush, endOfLunge: r3(dist()) };
+      const after = run(0.6);
+      out.charge.after = after;
+      game.buffs.invuln = 0;
+      // 용이 다가옴(걷는 속도로 6칸): 플레이어가 밀려남
+      reset(0, -6, 0, 1);
+      out.shove = run(2.2, function (dt) { if (boss.group.position.z < 0) boss.group.position.z = Math.min(0, boss.group.position.z + boss.type.speed * dt); });
+      // 벽에 낌(용이 0.4칸 비켜서 벽 앞의 플레이어에게 다가옴): 옆으로 빠짐 / 구석: 겹친 채 가만히
+      const hh = room.halfH, hw = room.halfW;
+      const walkTo = function (tx, tz) { return function (dt) {
+        const dx = tx - boss.group.position.x, dz = tz - boss.group.position.z, left = Math.hypot(dx, dz);
+        if (left > 1e-6) { const step = Math.min(left, boss.type.speed * dt); boss.group.position.x += dx / left * step; boss.group.position.z += dz / left * step; }
+      }; };
+      reset(0.4, hh - 8, 0, hh - 0.5);
+      out.wall = run(3.5, walkTo(0.4, hh - 2.1));
+      out.wall.wallZ = r3(hh - player.position.z);
+      reset(hw - 7, hh - 7, hw - 0.5, hh - 0.5);
+      out.corner = run(3.5, walkTo(hw - 2.1, hh - 2.1));
+      // 끔: 그전처럼 걸어서 통과
+      cfg.enabled = false;
+      reset(0, 0, -7, 0); hold(["KeyD"]);
+      out.off = run(1.6);
+      cfg.enabled = true;
+      // 되돌립니다
+      hold([]);
+      game.roll = 0; game.rollInvuln = 0; game.invuln = 0; game.rollCharges = 3; game.rollCd = 0; game.time = keepTime;
+      boss.group.position.copy(keepBoss);
+      boss.state = "chase"; boss.thinkLeft = 999; boss.lastPattern = null; boss.gap = false; boss.attack = null; boss.ejecting = false; boss.hp = boss.maxHp;
+      player.position.copy(keepPlayer);
+      game.paused = keepPaused;
+      return out;
+    });
+    check("용의 몸 막기: 설정(켜짐, 밀어내는 빠르기 초당 20칸). 걸어서는 용의 가운데에서 2.6칸(몸 2.1 + 플레이어 0.5)에서 멈추고, 비스듬히 걸으면 둘레를 따라 미끄러져 지나감(떨림 없음)",
+      block.config === "true,20" && Math.abs(block.min - 2.6) < 1e-9 && block.walk.minDist === 2.6 && block.walk.endDist === 2.6 && block.slide.minDist === 2.6 && block.slide.endX > 5 && block.slide.flips === 0,
+      { config: block.config, walk: block.walk, slide: block.slide });
+    check("용의 몸 막기: 구르는 동안에는 막지 않고(몸 안으로 들어감), 끝났을 때 몸 안이면 순간 이동 없이 초당 20칸으로 밀려나 2.6칸 밖으로(한 프레임에 0.333칸까지). 가운데에 못 미쳤으면 온 쪽으로 나옴",
+      block.rollDuring.minDist < 2.1 && block.rollAfter.endDist === 2.6 && block.rollAfter.maxPush <= block.limit + 1e-6 && block.rollAfter.maxPush > 0.3 && block.rollAfter.flips === 0 && block.rollAfter.endX < 0,
+      { during: block.rollDuring, after: block.rollAfter, limit: block.limit });
+    check("용의 몸 막기: 용이 돌진하는 동안에는 막지 않음(용이 플레이어의 자리를 지나가고 플레이어는 밀리지 않음). 돌진이 끝났을 때 몸 안이면 초당 20칸으로 밀려남",
+      block.charge.hits === 0 && block.charge.lungeMin < 2.1 && block.charge.pushedDuringLunge === 0 && block.charge.endOfLunge < 2.6 && block.charge.after.endDist === 2.6 && block.charge.after.maxPush <= block.limit + 1e-6 && block.charge.after.flips === 0,
+      block.charge);
+    check("용의 몸 막기: 용이 다가오면 플레이어가 밀려남(2.6칸 유지). 용과 벽 사이에 끼면 벽을 따라 옆으로 빠지고(한 프레임에 0.333칸까지, 떨림 없음), 구석이면 겹친 채 가만히. 끄면 그전처럼 걸어서 통과",
+      block.shove.minDist === 2.6 && block.shove.endDist === 2.6 && block.shove.flips === 0 &&
+      block.wall.endDist === 2.6 && block.wall.maxPush <= block.limit + 1e-6 && block.wall.flips === 0 && Math.abs(block.wall.wallZ - 0.5) < 1e-6 &&
+      block.corner.endDist < 2.6 && block.corner.maxPush === 0 && block.off.minDist < 1,
+      { shove: block.shove, wall: block.wall, corner: block.corner, off: block.off });
+
     // 한 프레임도 놓치지 않고 용의 상태가 바뀌는 순간을 적습니다(백스텝은 0.25초뿐이라 50ms 간격의 확인으로는 놓칠 수 있어서). hold면 플레이어를 그 자리에 붙잡아 둡니다.
     //   until: 이 상태에 들어가면(첫 기록 뒤) 멈춤 / pauseAt: 이 조건(e를 받는 식의 글)이 맞는 순간 게임을 멈추고 끝냄(그 순간을 찍으려고)
     const traceBoss = function (ms, opts) {
@@ -3396,7 +3533,11 @@ async function main() {
         boss.knock.set(0, 0, 0);
         boss.state = "chase"; boss.gap = false; boss.thinkLeft = 999; boss.lastPattern = null; boss.stunPending = 0;
         // 불길은 9칸 앞(중간 거리: 백스텝 없이 바로 예고), 꼬리는 용의 몸 안(꼬리가 쓰는 동안 매 프레임 닿는 자리)
-        if (arg.pattern === "tail") player.position.set(0.6, 0, bz + 0.6);
+        //   (2026-11-30: 용의 몸 막기가 생겨 걸어서는 몸 안에 설 수 없습니다. 이 확인은 "매 프레임 닿아도 회피는 한 번"을 보는 것이라, 꼬리를 볼 때만 몸 막기를 잠깐 끕니다.
+        //    게임에서는 구르기로 몸 안을 지나는 동안 이렇게 됩니다: 구르는 동안에는 막지 않습니다)
+        const { CONFIG } = await import("/src/config.js");
+        const blockWas = CONFIG.boss.bodyBlock.enabled;
+        if (arg.pattern === "tail") { CONFIG.boss.bodyBlock.enabled = false; player.position.set(0.6, 0, bz + 0.6); }
         else player.position.set(0, 0, bz + 9);
         const mob = spawnMob("melee", { x: player.position.x + 2.2, y: 0, z: player.position.z });
         mob.type = Object.assign({}, mob.type, { speed: 0 });   // 제자리에(휘두르기를 시작하는 거리 밖이라 공격하지 않습니다)
@@ -3417,6 +3558,8 @@ async function main() {
         await wait(200);
         const out = { dodges: game.dodges - kept.dodges, afterimage: (99999 - mob.hp) / 12, charges: game.rollCharges, hurt: game.hitLossSeq - seq0, fired: fired, sweeping: sweeping };
         removeEnemy(mob);
+        CONFIG.boss.bodyBlock.enabled = blockWas;
+        if (arg.pattern === "tail") player.position.set(0, 0, bz + 4);   // 몸 막기를 다시 켜기 전에 몸 밖으로 옮겨 둡니다
         game.perks = JSON.parse(kept.perks); game.relics = JSON.parse(kept.relics); game.dodges = kept.dodges;
         boss.phase = kept.phase; boss.hp = kept.hp;
         boss.state = "chase"; boss.gap = false; boss.thinkLeft = 999;

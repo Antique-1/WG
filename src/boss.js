@@ -7,7 +7,7 @@ import { applyInk } from "./ink.js";
 import { makeEnemyBody, crackIdleColor, paintEnemy } from "./enemylook.js";
 import { game, room, enemies } from "./state.js";
 import { collide } from "./room.js";
-import { player, hitPlayer } from "./player.js";
+import { player, hitPlayer, lastMoveDir } from "./player.js";
 import { spawnEnemy, makeGapMark, showStunMark } from "./enemy.js";
 import { pickCellsWeighted, warnCells, erodeCells, cellTotal, activeCount } from "./erosion.js";
 import { igniteValue } from "./ui/ignite.js";
@@ -200,6 +200,7 @@ export function spawnDragon() {
   e.roarAge = -1;
   e.erodeClock = 0;
   e.invulnerable = false;
+  e.ejecting = false;       // 구르기나 돌진이 끝났는데 플레이어가 아직 몸 안이라 밖으로 밀어내는 중인지(blockBody)
   e.group.rotation.y = Math.PI;   // 처음에는 아래(플레이어가 들어오는 쪽)를 봅니다
   game.bossPhase = 1;
   return e;
@@ -417,6 +418,85 @@ function castErosion(e) {
   const count = Math.min(left, randInt(cfg.erosion.cells[0], cfg.erosion.cells[1]));
   warnCells(pickCellsWeighted(count, erosionWeight(e)), e, Infinity);
   // (효과음 자리) 용이 바닥을 침식시킬 때
+}
+
+// ── 몸 막기(디렉터, 2026-11-30): 플레이어가 용의 몸을 걸어서 통과하지 못하게 ──
+// 용의 가운데에서 min(용의 몸 반지름 + 플레이어의 몸 반지름 = 2.6칸)보다 가까우면 플레이어를 가운데에서 바깥쪽으로 밀어냅니다. 용은 밀리지 않습니다.
+// 용과 플레이어가 이번 프레임의 이동을 다 끝낸 뒤에 부릅니다(updateBoss의 끝). 판정(맞는 거리, 돌진의 "몸끼리 닿음", "몸 안이면 방향과 관계없이 맞음")은 건드리지 않습니다.
+//   보통(걸어서 닿았을 때)           그 거리까지 바로 밀어냅니다: 원 밖에서 멈추고, 비스듬히 걸으면 둘레를 따라 미끄러집니다
+//   막지 않는 때                     플레이어가 구르는 동안, 용이 돌진하는 동안
+//   그 상태가 끝났는데 아직 안(ejecting)  순간 이동시키지 않고 bodyBlock.pushSpeed로 바깥쪽으로. 정확히 가운데라 방향이 없으면 플레이어가 마지막으로 움직이던 방향으로
+//   벽·기둥                          밀어낸 뒤에 방의 충돌을 다시 겁니다(벽이나 기둥을 뚫고 밀어내지 않습니다). 벽이 되밀어 아직 안이면 "끼인" 것입니다:
+//                                    밀기와 방의 충돌을 몇 번 번갈아 걸어 "용의 원 밖이면서 방 안"인 자리(벽을 따라 옆으로 빠진 자리)를 찾고, 그쪽으로 한 프레임에 pushSpeed까지만 옮깁니다.
+//                                    그런 자리가 없으면(구석) 겹친 채로 둡니다. 용에게서 더 가까워지는 쪽으로는 옮기지 않습니다(떨리지 않게)
+const BLOCK_EPS = 1e-4;        // 거리의 허용 오차(칸. 계산의 정밀도이고 밸런스 값이 아닙니다)
+const BLOCK_ROUNDS = 8;        // 끼었을 때 밀기와 방의 충돌을 번갈아 거는 횟수
+const blockAt = new THREE.Vector3();
+const blockFrom = new THREE.Vector3();
+
+// 점 p를 용의 가운데에서 min 거리까지 바깥쪽으로 옮깁니다(이미 밖이면 그대로)
+function pushOutOf(e, p, min) {
+  const pos = e.group.position;
+  let dx = p.x - pos.x, dz = p.z - pos.z;
+  let dist = Math.hypot(dx, dz);
+  if (dist >= min) return;
+  if (dist < BLOCK_EPS) {
+    const dir = lastMoveDir();   // 정확히 가운데: 방향이 없으므로 플레이어가 마지막으로 움직이던 방향으로
+    dx = dir.x; dz = dir.z; dist = 1;
+  }
+  p.x = pos.x + dx / dist * min;
+  p.z = pos.z + dz / dist * min;
+}
+
+function blockBody(e, dt) {
+  const block = cfg.bodyBlock;
+  const pos = e.group.position;
+  const p = player.position;
+  const radius = CONFIG.player.radius;
+  const min = e.radius + radius;
+  const depthOf = function (q) { return min - Math.hypot(q.x - pos.x, q.z - pos.z); };   // 몸 안으로 들어온 깊이(0 이하면 밖)
+  if (!block || !block.enabled) { e.ejecting = false; return; }
+  const inside = depthOf(p) > BLOCK_EPS;
+  // 막지 않는 때: 구르는 동안, 용이 돌진하는 동안. 끝났을 때 안에 있으면 그때부터 밀어냅니다(ejecting)
+  if (game.roll > 0 || e.state === "lunge") { e.ejecting = inside; return; }
+  if (!inside) { e.ejecting = false; return; }
+
+  const maxStep = block.pushSpeed * dt;
+  blockFrom.copy(p);
+  // 1) 방을 보지 않고 밀어낼 자리 → 방의 충돌. 벽이나 기둥이 되밀지 않으면 그 자리가 답입니다
+  blockAt.copy(p);
+  pushOutOf(e, blockAt, min);
+  const wantX = blockAt.x, wantZ = blockAt.z;
+  collide(blockAt, radius);
+  let squeezed = Math.hypot(blockAt.x - wantX, blockAt.z - wantZ) > BLOCK_EPS;
+  if (squeezed) {
+    // 2) 끼임: 번갈아 걸어 벽을 따라 옆으로 빠진 자리를 찾습니다
+    for (let i = 0; i < BLOCK_ROUNDS && depthOf(blockAt) > BLOCK_EPS; i++) {
+      pushOutOf(e, blockAt, min);
+      collide(blockAt, radius);
+    }
+    // 가운데와 벽 사이에 딱 일직선으로 끼면 밀기와 벽이 서로 되돌려 제자리입니다: 벽을 따라가는 쪽(플레이어가 움직이던 쪽)으로 한 걸음 내 봅니다
+    if (Math.hypot(blockAt.x - p.x, blockAt.z - p.z) < BLOCK_EPS && maxStep > 0) {
+      const dx = p.x - pos.x, dz = p.z - pos.z, dist = Math.hypot(dx, dz) || 1;
+      const dir = lastMoveDir();
+      const side = (-dz / dist) * dir.x + (dx / dist) * dir.z >= 0 ? 1 : -1;
+      blockAt.set(p.x + side * (-dz / dist) * maxStep, 0, p.z + side * (dx / dist) * maxStep);
+      collide(blockAt, radius);
+    }
+  }
+  // 한 프레임에 옮기는 거리: 걸어서 닿은 보통의 경우는 바로(원 밖에서 멈춤), 밀려나는 중이거나 끼었을 때는 pushSpeed까지만(튀지 않게)
+  let mx = blockAt.x - p.x, mz = blockAt.z - p.z;
+  const move = Math.hypot(mx, mz);
+  if ((e.ejecting || squeezed) && move > maxStep) {
+    const k = move > 0 ? maxStep / move : 0;
+    mx *= k; mz *= k;
+  }
+  p.x += mx;
+  p.z += mz;
+  collide(p, radius);
+  // 용에게서 더 가까워졌으면(끼인 자리에서 벽이 되민 경우) 옮기지 않은 것으로 합니다: 겹친 채로 가만히 둡니다
+  if (depthOf(p) > depthOf(blockFrom) + BLOCK_EPS) p.copy(blockFrom);
+  if (depthOf(p) <= BLOCK_EPS) e.ejecting = false;
 }
 
 // ── 매 프레임 ──
@@ -652,6 +732,7 @@ export function updateBoss(frameDt) {
   }
 
   collide(pos, e.radius);
+  blockBody(e, dt);   // 몸 막기: 용과 플레이어의 이동이 다 끝난 뒤에 플레이어를 용의 몸 밖으로(구르는 동안과 용이 돌진하는 동안은 막지 않습니다)
   const progress = e.state === "windup" ? 1 - e.timer / Math.max(1e-6, e.windupTotal) : 0;
   poseTail(e, progress, dt);
   setMarks(e, progress);

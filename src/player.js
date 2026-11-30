@@ -231,6 +231,12 @@ export function playerFacing() {
   return { body: bodyYaw, aim: player.rotation.y, backpedal: backpedal, moveAngle: moveAngle() };   // backpedal = 뒷걸음(달리기를 거꾸로 재생) 중인지 / moveAngle = 이동 방향과 조준 방향 사이의 각도(라디안)
 }
 
+// 마지막으로 움직이던 방향(길이 1. 한 번도 움직이지 않았으면 조준 방향). 용의 몸 막기가 "정확히 가운데에 겹쳐 방향이 없을 때" 밀어낼 쪽으로 씁니다(boss.js)
+export function lastMoveDir() {
+  if (moveDirX !== 0 || moveDirZ !== 0) return { x: moveDirX, z: moveDirZ };
+  return { x: Math.sin(player.rotation.y), z: Math.cos(player.rotation.y) };
+}
+
 // 도구용: 지금 틀고 있는 동작의 이름(모델이 꺼져 있으면 null)
 export function playerModelClip() {
   return actor ? actor.playing() : null;
