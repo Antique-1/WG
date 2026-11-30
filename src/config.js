@@ -1419,6 +1419,18 @@ export const CONFIG = {
         light: "#e9edf2",      // 엠보스(왼쪽 위에서 오는 빛)와 빗면의 밝은 쪽
         dark: "#0d0f12",       // 금, 깨진 자국, 홈의 바닥
       },
+      // 석판 질감의 후보(디렉터, 2026-11-30. 비교용): 석판 면의 고운 알갱이를 녹이고 부드러운 붓 자국을 넣은 그림 넷(디렉터가 지금의 stone_frame.png를 가공해 만듦.
+      // 크기 568 × 816, 투명 영역, 9-슬라이스로 자르는 자리가 같습니다. 가장자리의 밝은 선, 금, 깨진 자국, 홈은 그대로).
+      // 개발자 모드의 "석판 질감" 버튼이 차례로 바꿉니다(ui/perkcard.js의 setStoneFrame). **0번 "지금"이 기본이고 그때는 화면이 그전과 똑같습니다.**
+      //   file: public/ 아래의 경로. 0번은 perkcard.css에 적힌 그림 그대로라 다시 가리키지 않습니다
+      // **디렉터가 하나를 고르면**: 고른 질감을 tools/bake-stone.mjs로 옮겨 stone_frame.png를 다시 굽고, 이 목록과 후보 그림(public/ui/stone_candidates/)과 버튼을 지웁니다
+      stoneCandidates: [
+        { name: "지금", file: "ui/stone_frame.png" },
+        { name: "약하게(붓 자국 ±9%)", file: "ui/stone_candidates/stone_frame_soft.png" },
+        { name: "중간(±15%)", file: "ui/stone_candidates/stone_frame_mid.png" },
+        { name: "강하게(±22%)", file: "ui/stone_candidates/stone_frame_strong.png" },
+        { name: "큰 붓(±15%, 붓 폭 1.6배)", file: "ui/stone_candidates/stone_frame_bigbrush.png" },
+      ],
     },
     // 신화 등급 전용 등장 연출(초). 균열 → 흔들림 → 섬광 → 점등, 그 뒤로 지속 효과
     mythicReveal: {

@@ -729,6 +729,32 @@ async function main() {
       ink.after === "true,0.8,0.6,0.6,black,0" && ink.focus.indexOf("devInk") < 0,
       { enemy: ink.enemySteps, env: ink.envSteps, color: ink.colorSteps, lobbySame: ink.lobbySame, light: ink.lightSteps, lights: ink.lightNames, after: ink.after, focus: ink.focus });
 
+    // 석판 질감의 후보(2026-11-30. 비교용): 기본은 "지금"이고 그때는 틀의 그림을 바꾸는 값이 없어야 합니다(화면이 그전과 같음).
+    // 버튼을 누르면 후보의 그림으로 차례로 바뀌고 다섯 번째에 "지금"으로 돌아옵니다. 후보 그림 넷은 미리 불러져 있어야 합니다
+    const stone = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { preloadStoneFrames, stoneFrameIndex } = await import("/src/ui/perkcard.js");
+      const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      const root = document.documentElement;
+      const read = function () { return (root.getAttribute("data-stone") || "-") + ":" + root.style.getPropertyValue("--pcStone").replace(/^url\("|"\)$/g, "").replace(/^.*\//, ""); };
+      const button = document.getElementById("devStone");
+      const out = { candidates: CONFIG.ui.perkCard.stoneCandidates.map(function (c) { return c.file; }).join(), loaded: (await preloadStoneFrames()).join(), start: read(), startIndex: stoneFrameIndex(), button: button !== null, steps: [] };
+      await wait(300);   // 열려 있는 패널이 버튼의 글을 지금 값으로 맞출 때까지(0.25초마다 맞춥니다)
+      out.startText = button.textContent;
+      for (let i = 0; i < 5; i++) {
+        button.click();
+        await wait(90);
+        out.steps.push(read() + "=" + button.textContent.replace("석판 질감: ", "").replace(" (눌러서 다음)", ""));
+      }
+      out.focus = document.activeElement && document.activeElement.id ? document.activeElement.id : "";
+      return out;
+    });
+    check("석판 질감의 후보(비교용): 기본은 \"지금\"이고 틀의 그림을 바꾸는 값이 없음(화면이 그전과 같음). 후보 그림 넷을 미리 불러 둠. 개발자 모드의 버튼이 지금 → 약하게 → 중간 → 강하게 → 큰 붓 → 지금으로 돌리고 글에 지금 고른 이름이 보임",
+      stone.button && stone.start === "-:" && stone.startIndex === 0 && stone.startText.indexOf("석판 질감: 지금") === 0 && stone.loaded === "true,true,true,true,true" &&
+      stone.candidates === "ui/stone_frame.png,ui/stone_candidates/stone_frame_soft.png,ui/stone_candidates/stone_frame_mid.png,ui/stone_candidates/stone_frame_strong.png,ui/stone_candidates/stone_frame_bigbrush.png" &&
+      stone.steps.join("|") === "1:stone_frame_soft.png=약하게(붓 자국 ±9%)|2:stone_frame_mid.png=중간(±15%)|3:stone_frame_strong.png=강하게(±22%)|4:stone_frame_bigbrush.png=큰 붓(±15%, 붓 폭 1.6배)|-:=지금" && stone.focus !== "devStone",
+      stone);
+
     // 환경 네온과 보스 방 후보: 버튼은 켜고 끄기만 하고, 실제로 놓이는지는 "지금 방의 바이옴"으로 정해집니다.
     // 시작 로비에서는 아무것도 놓이지 않아야 하고, 바이옴만 잠깐 바꿔서(다시 그리지는 않고) 어디에 놓이는지를 봅니다.
     // 환경 네온은 기본으로 켜져 있습니다(디렉터, 2026-11-29): 버튼을 누르지 않고 기본 상태를 보고, 끄기는 버튼으로 눌러 봅니다

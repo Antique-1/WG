@@ -4,6 +4,7 @@ import { skipTower, jumpToFloor } from "./run.js";
 import { refreshShop } from "./shop.js";
 import { refreshRelicStand, repaintLobby } from "./lobby.js";
 import { repaintRoom } from "./room.js";
+import { preloadStoneFrames, setStoneFrame, stoneFrameIndex, stoneFrameName } from "./ui/perkcard.js";
 import { setHitView, hitViewOn } from "./hitview.js";
 import { setPerfView, perfViewOn } from "./perf.js";
 import { setEnvNeon, envNeonOn, setBossLook, bossLookName } from "./neon.js";
@@ -49,6 +50,9 @@ import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
 //                  끄면 그 칸들이 꺼집니다. 침식 칸의 겉모습과 시간 손실을 혼자 확인할 때 씁니다
 //   용(보스전에서만. 2026-11-27. C-2단계): 패턴 실행(고른 패턴을 지금 바로. 거리와 연속 방지를 무시), 보스 체력 50%로(2페이즈로 넘어감),
 //                  침식 즉시 최대(바닥의 40%까지 예고 없이 바로 침식. boss.js의 forceBossPattern, setBossHalf, fillBossErosion)
+//   석판 질감      퍼크 카드의 석판 틀의 그림을 지금 → 약하게 → 중간 → 강하게 → 큰 붓으로 차례로 바꿉니다(2026-11-30. 디렉터가 만든 후보 넷. ui/perkcard.js의 setStoneFrame).
+//                  틀의 그림만 바뀌고(금, 깨진 자국, 홈, 네온, 안쪽 판, 글자는 그대로) 카드가 떠 있는 동안에도 바로 바뀝니다. 새로고침하면 "지금"으로 돌아갑니다.
+//                  **디렉터가 고른 뒤에는 버튼과 후보 목록(ui.perkCard.stoneCandidates), 후보 그림을 지웁니다**
 // 패널은 게임을 멈추지 않습니다. 패널 안의 키 입력과 클릭은 게임에 전해지지 않습니다(숫자를 적다가 캐릭터가 공격하거나 구르지 않게)
 // 켜고 끄는 값은 CONFIG.devMode. 꺼져 있으면 버튼도 키도 없습니다. 과제 제출 전에 끕니다
 // 값을 직접 바꾸는 확인용 기능이라 기록(record.js)에는 손대지 않습니다. 다만 이렇게 깬 판도 기록에는 남으니 제출용 기록을 남길 때는 쓰지 않습니다
@@ -88,6 +92,7 @@ const INK_BUTTONS = [
 ];
 const inkColorEl = document.getElementById("devInkColor");
 const inkLightEl = document.getElementById("devInkLight");
+const stoneEl = document.getElementById("devStone");
 const mobKindEl = document.getElementById("devMobKind");
 const mobEl = document.getElementById("devMob");
 const eliteEl = document.getElementById("devElite");
@@ -148,6 +153,7 @@ function sync() {
   for (const button of INK_BUTTONS) button.el.textContent = "먹 그림자: " + button.name + " " + inkLabel(CONFIG.ink.amount[button.group]) + " (눌러서 다음)";
   inkColorEl.textContent = "먹 색: " + (CONFIG.ink.color === "biome" ? "바이옴" : "검정") + " (눌러서 바꿈)";
   inkLightEl.textContent = "먹 빛 방향: " + CONFIG.ink.lights[CONFIG.ink.light].name + " (눌러서 다음)";
+  stoneEl.textContent = "석판 질감: " + stoneFrameName() + " (눌러서 다음)";
   mobEl.disabled = !inTower;
   eliteEl.disabled = !inTower;
   erosionEl.textContent = erosionOn ? "칸 침식 끄기" : "칸 침식 켜기";
@@ -433,6 +439,16 @@ export function initDevMode() {
     showToast("개발자 모드: 먹 빛 방향 · " + CONFIG.ink.lights[CONFIG.ink.light].name);
     inkLightEl.blur();
     sync();
+  });
+  // 석판 질감(2026-11-30): 퍼크 카드의 틀 그림을 후보의 다음 것으로. 후보 그림은 개발자 모드가 켜질 때 미리 불러 둡니다(바꾸는 순간에 틀이 비지 않게)
+  preloadStoneFrames();
+  stoneEl.addEventListener("click", function () {
+    preloadStoneFrames().then(function () {
+      const ok = setStoneFrame(stoneFrameIndex() + 1);
+      showToast(ok ? "개발자 모드: 석판 질감 · " + stoneFrameName() : "개발자 모드: 석판 질감의 그림을 불러오지 못했습니다");
+      sync();
+    });
+    stoneEl.blur();
   });
   bossLookEl.addEventListener("click", function () {
     setBossLook();

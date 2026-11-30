@@ -220,6 +220,63 @@ export function perkCardHtml(choice, index, mode, view) {
 }
 
 // 이 선택지를 고르면 세트 단계가 달성되는지(달성되는 단계의 개수 3 또는 6, 아니면 0). perkpick.js가 고르는 순간의 연출에 씁니다
+// ── 석판 질감의 후보(디렉터, 2026-11-30. 비교용. 개발자 모드의 "석판 질감") ──
+// 퍼크 카드의 틀 그림만 후보(CONFIG.ui.perkCard.stoneCandidates)로 바꿉니다. 다른 UI에는 닿지 않습니다(.pcFrame만 봅니다. 이 그림을 쓰는 곳은 퍼크 카드뿐입니다).
+// 방법: 문서의 뿌리에 그림의 주소(--pcStone)와 표시(data-stone)를 넣으면 perkcard.css의 규칙이 틀의 그림을 그것으로 바꿉니다.
+//   카드가 떠 있는 동안에도 바로 바뀌고, 카드를 새로 그려도(다시 뽑기, 다음 3택) 뿌리의 값이라 그대로 남습니다. 새로고침하면 0번("지금")으로 돌아갑니다.
+//   0번은 값을 넣지 않고 지웁니다: 버튼을 누르지 않으면 화면이 그전과 똑같습니다.
+// 후보 그림은 미리 불러 둡니다(preloadStoneFrames): 처음 바꾸는 순간에 그림을 받아 오느라 틀이 한 프레임 비지 않게. 다 불러오기 전에는 바꾸지 않습니다
+let stoneIndex = 0;
+const stoneImages = [];   // 미리 불러 둔 그림들(놓지 않고 들고 있어야 브라우저가 풀어 둔 그림을 버리지 않습니다)
+let stoneReady = null;
+
+function stoneUrl(index) {
+  return import.meta.env.BASE_URL + CONFIG.ui.perkCard.stoneCandidates[index].file;
+}
+
+// 후보 그림을 전부 미리 불러 풀어 둡니다. 다 되면 끝나는 약속을 돌려줍니다(여러 번 불러도 한 번만 합니다). 개발자 모드가 켜질 때 부릅니다
+export function preloadStoneFrames() {
+  if (stoneReady) return stoneReady;
+  const list = CONFIG.ui.perkCard.stoneCandidates;
+  stoneReady = Promise.all(list.map(function (item, index) {
+    const image = new Image();
+    image.src = stoneUrl(index);
+    stoneImages.push(image);
+    // decode: 받아 온 그림을 그릴 수 있게 풀어 두는 것까지 끝났을 때 알려 줍니다. 못 불렀으면 콘솔에 남기고 넘어갑니다(그 후보는 고를 수 없습니다)
+    return image.decode().then(function () { return true; }, function () {
+      console.warn("석판 질감의 후보 그림을 불러오지 못했습니다: " + image.src);
+      return false;
+    });
+  }));
+  return stoneReady;
+}
+
+// 석판 질감을 index번 후보로 바꿉니다(0 = 지금). 그 그림을 아직 못 불렀으면 바꾸지 않고 false
+export function setStoneFrame(index) {
+  const list = CONFIG.ui.perkCard.stoneCandidates;
+  const next = ((index % list.length) + list.length) % list.length;
+  const image = stoneImages[next];
+  if (next !== 0 && !(image && image.complete && image.naturalWidth > 0)) return false;
+  stoneIndex = next;
+  const root = document.documentElement;
+  if (next === 0) {
+    root.removeAttribute("data-stone");
+    root.style.removeProperty("--pcStone");
+  } else {
+    root.style.setProperty("--pcStone", "url(\"" + stoneUrl(next) + "\")");
+    root.setAttribute("data-stone", String(next));
+  }
+  return true;
+}
+
+// 지금 고른 석판 질감의 번호와 이름
+export function stoneFrameIndex() {
+  return stoneIndex;
+}
+export function stoneFrameName() {
+  return CONFIG.ui.perkCard.stoneCandidates[stoneIndex].name;
+}
+
 export function tierReachedBy(choice) {
   const perk = choice.perk;
   if (!perk.family) return 0;
