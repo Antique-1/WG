@@ -1,19 +1,23 @@
 // ─────────────────────────────────────────────
 // G-3단계 먹 그림자: 화면과 읽힘 측정(게임 코드가 아닙니다. 2026-11-30)
 //
-//   node tools/capture-g3.mjs [꼬리표] [shots | signals | normals]   → docs/style/compare/g3_*_<꼬리표>.png
+//   node tools/capture-g3.mjs [꼬리표] [shots | signals] [only=blue,boss]   → docs/style/compare/g3_*_<꼬리표>.png
 //
-// 장소 여섯(탑의 네 구간, 보스 방, 정비소)에서 먹 그림자의 값 여덟(끔 / 60 · 80 · 100% × 먹 색 검정·바이옴 / 임시 기본값)을 찍습니다.
+// **디렉터가 값을 골랐습니다(2026-11-30): 진하기는 셋 다 60%, 먹 색은 검정, 빛의 방향은 해 그대로.** 설정에는 고른 값만 있습니다.
+// 고르기 전에 견준 판이 v1입니다(g3_*_v1.png): 먹 색 "바이옴"(b60 · b80 · b100), 임시 기본값(base: 캐릭터 80 · 적 60 · 환경 60),
+// 빛 방향 후보(g3_<장소>_lights_v1), 고양이의 법선 두 가지(g3_normals_v1: 빛 방향 "옆"에서 견줌). 그 후보들은 설정과 이 도구에서 걷어 냈습니다(고른 값은 k60과 같은 화면).
+// 지금 이 도구가 찍는 것은 진하기 넷(끔 / 60 = 고른 값 / 80 / 100%)과 예고·피격입니다. 다시 찍을 때는 꼬리표를 v2로
+//
+// 장소 여섯(탑의 네 구간, 보스 방, 정비소)에서 먹 그림자의 진하기 넷(끔 / 60 / 80 / 100%. 묶음 셋을 같은 값으로)을 찍습니다.
 //   탑의 장면은 기준 화면(tools/capture-frames.mjs)과 같은 시드·같은 방·같은 캐릭터 자리·게임의 확대입니다. 그 위에 예고하는 근접·돌진 몹, 서 있는 사수·침식술사·엘리트,
 //   침식 제단, 황금 상자(모형), 침식된 칸, 구슬을 놓습니다. 보스 방 = 할퀴기를 예고하는 용, 정비소 = 상인 둘·허수아비·캐릭터 거치대.
-//   g3_<장소>_<값>_<꼬리표>.png(한 장씩), g3_<장소>_sheet_<꼬리표>.png(여덟을 한 장에)
+//   g3_<장소>_<값>_<꼬리표>.png(한 장씩), g3_<장소>_sheet_<꼬리표>.png(넷을 한 장에)
 // 재는 것(값마다. 기준색을 고를 때 쓴 방법: 같은 장면을 두 번 그려 그 물체가 덮는 픽셀의 상대 휘도를 봅니다)
 //   캐릭터의 몸과 적의 몸(서 있는 사수. 보스 방은 용)이 덮는 픽셀의 휘도(어두운 10% / 중앙 / 밝은 10%), 그 픽셀의 "몸을 치웠을 때의 바닥" 휘도,
 //   대비(밝은 쪽 + 0.05) ÷ (어두운 쪽 + 0.05)의 중앙값, 그리고 **바닥에 묻히는 픽셀의 비율**(대비가 1.3보다 작은 픽셀). 몸의 픽셀은 몸을 한 가지 색으로 칠해 찾습니다(외곽선은 빼고)
 // signals: 진하기 100%에서도 예고와 피격이 지금만큼 보이는지(끔과 100%를 나란히): 몹의 예고(보라 림과 균열), 공격하는 순간, 맞은 순간의 흰 번쩍임, 용의 예고, 용의 빈틈 표시.
 //          예고가 화면에 더한 밝기(끔과 100%에서)도 잽니다
-// normals: 고양이 모델의 경계를 면의 법선과 평균한 법선으로 낸 화면(네 방향 × 80 · 100%)
-// 인자를 주지 않으면 셋 다 합니다. **CONFIG.ink, 몸의 색, 모델을 고치면 다시 돌립니다**(지금 판은 v1)
+// 인자를 주지 않으면 둘 다 합니다. **CONFIG.ink, 몸의 색, 모델을 고치면 다시 돌립니다**(견준 판은 v1)
 // ─────────────────────────────────────────────
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
@@ -24,8 +28,8 @@ import path from "node:path";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "docs", "style", "compare");
 const ARGS = process.argv.slice(2);
-const MODES = ["shots", "signals", "normals", "lights"];
-const TAG = ARGS.find(function (a) { return MODES.indexOf(a) < 0 && a.indexOf("only=") !== 0; }) || "v1";
+const MODES = ["shots", "signals"];
+const TAG = ARGS.find(function (a) { return MODES.indexOf(a) < 0 && a.indexOf("only=") !== 0; }) || "v2";
 const WANT = MODES.filter(function (m) { return ARGS.indexOf(m) >= 0; });
 const DO = function (mode) { return WANT.length === 0 || WANT.indexOf(mode) >= 0; };
 const ONLY = (ARGS.find(function (a) { return a.indexOf("only=") === 0; }) || "").slice(5).split(",").filter(Boolean);   // only=blue,boss: 그 장소만
@@ -37,14 +41,10 @@ const PLACES = [
   { id: "lime", kind: "tower", name: "황록 구간" }, { id: "boss", kind: "boss", name: "보스 방" }, { id: "lobby", kind: "lobby", name: "정비소" },
 ].filter(function (p) { return ONLY.length === 0 || ONLY.indexOf(p.id) >= 0; });
 const SETS = [
-  { id: "off", label: "끔(지금까지의 모습)", amount: [0, 0, 0], color: "black" },
-  { id: "k60", label: "60% · 검정", amount: [0.6, 0.6, 0.6], color: "black" },
-  { id: "k80", label: "80% · 검정", amount: [0.8, 0.8, 0.8], color: "black" },
-  { id: "k100", label: "100% · 검정", amount: [1, 1, 1], color: "black" },
-  { id: "base", label: "임시 기본값(캐릭터 80 · 적 60 · 환경 60, 검정)", amount: null, color: "black" },
-  { id: "b60", label: "60% · 바이옴", amount: [0.6, 0.6, 0.6], color: "biome" },
-  { id: "b80", label: "80% · 바이옴", amount: [0.8, 0.8, 0.8], color: "biome" },
-  { id: "b100", label: "100% · 바이옴", amount: [1, 1, 1], color: "biome" },
+  { id: "off", label: "끔(먹 그림자를 넣기 전의 모습)", amount: [0, 0, 0] },
+  { id: "k60", label: "60%(디렉터가 고른 값)", amount: [0.6, 0.6, 0.6] },
+  { id: "k80", label: "80%", amount: [0.8, 0.8, 0.8] },
+  { id: "k100", label: "100%", amount: [1, 1, 1] },
 ];
 
 function seedRandom(seed) {
@@ -135,12 +135,11 @@ async function main() {
 
       // 값(SETS의 한 줄)을 넣고 지금 있는 곳의 겉모습을 다시 그립니다
       T.apply = function (set) {
-        const a = set.amount || [baseAmount.ally, baseAmount.enemy, baseAmount.env];
+        const a = set.amount || [baseAmount.ally, baseAmount.enemy, baseAmount.env];   // amount가 없으면 설정의 값(고른 값)
         CONFIG.ink.enabled = true;
         CONFIG.ink.amount.ally = a[0];
         CONFIG.ink.amount.enemy = a[1];
         CONFIG.ink.amount.env = a[2];
-        CONFIG.ink.color = set.color;
         if (game.phase === "lobby") repaintLobby();
         else repaintRoom();
         updateInk();
@@ -359,28 +358,8 @@ async function main() {
         T.face(-0.2, 0.5);
         return boss.gap === true;
       };
-      T.setNormal = function (mode) { CONFIG.ink.modelNormal = mode; updateInk(); };
-      T.setLight = function (index) { CONFIG.ink.light = index; updateInk(); return CONFIG.ink.lights.map(function (l) { return l.name; }); };
       // 확대를 바꿉니다(화면의 가로에 보이는 타일 수. 게임은 20)
       T.zoom = function (tiles) { CONFIG.camera.follow.viewTilesRange = [2, 40]; CONFIG.camera.follow.viewTilesAcross = tiles; sceneModule.changeViewTiles(0); };
-      // 면의 법선과 평균한 법선으로 낸 화면이 얼마나 다른지: 달라진 픽셀 수 ÷ 모델이 덮는 픽셀 수(%)
-      T.normalDiff = function () {
-        const actor = playerActor();
-        const mats = actor.materials;
-        const keep = mats.map(function (m) { return { color: m.color.clone(), emissive: m.emissive.clone(), intensity: m.emissiveIntensity }; });
-        for (const m of mats) { m.color.set(0x000000); m.emissive.set(0xff00ff); m.emissiveIntensity = 1; }
-        const paint = grab();
-        mats.forEach(function (m, i) { m.color.copy(keep[i].color); m.emissive.copy(keep[i].emissive); m.emissiveIntensity = keep[i].intensity; });
-        let body = 0;
-        for (let i = 0; i < paint.length / 4; i++) if (paint[i * 4] > 200 && paint[i * 4 + 2] > 200 && paint[i * 4 + 1] < 120) body += 1;
-        T.setNormal("face");
-        const a = T.grabLum();
-        T.setNormal("smooth");
-        const b = T.grabLum();
-        let changed = 0;
-        for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 0.02) changed += 1;
-        return { body: body, changed: changed, percent: body ? Math.round(changed / body * 1000) / 10 : 0 };
-      };
     }, { seed: SEED, player: PLAYER });
 
     const crop = async function (who, size) {
@@ -395,11 +374,8 @@ async function main() {
     };
     const SET = function (id) { return SETS.find(function (s) { return s.id === id; }); };
 
-    const lightNames = await page.evaluate(function () { return window.__g3.setLight(0); });
-    const NORMAL_LIGHT = 2;   // 법선 비교를 찍을 때의 빛 방향 후보(옆)
     const signalShots = [];
     const signalRows = [];
-    const lightRows = [];
     const rows = [];
     for (const place of PLACES) {
       const info = await page.evaluate(function (p) { return window.__g3.place(p); }, place);
@@ -415,7 +391,7 @@ async function main() {
           const m = await page.evaluate(function () { return window.__g3.measure(); });
           rows.push({ place: place, set: set, m: m, ink: ink });
         }
-        await sheet(place.id + "_sheet", shots, 4, "먹 그림자 · " + place.name + ": 위 = 끔 / 60 / 80 / 100%(검정), 아래 = 임시 기본값 / 60 / 80 / 100%(바이옴)", 940);
+        await sheet(place.id + "_sheet", shots, 4, "먹 그림자 · " + place.name + ": 끔 / 60%(고른 값) / 80 / 100%", 940);
       }
 
       // 예고와 피격: 끔과 100%를 나란히
@@ -455,80 +431,20 @@ async function main() {
         }
       }
 
-      // 고양이의 법선 두 가지(하늘색 구간에서만)
-      if (DO("normals") && place.id === "blue") {
-        const shots = [];
-        await page.evaluate(function (light) { window.__g3.setLight(light); }, NORMAL_LIGHT);
-        await page.evaluate(function () { window.__g3.zoom(5); });   // 가까이 당겨서 찍습니다(게임의 확대에서는 모델이 60픽셀쯤이라 차이가 안 보입니다)
-        await page.waitForTimeout(1800);   // 카메라가 자리를 잡을 때까지
-        const dirs = [["화면 아래쪽(카메라 쪽)", 0, -0.6], ["화면 오른쪽", 0.6, 0.05], ["화면 위쪽(뒤)", 0, 0.7], ["화면 왼쪽", -0.6, 0.05]];
-        for (const amount of [0.8, 1]) {
-          for (const mode of ["face", "smooth"]) {
-            await applySet({ amount: [amount, amount, amount], color: "black" });
-            await page.evaluate(function (m) { window.__g3.setNormal(m); }, mode);
-            for (const dir of dirs) {
-              await page.evaluate(function (d) { window.__g3.face(d[1], d[2]); }, dir);
-              await page.waitForTimeout(220);
-              shots.push({ buffer: await crop("player", 560), label: (mode === "face" ? "면의 법선" : "평균한 법선") + " · " + Math.round(amount * 100) + "% · " + dir[0] });
-            }
-          }
-        }
-        await page.evaluate(function () { window.__g3.setNormal("smooth"); window.__g3.setLight(0); window.__g3.face(0, -0.6); window.__g3.zoom(20); });
-        await page.waitForTimeout(1800);
-        const diffs = [];
-        for (const dir of dirs) {
-          await page.evaluate(function (d) { window.__g3.face(d[1], d[2]); }, dir);
-          await page.waitForTimeout(200);
-          const d = await page.evaluate(function () { return window.__g3.normalDiff(); });
-          diffs.push(dir[0] + " " + d.percent + "%(" + d.changed + " / " + d.body + "픽셀)");
-        }
-        console.log("고양이의 법선 두 가지: 면의 법선과 평균한 법선으로 낸 화면에서 달라진 픽셀 ÷ 모델이 덮는 픽셀(100%, 빛 방향 \"" + lightNames[NORMAL_LIGHT] + "\"): " + diffs.join(" · "));
-        await sheet("normals", shots, 4, "고양이 모델의 경계: 면의 법선(위) / 평균한 법선(아래). 80%와 100%, 네 방향. 빛 방향은 \"" + lightNames[NORMAL_LIGHT] + "\"(해 그대로면 그림자 면이 거의 보이지 않아 견줄 수 없습니다)", 440);
-      }
-      // 빛 방향 후보: 임시 기본값과 100%에서, 게임의 확대와 가까이 당긴 화면
-      if (DO("lights") && (place.id === "blue" || place.id === "lime" || place.id === "boss" || place.id === "lobby")) {
-        const wide = [], near = [];
-        for (const id of ["base", "k100"]) {
-          await applySet(SET(id));
-          for (let i = 0; i < lightNames.length; i++) {
-            await page.evaluate(function (light) { window.__g3.setLight(light); }, i);
-            await page.waitForTimeout(250);
-            const label = lightNames[i] + " · " + (id === "base" ? "임시 기본값" : "100%");
-            wide.push({ buffer: await page.screenshot({ type: "png" }), label: label });
-            lightRows.push({ place: place, label: label, m: await page.evaluate(function () { return window.__g3.measure(); }) });
-            await page.evaluate(function () { window.__g3.zoom(8); });
-            await page.waitForTimeout(1500);
-            near.push({ buffer: await crop("player", 760), label: label });
-            await page.evaluate(function () { window.__g3.zoom(20); });
-            await page.waitForTimeout(1500);
-          }
-        }
-        await page.evaluate(function () { window.__g3.setLight(0); });
-        await sheet(place.id + "_lights", wide, lightNames.length, "먹 그림자의 빛 방향 후보 · " + place.name + "(게임의 확대): 위 = 임시 기본값, 아래 = 100%. 기본값은 \"해 그대로\"(지시대로)", 940);
-        await sheet(place.id + "_lights_near", near, lightNames.length, "먹 그림자의 빛 방향 후보 · " + place.name + "(가까이): 위 = 임시 기본값, 아래 = 100%", 520);
-      }
-      await applySet(SET("base"));
+      await applySet({ amount: null });   // 설정의 값(고른 값)으로 되돌립니다
     }
 
     if (signalShots.length > 0) await sheet("signals", signalShots, 6, "예고와 피격: 끔과 100%(검정). 림 라이트, 균열, 흰 번쩍임은 먹 그림자 위에 그대로 더해집니다", 300);
 
     if (rows.length > 0) {
       console.log("\n읽힘: 몸이 덮는 픽셀의 상대 휘도(어두운 10% / 중앙 / 밝은 10%) · 그 밑의 바닥(중앙) · 대비(중앙값) · 바닥에 묻히는 픽셀(대비 1.3 미만)의 비율");
-      console.log("장소 | 값 | 캐릭터: 휘도 | 바닥 | 대비 | 묻힘 % | 적: 휘도 | 바닥 | 대비 | 묻힘 % | 먹색(화면의 색)");
+      console.log("장소 | 값 | 캐릭터: 휘도 | 바닥 | 대비 | 묻힘 % | 적: 휘도 | 바닥 | 대비 | 묻힘 % | 먹색(화면의 색)");   // 빛의 방향은 해
       for (const row of rows) {
         const p = row.m.player, e = row.m.enemy;
         console.log([row.place.name, row.set.label,
           p.dark + " / " + p.mid + " / " + p.bright, p.floor, p.contrast, p.buried,
           e ? e.dark + " / " + e.mid + " / " + e.bright : "-", e ? e.floor : "-", e ? e.contrast : "-", e ? e.buried : "-",
           "#" + row.ink.seen.map(function (v) { return ("0" + Math.round(v * 255).toString(16)).slice(-2); }).join("")].join(" | "));
-      }
-    }
-    if (lightRows.length > 0) {
-      console.log("\n빛 방향 후보마다의 읽힘(같은 방법): 장소 | 빛 방향 · 값 | 캐릭터: 휘도(어두운 10% / 중앙 / 밝은 10%) | 바닥 | 대비 | 묻힘 % | 적: 휘도 | 바닥 | 대비 | 묻힘 %");
-      for (const row of lightRows) {
-        const p = row.m.player, e = row.m.enemy;
-        console.log([row.place.name, row.label, p.dark + " / " + p.mid + " / " + p.bright, p.floor, p.contrast, p.buried,
-          e ? e.dark + " / " + e.mid + " / " + e.bright : "-", e ? e.floor : "-", e ? e.contrast : "-", e ? e.buried : "-"].join(" | "));
       }
     }
     if (signalRows.length > 0) {

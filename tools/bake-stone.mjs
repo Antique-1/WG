@@ -10,15 +10,30 @@
 //   안쪽 턱의 그림자, 홈(네온이 들어갈 어두운 길). 네온과 카드의 내용은 들어 있지 않습니다(등급마다 달라서 게임이 그립니다).
 // 석판의 색은 CONFIG.ui.perkCard.stone에 있습니다(디렉터, 2026-11-23: 무채색 회색. 그전에는 로비 토큰에서 계산한 갈색 돌). 색이나 치수를 바꾸면 다시 굽습니다.
 // 치수(카드 260 × 372, 석판의 두께, 여백)는 src/ui/perkcard.js의 FRAME과 같은 값입니다(같이 고칩니다)
+//
+// 붓 자국(디렉터, 2026-11-30. CONFIG.ui.perkCard.stone.brush): SVG로 그린 그림의 "석판 면"(불투명하고 밝은 화소)에만
+//   1) 고운 알갱이를 녹이고(그 면 안에서만 흐림) 2) 한 방향으로 길게 늘인 노이즈 세 겹으로 붓 자국을 넣고(밝기에 곱함)
+//   3) 아주 큰 얼룩으로 차가운 회색 ↔ 따뜻한 회색을 살짝 오가게 합니다. 가장자리의 밝은 선, 금, 깨진 자국, 홈, 그림자, 옆면의 화소는 그대로입니다.
+//   (디렉터가 후보 넷을 만들어 견줘 보고 "강하게"를 골랐습니다. 그 방법을 그대로 옮긴 것이고 노이즈의 자리는 시드로 정해져 구울 때마다 같습니다)
+//   node tools/bake-stone.mjs plain <파일>  붓 자국 없이(그전의 모습) 그 파일로 굽습니다(견줄 때)
 // ─────────────────────────────────────────────
 import { chromium } from "playwright-core";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { CONFIG } from "../src/config.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const OUT = path.join(ROOT, "public", "ui", "stone_frame.png");
+const PLAIN = process.argv[2] === "plain";   // 붓 자국 없이 굽기(견줄 때)
+const OUT = PLAIN && process.argv[3] ? path.resolve(process.argv[3]) : path.join(ROOT, "public", "ui", "stone_frame.png");
+// PNG를 화소로 풀고 다시 묶는 도구: playwright-core 안에 들어 있는 것(pngjs)을 빌려 씁니다(따로 설치하지 않으려고. playwright-core의 판이 바뀌어 못 찾으면 여기서 알립니다)
+let PNG = null;
+try {
+  PNG = createRequire(import.meta.url)("playwright-core/lib/utilsBundle").PNG;
+} catch (error) {
+  PNG = null;
+}
 const W = 260, H = 372;                             // 카드의 크기(시안과 같음)
 const PAD = { left: 12, right: 12, top: 6, bottom: 30 };   // 그림자와 두께가 삐져나오는 여백
 const SCALE = 2;                                    // 두 배로 구워 큰 화면에서도 또렷하게
@@ -85,14 +100,154 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W + PAD.left + PAD
  </g>
 </svg>`;
 
+// ── 붓 자국 ──
+// 시드 난수(mulberry32): 구울 때마다 같은 자리에 같은 붓 자국이 나오게
+function makeRandom(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// 가우시안 흐림(가로 sx, 세로 sy 픽셀. 0이면 그 방향은 그대로). field: Float32Array(w × h). 가장자리는 끝 값을 늘여 씁니다
+function blur(field, w, h, sx, sy) {
+  const pass = function (src, sigma, horizontal) {
+    if (!(sigma > 0)) return src;
+    const radius = Math.ceil(sigma * 3);
+    const kernel = new Float32Array(radius * 2 + 1);
+    let sum = 0;
+    for (let i = -radius; i <= radius; i++) { kernel[i + radius] = Math.exp(-i * i / (2 * sigma * sigma)); sum += kernel[i + radius]; }
+    for (let i = 0; i < kernel.length; i++) kernel[i] /= sum;
+    const out = new Float32Array(src.length);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let v = 0;
+        for (let k = -radius; k <= radius; k++) {
+          const xx = horizontal ? Math.max(0, Math.min(w - 1, x + k)) : x;
+          const yy = horizontal ? y : Math.max(0, Math.min(h - 1, y + k));
+          v += src[yy * w + xx] * kernel[k + radius];
+        }
+        out[y * w + x] = v;
+      }
+    }
+    return out;
+  };
+  return pass(pass(field, sx, true), sy, false);
+}
+
+// 평균 0, 표준편차 target으로 맞춥니다
+function normalize(field, target) {
+  let mean = 0;
+  for (let i = 0; i < field.length; i++) mean += field[i];
+  mean /= field.length;
+  let variance = 0;
+  for (let i = 0; i < field.length; i++) variance += (field[i] - mean) * (field[i] - mean);
+  const k = target / Math.sqrt(variance / field.length || 1);
+  for (let i = 0; i < field.length; i++) field[i] = (field[i] - mean) * k;
+  return field;
+}
+
+// 한 방향으로 길게 늘인 노이즈 한 겹(w × h). 가로로 긴 노이즈를 넉넉한 판에 만든 뒤 방향만큼 돌려서 읽습니다
+function strokeLayer(w, h, stroke, random, spread) {
+  const size = Math.ceil(Math.hypot(w, h)) + 8;
+  let field = new Float32Array(size * size);
+  for (let i = 0; i < field.length; i++) field[i] = random() * 2 - 1;
+  field = normalize(blur(field, size, size, stroke.long, stroke.thick), spread);
+  // angle: 음수 = 오른쪽으로 갈수록 내려감(그림의 세로는 아래가 +라서 부호를 뒤집습니다)
+  const theta = -stroke.angle * Math.PI / 180;
+  const cos = Math.cos(theta), sin = Math.sin(theta);
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = x - w / 2, dy = y - h / 2;
+      const u = Math.max(0, Math.min(size - 1.001, cos * dx + sin * dy + size / 2));
+      const v = Math.max(0, Math.min(size - 1.001, -sin * dx + cos * dy + size / 2));
+      const x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0;
+      const a = field[y0 * size + x0], b = field[y0 * size + x0 + 1], c = field[(y0 + 1) * size + x0], d = field[(y0 + 1) * size + x0 + 1];
+      out[y * w + x] = (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+    }
+  }
+  return out;
+}
+
+// 구운 그림(PNG의 바이트)의 석판 면에 붓 자국을 넣어 새 바이트를 돌려줍니다. 석판 면이 아닌 화소는 한 바이트도 바꾸지 않습니다
+function brushStone(buffer, brush) {
+  const png = PNG.sync.read(buffer);
+  const w = png.width, h = png.height, data = png.data, count = w * h;
+  const random = makeRandom(brush.seed);
+  // 석판 면: 불투명하고 가장 밝은 채널이 faceMin 이상
+  const mask = new Float32Array(count);
+  let face = 0;
+  for (let i = 0; i < count; i++) {
+    if (data[i * 4 + 3] === 255 && Math.max(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]) >= brush.faceMin) { mask[i] = 1; face += 1; }
+  }
+  // 1) 알갱이 녹이기: 면 안의 화소끼리만 섞습니다(면 밖의 어두운 홈이나 금이 번져 들어오지 않게: 가린 값을 흐린 것 ÷ 가림막을 흐린 것)
+  const weight = blur(mask, w, h, brush.melt, brush.melt);
+  const channels = [0, 1, 2].map(function (c) {
+    const src = new Float32Array(count);
+    for (let i = 0; i < count; i++) src[i] = data[i * 4 + c] * mask[i];
+    const soft = blur(src, w, h, brush.melt, brush.melt);
+    for (let i = 0; i < count; i++) soft[i] = mask[i] ? soft[i] / Math.max(1e-6, weight[i]) : data[i * 4 + c];
+    return soft;
+  });
+  // 2) 붓 자국: 세 겹을 무게대로 더하고 -1 ~ 1로 자른 뒤 단계로 끊고 조금 흐립니다
+  let strokes = new Float32Array(count);
+  for (const stroke of brush.strokes) {
+    const layer = strokeLayer(w, h, stroke, random, brush.spread);
+    for (let i = 0; i < count; i++) strokes[i] += layer[i] * stroke.weight;
+  }
+  const steps = Math.max(2, brush.levels) - 1;
+  for (let i = 0; i < count; i++) {
+    const v = Math.max(-1, Math.min(1, strokes[i]));
+    strokes[i] = Math.round((v + 1) / 2 * steps) / steps * 2 - 1;
+  }
+  strokes = blur(strokes, w, h, brush.soften, brush.soften);
+  // 석판 면에서의 평균을 0으로 맞춥니다: 붓 자국이 면 전체의 밝기를 올리거나 내리지 않게(시드에 따라 밝은 자국이나 어두운 자국이 면에 더 많이 걸립니다)
+  let strokeMean = 0;
+  for (let i = 0; i < count; i++) strokeMean += strokes[i] * mask[i];
+  strokeMean /= Math.max(1, face);
+  for (let i = 0; i < count; i++) strokes[i] -= strokeMean;
+  // 3) 아주 큰 얼룩: 차가운 회색 ↔ 따뜻한 회색
+  let tint = new Float32Array(count);
+  for (let i = 0; i < count; i++) tint[i] = random() * 2 - 1;
+  tint = normalize(blur(tint, w, h, brush.tintBlur, brush.tintBlur), brush.tintSpread);
+  const warm = brush.strength * brush.tint;
+  for (let i = 0; i < count; i++) {
+    if (!mask[i]) continue;
+    const gain = 1 + brush.strength * strokes[i];
+    const t = Math.max(-1, Math.min(1, tint[i])) * warm;
+    data[i * 4] = Math.max(0, Math.min(255, Math.round(channels[0][i] * gain * (1 + t))));
+    data[i * 4 + 1] = Math.max(0, Math.min(255, Math.round(channels[1][i] * gain)));
+    data[i * 4 + 2] = Math.max(0, Math.min(255, Math.round(channels[2][i] * gain * (1 - t))));
+  }
+  return { buffer: PNG.sync.write(png), face: face, total: count };
+}
+
 mkdirSync(path.dirname(OUT), { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true });
+let shot = null;
 try {
   const page = await (await browser.newContext({ viewport: { width: W + PAD.left + PAD.right, height: H + PAD.top + PAD.bottom }, deviceScaleFactor: SCALE })).newPage();
   await page.setContent("<body style='margin:0;background:transparent'>" + svg + "</body>");
   await page.waitForTimeout(300);
-  await page.screenshot({ path: OUT, type: "png", omitBackground: true });
+  shot = await page.screenshot({ type: "png", omitBackground: true });
 } finally {
   await browser.close();
+}
+const brush = colors.brush;
+if (PLAIN || !brush) {
+  writeFileSync(OUT, shot);
+  console.log("붓 자국 없이 구웠습니다.");
+} else if (!PNG) {
+  writeFileSync(OUT, shot);
+  console.warn("PNG를 푸는 도구(playwright-core 안의 pngjs)를 찾지 못해 붓 자국 없이 구웠습니다. playwright-core의 판을 확인하세요.");
+} else {
+  const result = brushStone(shot, brush);
+  writeFileSync(OUT, result.buffer);
+  console.log("붓 자국: 세기 ±" + Math.round(brush.strength * 100) + "% · 석판 면 " + result.face + "화소(그림의 " + Math.round(result.face / result.total * 100) + "%)에만 넣었습니다.");
 }
 console.log("구웠습니다: " + path.relative(ROOT, OUT) + " (" + (W + PAD.left + PAD.right) * SCALE + " × " + (H + PAD.top + PAD.bottom) * SCALE + "픽셀. 석판 " + stone + ", 옆면 " + side + ")");

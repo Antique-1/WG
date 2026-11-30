@@ -894,7 +894,7 @@ export function openLobby(handlers) {
   refreshLabels();
 }
 
-// 로비의 겉모습만 다시 그립니다(개발자 모드: 먹 그림자의 값처럼 "그릴 때 정해지는 색"을 바꿨을 때). 캐릭터의 자리, 대문의 봉인, 허수아비는 그대로 둡니다
+// 로비의 겉모습만 다시 그립니다("그릴 때 정해지는 색"을 바꿨을 때: 먹 그림자의 환경 진하기를 바꿔 가며 찍는 도구가 씁니다. tools/capture-g3.mjs). 캐릭터의 자리, 대문의 봉인, 허수아비는 그대로 둡니다
 export function repaintLobby() {
   if (!built) return;
   disposeObject(lobbyGroup);

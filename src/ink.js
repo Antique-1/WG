@@ -21,10 +21,12 @@ import { addShaderPatch, useSmoothNormal } from "./rim.js";
 //   1) 조명을 받는 재질(applyInk): 셰이더에 몇 줄을 덧붙입니다. 묶음(group)마다 진하기가 따로입니다:
 //        ally  플레이어의 모델과 도형 캐릭터, 로비의 상인 / enemy  몹, 엘리트, 용 / env  방 안의 기둥, 황금 상자, 침식 제단, 정비소의 허수아비
 //   2) 조명을 받지 않는 환경(inkSide): 윗면과 옆면을 두 색으로 직접 그리는 것(벽, 문틀, 앞쪽 턱, 닫힌 문짝, 바닥등의 블록, 로비의 시설 블록, 계단)은
-//      만드는 쪽이 옆면의 색을 이 함수에 넣어 먹색 쪽으로 섞은 색을 받습니다. 그린 뒤에는 바뀌지 않으므로 값을 바꾸면 방을 다시 그려야 합니다(개발자 모드가 합니다)
+//      만드는 쪽이 옆면의 색을 이 함수에 넣어 먹색 쪽으로 섞은 색을 받습니다. 그린 뒤에는 바뀌지 않으므로 값을 바꾸면 방을 다시 그려야 합니다(room.js의 repaintRoom, lobby.js의 repaintLobby)
 // 걸지 않는 것: 네온과 발광하는 것(구슬, 유물, 불꽃, 바닥등의 빛), 위험 예고 표시, 이펙트, 펫, UI, 퍼크 카드. 바닥의 면과 띠·무늬도 그대로입니다.
 // 바닥에 지는 그림자(inkShadow): 캐릭터·몹·상자가 바닥에 드리우는 그림자와 기둥·로비 시설 밑동의 접지 그림자가 환경의 진하기를 따라갑니다.
-// 값은 CONFIG.ink. updateInk()를 메인 루프가 매 프레임 부릅니다(색이 지금 바이옴을 따라가고, 개발자 모드에서 바꾼 값이 바로 보이게)
+// 값은 CONFIG.ink(디렉터가 고름, 2026-11-30: 진하기는 셋 다 60%, 먹 색은 검정, 빛의 방향은 해 그대로). updateInk()를 메인 루프가 매 프레임 부릅니다
+// 알아 둘 것: 해는 카메라가 보는 방향과 25도밖에 차이 나지 않습니다. 화면에 보이는 면은 거의 다 "해를 향한 면"이라 캐릭터와 몹에는 그림자 덩어리가 거의 생기지 않고
+//   (왼쪽 윤곽에 가늘게), 눈에 띄게 달라지는 것은 벽의 옆면·문짝·바닥의 그림자입니다. 견줘 본 다른 빛 방향(낮은 해 / 옆 / 뒤)과 먹 색 "바이옴"은 고르지 않았습니다(기록: docs/ART_DIRECTION.md의 G-17)
 // ─────────────────────────────────────────────
 
 const GROUPS = ["ally", "enemy", "env"];
@@ -33,26 +35,15 @@ const shared = {};
 for (const name of GROUPS) shared[name] = { inkSeen: { value: new THREE.Vector3() }, inkAmount: { value: 0 }, inkSoft: { value: 0.03 } };
 // 모델의 경계를 어느 법선으로 낼지(0 = 면의 법선, 1 = 평균한 법선). 모델의 재질들이 같이 봅니다
 const modelSmooth = { value: 0 };
-// 경계를 내는 빛의 방향(카메라 기준. 빛이 있는 쪽). 모든 재질이 같이 봅니다. 기본은 해의 방향이고, ink.light에 다른 방향을 적으면 그 방향입니다(아래 lightDirection)
+// 경계를 내는 빛의 방향(카메라 기준. 빛이 있는 쪽 = 해). 모든 재질이 같이 봅니다
 const lightView = { value: new THREE.Vector3(0, 1, 0) };
-const lightWorld = new THREE.Vector3();
 
 const scratch = new THREE.Color();
 const seen = { r: 0, g: 0, b: 0 };
 
-// 지금의 먹색을 "화면에 보이는 색"(0 ~ 1)으로 seen에 적습니다.
-//   black  거의 검정(ink.black)
-//   biome  그 검정에 지금 장소의 조명색을 ink.biomeMix만큼 섞은 색(로비와 보스 방에서는 그곳의 색: CONFIG.colors.decorGlow가 지금 팔레트의 조명색입니다)
+// 먹색(CONFIG.ink.color)을 "화면에 보이는 색"(0 ~ 1)으로 seen에 적습니다
 function readInk() {
-  const cfg = CONFIG.ink;
-  scratch.set(cfg.black).getRGB(seen, THREE.SRGBColorSpace);
-  if (cfg.color === "biome") {
-    const light = { r: 0, g: 0, b: 0 };
-    scratch.set(CONFIG.colors.decorGlow).getRGB(light, THREE.SRGBColorSpace);
-    seen.r += (light.r - seen.r) * cfg.biomeMix;
-    seen.g += (light.g - seen.g) * cfg.biomeMix;
-    seen.b += (light.b - seen.b) * cfg.biomeMix;
-  }
+  scratch.set(CONFIG.ink.color).getRGB(seen, THREE.SRGBColorSpace);
   return seen;
 }
 
@@ -62,7 +53,7 @@ export function inkAmount(group) {
   return cfg.enabled ? Math.max(0, Math.min(1, cfg.amount[group] || 0)) : 0;
 }
 
-// 지금의 먹색(THREE.Color)
+// 먹색(THREE.Color)
 export function inkColor() {
   const c = readInk();
   return new THREE.Color().setRGB(c.r, c.g, c.b, THREE.SRGBColorSpace);
@@ -100,7 +91,7 @@ export function applyInk(material, group, normal) {
         line[0],
         "vec3 inkBody = " + line[1] + ";\n" +
           "{\n" +
-          // inkN: 경계를 내는 법선(카메라 기준). inkLight: 빛이 있는 쪽(카메라 기준. 기본은 해)
+          // inkN: 경계를 내는 법선(카메라 기준). inkLight: 해가 있는 쪽(카메라 기준)
           (model
             ? "vec3 inkFlat = normal;\n" +
               "vec3 inkRound = normalize(vRimNormal);\n" +
@@ -160,19 +151,11 @@ export function inkContact(strength) {
   return 1 - (1 - strength) * (1 - linearShare());
 }
 
-// 경계를 내는 빛의 방향(세계 기준. 빛이 있는 쪽. 길이 1): CONFIG.ink.light가 가리키는 후보의 방향, 그것이 없으면(null) 해의 방향
-export function lightDirection() {
-  const cfg = CONFIG.ink;
-  const pick = cfg.lights[cfg.light];
-  if (pick && pick.dir) return lightWorld.set(pick.dir[0], pick.dir[1], pick.dir[2]).normalize();
-  return lightWorld.copy(sunDirection);
-}
-
-// 색과 진하기를 지금 설정과 바이옴에 맞춥니다. 메인 루프가 매 프레임 부릅니다
+// 색과 진하기, 해의 방향(카메라 기준)을 지금 설정에 맞춥니다. 메인 루프가 매 프레임 부릅니다
 export function updateInk() {
   const cfg = CONFIG.ink;
   // 빛의 방향을 지금 카메라 기준으로(카메라는 게임 중에 바뀔 수 있어서 쓸 때마다 읽습니다)
-  lightView.value.copy(lightDirection()).transformDirection(camera.matrixWorldInverse);
+  lightView.value.copy(sunDirection).transformDirection(camera.matrixWorldInverse);
   const c = readInk();
   for (const name of GROUPS) {
     shared[name].inkSeen.value.set(c.r, c.g, c.b);
@@ -185,7 +168,7 @@ updateInk();
 
 // 도구용: 지금 셰이더가 보는 값
 export function inkInfo() {
-  const out = { seen: [seen.r, seen.g, seen.b], smooth: modelSmooth.value, light: lightDirection().toArray() };
+  const out = { seen: [seen.r, seen.g, seen.b], smooth: modelSmooth.value, light: sunDirection.toArray() };
   for (const name of GROUPS) out[name] = shared[name].inkAmount.value;
   return out;
 }

@@ -2,9 +2,7 @@ import { CONFIG } from "./config.js";
 import { game } from "./state.js";
 import { skipTower, jumpToFloor } from "./run.js";
 import { refreshShop } from "./shop.js";
-import { refreshRelicStand, repaintLobby } from "./lobby.js";
-import { repaintRoom } from "./room.js";
-import { preloadStoneFrames, setStoneFrame, stoneFrameIndex, stoneFrameName } from "./ui/perkcard.js";
+import { refreshRelicStand } from "./lobby.js";
 import { setHitView, hitViewOn } from "./hitview.js";
 import { setPerfView, perfViewOn } from "./perf.js";
 import { setEnvNeon, envNeonOn, setBossLook, bossLookName } from "./neon.js";
@@ -41,18 +39,14 @@ import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
 //   환경 네온      탑의 방(네 구간 전부)의 벽 윗선에 늘 켜진 네온관을 끄고 켭니다(neon.js. 기본은 켜짐: 디렉터, 2026-11-29)
 //   보스 방 후보   보스 방의 여러 색 조합을 지금 모습 → A → B → C로 차례로 바꿉니다(neon.js. 그레이박스)
 //   (캐릭터 색 후보 / 적 색 후보의 버튼은 디렉터가 고른 뒤 2026-11-29에 없앴습니다)
-//   먹 그림자      "먹 그림자: 캐릭터 / 적 / 환경"은 그 묶음의 진하기를 끔 → 60 → 80 → 100%로 차례로 바꾸고, "먹 색"은 검정 ↔ 바이옴을 바꿉니다(2026-11-30. G-3단계. ink.js).
-//                  "먹 빛 방향"은 경계를 내는 빛의 방향 후보(해 그대로 / 낮은 해 / 옆 / 뒤)를 차례로 바꿉니다(해 그대로면 화면에 보이는 면이 거의 다 밝은 쪽이라 견줘 보라고 붙였습니다).
-//                  환경의 값과 먹 색은 방을 그릴 때 정해지므로 누르면 지금 방(로비 맵이면 로비)의 겉모습을 다시 그립니다. **디렉터가 고른 뒤에는 버튼과 후보 목록(ink.steps)을 지웁니다**
+//   (먹 그림자의 버튼 다섯(진하기 셋, 먹 색, 먹 빛 방향)은 디렉터가 고른 뒤 2026-11-30에 없앴습니다: 셋 다 60%, 검정, 해 그대로. config.js의 ink)
 //   몹 소환        탑 안에서 고른 종류의 몹 한 마리를 놓습니다(2026-11-27. C-1단계. enemy.js의 spawnMob. 플레이어에게서 떨어진 빈 곳에)
 //   엘리트 소환    고른 종류를 키우고 고른 특성(신속, 침식 흔적)을 붙인 엘리트 한 마리(enemy.js의 spawnElite)
 //   칸 침식 켜기   켜 두는 동안 CONFIG.erosion.devEvery초마다 캐릭터 둘레의 칸을 침식시킵니다(침식술사의 반경·칸 수·남는 시간과 같음).
 //                  끄면 그 칸들이 꺼집니다. 침식 칸의 겉모습과 시간 손실을 혼자 확인할 때 씁니다
 //   용(보스전에서만. 2026-11-27. C-2단계): 패턴 실행(고른 패턴을 지금 바로. 거리와 연속 방지를 무시), 보스 체력 50%로(2페이즈로 넘어감),
 //                  침식 즉시 최대(바닥의 40%까지 예고 없이 바로 침식. boss.js의 forceBossPattern, setBossHalf, fillBossErosion)
-//   석판 질감      퍼크 카드의 석판 틀의 그림을 지금 → 약하게 → 중간 → 강하게 → 큰 붓으로 차례로 바꿉니다(2026-11-30. 디렉터가 만든 후보 넷. ui/perkcard.js의 setStoneFrame).
-//                  틀의 그림만 바뀌고(금, 깨진 자국, 홈, 네온, 안쪽 판, 글자는 그대로) 카드가 떠 있는 동안에도 바로 바뀝니다. 새로고침하면 "지금"으로 돌아갑니다.
-//                  **디렉터가 고른 뒤에는 버튼과 후보 목록(ui.perkCard.stoneCandidates), 후보 그림을 지웁니다**
+//   (석판 질감의 버튼은 디렉터가 "강하게"를 고른 뒤 2026-11-30에 없앴습니다: 고른 질감은 굽는 도구가 stone_frame.png에 넣습니다. tools/bake-stone.mjs)
 // 패널은 게임을 멈추지 않습니다. 패널 안의 키 입력과 클릭은 게임에 전해지지 않습니다(숫자를 적다가 캐릭터가 공격하거나 구르지 않게)
 // 켜고 끄는 값은 CONFIG.devMode. 꺼져 있으면 버튼도 키도 없습니다. 과제 제출 전에 끕니다
 // 값을 직접 바꾸는 확인용 기능이라 기록(record.js)에는 손대지 않습니다. 다만 이렇게 깬 판도 기록에는 남으니 제출용 기록을 남길 때는 쓰지 않습니다
@@ -84,15 +78,6 @@ const modelEl = document.getElementById("devModel");
 const charModelEl = document.getElementById("devCharModel");
 const neonEl = document.getElementById("devNeon");
 const bossLookEl = document.getElementById("devBossLook");
-// 먹 그림자의 버튼: 묶음마다 하나 + 먹 색
-const INK_BUTTONS = [
-  { el: document.getElementById("devInkAlly"), group: "ally", name: "캐릭터" },
-  { el: document.getElementById("devInkEnemy"), group: "enemy", name: "적" },
-  { el: document.getElementById("devInkEnv"), group: "env", name: "환경" },
-];
-const inkColorEl = document.getElementById("devInkColor");
-const inkLightEl = document.getElementById("devInkLight");
-const stoneEl = document.getElementById("devStone");
 const mobKindEl = document.getElementById("devMobKind");
 const mobEl = document.getElementById("devMob");
 const eliteEl = document.getElementById("devElite");
@@ -150,10 +135,6 @@ function sync() {
   charModelEl.textContent = "캐릭터 모델: " + (characterModelOn() ? "켜짐" : "꺼짐(도형)");
   neonEl.textContent = "환경 네온(탑의 벽 윗선): " + (envNeonOn() ? "켜짐" : "꺼짐");
   bossLookEl.textContent = "보스 방 후보: " + bossLookName() + " (눌러서 다음)";
-  for (const button of INK_BUTTONS) button.el.textContent = "먹 그림자: " + button.name + " " + inkLabel(CONFIG.ink.amount[button.group]) + " (눌러서 다음)";
-  inkColorEl.textContent = "먹 색: " + (CONFIG.ink.color === "biome" ? "바이옴" : "검정") + " (눌러서 바꿈)";
-  inkLightEl.textContent = "먹 빛 방향: " + CONFIG.ink.lights[CONFIG.ink.light].name + " (눌러서 다음)";
-  stoneEl.textContent = "석판 질감: " + stoneFrameName() + " (눌러서 다음)";
   mobEl.disabled = !inTower;
   eliteEl.disabled = !inTower;
   erosionEl.textContent = erosionOn ? "칸 침식 끄기" : "칸 침식 켜기";
@@ -161,17 +142,6 @@ function sync() {
   bossForceEl.disabled = !inBoss;
   bossHalfEl.disabled = !inBoss || game.bossPhase >= 2;
   bossErosionEl.disabled = !inBoss;
-}
-
-// 먹 그림자의 진하기를 글로("끔" / "60%")
-function inkLabel(amount) {
-  return amount > 0 ? Math.round(amount * 100) + "%" : "끔";
-}
-
-// 방을 그릴 때 정해지는 색(환경의 옆면, 바닥의 그림자)이 바뀌었을 때: 지금 있는 곳의 겉모습만 다시 그립니다
-function repaintPlace() {
-  if (game.phase === "lobby") repaintLobby();
-  else repaintRoom();
 }
 
 // 칸 침식 켜기: 침식술사가 하는 것처럼 캐릭터 둘레의 칸을 예고 → 침식시킵니다(탑과 보스전에서, 게임이 멈춰 있지 않을 때만)
@@ -412,43 +382,6 @@ export function initDevMode() {
     showToast("개발자 모드: 환경 네온 " + (envNeonOn() ? "켜짐(탑의 방의 벽 윗선)" : "꺼짐"));
     neonEl.blur();
     sync();
-  });
-  // 먹 그림자(G-3단계. 2026-11-30): 묶음마다 진하기를 후보(ink.steps)의 다음 값으로. 캐릭터와 적은 바로 바뀌고, 환경은 방을 다시 그립니다
-  for (const button of INK_BUTTONS) {
-    button.el.addEventListener("click", function () {
-      const steps = CONFIG.ink.steps;
-      let at = 0;
-      for (let i = 0; i < steps.length; i++) if (Math.abs(steps[i] - CONFIG.ink.amount[button.group]) < Math.abs(steps[at] - CONFIG.ink.amount[button.group])) at = i;
-      CONFIG.ink.amount[button.group] = steps[(at + 1) % steps.length];
-      if (button.group === "env") repaintPlace();
-      showToast("개발자 모드: 먹 그림자 · " + button.name + " " + inkLabel(CONFIG.ink.amount[button.group]));
-      button.el.blur();
-      sync();
-    });
-  }
-  inkColorEl.addEventListener("click", function () {
-    CONFIG.ink.color = CONFIG.ink.color === "biome" ? "black" : "biome";
-    repaintPlace();
-    showToast("개발자 모드: 먹 색 · " + (CONFIG.ink.color === "biome" ? "바이옴(검정에 그 장소의 조명색을 조금)" : "검정"));
-    inkColorEl.blur();
-    sync();
-  });
-  // 먹 빛 방향: 경계를 내는 빛의 방향 후보를 차례로(0 = 해 그대로 = 지시대로의 기본값). 조명을 받는 것에만 듣고 바로 바뀝니다
-  inkLightEl.addEventListener("click", function () {
-    CONFIG.ink.light = (CONFIG.ink.light + 1) % CONFIG.ink.lights.length;
-    showToast("개발자 모드: 먹 빛 방향 · " + CONFIG.ink.lights[CONFIG.ink.light].name);
-    inkLightEl.blur();
-    sync();
-  });
-  // 석판 질감(2026-11-30): 퍼크 카드의 틀 그림을 후보의 다음 것으로. 후보 그림은 개발자 모드가 켜질 때 미리 불러 둡니다(바꾸는 순간에 틀이 비지 않게)
-  preloadStoneFrames();
-  stoneEl.addEventListener("click", function () {
-    preloadStoneFrames().then(function () {
-      const ok = setStoneFrame(stoneFrameIndex() + 1);
-      showToast(ok ? "개발자 모드: 석판 질감 · " + stoneFrameName() : "개발자 모드: 석판 질감의 그림을 불러오지 못했습니다");
-      sync();
-    });
-    stoneEl.blur();
   });
   bossLookEl.addEventListener("click", function () {
     setBossLook();
