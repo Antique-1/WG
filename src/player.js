@@ -3,6 +3,7 @@ import { CONFIG } from "./config.js";
 import { scene, camera } from "./scene.js";
 import { addOutline, ensureOutlineNormals } from "./outline.js";
 import { applyRim } from "./rim.js";
+import { applyInk } from "./ink.js";
 import { createActor } from "./actor.js";
 import { modelInfo } from "./models.js";
 import { game } from "./state.js";
@@ -30,6 +31,7 @@ addOutline(playerBody, "round");   // 어두운 외곽선(밝은 바닥 위에�
 // 림 라이트(2026-11-29. 디렉터가 기준색을 고른 뒤): 가장자리에 지금 바이옴의 조명색. 흰 몸에서는 약하게만 보입니다(분리는 밝기와 외곽선이 맡습니다)
 ensureOutlineNormals(playerBody.geometry);
 applyRim(playerMat);
+applyInk(playerMat, "ally");   // 먹 그림자(2026-11-30. G-3단계): 해를 등진 쪽이 먹색으로. 림 라이트는 그 위에 더해집니다
 player.add(playerBody);
 
 // 캐릭터의 겉모습을 맞춥니다 (판을 시작할 때 run.js가 호출). 지금은 몸 색만 칠합니다
@@ -50,6 +52,7 @@ nose.position.set(0, 1.15, 0.55);
 addOutline(nose, "box");
 ensureOutlineNormals(nose.geometry);
 applyRim(nose.material);
+applyInk(nose.material, "ally");
 player.add(nose);
 
 // ── 모델: 캐릭터 자리에 뼈대 있는 모델을 넣고 게임 상태에 맞는 동작을 틉니다(2026-11-29. G-1단계의 틀 → G-2단계에서 검사의 진짜 모델) ──

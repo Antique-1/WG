@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
+import { applyInk } from "./ink.js";
 import { disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
 import { showToast } from "./toast.js";
@@ -56,6 +57,7 @@ export function placeCenterObject(kind) {
       })
     );
     mesh.position.set(spot.x, 0.6, spot.z);
+    applyInk(mesh.material, "env");   // 먹 그림자(2026-11-30. G-3단계). 제단이 스스로 내는 빛은 그 위에 그대로 더해집니다
     current = { kind: kind, mesh: mesh };
   } else {
     // 황금 상자: 몸통 + 바닥 고리 + 눈금을 한 그룹으로 묶습니다. 그룹의 원점은 바닥(y = 0)입니다
@@ -79,6 +81,7 @@ export function placeCenterObject(kind) {
       materials = [box.material];
       body = box;
     }
+    for (const material of materials) applyInk(material, "env");   // 먹 그림자. 등급의 빛(emissive)은 그 위에 그대로
 
     // 바닥 고리: 등급을 색으로 알려 줍니다. 모델은 제 그림(금색)을 그대로 보여 주므로,
     // 임시 도형처럼 몸통 전체를 등급 색으로 칠하는 대신 고리와 은은한 빛으로 등급을 나타냅니다
@@ -134,6 +137,7 @@ export function makeChestDummy() {
     materials = [box.material];
   }
   for (const material of materials) {
+    applyInk(material, "env");
     material.emissive.set(color);
     material.emissiveIntensity = model ? cfg.modelGlow : cfg.boxGlow;
     if (!model) material.color.set(color);

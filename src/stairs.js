@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
+import { inkSide } from "./ink.js";
 import { markGlow } from "./postfx.js";
 
 // ─────────────────────────────────────────────
@@ -50,17 +51,17 @@ export function makeStairsLook(options) {
     tread.rotation.x = -Math.PI / 2;
     tread.position.set(x, -i * options.stepDrop, z0 + (i - 0.5) * options.stepDepth);
     base.add(tread);
-    const riser = flat(options.w, options.stepDrop, shade(t.floor, k * 0.7));
+    const riser = flat(options.w, options.stepDrop, inkSide(shade(t.floor, k * 0.7)));   // 세운 면은 먹색 쪽으로(먹 그림자의 환경 진하기. ink.js)
     riser.position.set(x, -(i - 0.5) * options.stepDrop, z0 + (i - 1) * options.stepDepth);
     base.add(riser);
   }
   // 계단 양옆의 벽(바닥 아래로 파인 면)과 난간(앞쪽 턱과 같은 높이의 낮은 벽)
   for (const sx of [-1, 1]) {
-    const cheek = flat(run, -bottom, shade(t.wall, wall.sideShade * 0.75));
+    const cheek = flat(run, -bottom, inkSide(shade(t.wall, wall.sideShade * 0.75)));
     cheek.rotation.y = Math.PI / 2;
     cheek.position.set(x + sx * half, bottom / 2, z0 + run / 2);
     base.add(cheek);
-    const side = function () { return new THREE.MeshBasicMaterial({ color: shade(t.wall, wall.sideShade) }); };
+    const side = function () { return new THREE.MeshBasicMaterial({ color: inkSide(shade(t.wall, wall.sideShade)) }); };
     // 상자의 여섯 면: 오른쪽, 왼쪽, 위, 아래, 앞, 뒤. 윗면만 밝습니다
     const rail = new THREE.Mesh(new THREE.BoxGeometry(0.4, wall.frontHeight, run - wall.thickness), [
       side(), side(), new THREE.MeshBasicMaterial({ color: shade(t.wall, wall.topShade) }), side(), side(), side(),

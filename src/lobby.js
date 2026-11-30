@@ -6,6 +6,7 @@ import { game, room } from "./state.js";
 import { showToast } from "./toast.js";
 import { markGlow } from "./postfx.js";
 import { addOutline } from "./outline.js";
+import { applyInk, inkSide, inkContact } from "./ink.js";
 import { flameColor, setBraziers, igniteBraziers } from "./lighting.js";
 import { startIgnite, clearIgnites, scaleColor } from "./ui/ignite.js";
 import { buildRoomArt } from "./roomart.js";
@@ -100,7 +101,8 @@ function shade(hex, factor) {
 // 시설의 돌 블록: 윗면과 옆면의 색이 다른 상자("평평한 두 톤"). (x, z)는 가운데, 바닥에서 y0 높이부터 h만큼. dim은 색에 곱하는 값(잠긴 시설은 어둡게)
 function addBlock(group, x, z, w, h, d, y0 = 0, dim = 1) {
   const art = cfg.art;
-  const side = new THREE.MeshBasicMaterial({ color: shade(tokens().wall, art.blockSide * dim) });
+  // 옆면은 먹 그림자의 환경 진하기만큼 먹색 쪽으로(2026-11-30. G-3단계. ink.js의 inkSide). 윗면은 그대로
+  const side = new THREE.MeshBasicMaterial({ color: inkSide(shade(tokens().wall, art.blockSide * dim)) });
   const top = new THREE.MeshBasicMaterial({ color: shade(tokens().wall, art.blockTop * dim) });
   // 상자의 여섯 면: 오른쪽, 왼쪽, 위, 아래, 앞, 뒤
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [side, side, top, side, side, side]);
@@ -131,7 +133,7 @@ function addFloorPlane(group, x, z, w, d, material, y) {
 // 시설 밑동의 접지 그림자: 바닥에 붙어 있다는 것을 알리는 어두운 네모(탑의 기둥 밑동과 같은 역할)
 function addContact(group, rect) {
   const grow = cfg.art.shadowGrow;
-  const material = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: cfg.art.shadow, depthWrite: false });
+  const material = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: inkContact(cfg.art.shadow), depthWrite: false });   // 먹 그림자의 환경 진하기를 따라 진해집니다
   addFloorPlane(group, (rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2 + grow / 2, rect.x1 - rect.x0 + grow * 2, rect.z1 - rect.z0 + grow, material, 0.004);
 }
 
@@ -352,6 +354,7 @@ function buildMerchant(id) {
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.8, 6, 14), new THREE.MeshStandardMaterial({ color: cfg.art.merchantColor, roughness: 0.6 }));
   body.position.set(me.x, 0.82, rect.z0 + 0.42);
   body.castShadow = true;
+  applyInk(body.material, "ally");   // 먹 그림자(2026-11-30. G-3단계): 상인은 우리 편 캐릭터라 캐릭터의 진하기
   addOutline(body, "round");
   lobbyGroup.add(body);
   // 진열대: 낮고 굵은 블록 + 앞면의 장식 선 + 위에 놓인 물건 셋(임시 도형)
@@ -888,6 +891,28 @@ export function openLobby(handlers) {
   player.visible = true;
   nearId = null;
   built = true;
+  refreshLabels();
+}
+
+// 로비의 겉모습만 다시 그립니다(개발자 모드: 먹 그림자의 값처럼 "그릴 때 정해지는 색"을 바꿨을 때). 캐릭터의 자리, 대문의 봉인, 허수아비는 그대로 둡니다
+export function repaintLobby() {
+  if (!built) return;
+  disposeObject(lobbyGroup);
+  lobbyGroup.clear();
+  rackGroup = null;
+  standGroup = null;
+  gapMark = null;
+  dummyLabel = null;
+  walls = [];
+  facilities = [];
+  nearId = null;
+  buildSpace();
+  buildFacilities();
+  if (dummy) {
+    buildGapMark();
+    dummyText = "";   // 꼬리표를 새로 만들게(같은 글이면 만들지 않고 넘어가므로)
+    setDummyLabel(dummyLabelText());
+  }
   refreshLabels();
 }
 

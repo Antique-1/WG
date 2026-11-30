@@ -28,6 +28,43 @@ const uniforms = {
 // 재질마다의 제 값(applyRim의 own). 재질의 userData에 두지 않는 이유: 재질을 복사할 때 userData가 글로 옮겨져 색 객체가 깨집니다
 const rimOwn = new WeakMap();
 
+// ── 셰이더에 덧붙이기(2026-11-30. G-3단계: 림 라이트와 먹 그림자(ink.js)가 한 재질에 같이 걸립니다) ──
+// 재질의 onBeforeCompile은 하나뿐이라, 덧붙일 것들을 재질마다 목록으로 들고 차례로 부릅니다(나중에 건 것이 먼저 건 것을 지우지 않게).
+//   key    이 덧붙임의 이름. 같은 이름으로 다시 걸면 바꿔 끼웁니다. three.js가 "같은 셰이더인지"를 가릴 때도 씁니다(customProgramCacheKey)
+//   patch  function (shader): shader.uniforms, vertexShader, fragmentShader를 고칩니다. **다른 덧붙임이 먼저 지나갔어도 되게** 끼워 넣을 자리의 글을 지우지 않고 덧붙이기만 합니다
+const patches = new WeakMap();
+export function addShaderPatch(material, key, patch) {
+  let list = patches.get(material);
+  if (!list) {
+    list = [];
+    patches.set(material, list);
+    material.onBeforeCompile = function (shader) { for (const each of list) each.patch(shader); };
+    material.customProgramCacheKey = function () { return list.map(function (each) { return each.key; }).join("|"); };
+  }
+  const at = list.findIndex(function (each) { return each.key.split(":")[0] === key.split(":")[0]; });
+  if (at >= 0) list[at] = { key: key, patch: patch };
+  else list.push({ key: key, patch: patch });
+  material.needsUpdate = true;
+}
+
+// 꼭짓점 셰이더가 "평균한 법선"(outlineNormal)을 카메라 기준으로 바꿔 vRimNormal로 넘기게 합니다. 림 라이트와 먹 그림자가 같이 씁니다(이미 넣었으면 그대로)
+//   (뼈가 있으면 뼈를 따라 돌린 뒤. skinMatrix는 바로 앞의 뼈대 계산이 만들어 둔 값입니다)
+export function useSmoothNormal(shader) {
+  if (shader.vertexShader.indexOf("vRimNormal") >= 0) return;
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nattribute vec3 outlineNormal;\nvarying vec3 vRimNormal;")
+    .replace(
+      "#include <defaultnormal_vertex>",
+      "#include <defaultnormal_vertex>\n" +
+        "vec3 rimObjectNormal = outlineNormal;\n" +
+        "#ifdef USE_SKINNING\n" +
+        "rimObjectNormal = vec4(skinMatrix * vec4(rimObjectNormal, 0.0)).xyz;\n" +
+        "#endif\n" +
+        "vRimNormal = normalize(normalMatrix * rimObjectNormal);"
+    );
+  shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRimNormal;");
+}
+
 // material에 림 라이트를 겁니다(재질을 복사한 뒤에 부릅니다: 복사는 이 덧붙임을 옮기지 않습니다)
 //   own을 켜면 그 재질만의 색·세기·몰림을 갖습니다(setRim으로 바꿉니다). 적의 몸이 씁니다(2026-11-29. 디렉터: 예고하는 동안 림 라이트를 보라로).
 //   끄면(기본) 모든 재질이 같이 보는 값(지금 바이옴의 조명색. updateRim)을 씁니다
@@ -35,25 +72,15 @@ export function applyRim(material, own) {
   if (!material.isMeshStandardMaterial) return;
   const mine = own ? { rimColor: { value: new THREE.Color() }, rimStrength: { value: 0 }, rimPower: { value: 2 }, rimTopBias: { value: 0 } } : null;
   rimOwn.set(material, mine);
-  material.onBeforeCompile = function (shader) {
+  addShaderPatch(material, "rim", function (shader) {
     shader.uniforms.rimColor = mine ? mine.rimColor : uniforms.rimColor;
     shader.uniforms.rimStrength = mine ? mine.rimStrength : uniforms.rimStrength;
     shader.uniforms.rimPower = mine ? mine.rimPower : uniforms.rimPower;
     shader.uniforms.rimTopBias = mine ? mine.rimTopBias : uniforms.rimTopBias;
-    // 꼭짓점 쪽: 평균한 법선을 (뼈가 있으면 뼈를 따라 돌린 뒤) 카메라 기준으로 바꿔 넘깁니다. skinMatrix는 바로 앞의 뼈대 계산이 만들어 둔 값입니다
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec3 outlineNormal;\nvarying vec3 vRimNormal;")
-      .replace(
-        "#include <defaultnormal_vertex>",
-        "#include <defaultnormal_vertex>\n" +
-          "vec3 rimObjectNormal = outlineNormal;\n" +
-          "#ifdef USE_SKINNING\n" +
-          "rimObjectNormal = vec4(skinMatrix * vec4(rimObjectNormal, 0.0)).xyz;\n" +
-          "#endif\n" +
-          "vRimNormal = normalize(normalMatrix * rimObjectNormal);"
-      );
+    // 꼭짓점 쪽: 평균한 법선을 카메라 기준으로 바꿔 넘깁니다(위의 useSmoothNormal)
+    useSmoothNormal(shader);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec3 rimColor;\nuniform float rimStrength;\nuniform float rimPower;\nuniform float rimTopBias;\nvarying vec3 vRimNormal;")
+      .replace("#include <common>", "#include <common>\nuniform vec3 rimColor;\nuniform float rimStrength;\nuniform float rimPower;\nuniform float rimTopBias;")
       .replace(
         "#include <emissivemap_fragment>",
         "#include <emissivemap_fragment>\n" +
@@ -63,9 +90,7 @@ export function applyRim(material, own) {
           "rimEdge *= mix(1.0, saturate(rimNormal.y * 0.5 + 0.5), rimTopBias);\n" +
           "totalEmissiveRadiance += rimColor * rimStrength * rimEdge;"
       );
-  };
-  material.customProgramCacheKey = function () { return "rim"; };
-  material.needsUpdate = true;
+  });
 }
 
 // 색과 세기를 지금 바이옴과 설정에 맞춥니다. 모델을 움직이는 쪽(actor.js)이 매 프레임 부릅니다(바이옴이 바뀌면 바로 따라갑니다)

@@ -4,6 +4,7 @@ import { rand, randInt, disposeObject, hexToCss } from "./utils.js";
 import { scene } from "./scene.js";
 import { markGlow } from "./postfx.js";
 import { addOutline } from "./outline.js";
+import { applyInk } from "./ink.js";
 import { makeEnemyBody, addCracks, paintEnemy } from "./enemylook.js";
 import { game, room, enemies } from "./state.js";
 import { collide, makeLabel } from "./room.js";
@@ -269,6 +270,7 @@ export function spawnEnemy(kind, options = {}) {
     ? makeEnemyBody(type.size, type.color)
     : new THREE.Mesh(new THREE.BoxGeometry(type.size[0], type.size[1], type.size[2]), new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.6 }));
   const mat = body.material;
+  if (!isFoe) applyInk(mat, "env");   // 허수아비는 방 안의 물건으로 칩니다(먹 그림자의 진하기는 환경의 값. 적의 몸은 makeEnemyBody가 겁니다)
   const crackMat = isFoe ? addCracks(body, type.size) : null;
   body.position.y = type.size[1] / 2;
   body.castShadow = true;

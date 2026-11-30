@@ -442,7 +442,7 @@ async function main() {
           if (o.isMesh && o.geometry.type === "CapsuleGeometry" && capsule === null) capsule = o.visible;
         });
         const actor = playerActor();
-        if (actor) for (const mesh of actor.meshes) { if (!mesh.isSkinnedMesh) plain += 1; if (mesh.material.customProgramCacheKey && mesh.material.customProgramCacheKey() === "rim") rim += 1; }
+        if (actor) for (const mesh of actor.meshes) { if (!mesh.isSkinnedMesh) plain += 1; if (mesh.material.customProgramCacheKey && mesh.material.customProgramCacheKey().split("|").indexOf("rim") >= 0) rim += 1; }
         return { name: playerModelName(), bones: bones, skinned: skinned, sword: plain, outlines: outlines, rim: rim, capsuleShown: capsule };
       };
       const out = { character: game.character, sword: look(), info: modelInfo("catSwordsman"), budget: CONFIG.modelBudget.triangles.player, model: CONFIG.models.catSwordsman,
@@ -655,6 +655,79 @@ async function main() {
       arcPick.arcs === "100,24,60,140" && arcPick.arc === 100 && !arcPick.button && !arcPick.list && arcPick.range === 2.6 && arcPick.cooldown === 0.38, arcPick);
     check("검사의 판정이 100도를 따름: 조준에서 좌우 45도 옆(2칸)의 표적은 맞고 55도 옆은 안 맞음. 1칸 안이면 각도와 관계없이 맞음",
       arcPick.side45 && arcPick.side45b && !arcPick.side55 && !arcPick.side55b && arcPick.close, { side45: [arcPick.side45, arcPick.side45b], side55: [arcPick.side55, arcPick.side55b], close: arcPick.close });
+
+    // G-3단계: 먹 그림자(ink.js). 임시값과 개발자 모드의 버튼 다섯, 조명을 받는 재질에 걸렸는지, 환경의 옆면과 바닥 그림자의 계산, 버튼이 값을 차례로 바꾸고 로비를 다시 그려도 시설이 그대로인지
+    const ink = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const I = await import("/src/ink.js");
+      const P = await import("/src/player.js");
+      const { makeEnemyBody } = await import("/src/enemylook.js");
+      const { lobbyLabels, lobbySpots } = await import("/src/lobby.js");
+      const { sunDirection } = await import("/src/scene.js");
+      const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      const cfg = CONFIG.ink;
+      const out = { defaults: [cfg.enabled, cfg.amount.ally, cfg.amount.enemy, cfg.amount.env, cfg.color, cfg.light, cfg.soft, cfg.modelNormal].join() };
+      const ids = ["devInkAlly", "devInkEnemy", "devInkEnv", "devInkColor", "devInkLight"];
+      out.buttons = ids.filter(function (id) { return document.getElementById(id) !== null; }).length;
+      // 걸린 곳: 검사의 모델, 적의 몸(림 라이트와 같이)
+      const actor = P.playerActor();
+      out.modelKey = actor ? actor.materials[0].customProgramCacheKey() : "";
+      const body = makeEnemyBody([1, 1, 1], 0x4a4458);
+      out.enemyKey = body.material.customProgramCacheKey();
+      body.geometry.dispose(); body.material.dispose();
+      await wait(120);
+      out.info = I.inkInfo();
+      out.sun = sunDirection.toArray().map(function (v) { return Math.round(v * 1000) / 1000; }).join();
+      out.light = out.info.light.map(function (v) { return Math.round(v * 1000) / 1000; }).join();
+      // 환경의 옆면과 바닥의 그림자: 진하기 0이면 그전 그대로, 1이면 먹색 그대로
+      const hex = function (c) { return c.getHexString(); };
+      const side = I.inkColor().set(0x808080);
+      const keep = cfg.amount.env;
+      cfg.amount.env = 0;
+      out.side0 = hex(I.inkSide(side)); out.shadow0 = I.inkShadow(0.4); out.contact0 = I.inkContact(0.4);
+      cfg.amount.env = 1;
+      out.side1 = hex(I.inkSide(side)); out.shadow1 = I.inkShadow(0.4); out.contact1 = I.inkContact(0.4);
+      out.inkHex = hex(I.inkColor());
+      cfg.amount.env = 0.6;
+      out.sideMid = hex(I.inkSide(side));
+      cfg.amount.env = keep;
+      out.shadow0 = { opacity: out.shadow0.opacity, color: hex(out.shadow0.color) };
+      out.shadow1 = { opacity: out.shadow1.opacity, color: hex(out.shadow1.color) };
+      // 버튼: 적의 진하기를 네 번 눌러 한 바퀴(60 → 80 → 100 → 끔 → 60)
+      const click = async function (id) { document.getElementById(id).click(); await wait(60); return document.getElementById(id).textContent; };
+      out.enemySteps = [];
+      for (let i = 0; i < 4; i++) { out.enemySteps.push(cfg.amount.enemy + ":" + (await click("devInkEnemy")).replace(" (눌러서 다음)", "")); }
+      out.enemySteps.push(String(cfg.amount.enemy));
+      out.allyText = document.getElementById("devInkAlly").textContent;
+      // 환경과 먹 색: 로비를 다시 그립니다. 시설의 꼬리표와 자리, 캐릭터의 자리가 그대로여야 합니다
+      const snapshot = function () { return JSON.stringify([lobbyLabels(), lobbySpots(), P.player.position.toArray()]); };
+      const before = snapshot();
+      out.envSteps = [];
+      for (let i = 0; i < 4; i++) { await click("devInkEnv"); out.envSteps.push(cfg.amount.env); }
+      out.colorSteps = [];
+      for (let i = 0; i < 2; i++) { out.colorSteps.push((await click("devInkColor")).replace(" (눌러서 바꿈)", "") + "=" + cfg.color); }
+      out.lobbySame = snapshot() === before;
+      out.lightSteps = [];
+      for (let i = 0; i < cfg.lights.length; i++) { await click("devInkLight"); out.lightSteps.push(cfg.light); }
+      out.lightNames = cfg.lights.map(function (l) { return l.name; }).join(" / ");
+      out.after = [cfg.enabled, cfg.amount.ally, cfg.amount.enemy, cfg.amount.env, cfg.color, cfg.light].join();
+      out.focus = document.activeElement && document.activeElement.id ? document.activeElement.id : "";
+      return out;
+    });
+    check("먹 그림자(G-3단계)의 임시값: 켜짐, 진하기 캐릭터 80 · 적 60 · 환경 60%, 먹 색 검정, 빛 방향은 해 그대로, 경계 0.03, 모델은 평균한 법선. 개발자 모드의 버튼 다섯",
+      ink.defaults === "true,0.8,0.6,0.6,black,0,0.03,smooth" && ink.buttons === 5, { defaults: ink.defaults, buttons: ink.buttons });
+    check("먹 그림자가 걸린 곳: 검사의 모델(림 라이트와 같이, 모델용), 적의 몸(림 라이트와 같이). 셰이더가 보는 값이 설정과 같고 빛 방향은 해의 방향",
+      ink.modelKey === "rim|ink:model" && ink.enemyKey === "rim|ink:face" && ink.info.ally === 0.8 && ink.info.enemy === 0.6 && ink.info.env === 0.6 && ink.info.smooth === 1 && ink.light === ink.sun,
+      { model: ink.modelKey, enemy: ink.enemyKey, info: ink.info, sun: ink.sun });
+    check("환경의 옆면과 바닥의 그림자: 진하기 0이면 그전 그대로(옆면의 색 그대로, 그림자는 검정 × 0.4), 1이면 먹색 그대로(옆면 = 먹색, 그림자의 불투명도 1), 그 사이는 그 사이",
+      ink.side0 === "808080" && ink.side1 === ink.inkHex && ink.sideMid !== ink.side0 && ink.sideMid !== ink.side1 && Math.abs(ink.shadow0.opacity - 0.4) < 1e-6 && ink.shadow0.color === "000000" &&
+      Math.abs(ink.shadow1.opacity - 1) < 1e-6 && ink.shadow1.color === ink.inkHex && Math.abs(ink.contact0 - 0.4) < 1e-6 && Math.abs(ink.contact1 - 1) < 1e-6,
+      { side: [ink.side0, ink.sideMid, ink.side1], ink: ink.inkHex, shadow: [ink.shadow0, ink.shadow1], contact: [ink.contact0, ink.contact1] });
+    check("개발자 모드의 먹 그림자 버튼: 진하기가 60 → 80 → 100 → 끔 → 60%로 돌고 글에 지금 값이 보임. 환경과 먹 색은 로비를 다시 그려도 시설의 꼬리표·자리와 캐릭터의 자리가 그대로. 먹 색은 검정 ↔ 바이옴, 빛 방향은 후보를 한 바퀴. 다 누른 뒤 값이 처음과 같고 버튼에 포커스가 남지 않음",
+      ink.enemySteps.join("|") === "0.6:먹 그림자: 적 80%|0.8:먹 그림자: 적 100%|1:먹 그림자: 적 끔|0:먹 그림자: 적 60%|0.6" && ink.allyText.indexOf("80%") >= 0 &&
+      ink.envSteps.join() === "0.8,1,0,0.6" && ink.colorSteps.join("|") === "먹 색: 바이옴=biome|먹 색: 검정=black" && ink.lobbySame && ink.lightSteps.join() === "1,2,3,0" &&
+      ink.after === "true,0.8,0.6,0.6,black,0" && ink.focus.indexOf("devInk") < 0,
+      { enemy: ink.enemySteps, env: ink.envSteps, color: ink.colorSteps, lobbySame: ink.lobbySame, light: ink.lightSteps, lights: ink.lightNames, after: ink.after, focus: ink.focus });
 
     // 환경 네온과 보스 방 후보: 버튼은 켜고 끄기만 하고, 실제로 놓이는지는 "지금 방의 바이옴"으로 정해집니다.
     // 시작 로비에서는 아무것도 놓이지 않아야 하고, 바이옴만 잠깐 바꿔서(다시 그리지는 않고) 어디에 놓이는지를 봅니다.

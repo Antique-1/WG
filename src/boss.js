@@ -3,6 +3,7 @@ import { CONFIG } from "./config.js";
 import { randInt, pickWeighted, disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
 import { addOutline } from "./outline.js";
+import { applyInk } from "./ink.js";
 import { makeEnemyBody, crackIdleColor, paintEnemy } from "./enemylook.js";
 import { game, room, enemies } from "./state.js";
 import { collide } from "./room.js";
@@ -106,6 +107,7 @@ function buildDragon(e) {
   const idle = crackIdleColor(type.color);
   const glowPart = function (size, x, y, z) {
     const mat = new THREE.MeshStandardMaterial({ color: idle, emissive: CONFIG.colors.danger, emissiveIntensity: 0, roughness: 0.4 });
+    applyInk(mat, "enemy");   // 눈과 등줄기도 몸과 같이 먹 그림자를 받습니다(켜졌을 때의 보라는 스스로 내는 빛이라 그 위에 그대로)
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0] * k, size[1] * k, size[2] * k), mat);
     mesh.position.set(x * k, y * k, z * k);
     e.group.add(mesh);

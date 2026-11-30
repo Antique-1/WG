@@ -3,6 +3,7 @@ import { CONFIG } from "./config.js";
 import { getModel, modelClips, modelInfo, releaseModel } from "./models.js";
 import { addModelOutline, ensureOutlineNormals } from "./outline.js";
 import { applyRim, updateRim } from "./rim.js";
+import { applyInk } from "./ink.js";
 
 // ─────────────────────────────────────────────
 // 액터: 뼈대 있는 모델 하나와 그 동작(애니메이션)을 게임 상태에 잇는 틀(2026-11-29. G-1단계)
@@ -165,6 +166,8 @@ export function createActor(name) {
   for (const mesh of meshes) {
     ensureOutlineNormals(mesh.geometry);   // 외곽선과 림 라이트가 같이 쓰는 "평균한 법선"
     applyRim(mesh.material);
+    // 먹 그림자(2026-11-30. G-3단계): 플레이어의 모델은 캐릭터의 진하기, 몹과 보스의 모델은 적의 진하기. 경계는 CONFIG.ink.modelNormal이 고른 법선으로 냅니다
+    applyInk(mesh.material, info.role === "player" ? "ally" : "enemy", "model");
     addModelOutline(mesh, info.scale);
   }
 

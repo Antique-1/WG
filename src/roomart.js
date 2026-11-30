@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CONFIG } from "./config.js";
+import { applyInk, inkSide, inkShadow, inkContact } from "./ink.js";
 import { hash01, pickWeighted } from "./utils.js";
 import { scene } from "./scene.js";
 import { buildLights, brazierSpots, flameColor, edgeColor, braziersLit } from "./lighting.js";
@@ -1020,7 +1021,7 @@ function addFloorLamps() {
   const halfH = floorInfo.halfH;
   const light = flameColor();   // 기둥과 화로의 불꽃처럼 조명색에서 채도를 올린 색(틈, 홈, 바닥의 선, 퍼지는 빛이 전부 이 색)
   const core = mixSeen(light, new THREE.Color(1, 1, 1), cfg.slitWhite);
-  const blockSide = shade(palette().wall, cfg.blockShade);
+  const blockSide = inkSide(shade(palette().wall, cfg.blockShade));   // 옆면은 먹색 쪽으로(먹 그림자의 환경 진하기. ink.js). 윗면은 그대로
   const blockTop = shade(palette().wall, cfg.blockShade * 1.25);
 
   const boxes = makeBoxes();   // 블록(상자)과 빛나는 판들을 한 도형에 모읍니다
@@ -1187,7 +1188,9 @@ function addWalls(halfW, halfH, doorXs) {
   const outerH = halfH + t;              // 뒤쪽 벽·앞쪽 턱의 바깥 면
 
   const wallTop = shade(palette().wall, cfg.topShade);
-  const wallSide = shade(palette().wall, cfg.sideShade);
+  // 옆면(카메라 쪽 면, 기운 안쪽 면, 단면)은 먹 그림자의 환경 진하기만큼 먹색 쪽으로 섞습니다(2026-11-30. G-3단계. ink.js의 inkSide). 윗면은 그대로입니다.
+  // 벽 아랫부분이 받는 빛(addWallLight)은 이 색에서 시작하므로 빛을 받은 밑동은 그전처럼 물듭니다(빛은 색을 물들일 뿐 그림자의 모양을 바꾸지 않습니다)
+  const wallSide = inkSide(shade(palette().wall, cfg.sideShade));
   const boxes = makeBoxes();
 
   // 좌우 벽
@@ -1225,7 +1228,7 @@ function addWalls(halfW, halfH, doorXs) {
 
   // 문틀: 양쪽 기둥과 윗틀. 벽보다 높고, 벽과 구분되게 바이옴의 trim 색을 씁니다(윗면과 옆면의 밝기 차이는 벽과 같은 비율)
   const frameTop = shade(palette().trim, 1);
-  const frameSide = shade(palette().trim, cfg.sideShade / cfg.topShade);
+  const frameSide = inkSide(shade(palette().trim, cfg.sideShade / cfg.topShade));
   for (const x of doorXs) {
     const inner = door.width / 2;
     const lintel = door.frameHeight - door.frameWidth;   // 윗틀의 아랫면 높이 = 문짝의 높이
@@ -1296,7 +1299,10 @@ function addEmblem(kind) {
 const shadowMaterial = new THREE.ShadowMaterial({ depthWrite: false });
 
 function addShadowCatcher(halfW, halfH) {
-  shadowMaterial.opacity = CONFIG.env.shadowOpacity;
+  // 바닥에 지는 그림자(캐릭터, 몹, 상자)는 먹 그림자의 환경 진하기를 따라갑니다(진하기 0이면 그전 그대로: 검정 × shadowOpacity. ink.js의 inkShadow)
+  const shadow = inkShadow(CONFIG.env.shadowOpacity);
+  shadowMaterial.opacity = shadow.opacity;
+  shadowMaterial.color.copy(shadow.color);
   const mesh = new THREE.Mesh(unitPlane, shadowMaterial);
   mesh.scale.set(halfW * 2, 1, halfH * 2);
   mesh.position.y = Y_SHADOW;
@@ -1313,6 +1319,7 @@ function addShadowCatcher(halfW, halfH) {
 // 높이 1을 기준으로 만들므로 그릇의 깊이는 "기둥 높이에 대한 비율"로 넣습니다
 // (면의 앞뒤를 맞춰서 한쪽 면만 그립니다. 양쪽 면을 다 그리는 재질로 두면 기둥이 제 그림자를 제 몸에 받아 줄무늬가 생깁니다)
 const pillarMaterial = new THREE.MeshToonMaterial({ vertexColors: true });
+applyInk(pillarMaterial, "env");   // 먹 그림자(2026-11-30. G-3단계): 해를 등진 쪽 절반이 먹색 쪽으로. 기둥은 둥글어서 경계가 세로 선 하나로 납니다
 let pillarGeometry = null;
 
 function makePillarGeometry() {
@@ -1375,7 +1382,7 @@ function addPillars(pillars) {
     const positions = [];
     const colors = [];
     const indices = [];
-    const dark = 1 - cfg.contactStrength;
+    const dark = 1 - inkContact(cfg.contactStrength);   // 먹 그림자의 환경 진하기를 따라 진해집니다(ink.js)
     for (const p of pillars) {
       const start = positions.length / 3;
       // 고리 두 겹: 안쪽(기둥의 옆면보다 조금 안. 어두움)과 바깥쪽(밝음 = 어둡게 하지 않음)

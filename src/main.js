@@ -38,6 +38,7 @@ import { initDevMode } from "./devmode.js";
 import { updateHitView } from "./hitview.js";
 import { updateNeon } from "./neon.js";
 import { updateRim } from "./rim.js";
+import { updateInk } from "./ink.js";
 import { perfFrameStart, perfFrameEnd } from "./perf.js";
 import { updateIgnite } from "./ui/ignite.js";
 
@@ -219,6 +220,7 @@ function frame() {
   updateHitView(rawDt);   // 개발자 모드의 "판정 보기": 몸 반지름과 공격 범위를 선으로(꺼져 있으면 아무것도 하지 않습니다)
   updateNeon();           // 환경 네온(탑의 방)과 개발자 모드의 보스 방 후보: 방이나 설정이 바뀌었을 때만 다시 놓습니다
   updateRim();            // 림 라이트의 색을 지금 바이옴의 조명색으로(캐릭터의 몸과 모델. 적의 몸은 enemylook.js가 제 색을 정합니다)
+  updateInk();            // 먹 그림자의 색과 진하기를 지금 설정과 바이옴에 맞춥니다(조명을 받는 재질. 환경의 옆면은 방을 그릴 때 정해집니다)
   updatePlayerGlow();   // 캐릭터 둘레의 은은한 빛을 캐릭터 자리로 옮깁니다
   updateLights(rawDt, player.position);   // 화로의 불빛 흔들림. 진짜 광원 2개는 플레이어와 가까운 화로에 붙입니다
   game.shake = Math.max(0, game.shake - rawDt * 2.5);

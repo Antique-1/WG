@@ -210,6 +210,8 @@ const sun = new THREE.DirectionalLight(0xffffff, 1.6);
 // 그림자는 조명 주변 일정 범위(아래 ±18)에만 그려집니다.
 // 방이 그보다 크므로 조명도 플레이어를 따라다니게 합니다(followTarget에서 위치 갱신)
 const SUN_OFFSET = new THREE.Vector3(8, 18, 6);
+// 해가 있는 쪽의 방향(길이 1). 먹 그림자(ink.js)가 "해를 향한 면인지"를 가릴 때 씁니다
+export const sunDirection = SUN_OFFSET.clone().normalize();
 sun.position.copy(SUN_OFFSET);
 scene.add(sun.target);   // 조명이 비추는 지점. 장면에 넣어야 위치 변경이 반영됩니다
 sun.castShadow = true;

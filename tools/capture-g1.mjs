@@ -96,7 +96,7 @@ async function main() {
             if (o.userData.isOutline) outlines += 1;
             if (o.isSkinnedMesh) skinned += 1;
             if (o.isBone) bones += 1;
-            if (o.isMesh && o.material.customProgramCacheKey && o.material.customProgramCacheKey() === "rim") rim += 1;
+            if (o.isMesh && o.material.customProgramCacheKey && o.material.customProgramCacheKey().split("|").indexOf("rim") >= 0) rim += 1;
           });
           return { clip: playerModelClip(), outlines: outlines, skinnedMeshes: skinned, bones: bones, rimMaterials: rim };
         });

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
+import { inkSide } from "./ink.js";
 import { startIgnite, clearIgnites, scaleColor } from "./ui/ignite.js";
 import { rand, randInt, makeRng, hash01, disposeObject, hexToCss } from "./utils.js";
 import { scene, camera, frameRoom, isRoomFraming } from "./scene.js";
@@ -62,13 +63,14 @@ export function makeDoorLook(x, wallZ, colorHex, size) {
 
   // 닫힌 문: 문짝 두 장. 가운데에 가는 틈을 둬서 양쪽으로 열리는 문으로 보이게 합니다
   const closed = new THREE.Group();
-  const leafColor = shade(biome.wall, cfg.closedShade);
+  // 문짝은 벽의 옆면과 같은 "어두운 쪽"이라 먹 그림자의 환경 진하기만큼 먹색 쪽으로 섞습니다(2026-11-30. G-3단계. ink.js)
+  const leafColor = inkSide(shade(biome.wall, cfg.closedShade));
   const seam = 0.05;
   const leafZ = wallZ - 0.1;                         // 문짝은 벽 면보다 조금 들어가 있습니다
   const leaf = function (x0, x1) {
     return { corners: [[x0, 0, leafZ], [x1, 0, leafZ], [x1, top, leafZ], [x0, top, leafZ]], colors: [leafColor, leafColor, leafColor, leafColor] };
   };
-  const seamColor = shade(biome.wall, cfg.closedShade * 0.5);
+  const seamColor = inkSide(shade(biome.wall, cfg.closedShade * 0.5));
   closed.add(new THREE.Mesh(
     quadGeometry([
       leaf(x - half, x - seam),

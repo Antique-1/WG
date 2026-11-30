@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { ensureOutlineNormals } from "./outline.js";
 import { applyRim, setRim } from "./rim.js";
+import { applyInk } from "./ink.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // ─────────────────────────────────────────────
@@ -34,6 +35,7 @@ export function makeEnemyBody(size, color) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]), material);
   ensureOutlineNormals(mesh.geometry);
   applyRim(material, true);
+  applyInk(material, "enemy");   // 먹 그림자(2026-11-30. G-3단계): 상자 몸이라 면이 통째로 밝거나 어둡습니다. 예고의 보라 림과 맞은 순간의 흰 번쩍임은 그 위에 더해집니다
   const rim = CONFIG.enemy.look.rim;
   setRim(material, CONFIG.colors.decorGlow, rim.calm.strength, rim.calm.power, rim.topBias);
   return mesh;
