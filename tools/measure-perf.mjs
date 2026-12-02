@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────
 // 성능 측정(게임 코드가 아닙니다. 2026-11-29. G-1단계)
 //
-//   node tools/measure-perf.mjs [headed] [shapes] [old]
+//   node tools/measure-perf.mjs [headed] [shapes] [old] [sun=<angle>,<shadow>]
 //
 // 지금 상태의 fps, 그리기 호출 수, 삼각형 수를 장면마다 잽니다(값은 src/perf.js가 세는 것과 같습니다).
 // 캐릭터는 검사입니다: 기본은 게임 그대로(검사의 모델 = 고양이. 2026-11-29. G-2단계). shapes를 붙이면 모델을 끄고 도형(캡슐)으로 잽니다(모델을 넣기 전과 견줄 때)
@@ -21,6 +21,7 @@ import path from "node:path";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HEADED = process.argv.indexOf("headed") !== -1;
 const SHAPES = process.argv.indexOf("shapes") !== -1;   // 검사의 모델을 끄고 도형으로
+const SUN = (process.argv.find(function (a) { return a.indexOf("sun=") === 0; }) || "").slice(4).split(",").filter(Boolean).map(Number);   // sun=0,1.2: CONFIG.sun.angle, shadow
 const OLD = process.argv.indexOf("old") !== -1;         // 환경 재질을 예전 것으로
 const PORT = 5199;
 
@@ -48,10 +49,13 @@ async function main() {
     console.log("그리는 장치: " + device.renderer + " · 화면 " + device.size.join(" × ") + " (배율 " + device.pixelRatio + ")" + (HEADED ? " · 창을 띄움" : " · 화면 없는 크롬"));
     const client = await context.newCDPSession(page);
     await page.evaluate(function (shapes) { window.__shapes = shapes; }, SHAPES);
+    await page.evaluate(function (sun) { window.__sunArg = sun; }, SUN);
+    if (SUN.length === 2) console.log("sun: angle " + SUN[0] + " / shadow " + SUN[1]);
     await page.evaluate(async function (old) {
       const { CONFIG } = await import("/src/config.js");
       const { pillarKit } = await import("/src/envlook.js");
       CONFIG.env.materials.on = !old;
+      if (window.__sunArg && window.__sunArg.length === 2) { CONFIG.sun.angle = window.__sunArg[0]; CONFIG.sun.shadow = window.__sunArg[1]; }
       for (let i = 0; i < 100 && !pillarKit(); i++) await new Promise(function (r) { setTimeout(r, 50); });   // 기둥 모델이 불러질 때까지
     }, OLD);
     console.log("캐릭터: 검사 · " + (SHAPES ? "도형(모델 끔)" : "모델(고양이)") + " · 환경 재질: " + (OLD ? "예전 것" : "새 것"));
