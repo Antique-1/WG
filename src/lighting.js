@@ -4,6 +4,7 @@ import { igniteValue, igniteClock } from "./ui/ignite.js";
 import { hash01 } from "./utils.js";
 import { scene, camera, setAmbientTint } from "./scene.js";
 import { markGlow } from "./postfx.js";
+import { envNew, pillarKit } from "./envlook.js";
 
 // ─────────────────────────────────────────────
 // 바이옴 광원: 구간(바이옴)마다 정해진 조명색으로 화면의 색조를 하나로 묶습니다.
@@ -15,6 +16,8 @@ import { markGlow } from "./postfx.js";
 //   빛 번짐       화로마다 아래 바닥과 둘레 벽에 조명색의 둥근 그라데이션을 깝니다(색을 더하는 방식). 불꽃과 같이 흔들립니다
 //   기둥의 불꽃   방 안 기둥의 그릇 모양 윗면에 놓는 불꽃. 방의 주 광원입니다(바닥 타일이 받는 빛은 roomart.js가 방을 만들 때 계산합니다).
 //                 심지(흰색에 가까운 가장 밝은 부분) + 몸체(조명색) + 빛무리(색을 더하는 스프라이트). 아주 약하고 느리게 크기만 일렁입니다
+//                 새 환경 재질(2026-12-02. G-4단계. envlook.js)에서는 화로 기둥의 그릇 안에서 타오르는 큰 불꽃입니다:
+//                 가운데 큰 불길 하나 + 둘레의 작은 불길 여러 개(불길마다 엇갈려 일렁임) + 심지 + 빛무리(buildPillarFire)
 //   포인트 라이트  실제로 주변 물체를 비추는 광원. 계산이 비싸서 최대 개수(CONFIG.env.lighting.maxPointLights)만 씁니다.
 //                 플레이어와 가까운 화로에 붙이고, 나머지 화로의 빛은 빛 번짐으로만 나타냅니다
 //
@@ -116,10 +119,117 @@ export function edgeColor() {
   return vividLight(own !== undefined ? own : CONFIG.env.lighting.edgeSaturation);
 }
 
-// 기둥마다 불꽃을 놓습니다. pillars: [{ x, z, r }]
+// ── 새 기둥의 불꽃(디렉터, 2026-12-02. G-4단계) ──
+// 화로 기둥의 그릇 안에서 타오르는 큰 불꽃. 값은 CONFIG.env.pillar.fire, 색과 심지·빛무리의 비율은 예전 불꽃(pillar.flame)의 것을 그대로 씁니다.
+//   몸체    가운데 큰 불길 하나 + 둘레의 작은 불길 여러 개(뿔). 그릇 안쪽의 폭을 채웁니다. 불길의 수와 크기는 기둥의 번호로 정해져서 같은 방은 언제나 같습니다
+//   심지    가운데 불길의 밑동 앞에 놓는 작고 밝은 뿔(카메라 쪽으로 당겨 놓아야 둘레의 불길에 가리지 않습니다)
+//   빛무리  색을 더하는 스프라이트(기둥마다 하나). 세기는 그대로이고 불꽃이 커진 만큼만 커집니다
+// 불길이 여럿이라 물체를 따로 만들면 그리기 호출이 기둥마다 8번쯤 늡니다. 그래서 방 안의 모든 기둥의 몸체를 도형 하나에, 심지를 도형 하나에 모으고
+// (그리기 호출 둘), 일렁임은 매 프레임 꼭짓점의 자리를 고쳐서 냅니다(꼭짓점 천 개 남짓이라 가볍습니다): 불길마다 밑동을 축으로 높이가 ±flicker만큼 늘고 줄며, 폭은 그 절반만큼 반대로 움직입니다
+let fire = null;   // { body, core: { mesh, rest 처음 자리, tongues: [{ start, count, x, y, z, phase }] }, halos: [{ object, size, phase }] }
+
+// 불길(뿔)들을 도형 하나에 모읍니다. list: [{ x, y, z 밑동의 가운데, radius, height, phase }]
+function makeFireMesh(list, material) {
+  const cone = pillarFlameGeometry.attributes.position;   // 밑면의 반지름 1, 높이 2.2, 밑면이 높이 0
+  const coneIndex = pillarFlameGeometry.index;
+  const positions = new Float32Array(list.length * cone.count * 3);
+  const indices = [];
+  const tongues = [];
+  list.forEach(function (t, k) {
+    const start = k * cone.count;
+    for (let i = 0; i < cone.count; i++) {
+      positions[(start + i) * 3] = t.x + cone.getX(i) * t.radius;
+      positions[(start + i) * 3 + 1] = t.y + cone.getY(i) / 2.2 * t.height;
+      positions[(start + i) * 3 + 2] = t.z + cone.getZ(i) * t.radius;
+    }
+    for (let i = 0; i < coneIndex.count; i++) indices.push(start + coneIndex.getX(i));
+    tongues.push({ start: start, count: cone.count, x: t.x, y: t.y, z: t.z, phase: t.phase });
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.frustumCulled = false;   // 꼭짓점이 매 프레임 움직이므로 처음의 경계를 믿지 않습니다(방에 하나뿐인 물체입니다)
+  pillarFlameGroup.add(mesh);
+  return { mesh: mesh, rest: positions.slice(), tongues: tongues };
+}
+
+function buildPillarFire(pillars) {
+  const pillar = CONFIG.env.pillar;
+  const cfg = pillar.fire;
+  const old = pillar.flame;
+  const toCamera = camera.getWorldDirection(new THREE.Vector3()).negate();
+  const bodies = [];
+  const cores = [];
+  const halos = [];
+  pillars.forEach(function (p, index) {
+    const size = p.size || p.r;
+    const fill = cfg.fill * size;   // 그릇 안쪽의 반폭
+    const phase = hash01(11, index, 1) * Math.PI * 2;
+    // 가운데 큰 불길
+    const centerRadius = fill * cfg.centerRadius;
+    bodies.push({ x: p.x, y: cfg.baseY, z: p.z, radius: centerRadius, height: cfg.height, phase: phase });
+    // 둘레의 작은 불길: 고르게 둘러 놓되 자리, 굵기, 높이를 번호로 조금씩 다르게
+    for (let i = 0; i < cfg.tongues; i++) {
+      const angle = (i + hash01(13, index, i) * 0.6) / cfg.tongues * Math.PI * 2;
+      const radius = fill * (cfg.tongueRadius[0] + (cfg.tongueRadius[1] - cfg.tongueRadius[0]) * hash01(17, index, i));
+      const height = cfg.height * (cfg.tongueHeight[0] + (cfg.tongueHeight[1] - cfg.tongueHeight[0]) * hash01(19, index, i));
+      bodies.push({
+        x: p.x + Math.cos(angle) * fill * cfg.ringAt, y: cfg.baseY, z: p.z + Math.sin(angle) * fill * cfg.ringAt,
+        radius: radius, height: height, phase: phase + hash01(23, index, i) * Math.PI * 2,
+      });
+    }
+    // 심지: 가운데 불길의 밑동. 둘레의 불길과 그릇의 앞쪽 테두리보다 카메라 쪽에 놓습니다(화면에서의 자리는 거의 그대로입니다)
+    const coreAt = new THREE.Vector3(p.x, cfg.baseY + centerRadius * 0.15, p.z).addScaledVector(toCamera, fill * 1.3);
+    cores.push({ x: coreAt.x, y: coreAt.y, z: coreAt.z, radius: centerRadius * old.coreSize, height: cfg.height * old.coreSize, phase: phase });
+    // 빛무리: 불꽃의 아래쪽 3분의 1 높이에. 기둥에 묻혀 잘리지 않게 카메라 쪽으로 당깁니다
+    if (old.haloGlow > 0 && old.haloSize > 0) {
+      const halo = new THREE.Sprite(pillarHaloMaterial);
+      halo.position.set(p.x, cfg.baseY + cfg.height * 0.3, p.z).addScaledVector(toCamera, size * 1.3);
+      halo.renderOrder = -2;
+      const haloSize = Math.max(old.haloSize * size * 2, cfg.height * cfg.haloHeight);
+      halo.scale.setScalar(haloSize);
+      pillarFlameGroup.add(halo);
+      halos.push({ object: halo, size: haloSize, phase: phase });
+    }
+  });
+  fire = { body: makeFireMesh(bodies, pillarBodyMaterial), core: makeFireMesh(cores, pillarCoreMaterial), halos: halos };
+}
+
+// 느린 물결 둘을 더한 값(-1 ~ 1). 예전 불꽃과 같은 꼴입니다
+function fireWave(time, speed, phase) {
+  return 0.65 * Math.sin(time * speed + phase) + 0.35 * Math.sin(time * speed * 1.7 + phase * 2.3);
+}
+
+function flickerPillarFire(time) {
+  const cfg = CONFIG.env.pillar.fire;
+  if (!fire || cfg.flicker <= 0) return;
+  const speed = Math.PI * 2 / Math.max(0.1, cfg.flickerSeconds);
+  for (const part of [fire.body, fire.core]) {
+    const positions = part.mesh.geometry.attributes.position.array;
+    const rest = part.rest;
+    for (const t of part.tongues) {
+      const wave = fireWave(time, speed, t.phase);
+      const tall = 1 + cfg.flicker * wave;         // 높이
+      const wide = 1 - cfg.flicker * 0.5 * wave;   // 폭(길어질 때 조금 가늘어집니다)
+      for (let i = t.start * 3; i < (t.start + t.count) * 3; i += 3) {
+        positions[i] = t.x + (rest[i] - t.x) * wide;
+        positions[i + 1] = t.y + (rest[i + 1] - t.y) * tall;
+        positions[i + 2] = t.z + (rest[i + 2] - t.z) * wide;
+      }
+    }
+    part.mesh.geometry.attributes.position.needsUpdate = true;
+  }
+  for (const halo of fire.halos) halo.object.scale.setScalar(halo.size * (1 + cfg.flicker * 0.5 * fireWave(time, speed, halo.phase)));
+}
+
+// 기둥마다 불꽃을 놓습니다. pillars: [{ x, z, r 충돌 판정, size 겉모습의 크기 }]
 function buildPillarFlames(pillars) {
+  // 새 불꽃의 모은 도형은 방마다 새로 만드므로 치울 때 해제합니다(예전 불꽃의 물체는 모든 기둥이 같이 쓰는 도형이라 그대로 둡니다)
+  for (const child of pillarFlameGroup.children) if (child.isMesh && child.geometry !== pillarFlameGeometry) child.geometry.dispose();
   pillarFlameGroup.clear();
   pillarFlames = [];
+  fire = null;
   if (!pillars || pillars.length === 0) return;
   const pillar = CONFIG.env.pillar;
   const cfg = pillar.flame;
@@ -131,11 +241,18 @@ function buildPillarFlames(pillars) {
   else pillarCoreMaterial.color.copy(mixSeen(light, new THREE.Color(1, 1, 1), cfg.coreWhite));
   pillarHaloMaterial.color.copy(flame).multiplyScalar(cfg.haloGlow);
 
+  // 새 환경 재질이고 기둥 모델이 다 불러졌으면(기둥이 화로 기둥으로 서 있으면) 그릇 안의 큰 불꽃으로
+  if (envNew() && pillarKit()) {
+    buildPillarFire(pillars);
+    return;
+  }
+
   // 카메라 쪽 방향. 심지와 빛무리를 이쪽으로 조금 당겨 놓습니다(직교 카메라에서는 당겨도 화면에서의 자리가 그대로입니다)
   //   심지: 몸체 속에 넣으면 몸체에 가려 안 보이므로 몸체 앞에 둡니다
   //   빛무리: 화면을 마주 보는 판이라 그대로 두면 아래쪽이 기둥 속에 묻혀 잘립니다
   const toCamera = camera.getWorldDirection(new THREE.Vector3()).negate();
-  pillars.forEach(function (p, index) {
+  pillars.forEach(function (p0, index) {
+    const p = { x: p0.x, z: p0.z, r: p0.size || p0.r };   // 불꽃은 기둥의 겉모습 크기를 따릅니다(충돌 판정 r은 그보다 클 수 있습니다: env.pillar.hitScale)
     const radius = cfg.size * p.r;                   // 몸체의 반지름
     const baseY = pillar.height - pillar.bowlDepth;  // 그릇의 바닥
     const parts = [];
@@ -165,6 +282,7 @@ function buildPillarFlames(pillars) {
 
 // 기둥 불꽃의 일렁임: 크기만 아주 조금, 느리게 변합니다(느린 물결 둘을 더해 되풀이되는 티가 덜 나게)
 function flickerPillarFlames(time) {
+  flickerPillarFire(time);
   const cfg = CONFIG.env.pillar.flame;
   if (cfg.flicker <= 0 || pillarFlames.length === 0) return;
   const speed = Math.PI * 2 / Math.max(0.1, cfg.flickerSeconds);

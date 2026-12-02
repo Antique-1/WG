@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { followTarget, cycleCamera, changeViewTiles } from "./scene.js";
 import { renderFrame } from "./postfx.js";
 import { cycleTileStep } from "./roomart.js";
-import { cycleBiome, repaintRoom } from "./room.js";
+import { cycleBiome, repaintRoom, updateEnvLook } from "./room.js";
 import { showToast } from "./toast.js";
 import { toggleReadability, updateDebugView } from "./debugview.js";
 import { refreshHudLayout } from "./hudlayout.js";
@@ -54,7 +54,8 @@ import { updateIgnite } from "./ui/ignite.js";
 //   models.js   3D 모델(.glb) 불러오기 (뼈대, 여러 동작, 공용 팔레트 그림, 예산 세기)
 //   rim.js      림 라이트 (모델의 가장자리에 바이옴 조명색의 빛)
 //   actor.js    뼈대 있는 모델의 동작을 게임 상태에 잇는 틀 (동작 이름 규칙, 섞기, 외곽선과 림 라이트 붙이기)
-//   lighting.js 바이옴 광원 (화로, 빛 번짐, 포인트 라이트, 환경광 색조)
+//   envlook.js  환경 재질 (바닥·벽 텍스처와 기둥 모델을 쓸지, 그 그림과 부품. roomart.js와 lighting.js가 같이 씁니다)
+//   lighting.js 바이옴 광원 (화로, 빛 번짐, 포인트 라이트, 환경광 색조, 기둥의 불꽃)
 //   state.js    게임 상태 데이터 (game, room, enemies)
 //   toast.js    알림 문구 띄우기
 //   timer.js    침식 타이머 (시간 감소, 0이 되면 알림)
@@ -218,6 +219,7 @@ function frame() {
   updateAllyFx(rawDt);   // 플레이어 편 마법의 사라지는 빛(번개의 줄, 터진 균열, 궤적)
   updateDebugView();   // 디버그용 물체는 방이 바뀌면 치웁니다
   updateHitView(rawDt);   // 개발자 모드의 "판정 보기": 몸 반지름과 공격 범위를 선으로(꺼져 있으면 아무것도 하지 않습니다)
+  updateEnvLook();        // 환경 재질: 개발자 모드가 값을 바꿨거나 기둥 모델이 막 불러졌으면 방의 겉모습을 다시 그립니다(달라졌을 때만)
   updateNeon();           // 환경 네온(탑의 방)과 개발자 모드의 보스 방 후보: 방이나 설정이 바뀌었을 때만 다시 놓습니다
   updateRim();            // 림 라이트의 색을 지금 바이옴의 조명색으로(캐릭터의 몸과 모델. 적의 몸은 enemylook.js가 제 색을 정합니다)
   updateInk();            // 먹 그림자의 색과 진하기를 지금 설정과 바이옴에 맞춥니다(조명을 받는 재질. 환경의 옆면은 방을 그릴 때 정해집니다)

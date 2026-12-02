@@ -78,8 +78,10 @@ function countModel(name, root, animations) {
   const over = [];
   if (limit && triangles > limit) over.push("삼각형 " + triangles + " > " + limit);
   if (role && bones.size > budget.bones) over.push("뼈 " + bones.size + " > " + budget.bones);
-  if (role && materials.size > budget.materials) over.push("재질 " + materials.size + " > " + budget.materials);
-  if (role && (textures.size > budget.textures || extraMaps > 0)) over.push("텍스처 " + textures.size + "장(팔레트 한 장만. 노멀 맵 같은 다른 그림 " + extraMaps + "개)");
+  // 모델의 설정에 materials가 적혀 있으면 그 모델만 그 수까지 허용합니다(2026-12-02: 화로 기둥은 돌과 발광, 재질 둘로 만든 모델입니다)
+  const materialLimit = info.materials || budget.materials;
+  if (role && materials.size > materialLimit) over.push("재질 " + materials.size + " > " + materialLimit);
+  if (role && (textures.size > budget.textures || extraMaps > 0)) over.push("텍스처 " + textures.size + "장(한 장만. 노멀 맵 같은 다른 그림 " + extraMaps + "개)");
   return {
     name: name, role: role, triangles: triangles, bones: bones.size, materials: materials.size, textures: textures.size, extraMaps: extraMaps, skinned: skinned,
     clips: animations.map(function (clip) { return { name: clip.name, seconds: clip.duration }; }),

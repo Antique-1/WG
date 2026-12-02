@@ -9,6 +9,7 @@ import { game, room } from "./state.js";
 import { rollDoorKinds, roomInfo, chestDoorIndex } from "./reward.js";
 import { buildRoomArt, refreshFloorLight, clearRoomArt } from "./roomart.js";
 import { igniteBraziers, clearLights, setBraziers, braziersLit } from "./lighting.js";
+import { envKey } from "./envlook.js";
 import { uiTokens } from "./ui/tokens.js";
 import { roomIconPaths } from "./ui/icons.js";
 
@@ -19,6 +20,7 @@ import { roomIconPaths } from "./ui/icons.js";
 const roomGroup = new THREE.Group();   // 문과 팻말
 scene.add(roomGroup);
 let lastArt = null;                    // 지금 방의 겉모습을 그릴 때 넘긴 값(겉모습만 다시 그릴 때 씁니다)
+let envBuilt = "";                     // 지금 방을 그릴 때의 환경 재질 설정(envlook.js의 envKey. 달라지면 다시 그립니다: updateEnvLook)
 
 // 색 hex를 factor배 밝게(1보다 작으면 어둡게) 한 색. 화면에 보이는 밝기 기준으로 곱합니다
 function shade(hex, factor) {
@@ -152,7 +154,9 @@ export function makeDoorLook(x, wallZ, colorHex, size) {
 }
 
 // 방 벽과 기둥 밖으로 밀어내는 충돌 처리 (원 기준)
-// 충돌은 벽의 모양과 관계없이 걸을 수 있는 범위(room.halfW, halfH)의 가장자리에서 막힙니다. 벽은 그 선에 맞춰 세워져 있습니다
+// 충돌은 벽의 모양과 관계없이 걸을 수 있는 범위(room.halfW, halfH)의 가장자리에서 막힙니다. 벽은 그 선에 맞춰 세워져 있습니다.
+// 기둥의 판정은 원이고 반지름은 p.r입니다: 탑의 기둥은 "기둥의 크기(p.size) × env.pillar.hitScale"(디렉터, 2026-12-02: 네모난 화로 기둥에 맞춰 키움).
+// 플레이어, 몹, 펫, 투사체, 용의 백스텝, 놓는 자리 찾기가 전부 이 함수나 p.r을 씁니다
 export function collide(pos, radius) {
   pos.x = Math.max(-room.halfW + radius, Math.min(room.halfW - radius, pos.x));
   pos.z = Math.max(-room.halfH + radius, Math.min(room.halfH - radius, pos.z));
@@ -305,15 +309,20 @@ export function buildRoom(options = {}) {
   if (!isBoss) {
     const pillarCount = randInt(CONFIG.room.minPillars, CONFIG.room.maxPillars, rng);
     const gap = CONFIG.room.pillarGap * CONFIG.env.tileSize;   // 기둥끼리 떨어져야 하는 최소 거리(칸)
+    // 기둥 하나 = { x, z, size 기둥의 크기(겉모습: 모델의 가로·세로 배율. 예전 원기둥의 반지름), r 충돌 판정의 반지름 = size × hitScale }
+    const hitScale = CONFIG.env.pillar.hitScale;
     for (let i = 0; i < pillarCount; i++) {
-      const r = rand(0.7, 1.1, rng);
+      const size = rand(0.7, 1.1, rng);
+      // 판정이 커진 만큼 벽에서 더 떼어 놓습니다: 기둥의 판정과 벽 사이의 틈이 판정을 키우기 전과 같습니다(좌우 3 - 크기, 뒤 3.5 - 크기, 앞 4.5 - 크기.
+      // 그대로 두면 큰 기둥과 좌우 벽 사이의 틈이 1.68칸까지 줄어 엘리트(지름 1.8칸)가 지나가지 못합니다)
+      const grow = size * (hitScale - 1);
       // 자리를 뽑아 보고 다른 기둥과 너무 가까우면 다시 뽑습니다. 끝내 못 찾으면 이 기둥은 놓지 않습니다
       for (let attempt = 0; attempt < 40; attempt++) {
-        const x = rand(-room.halfW + 3, room.halfW - 3, rng);
-        const z = rand(-room.halfH + 3.5, room.halfH - 4.5, rng);
+        const x = rand(-room.halfW + 3 + grow, room.halfW - 3 - grow, rng);
+        const z = rand(-room.halfH + 3.5 + grow, room.halfH - 4.5 - grow, rng);
         const tooClose = room.pillars.some(function (p) { return Math.hypot(p.x - x, p.z - z) < gap; });
         if (tooClose) continue;
-        room.pillars.push({ x: x, z: z, r: r });
+        room.pillars.push({ x: x, z: z, r: size * hitScale, size: size });
         break;
       }
     }
@@ -334,6 +343,7 @@ export function buildRoom(options = {}) {
   // 문 옆의 화로는 꺼진 채로 시작합니다. 방을 끝내 문이 열리면 그 문 뒤 방의 종류 색으로 켜집니다(openDoors. 디렉터, 2026-11-22).
   // 문이 없는 보스 방의 화로는 처음부터 바이옴의 조명색으로 켜져 있습니다
   setBraziers(doorXs.length === 0, null);
+  envBuilt = envKey();
   buildRoomArt(lastArt);
 
   // 문과 팻말. 문마다 그 뒤에 있는 방의 종류를 무작위로 뽑아 걸고, 문 위 팻말에 보여 줍니다.
@@ -415,6 +425,20 @@ export function setDoorKinds(kinds) {
     roomGroup.add(door.label);
   });
   repaintRoom();   // 문의 겉모습을 새 종류의 색으로 다시 그리고 팻말의 자리를 잡습니다
+}
+
+// 환경 재질의 설정(env.materials.on, 기둥의 판정 배수, 가로판의 돌출, 불꽃의 높이)이 바뀌었거나 기둥 모델이 막 불러졌으면 지금 방에 반영합니다.
+// 메인 루프가 매 프레임 부릅니다(달라졌을 때만 일합니다. 개발자 모드의 버튼은 CONFIG의 값만 바꾸면 됩니다. neon.js의 updateNeon과 같은 방법).
+// 기둥의 판정(r)을 지금 배수로 다시 맞추고 방의 겉모습을 다시 그립니다. 기둥의 자리는 옮기지 않습니다(자리는 방을 만들 때 정해집니다).
+// 로비 맵에서는 다시 그릴 방이 없어서 아무 일도 없습니다(로비는 환경 재질을 쓰지 않습니다)
+export function updateEnvLook() {
+  const key = envKey();
+  if (key === envBuilt) return;
+  envBuilt = key;
+  for (const p of room.pillars) {
+    if (p.size) p.r = p.size * CONFIG.env.pillar.hitScale;   // 탑의 기둥만(로비의 허수아비는 size가 없습니다)
+  }
+  repaintRoom();
 }
 
 // 디버그: 방의 겉모습만 다시 그립니다. 방의 크기, 기둥의 자리, 문 뒤의 방 종류, 문이 열렸는지는 그대로 둡니다.

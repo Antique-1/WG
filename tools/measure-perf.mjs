@@ -1,13 +1,14 @@
 // ─────────────────────────────────────────────
 // 성능 측정(게임 코드가 아닙니다. 2026-11-29. G-1단계)
 //
-//   node tools/measure-perf.mjs [headed] [shapes]
+//   node tools/measure-perf.mjs [headed] [shapes] [old]
 //
 // 지금 상태의 fps, 그리기 호출 수, 삼각형 수를 장면마다 잽니다(값은 src/perf.js가 세는 것과 같습니다).
 // 캐릭터는 검사입니다: 기본은 게임 그대로(검사의 모델 = 고양이. 2026-11-29. G-2단계). shapes를 붙이면 모델을 끄고 도형(캡슐)으로 잽니다(모델을 넣기 전과 견줄 때)
 //   1) 몹이 가장 많은 방: 전투 방의 최대 몹 수(enemy.mobsPerRoom의 큰 값 = 5마리), 넷째 구간(네 종류가 다 나옵니다)
 //   2) 엘리트 방: 5마리 + 엘리트 1마리(특성 둘)
 //   3) 용 2페이즈: 침식 칸이 최대(바닥의 40%)로 깔린 보스 방
+// old를 붙이면 환경 재질을 예전 것(임시 무늬 타일, 단색 벽, 원기둥)으로 놓고 잽니다(2026-12-02. G-4단계: 새 것과 견줄 때). 끝에 그래픽 메모리에 올라 있는 그림·도형의 수와 새 환경 재질의 그림 크기를 찍습니다
 // 장면마다 게임을 실제로 돌리며(캐릭터는 무적) 5초 동안 프레임 사이의 간격을 모읍니다.
 // 그리고 "CPU를 4배 느리게"(크롬의 성능 낮추기) 한 번 더 잽니다. **그래픽 카드는 느리게 할 수 없습니다**: 내장 그래픽의 값은 어림일 뿐입니다.
 // 화면 없는 크롬은 그래픽 카드를 못 쓰고 소프트웨어로 그릴 수 있습니다(맨 위에 찍히는 "그리는 장치"로 확인). headed를 붙이면 창을 띄워 진짜 그래픽 카드로 잽니다
@@ -20,6 +21,7 @@ import path from "node:path";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HEADED = process.argv.indexOf("headed") !== -1;
 const SHAPES = process.argv.indexOf("shapes") !== -1;   // 검사의 모델을 끄고 도형으로
+const OLD = process.argv.indexOf("old") !== -1;         // 환경 재질을 예전 것으로
 const PORT = 5199;
 
 async function main() {
@@ -46,7 +48,13 @@ async function main() {
     console.log("그리는 장치: " + device.renderer + " · 화면 " + device.size.join(" × ") + " (배율 " + device.pixelRatio + ")" + (HEADED ? " · 창을 띄움" : " · 화면 없는 크롬"));
     const client = await context.newCDPSession(page);
     await page.evaluate(function (shapes) { window.__shapes = shapes; }, SHAPES);
-    console.log("캐릭터: 검사 · " + (SHAPES ? "도형(모델 끔)" : "모델(고양이)"));
+    await page.evaluate(async function (old) {
+      const { CONFIG } = await import("/src/config.js");
+      const { pillarKit } = await import("/src/envlook.js");
+      CONFIG.env.materials.on = !old;
+      for (let i = 0; i < 100 && !pillarKit(); i++) await new Promise(function (r) { setTimeout(r, 50); });   // 기둥 모델이 불러질 때까지
+    }, OLD);
+    console.log("캐릭터: 검사 · " + (SHAPES ? "도형(모델 끔)" : "모델(고양이)") + " · 환경 재질: " + (OLD ? "예전 것" : "새 것"));
 
     // 장면을 놓습니다
     const scenes = {
@@ -205,6 +213,14 @@ async function main() {
       }
       await client.send("Emulation.setCPUThrottlingRate", { rate: 1 });
     }
+    const memory = await page.evaluate(async function () {
+      const { renderer } = await import("/src/scene.js");
+      const { envTextureInfo } = await import("/src/envlook.js");
+      return { info: Object.assign({}, renderer.info.memory), programs: renderer.info.programs.length, env: envTextureInfo() };
+    });
+    let bytes = 0;
+    for (const t of memory.env) bytes += t.bytes;
+    console.log("\n그래픽 메모리에 올라 있는 것: 그림 " + memory.info.textures + "장 · 도형 " + memory.info.geometries + "개 · 셰이더 " + memory.programs + "개 · 새 환경 재질의 그림 " + memory.env.length + "장 약 " + (bytes / 1024 / 1024).toFixed(2) + "MB(축소본 포함. 불러 둔 것)");
     console.log("\n페이지 오류 " + errors.length + "건");
     for (const error of errors) console.log("  " + error);
   } finally {

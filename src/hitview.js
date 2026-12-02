@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { scene } from "./scene.js";
-import { enemies } from "./state.js";
+import { enemies, room } from "./state.js";
 import { player } from "./player.js";
 import { getAttackRange, getAttackArc } from "./progress.js";
 import { onSwing } from "./combat.js";
@@ -12,6 +12,7 @@ import { onSwing } from "./combat.js";
 //
 // 그리는 것(전부 한 가지 무채색 선 CONFIG.hitView.color. 신호색(금, 보라, 흰색, 자홍, 빨강, 주황, 민트)과 겹치지 않습니다)
 //   몸        플레이어, 몹, 엘리트, 용, 허수아비의 몸 반지름(원). 충돌과 "맞는 판정"의 기준입니다
+//   기둥      탑의 방 안 기둥의 충돌 판정(원. 반지름 = 기둥의 크기 × env.pillar.hitScale. 2026-12-02: 개발자 모드의 "기둥 판정"으로 배수를 바꿔 보며 모델과 견줍니다)
 //   공격 범위  공격을 예고하는 동안과 공격하는 순간, 그리고 그 뒤 hold초 동안(순간 판정은 한 프레임이라 잠깐 남겨 둡니다)
 //               플레이어의 휘두르기    부채꼴(공격 거리, 각도). 누르는 순간 판정
 //               몹의 휘두르기          부채꼴(reach, arc). 예고가 끝나는 순간 판정
@@ -173,6 +174,7 @@ export function updateHitView(rawDt) {
   mesh.material.color.set(cfg.color);
 
   circle(player.position.x, player.position.z, CONFIG.player.radius);
+  for (const p of room.pillars) if (p.size) circle(p.x, p.z, p.r);   // 탑의 기둥의 충돌 판정(로비의 허수아비는 아래에서 몸으로 그립니다)
   if (playerHeld && now < playerHeld.until) for (const shape of playerHeld.shapes) draw(shape);
 
   for (const e of enemies) {

@@ -3,6 +3,7 @@ import { CONFIG } from "./config.js";
 import { scene } from "./scene.js";
 import { markGlow } from "./postfx.js";
 import { room } from "./state.js";
+import { envNew } from "./envlook.js";
 
 // ─────────────────────────────────────────────
 // 환경 네온과 보스 방의 여러 색 조합(디렉터, 2026-11-29. G-1단계)
@@ -92,6 +93,8 @@ function dims() {
     halfW: room.halfW, halfH: room.halfH,
     H: wall.height, t: wall.thickness, lean: wall.sideLean, front: wall.frontHeight,
     topW: room.halfW + wall.sideLean,
+    // 새 환경 재질(2026-12-02)의 가로판이 벽면보다 방 쪽으로 튀어나온 길이(없으면 0). 벽 윗선은 가로판의 안쪽 모서리를 따라갑니다
+    over: envNew() ? wall.cap.overhang : 0,
     bandX: room.halfW - band.offset - band.width * 0.1,   // 띠의 바깥쪽 가는 선의 자리(띠의 가장자리에서 폭의 10% 안쪽)
     bandZ: room.halfH - band.offset - band.width * 0.1,
   };
@@ -101,18 +104,22 @@ function dims() {
 function wallTopLines(batch, d, w, colorAt, doorGaps, splitX, splitZ) {
   const inset = w / 2 + 0.05;
   const y = d.H + w / 2;
+  // 윗면의 안쪽 모서리: 가로판이 없으면 벽면의 꼭대기(뒤쪽 z = -halfH, 좌우 x = ±topW), 있으면 거기서 방 쪽으로 over만큼 나온 가로판의 모서리
+  const backZ = -d.halfH + d.over - inset;
+  const sideX = d.topW - d.over + inset;
+  const endX = d.topW - d.over;   // 뒤쪽 선의 양 끝(좌우 선과 만나는 자리)
   // 뒤쪽 벽: 문틀 자리(doorGaps)는 비웁니다
-  const cuts = [-d.topW];
+  const cuts = [-endX];
   for (const gap of doorGaps) cuts.push(gap[0], gap[1]);
-  cuts.push(d.topW);
+  cuts.push(endX);
   for (let i = 0; i < cuts.length; i += 2) {
     const xs = [cuts[i]].concat(splitX.filter(function (x) { return x > cuts[i] && x < cuts[i + 1]; }), [cuts[i + 1]]);
-    for (let k = 0; k + 1 < xs.length; k++) addLine(batch, xs[k], y, -d.halfH - inset, xs[k + 1], y, -d.halfH - inset, w, colorAt((xs[k] + xs[k + 1]) / 2, -d.halfH));
+    for (let k = 0; k + 1 < xs.length; k++) addLine(batch, xs[k], y, backZ, xs[k + 1], y, backZ, w, colorAt((xs[k] + xs[k + 1]) / 2, -d.halfH));
   }
   // 좌우 벽과 앞쪽 턱
-  const zs = [-d.halfH].concat(splitZ, [d.halfH]);
+  const zs = [-d.halfH + d.over].concat(splitZ, [d.halfH]);
   for (const sign of [-1, 1]) {
-    for (let k = 0; k + 1 < zs.length; k++) addLine(batch, sign * (d.topW + inset), y, zs[k], sign * (d.topW + inset), y, zs[k + 1], w, colorAt(sign * d.halfW, (zs[k] + zs[k + 1]) / 2));
+    for (let k = 0; k + 1 < zs.length; k++) addLine(batch, sign * sideX, y, zs[k], sign * sideX, y, zs[k + 1], w, colorAt(sign * d.halfW, (zs[k] + zs[k + 1]) / 2));
   }
   const xs = [-d.halfW].concat(splitX, [d.halfW]);
   for (let k = 0; k + 1 < xs.length; k++) addLine(batch, xs[k], d.front + w / 2, d.halfH + inset, xs[k + 1], d.front + w / 2, d.halfH + inset, w, colorAt((xs[k] + xs[k + 1]) / 2, d.halfH));
@@ -234,7 +241,7 @@ function wanted() {
 // 메인 루프가 매 프레임 부릅니다. 방이나 설정이 달라졌을 때만 다시 만듭니다
 export function updateNeon() {
   const want = wanted();
-  const key = want === "" ? "" : [want, CONFIG.env.biome, room.seed, room.halfW, room.halfH, room.doors.map(function (dr) { return dr.x; }).join("/")].join("|");
+  const key = want === "" ? "" : [want, CONFIG.env.biome, room.seed, room.halfW, room.halfH, room.doors.map(function (dr) { return dr.x; }).join("/"), envNew() ? CONFIG.env.wall.cap.overhang : 0].join("|");
   if (key === builtFor) return;
   builtFor = key;
   clear();
