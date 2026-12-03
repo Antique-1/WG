@@ -207,38 +207,123 @@ export function setAmbientTint(colorHex, amount) {
   ambient.color.set(AMBIENT_SKY).lerp(tintColor.set(colorHex), amount);
 }
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-// 그림자는 조명 주변 일정 범위(아래 ±18)에만 그려집니다.
-// 방이 그보다 크므로 조명도 플레이어를 따라다니게 합니다(followTarget에서 위치 갱신)
 // 해의 자리(보는 점에서 해까지)는 CONFIG.sun의 "방향 + 그림자 길이"에서 계산합니다(디렉터, 2026-12-02. 그전에는 숫자 셋 (8, 18, 6)이었습니다):
 //   높이 h, 바닥에서의 거리 = h × shadow(그림자 길이), 그 방향 = +z에서 +x로 angle도. 전체 거리는 distance라서 h = distance ÷ √(1 + shadow²)
 //   지금 값을 넣으면 (8, 18, 6)이 나옵니다(계산의 끝자리 오차는 소수 아홉째 자리에서 반올림해 없앱니다: 그전과 똑같은 자리)
-const SUN_OFFSET = new THREE.Vector3();
-// 해가 있는 쪽의 방향(길이 1). 먹 그림자(ink.js)가 "해를 향한 면인지"를 가릴 때 씁니다. **같은 물체를 고쳐 씁니다**(가져다 쓰는 쪽은 값을 따로 담아 두지 않고 쓸 때마다 읽습니다)
+//
+// 그림자 방식(2026-12-04. CONFIG.sun.mode. 비교 중):
+//   "all"     해를 통째로: 빛 하나(sun)가 조명도 주고 그림자도 드리웁니다. 먹 그림자(ink.js)도 같은 방향을 봅니다. 기본 = 그전과 같은 화면
+//   "shadow"  바닥 그림자만: 빛이 둘입니다. sun은 그전의 해(CONFIG.sun.shade) 그대로 조명과 먹 그림자의 방향을 정하고 그림자는 드리우지 않습니다.
+//             shadowSun은 세기가 0이라 아무것도 밝히지 않고 **그림자만** 드리웁니다(바닥의 그림자 받이는 빛의 세기와 관계없이 "그림자가 진 곳"을 칠합니다).
+//             알아 둘 것: 조명을 받는 물체에 지는 그림자(기둥에 드리우던 캐릭터의 그림자)는 이 방식에서는 생기지 않습니다(세기 0인 빛의 그림자는 가릴 빛이 없습니다)
+const SUN_OFFSET = new THREE.Vector3();      // 명암을 정하는 해의 자리(보는 점에서)
+const SHADOW_OFFSET = new THREE.Vector3();   // 바닥 그림자를 드리우는 해의 자리("all"이면 위와 같습니다)
+// 해가 있는 쪽의 방향(길이 1). 먹 그림자(ink.js)가 "해를 향한 면인지"를 가릴 때 씁니다. **같은 물체를 고쳐 씁니다**(가져다 쓰는 쪽은 값을 따로 담아 두지 않고 쓸 때마다 읽습니다).
+// "shadow" 방식에서는 명암을 정하는 해(그전의 해)의 방향입니다: 그림자만 옮겨도 먹 그림자는 달라지지 않습니다
 export const sunDirection = new THREE.Vector3();
+const shadowDirection = new THREE.Vector3();   // 바닥 그림자를 드리우는 해의 방향
+const shadowSun = new THREE.DirectionalLight(0xffffff, 0);   // 그림자만 드리우는 빛("shadow" 방식에서만 장면에 넣습니다)
 let sunKey = "";   // 지금 자리를 계산할 때의 설정(달라지면 다시 계산합니다)
-// 해의 자리를 지금 설정에 맞춥니다. followTarget이 매 프레임 부릅니다(달라졌을 때만 계산합니다. 개발자 모드의 버튼은 CONFIG.sun의 값만 바꾸면 됩니다)
+
+function offsetOf(angleDeg, shadow, distance, out) {
+  const angle = angleDeg * Math.PI / 180;
+  const height = distance / Math.sqrt(1 + shadow * shadow);
+  const flat = height * shadow;
+  const round = function (v) { return Math.round(v * 1e9) / 1e9; };
+  return out.set(round(Math.sin(angle) * flat), round(height), round(Math.cos(angle) * flat));
+}
+
+// 그림자를 드리우는 빛(방식에 따라 sun이나 shadowSun)
+function shadowCaster() {
+  return CONFIG.sun.mode === "shadow" ? shadowSun : sun;
+}
+
+// 해의 자리와 방식을 지금 설정에 맞춥니다. followTarget이 매 프레임 부릅니다(달라졌을 때만 계산합니다. 개발자 모드의 버튼은 CONFIG.sun의 값만 바꾸면 됩니다)
 function placeSun() {
   const cfg = CONFIG.sun;
-  const key = cfg.angle + "|" + cfg.shadow + "|" + cfg.distance;
+  const split = cfg.mode === "shadow";
+  const key = cfg.angle + "|" + cfg.shadow + "|" + cfg.distance + "|" + cfg.mode + "|" + cfg.shade.angle + "|" + cfg.shade.shadow;
   if (key === sunKey) return;
   sunKey = key;
-  const angle = cfg.angle * Math.PI / 180;
-  const height = cfg.distance / Math.sqrt(1 + cfg.shadow * cfg.shadow);
-  const flat = height * cfg.shadow;
-  const round = function (v) { return Math.round(v * 1e9) / 1e9; };
-  SUN_OFFSET.set(round(Math.sin(angle) * flat), round(height), round(Math.cos(angle) * flat));
+  offsetOf(cfg.angle, cfg.shadow, cfg.distance, SHADOW_OFFSET);
+  if (split) offsetOf(cfg.shade.angle, cfg.shade.shadow, cfg.distance, SUN_OFFSET);
+  else SUN_OFFSET.copy(SHADOW_OFFSET);
   sunDirection.copy(SUN_OFFSET).normalize();
+  shadowDirection.copy(SHADOW_OFFSET).normalize();
+  // 그림자를 드리우는 빛을 바꿉니다(빛의 수가 달라지면 재질들이 한 번 다시 준비됩니다: 버튼을 누른 순간 한 번 멈칫합니다)
+  sun.castShadow = !split;
+  if (split && !shadowSun.parent) {
+    scene.add(shadowSun);
+    scene.add(shadowSun.target);
+  } else if (!split && shadowSun.parent) {
+    scene.remove(shadowSun);
+    scene.remove(shadowSun.target);
+  }
 }
-placeSun();
-sun.position.copy(SUN_OFFSET);
 scene.add(sun.target);   // 조명이 비추는 지점. 장면에 넣어야 위치 변경이 반영됩니다
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.left = -18;
-sun.shadow.camera.right = 18;
-sun.shadow.camera.top = 18;
-sun.shadow.camera.bottom = -18;
+shadowSun.castShadow = true;
 scene.add(sun);
+placeSun();
+sun.position.copy(SUN_OFFSET);
+
+// ── 그림자가 그려지는 범위(2026-12-04에 고침) ──
+// 그림자는 그림자용 카메라(빛의 방향에서 내려다본 네모)가 담는 범위에만 그려집니다.
+// 그전: 플레이어를 가운데에 둔 ±18칸의 고정된 네모. 네모가 해의 방향을 축으로 돌아서, 방향에 따라 화면 안인데도 네모 밖인 몹이 그림자 없이 섰습니다
+//       (지금의 해에서는 옆으로 29칸부터라 화면 밖이었지만, 똑바로 뒤(0도)에서는 19칸부터였습니다. docs/ART_DIRECTION.md의 G-19).
+// 지금: **화면에 보이는 바닥(화면의 네 귀퉁이가 닿는 바닥의 네 점)을 빛의 방향에서 봤을 때의 네모**에 boxMargin을 더한 범위를 매 프레임 잡습니다.
+//       바닥의 한 점에 지는 그림자와 그 그림자를 드리운 물체는 빛의 방향에서 보면 같은 자리라서, 보이는 바닥을 덮으면 그 위에 지는 그림자가 전부 그려집니다.
+//       해의 방향, 그림자 길이, 화면의 확대가 무엇이든 따라갑니다. 그림의 크기는 그전의 촘촘함(mapDensity)이 되게 맞춥니다(mapMax까지)
+const UP = new THREE.Vector3(0, 1, 0);
+const boxCenter = new THREE.Vector3();
+const boxX = new THREE.Vector3();
+const boxY = new THREE.Vector3();
+const rayA = new THREE.Vector3();
+const rayB = new THREE.Vector3();
+const groundHit = new THREE.Vector3();
+const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+const shadowBox = { left: -18, right: 18, bottom: -18, top: 18, map: 2048 };   // 지금 잡혀 있는 범위(도구가 읽습니다)
+
+// 화면의 점(-1 ~ 1)이 닿는 바닥(y = 0)의 점
+function groundAt(nx, ny, out) {
+  rayA.set(nx, ny, -1).unproject(camera);
+  rayB.set(nx, ny, 1).unproject(camera).sub(rayA);
+  const t = rayB.y < -1e-6 ? -rayA.y / rayB.y : 1;   // (카메라는 언제나 바닥을 내려다봅니다. 바닥에 닿지 않는 시선이면 먼 쪽 끝을 씁니다)
+  return out.copy(rayA).addScaledVector(rayB, t);
+}
+
+function fitShadowBox(light, direction) {
+  const cfg = CONFIG.sun;
+  groundAt(0, 0, boxCenter);
+  // 그림자용 카메라의 가로·세로 축(three.js가 빛의 자리에서 보는 점을 바라보게 놓는 방식 그대로: 가로 = 위 × 방향, 세로 = 방향 × 가로)
+  boxX.crossVectors(UP, direction).normalize();
+  boxY.crossVectors(direction, boxX);
+  let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity, toward = 0;
+  for (const c of CORNERS) {
+    groundAt(c[0], c[1], groundHit).sub(boxCenter);
+    const x = groundHit.dot(boxX), y = groundHit.dot(boxY);
+    left = Math.min(left, x); right = Math.max(right, x);
+    bottom = Math.min(bottom, y); top = Math.max(top, y);
+    toward = Math.max(toward, groundHit.dot(direction));   // 해 쪽으로 가장 가까운 바닥까지의 거리(빛을 그보다 멀리 둡니다)
+  }
+  const m = cfg.boxMargin;
+  left -= m; right += m; bottom -= m; top += m;
+  // 그림의 크기: 그전의 촘촘함이 되게(256픽셀 단위로 올림)
+  const map = Math.min(cfg.mapMax, Math.max(1024, Math.ceil(Math.max(right - left, top - bottom) * cfg.mapDensity / 256) * 256));
+  const cam = light.shadow.camera;
+  if (Math.abs(cam.left - left) > 1e-3 || Math.abs(cam.right - right) > 1e-3 || Math.abs(cam.bottom - bottom) > 1e-3 || Math.abs(cam.top - top) > 1e-3) {
+    cam.left = left; cam.right = right; cam.bottom = bottom; cam.top = top;
+    cam.updateProjectionMatrix();
+  }
+  if (light.shadow.mapSize.x !== map) {
+    light.shadow.mapSize.set(map, map);
+    if (light.shadow.map) { light.shadow.map.dispose(); light.shadow.map = null; }   // 다음 프레임에 새 크기로 다시 만듭니다
+  }
+  shadowBox.left = left; shadowBox.right = right; shadowBox.bottom = bottom; shadowBox.top = top; shadowBox.map = map;
+  // 빛의 자리: 보이는 바닥의 어느 점보다도 해 쪽으로 멀리(앞쪽 범위에 잘리지 않게). 방향만 같으면 조명은 달라지지 않습니다
+  light.target.position.copy(boxCenter);
+  light.position.copy(boxCenter).addScaledVector(direction, cfg.distance + toward + m + 8);
+}
 
 window.addEventListener("resize", function () {
   setupCamera();
@@ -249,9 +334,13 @@ window.addEventListener("resize", function () {
 // 각도는 그대로 두고 위치만 같이 옮기므로 플레이어가 항상 화면의 같은 자리에 보입니다.
 // shake는 화면 흔들림 세기로, 그만큼 카메라 위치를 무작위로 흔듭니다
 // 도구용: 지금 해의 자리(보는 점에서 해까지)와 그림자용 카메라의 범위
+//   offset · direction 명암을 정하는 해 / shadowOffset · shadowDirection 바닥 그림자를 드리우는 해("all"이면 같습니다) / box 그림자가 그려지는 범위(빛의 방향에서 본 네모. 칸)
 export function sunInfo() {
-  const cam = sun.shadow.camera;
-  return { offset: SUN_OFFSET.toArray(), direction: sunDirection.toArray(), half: cam.right, near: cam.near, far: cam.far, mapSize: sun.shadow.mapSize.x, bias: sun.shadow.bias, normalBias: sun.shadow.normalBias };
+  const light = shadowCaster();
+  const cam = light.shadow.camera;
+  return { offset: SUN_OFFSET.toArray(), direction: sunDirection.toArray(), shadowOffset: SHADOW_OFFSET.toArray(), shadowDirection: shadowDirection.toArray(), mode: CONFIG.sun.mode,
+    box: { left: shadowBox.left, right: shadowBox.right, bottom: shadowBox.bottom, top: shadowBox.top }, half: Math.max(-shadowBox.left, shadowBox.right, -shadowBox.bottom, shadowBox.top),
+    near: cam.near, far: cam.far, mapSize: shadowBox.map, bias: light.shadow.bias, normalBias: light.shadow.normalBias, lights: shadowSun.parent ? 2 : 1 };
 }
 
 export function followTarget(target, shake, dt, aim) {
@@ -293,7 +382,12 @@ export function followTarget(target, shake, dt, aim) {
   }
   placeCamera(look.x + (Math.random() - 0.5) * shake, look.z + (Math.random() - 0.5) * shake);
   camera.updateMatrixWorld();
-  placeSun();   // 해의 방향이나 그림자 길이의 설정이 바뀌었으면 자리를 다시 계산합니다
-  sun.position.copy(target).add(SUN_OFFSET);
-  sun.target.position.copy(target);
+  placeSun();   // 해의 방향, 그림자 길이, 그림자 방식의 설정이 바뀌었으면 자리를 다시 계산합니다
+  // 그림자를 드리우는 빛: 화면에 보이는 바닥을 덮게 범위와 자리를 잡습니다(2026-12-04. 그전에는 플레이어 둘레 ±18칸)
+  fitShadowBox(shadowCaster(), shadowDirection);
+  // "바닥 그림자만"일 때의 조명용 빛: 방향만 뜻이 있습니다(그전처럼 플레이어를 따라가게 둡니다)
+  if (CONFIG.sun.mode === "shadow") {
+    sun.position.copy(target).add(SUN_OFFSET);
+    sun.target.position.copy(target);
+  }
 }

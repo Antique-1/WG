@@ -261,6 +261,38 @@ async function main() {
     check("버프 줄: 버프가 있으면 왼쪽 위 모서리(가장자리 여백 안쪽)에 판이 나타나 '무적 N초 · 이동 속도 +60% N초' 한 줄, 없어지면 판째 숨음",
       buffLine.on.shown && buffLine.on.lines === 1 && /^무적 \d+초 · 이동 속도 \+60% \d+초$/.test(buffLine.on.text) && buffLine.on.left > 0 && buffLine.on.left < 80 && buffLine.on.top > 0 && buffLine.on.top < 80 &&
       buffLine.on.h > 10 && buffLine.on.h < 60 && !buffLine.off.shown && buffLine.off.text === "", buffLine);
+    // 해(G-5 이어서. 2026-12-04. 비교 중): 기본은 그전 그대로(해 하나, (8, 18, 6)). 개발자 모드의 "해 방향"에 넷째 후보 "오른쪽 아래", "그림자 방식"(해를 통째로 / 바닥 그림자만)
+    const sunRead = async function () {
+      return await page.evaluate(async function () {
+        const { CONFIG } = await import("/src/config.js");
+        const { sunInfo } = await import("/src/scene.js");
+        const i = sunInfo();
+        const r = function (v) { return Math.round(v * 1000) / 1000; };
+        return { angle: r(CONFIG.sun.angle), mode: CONFIG.sun.mode, offset: i.offset.map(r).join(), shadowOffset: i.shadowOffset.map(r).join(), lights: i.lights,
+          boxW: r(i.box.right - i.box.left), boxH: r(i.box.top - i.box.bottom), map: i.mapSize,
+          angleButton: document.getElementById("devSunAngle").textContent, modeButton: document.getElementById("devSunMode").textContent };
+      });
+    };
+    const sun0 = await sunRead();
+    await page.locator("#devToggle").click();
+    const sunSteps = [];
+    for (let i = 0; i < 3; i++) { await page.locator("#devSunAngle").click(); await page.waitForTimeout(150); sunSteps.push(await sunRead()); }
+    await page.locator("#devSunMode").click();
+    await page.waitForTimeout(250);
+    const sunSplit = await sunRead();
+    await page.locator("#devSunMode").click();
+    await page.locator("#devSunAngle").click();
+    await page.waitForTimeout(250);
+    const sunBack = await sunRead();
+    await page.locator("#devToggle").click();
+    check("해: 기본은 그전 그대로(자리 (8, 18, 6), 해를 통째로, 빛 하나). 그림자의 범위는 화면에 보이는 바닥을 덮는 네모(그전의 고정된 36칸보다 넓음)",
+      sun0.mode === "all" && sun0.offset === "8,18,6" && sun0.shadowOffset === "8,18,6" && sun0.lights === 1 && sun0.boxW > 36 && sun0.boxH > 20 && sun0.map >= 2048, sun0);   // (버튼의 글은 패널을 연 뒤에 채워지므로 아래 검사에서 봅니다)
+    check("개발자 모드의 '해 방향': 지금 → 25도 → 0도 → 오른쪽 아래(약 -139도. 해가 왼쪽 뒤) → 지금. '그림자 방식'을 '바닥 그림자만'으로 바꾸면 그림자의 해만 옮겨지고 명암의 해는 (8, 18, 6) 그대로(빛 둘)",
+      sunSteps.map(function (x) { return x.angle; }).join() === "25,0,-138.655" && sunSteps[2].angleButton.indexOf("해 방향: 오른쪽 아래") === 0 && sunSteps[2].lights === 1 && sunSteps[2].offset === sunSteps[2].shadowOffset &&
+      Number(sunSteps[2].offset.split(",")[0]) < 0 && Number(sunSteps[2].offset.split(",")[2]) < 0 &&
+      sunSplit.mode === "shadow" && sunSplit.lights === 2 && sunSplit.offset === "8,18,6" && sunSplit.shadowOffset === sunSteps[2].offset && sunSplit.modeButton.indexOf("그림자 방식: 바닥 그림자만") === 0 &&
+      sunBack.mode === "all" && sunBack.offset === "8,18,6" && sunBack.lights === 1 && sunBack.angleButton.indexOf("해 방향: 지금") === 0 && sunBack.modeButton.indexOf("그림자 방식: 해를 통째로") === 0,
+      { steps: sunSteps.map(function (x) { return x.angle + ":" + x.offset; }), split: sunSplit, back: sunBack });
     // 바이옴 2가지와 로비의 색(2026-12-04): 시작 로비는 로비 팔레트이고 그 색 아홉은 하늘색(blue)의 값. 로비만의 설정은 그대로. 하늘색과 황록은 탑에서 빠지고 정의만 남음
     const COLOR_KEYS = ["void", "floor", "wall", "trim", "shadowColor", "litColor", "lightColor", "flameCore", "fogColor"];
     const lobbyPal = await page.evaluate(async function (keys) {

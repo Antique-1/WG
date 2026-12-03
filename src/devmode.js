@@ -40,6 +40,8 @@ import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
 //   보스 방 후보   보스 방의 여러 색 조합을 지금 모습 → A → B → C로 차례로 바꿉니다(neon.js. 그레이박스)
 //   해 방향        해가 카메라 쪽에서 오른쪽으로 돌아간 각도를 지금(약 53도) → 비스듬히 뒤(25도) → 똑바로 뒤(0도)로 차례로 바꿉니다(2026-12-02. G-5단계. config.js의 sun.angle).
 //                  그림자가 떨어지는 쪽과 먹 그림자의 경계가 바로 따라 바뀝니다(scene.js가 매 프레임 설정을 봅니다). 25도는 임시값입니다
+//   그림자 방식    해를 통째로 ↔ 바닥 그림자만(2026-12-04. 비교 중. sun.mode). "바닥 그림자만"은 바닥에 떨어지는 그림자의 방향·길이만 위의 두 버튼을 따르고
+//                  먹 그림자와 조명은 지금 해 그대로입니다. "해 방향"의 넷째 후보 "오른쪽 아래"(화면에서 45도)와 같이 견줍니다. 기본은 "해를 통째로"
 //   그림자 길이    키 1칸짜리 물체의 그림자의 길이를 0.556(지금) → 0.8 → 1.0 → 1.2배로 차례로 바꿉니다(sun.shadow. 해의 높이). 0.8 · 1.0 · 1.2는 임시값입니다
 //                  (기본값은 둘 다 "지금"입니다. 새로 고치면 config.js의 값으로 돌아갑니다)
 //   (정비소 색의 버튼은 디렉터가 "상아"(후보 C)를 고른 뒤 2026-12-04에 없앴습니다)
@@ -94,7 +96,16 @@ const neonEl = document.getElementById("devNeon");
 const bossLookEl = document.getElementById("devBossLook");
 const sunAngleEl = document.getElementById("devSunAngle");
 const sunShadowEl = document.getElementById("devSunShadow");
+const sunModeEl = document.getElementById("devSunMode");
 const envLookEl = document.getElementById("devEnvLook");
+// "해 방향" 버튼에 적는 이름(CONFIG.sun.angleSteps의 차례: 지금 / 비스듬히 뒤 / 똑바로 뒤 / 오른쪽 아래)
+function sunAngleName() {
+  const sun = CONFIG.sun;
+  const at = sun.angleSteps.findIndex(function (v) { return Math.abs(v - sun.angle) < 1e-6; });
+  if (at === 0) return "지금(약 " + Math.round(sun.angle) + "도)";
+  if (at === 3) return "오른쪽 아래(화면에서 45도. 약 " + Math.round(sun.angle) + "도)";
+  return sun.angle === 0 ? "똑바로 뒤(0도)" : "비스듬히 뒤(" + sun.angle + "도)";
+}
 const grainEl = document.getElementById("devGrain");
 const pillarHitEl = document.getElementById("devPillarHit");
 const capOverEl = document.getElementById("devCapOver");
@@ -157,7 +168,8 @@ function sync() {
   neonEl.textContent = "환경 네온(탑의 벽 윗선): " + (envNeonOn() ? "켜짐" : "꺼짐");
   bossLookEl.textContent = "보스 방 후보: " + bossLookName() + " (눌러서 다음)";
   const sunNow = Math.abs(CONFIG.sun.angle - CONFIG.sun.angleSteps[0]) < 1e-6;
-  sunAngleEl.textContent = "해 방향: " + (sunNow ? "지금(약 " + Math.round(CONFIG.sun.angle) + "도)" : CONFIG.sun.angle === 0 ? "똑바로 뒤(0도)" : "비스듬히 뒤(" + CONFIG.sun.angle + "도)") + " (눌러서 다음)";
+  sunAngleEl.textContent = "해 방향: " + sunAngleName() + " (눌러서 다음)";
+  sunModeEl.textContent = "그림자 방식: " + (CONFIG.sun.mode === "shadow" ? "바닥 그림자만(명암은 지금 해 그대로)" : "해를 통째로") + " (눌러서 다음)";
   sunShadowEl.textContent = "그림자 길이: " + Math.round(CONFIG.sun.shadow * 1000) / 1000 + "배" + (Math.abs(CONFIG.sun.shadow - CONFIG.sun.shadowSteps[0]) < 1e-6 ? "(지금)" : "") + " (눌러서 다음)";
   envLookEl.textContent = "환경 재질: " + (CONFIG.env.materials.on ? "새 것" : "예전 것") + " (바닥·벽·기둥)";
   grainEl.textContent = "바닥 돌결: " + CONFIG.env.floor.grain + "% (눌러서 다음)";
@@ -429,7 +441,7 @@ export function initDevMode() {
   // 해(G-5단계. 2026-12-02): 방향과 그림자 길이. CONFIG.sun의 값만 바꿉니다(scene.js의 followTarget이 다음 프레임에 해를 옮기고, 먹 그림자도 같은 방향을 봅니다)
   sunAngleEl.addEventListener("click", function () {
     CONFIG.sun.angle = nextOf(CONFIG.sun.angleSteps, CONFIG.sun.angle);
-    showToast("개발자 모드: 해 방향 " + Math.round(CONFIG.sun.angle * 10) / 10 + "도(카메라 쪽에서 오른쪽으로. 0 = 그림자가 똑바로 뒤로)");
+    showToast("개발자 모드: 해 방향 " + sunAngleName() + " · " + Math.round(CONFIG.sun.angle * 10) / 10 + "도(카메라 쪽에서 오른쪽으로. 0 = 그림자가 똑바로 뒤로)");
     sunAngleEl.blur();
     sync();
   });
@@ -437,6 +449,14 @@ export function initDevMode() {
     CONFIG.sun.shadow = nextOf(CONFIG.sun.shadowSteps, CONFIG.sun.shadow);
     showToast("개발자 모드: 그림자 길이 " + Math.round(CONFIG.sun.shadow * 1000) / 1000 + "배(키 1칸의 그림자가 바닥에서 몇 칸인지)");
     sunShadowEl.blur();
+    sync();
+  });
+  // 그림자 방식(2026-12-04. 비교 중): 해를 통째로 / 바닥 그림자만(명암은 지금 해 그대로). scene.js가 다음 프레임에 빛을 맞춥니다
+  sunModeEl.addEventListener("click", function () {
+    const steps = CONFIG.sun.modeSteps;
+    CONFIG.sun.mode = steps[(steps.indexOf(CONFIG.sun.mode) + 1) % steps.length];
+    showToast("개발자 모드: 그림자 방식 · " + (CONFIG.sun.mode === "shadow" ? "바닥 그림자만(먹 그림자와 조명은 지금 해 그대로)" : "해를 통째로"));
+    sunModeEl.blur();
     sync();
   });
   envLookEl.addEventListener("click", function () {
