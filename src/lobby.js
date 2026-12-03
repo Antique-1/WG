@@ -98,6 +98,27 @@ function shade(hex, factor) {
   return new THREE.Color().setRGB(Math.min(1, c.r * factor), Math.min(1, c.g * factor), Math.min(1, c.b * factor), THREE.SRGBColorSpace);
 }
 
+// 두 색(hex)을 화면에 보이는 값 그대로 섞은 색(hex). t = 0이면 a, 1이면 b
+function mixHex(a, b, t) {
+  const ch = function (shift) { return Math.round(((a >> shift) & 255) * (1 - t) + ((b >> shift) & 255) * t); };
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
+// 꼬리표(와 자물쇠)의 색: 그 장소의 팔레트에서 계산합니다(디렉터, 2026-12-04. 그전에는 호박색 로비에 맞춘 고정색 셋이었습니다. 비율은 CONFIG.lobby.colors).
+//   kind: "label" 평소 / "active" 가까이 가서 "[E]"가 붙었을 때 / "locked" 지금은 쓸 수 없는 시설. CSS 색 문자열을 돌려줍니다(room.js의 makeLabel이 받는 꼴)
+function labelColor(kind) {
+  const p = tokens();
+  const c = cfg.colors;
+  let hex;
+  if (kind === "locked") {
+    const s = c.lockedShade;
+    hex = (Math.round(((p.trim >> 16) & 255) * s) << 16) | (Math.round(((p.trim >> 8) & 255) * s) << 8) | Math.round((p.trim & 255) * s);
+  } else {
+    hex = mixHex(p.trim, p.flameCore, kind === "active" ? c.activeMix : c.labelMix);
+  }
+  return "#" + ("00000" + hex.toString(16)).slice(-6);
+}
+
 // 시설의 돌 블록: 윗면과 옆면의 색이 다른 상자("평평한 두 톤"). (x, z)는 가운데, 바닥에서 y0 높이부터 h만큼. dim은 색에 곱하는 값(잠긴 시설은 어둡게)
 function addBlock(group, x, z, w, h, d, y0 = 0, dim = 1) {
   const art = cfg.art;
@@ -299,7 +320,7 @@ function buildStairsDecor(L) {
   lobbyGroup.add(look.base);
   disposeObject(look.open);      // 열린 모습은 쓰지 않습니다
   lobbyGroup.add(look.closed);
-  const icon = makeLockIcon(cfg.colors.labelLocked);
+  const icon = makeLockIcon(labelColor("locked"));
   icon.position.set(0, 0.6, L.halfH + run / 2);
   lobbyGroup.add(icon);
 }
@@ -351,7 +372,7 @@ function buildMerchant(id) {
   const standZ = rect.z1 - 0.45;
   addContact(lobbyGroup, rect);
   // 상인(임시 도형): 캐릭터이므로 조명을 받는 재질과 외곽선을 씁니다
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.8, 6, 14), new THREE.MeshStandardMaterial({ color: cfg.art.merchantColor, roughness: 0.6 }));
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.8, 6, 14), new THREE.MeshStandardMaterial({ color: mixHex(tokens().trim, tokens().flameCore, cfg.art.merchantMix), roughness: 0.6 }));   // 몸 색도 장소의 팔레트에서(2026-12-04)
   body.position.set(me.x, 0.82, rect.z0 + 0.42);
   body.castShadow = true;
   applyInk(body.material, "ally");   // 먹 그림자(2026-11-30. G-3단계): 상인은 우리 편 캐릭터라 캐릭터의 진하기
@@ -489,7 +510,7 @@ function buildRack() {
     if (!locked && id === game.character) addFlat(rackGroup, x, ch.h + 0.03, rect.z1 - 0.14, slot - 0.2, 0.06, 0.1, glowColor(), true);
   });
   if (locked) {
-    const icon = makeLockIcon(cfg.colors.labelLocked);
+    const icon = makeLockIcon(labelColor("locked"));
     icon.position.set(ch.x, ch.h + 1.0, rect.z1 + 0.1);
     rackGroup.add(icon);
   }
@@ -565,7 +586,7 @@ function refreshLabels() {
     const state = facilityState(f.id);
     const near = f.id === nearId && state.ok;
     const text = near ? "[E] " + state.text : state.text;
-    const color = !state.ok ? cfg.colors.labelLocked : near ? cfg.colors.labelActive : cfg.colors.label;
+    const color = labelColor(!state.ok ? "locked" : near ? "active" : "label");
     const key = text + "|" + color;
     if (key === f.labelKey) continue;
     if (f.label) {
@@ -707,7 +728,7 @@ function setDummyLabel(text) {
     disposeObject(dummyLabel);
   }
   const at = dummyAt();
-  dummyLabel = makeLabel(text, cfg.colors.label, text.length > 7 ? 1.5 : 1);
+  dummyLabel = makeLabel(text, labelColor("label"), text.length > 7 ? 1.5 : 1);
   dummyLabel.scale.multiplyScalar(cfg.labelScale);
   dummyLabel.position.set(at.x, cfg.dummy.size[1] + 2.1, at.z);   // 데미지 숫자가 뜨는 자리보다 위
   lobbyGroup.add(dummyLabel);
