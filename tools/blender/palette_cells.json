@@ -319,65 +319,65 @@
   {
    "col": 0,
    "row": 5,
-   "hex": "#351e22",
-   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 그늘",
-   "from": "env.workshopLooks.list[0].colors.shadowColor"
+   "hex": "#272420",
+   "name": "정비소(상아) · 그늘",
+   "from": "env.biomes.workshop.shadowColor"
   },
   {
    "col": 1,
    "row": 5,
-   "hex": "#3f2c28",
-   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 돌 옆면",
-   "from": "env.workshopLooks.list[0].colors.wall"
+   "hex": "#33302b",
+   "name": "정비소(상아) · 돌 옆면",
+   "from": "env.biomes.workshop.wall"
   },
   {
    "col": 2,
    "row": 5,
-   "hex": "#48332e",
-   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 돌 윗면",
-   "from": "env.workshopLooks.list[0].colors.wall × 1.15"
+   "hex": "#3b3731",
+   "name": "정비소(상아) · 돌 윗면",
+   "from": "env.biomes.workshop.wall × 1.15"
   },
   {
    "col": 3,
    "row": 5,
-   "hex": "#5a4135",
-   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 바닥",
-   "from": "env.workshopLooks.list[0].colors.floor"
+   "hex": "#4a463c",
+   "name": "정비소(상아) · 바닥",
+   "from": "env.biomes.workshop.floor"
   },
   {
    "col": 4,
    "row": 5,
-   "hex": "#a68047",
-   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 빛 받은 바닥",
-   "from": "env.workshopLooks.list[0].colors.litColor"
+   "hex": "#8c8861",
+   "name": "정비소(상아) · 빛 받은 바닥",
+   "from": "env.biomes.workshop.litColor"
   },
   {
    "col": 5,
    "row": 5,
-   "hex": "#866b5a",
-   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 장식 선 옆면",
-   "from": "env.workshopLooks.list[0].colors.trim ÷ 1.15"
+   "hex": "#757061",
+   "name": "정비소(상아) · 장식 선 옆면",
+   "from": "env.biomes.workshop.trim ÷ 1.15"
   },
   {
    "col": 6,
    "row": 5,
-   "hex": "#9a7b67",
-   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 장식 선 윗면",
-   "from": "env.workshopLooks.list[0].colors.trim"
+   "hex": "#868170",
+   "name": "정비소(상아) · 장식 선 윗면",
+   "from": "env.biomes.workshop.trim"
   },
   {
    "col": 7,
    "row": 5,
-   "hex": "#d3a47b",
-   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 조명색",
-   "from": "env.workshopLooks.list[0].colors.lightColor"
+   "hex": "#b8ae7b",
+   "name": "정비소(상아) · 조명색",
+   "from": "env.biomes.workshop.lightColor"
   },
   {
    "col": 8,
    "row": 5,
-   "hex": "#f1e2c8",
-   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 불꽃 심지",
-   "from": "env.workshopLooks.list[0].colors.flameCore"
+   "hex": "#e8e4ca",
+   "name": "정비소(상아) · 불꽃 심지",
+   "from": "env.biomes.workshop.flameCore"
   },
   {
    "col": 0,

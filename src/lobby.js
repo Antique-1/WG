@@ -897,17 +897,6 @@ export function openLobby(handlers) {
   refreshLabels();
 }
 
-// 정비소 색의 후보를 바꿉니다(디렉터, 2026-12-04. 개발자 모드의 "정비소 색". 비교 중). index: env.workshopLooks.list의 번호(0 = 지금 = 갈색). 적지 않으면 다음 것으로.
-// 후보의 색 아홉을 정비소 팔레트(env.biomes.workshop)에 옮겨 적고(형태 설정은 그대로), 지금 정비소에 있으면 겉모습을 다시 그립니다.
-// UI의 색(상점 창, HUD)은 hudlayout.js가 다음 프레임에 다시 넣습니다. 탑 20층의 정비소로 가는 문의 빛은 그 방을 다음에 그릴 때부터 새 색입니다. 고른 번호를 돌려줍니다
-export function setWorkshopLook(index) {
-  const looks = CONFIG.env.workshopLooks;
-  looks.look = index === undefined ? (looks.look + 1) % looks.list.length : Math.max(0, Math.min(looks.list.length - 1, index));
-  Object.assign(CONFIG.env.biomes.workshop, looks.list[looks.look].colors);
-  if (built && game.phase === "lobby" && cfg.biome === cfg.biomes.after) repaintLobby();
-  return looks.look;
-}
-
 // 로비의 겉모습만 다시 그립니다("그릴 때 정해지는 색"을 바꿨을 때: 먹 그림자의 환경 진하기를 바꿔 가며 찍는 도구가 씁니다. tools/capture-g3.mjs). 캐릭터의 자리, 대문의 봉인, 허수아비는 그대로 둡니다
 export function repaintLobby() {
   if (!built) return;

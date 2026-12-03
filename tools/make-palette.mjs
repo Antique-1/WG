@@ -45,10 +45,10 @@ const put = function (col, row, hex, name, from) { cells.push({ col: col, row: r
 const PLACES = [
   // 2026-12-04(탑의 구간을 둘로, 로비를 하늘색으로): **줄의 차례와 칸의 색은 바꾸지 않았습니다**(모델의 UV가 칸의 자리를 가리킵니다). 이름표만 고쳤습니다.
   //   줄 0 하늘색 = 지금은 시작 로비의 색(로비 팔레트가 같은 값) / 줄 3 황록 = 쓰지 않는 팔레트(정의만 남음) /
-  //   줄 5 = 그전의 로비 색(갈색) = 정비소의 "지금" 색. 정비소의 색은 비교 중이라 팔레트의 설정이 아니라 후보 목록의 첫 줄(env.workshopLooks.list[0])에서 읽습니다:
-  //   개발자 모드에서 후보를 바꿔도, 디렉터가 색을 고르기 전에는 이 줄이 달라지지 않습니다(고르면 이 줄을 어떻게 할지 그때 정합니다)
+  //   줄 5 = 정비소의 색. **디렉터가 정비소의 색을 고른 날(2026-12-04) 이 줄의 색이 그전의 로비 색(갈색)에서 정비소 팔레트(상아)로 바뀌었습니다.**
+  //   이 줄을 가리키는 모델은 없었습니다(팔레트를 쓰는 모델은 검사 = 몸 색 줄과 무채색 줄, 시험 인형 = 몸 색 줄). 그전의 갈색은 팔레트 텍스처에서 빠졌습니다
   ["blue", "하늘색(시작 로비. 탑에서는 쓰지 않음)"], ["teal", "청록(1 ~ 10층)"], ["green", "초록(11 ~ 20층)"], ["lime", "황록(쓰지 않음)"],
-  ["boss", "보스 방(자홍)"], ["workshop", "정비소(지금 = 갈색. 그전의 로비 색. 비교 중)"],
+  ["boss", "보스 방(자홍)"], ["workshop", "정비소(상아)"],
 ];
 const STONE = [
   ["그늘", function (b) { return b.shadowColor; }, "shadowColor"],
@@ -62,10 +62,9 @@ const STONE = [
   ["불꽃 심지", function (b) { return b.flameCore; }, "flameCore"],
 ];
 PLACES.forEach(function (place, row) {
-  const fixed = place[0] === "workshop";
-  const biome = fixed ? CONFIG.env.workshopLooks.list[0].colors : CONFIG.env.biomes[place[0]];
+  const biome = CONFIG.env.biomes[place[0]];
   STONE.forEach(function (token, col) {
-    put(col, row, token[1](biome), place[1] + " · " + token[0], (fixed ? "env.workshopLooks.list[0].colors." : "env.biomes." + place[0] + ".") + token[2]);
+    put(col, row, token[1](biome), place[1] + " · " + token[0], "env.biomes." + place[0] + "." + token[2]);
   });
 });
 

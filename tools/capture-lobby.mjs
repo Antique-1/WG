@@ -2438,7 +2438,7 @@ async function main() {
       const { roomInfo } = await import("/src/reward.js");
       return { biome: CONFIG.run.exitDoor.colorBiome, door: roomInfo("exit").color.toString(16), workshop: CONFIG.env.biomes.workshop.lightColor.toString(16) };
     });
-    check("정비소로 가는 문의 빛은 정비소 팔레트의 조명색(기본 = 지금의 갈색 계열 d3a47b)", exitLight.biome === "workshop" && exitLight.door === exitLight.workshop && exitLight.door === "d3a47b", exitLight);
+    check("정비소로 가는 문의 빛은 정비소 팔레트의 조명색(상아 b8ae7b)", exitLight.biome === "workshop" && exitLight.door === exitLight.workshop && exitLight.door === "b8ae7b", exitLight);
     s = await state();
     const timeAtDoor = s.time;
     // 문에 닿은 직후를 봅니다(화면이 어두워지는 0.35초 안에. standAt의 기다림을 쓰지 않습니다)
@@ -2478,38 +2478,19 @@ async function main() {
     await standAt(0, 6);
     await page.waitForTimeout(900);
     await shoot("workshop");
-    // 정비소의 팔레트(2026-12-04): 로비와 나눔. 기본은 "지금"(그전의 로비 팔레트 = 갈색 계열). 개발자 모드의 "정비소 색"이 후보를 차례로 바꾸고 UI의 색도 따라옴
-    const workshopLook = async function () {
-      return await page.evaluate(async function (keys) {
-        const { CONFIG } = await import("/src/config.js");
-        const { game } = await import("/src/state.js");
-        const looks = CONFIG.env.workshopLooks;
-        const pal = CONFIG.env.biomes.workshop;
-        return { biome: CONFIG.env.biome, lobbyBiome: CONFIG.lobby.biome, look: looks.look, name: looks.list[looks.look].name, count: looks.list.length,
-          matches: keys.every(function (k) { return pal[k] === looks.list[looks.look].colors[k]; }), light: pal.lightColor.toString(16), floor: pal.floor.toString(16),
-          tower: pal.tower, pattern: pal.edgePattern, flameSat: pal.flameSaturation, lights: pal.lights.join(),
-          glow: document.body.style.getPropertyValue("--ui-glow"), button: document.getElementById("devWorkshopLook").textContent, enemies: game.phase + ":" + game.lobbyStage };
-      }, COLOR_KEYS);
-    };
-    const ws0 = await workshopLook();
-    check("정비소는 정비소 팔레트(workshop)를 쓰고 기본은 '지금(갈색)' = 그전의 로비 색(조명색 d3a47b, 바닥 5a4135). 형태 설정은 로비와 같음. UI의 색은 시작 로비(하늘색)와 다름",
-      ws0.biome === "workshop" && ws0.lobbyBiome === "workshop" && ws0.look === 0 && ws0.name === "지금(갈색)" && ws0.count === 4 && ws0.matches && ws0.light === "d3a47b" && ws0.floor === "5a4135" &&
-      ws0.tower === false && ws0.pattern === "meander" && ws0.flameSat === 0.2 && ws0.lights === "brazier" && ws0.glow !== "" && ws0.glow !== lobbyPal.glow, { ws0, lobbyGlow: lobbyPal.glow });
-    await page.locator("#devToggle").click();
-    const wsSteps = [];
-    for (let i = 0; i < 4; i++) {
-      await page.locator("#devWorkshopLook").click();
-      await page.waitForTimeout(250);
-      wsSteps.push(await workshopLook());
-    }
-    await page.locator("#devToggle").click();
-    check("개발자 모드의 '정비소 색': 지금 → 연한 노랑 A → B → C → 지금. 누를 때마다 팔레트의 색과 UI의 색이 바뀌고, 시설과 장소는 그대로. 기본으로 돌아옴",
-      wsSteps.map(function (w) { return w.name; }).join() === "연한 노랑 A,연한 노랑 B,연한 노랑 C,지금(갈색)" && wsSteps.every(function (w) { return w.matches && w.biome === "workshop" && w.enemies === "lobby:after"; }) &&
-      new Set(wsSteps.map(function (w) { return w.light; })).size === 4 && new Set(wsSteps.map(function (w) { return w.glow; })).size === 4 && wsSteps[3].glow === ws0.glow && wsSteps[3].light === "d3a47b" &&
-      wsSteps[0].button.indexOf("정비소 색: 연한 노랑 A") === 0 && wsSteps[3].button.indexOf("정비소 색: 지금(갈색)") === 0,
-      wsSteps.map(function (w) { return { name: w.name, light: w.light, glow: w.glow, button: w.button }; }));
-    s = await state();
-    check("정비소 색을 바꾼 뒤에도 허수아비와 대문의 봉인 해제는 그대로", s.enemies === 1 && s.kinds[0] === "dummy" && s.gateUnsealed, { kinds: s.kinds, gate: s.gateUnsealed });
+    // 정비소의 팔레트(2026-12-04): 로비와 나눔. 색은 디렉터가 고른 "상아"(후보 넷 가운데 C). 후보의 목록과 개발자 모드의 버튼은 고른 뒤 없앰
+    const ws0 = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const pal = CONFIG.env.biomes.workshop;
+      const hex = function (n) { return n.toString(16); };
+      return { biome: CONFIG.env.biome, lobbyBiome: CONFIG.lobby.biome, light: hex(pal.lightColor), floor: hex(pal.floor), wall: hex(pal.wall), lit: hex(pal.litColor), shadow: hex(pal.shadowColor), fog: hex(pal.fogColor),
+        tower: pal.tower, pattern: pal.edgePattern, flameSat: pal.flameSaturation, edgeSat: pal.edgeSaturation, lights: pal.lights.join(),
+        glow: document.body.style.getPropertyValue("--ui-glow"), looks: typeof CONFIG.env.workshopLooks, button: !!document.getElementById("devWorkshopLook") };
+    });
+    check("정비소는 정비소 팔레트(workshop)를 쓰고 색은 디렉터가 고른 상아(조명색 b8ae7b, 바닥 4a463c, 벽 33302b). 형태 설정은 로비와 같음. UI의 색은 시작 로비(하늘색)와 다름",
+      ws0.biome === "workshop" && ws0.lobbyBiome === "workshop" && ws0.light === "b8ae7b" && ws0.floor === "4a463c" && ws0.wall === "33302b" && ws0.lit === "8c8861" && ws0.shadow === "272420" && ws0.fog === ws0.shadow &&
+      ws0.tower === false && ws0.pattern === "meander" && ws0.flameSat === 0.2 && ws0.edgeSat === 0.2 && ws0.lights === "brazier" && ws0.glow !== "" && ws0.glow !== lobbyPal.glow, { ws0, lobbyGlow: lobbyPal.glow });
+    check("정비소 색의 후보 목록과 개발자 모드의 '정비소 색' 버튼은 없음(고른 뒤 정리)", ws0.looks === "undefined" && !ws0.button, { looks: ws0.looks, button: ws0.button });
 
     await standAt(spots.character.x, spots.character.z);
     await pressE();

@@ -23,9 +23,9 @@ const SHOTS = process.argv.includes("shots");
 const SETS = [
   { id: "green", label: "초록", set: "farm", biome: "green" },
   { id: "teal", label: "청록", set: "farm", biome: "teal" },
-  // 2026-12-04: 하늘색은 탑에서 빠지고 시작 로비의 색이 됐습니다. 정비소는 팔레트를 따로 갖습니다(지금 = 갈색. 색은 비교 중)
+  // 2026-12-04: 하늘색은 탑에서 빠지고 시작 로비의 색이 됐습니다. 정비소는 팔레트를 따로 갖습니다(상아. 디렉터가 고름)
   { id: "lobby", label: "시작 로비(하늘색)", set: "farm", biome: "lobby" },   // "lobby" 벌은 지금 로비 맵의 팔레트 하나만 돌려주므로 이름으로 고를 때는 "farm" 벌로 읽습니다(계산은 같습니다)
-  { id: "workshop", label: "정비소(지금)", set: "farm", biome: "workshop" },
+  { id: "workshop", label: "정비소(상아)", set: "farm", biome: "workshop" },
 ];
 
 function icon(name) {

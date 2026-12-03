@@ -17,21 +17,6 @@ const ENEMY_BODY = 0x4a4458;
 //   방향 = 카메라 쪽(+z)에서 오른쪽(+x)으로 돌아간 각도: atan2(8, 6) = 약 53.13도 / 그림자 길이 = 바닥에서의 거리 10 ÷ 높이 18 = 약 0.556 / 거리 = √(8² + 18² + 6²) = 약 20.59칸
 const SUN_NOW = { angle: Math.atan2(8, 6) * 180 / Math.PI, shadow: Math.hypot(8, 6) / 18, distance: Math.hypot(8, 18, 6) };
 
-// 정비소의 "지금" 색(갈색 계열): 2026-12-04까지 로비와 정비소가 같이 쓰던 로비 팔레트("따뜻한 쉼터". 디렉터, 2026-11-22)의 색 그대로입니다.
-// 로비는 같은 날 하늘색으로 바뀌었고, 정비소는 팔레트를 따로 갖습니다(env.biomes.workshop). 아래 env.workshopLooks의 첫 줄("지금")이 이 값입니다
-//   색상은 그늘 350도 → 바닥 20도 → 빛 받은 바닥 36도. 휘도: 쉬는 공간이라 탑(바닥 0.043)보다 조금 밝게 바닥 0.062, 벽 0.030, 그늘 0.018, 조명색 0.42
-const WORKSHOP_NOW = {
-  void: 0x181012,          // hsl(345, 22%, 7.8%). 휘도 0.006
-  floor: 0x5a4135,         // hsl(20, 26%, 27.9%). 휘도 0.062
-  wall: 0x3f2c28,          // hsl(10, 22%, 20.2%). 휘도 0.030
-  trim: 0x9a7b67,          // hsl(24, 20%, 50.3%). 휘도 0.22. 문틀, 시설의 장식 선
-  shadowColor: 0x351e22,   // hsl(350, 28%, 16.3%). 휘도 0.018
-  litColor: 0xa68047,      // hsl(36, 40%, 46.5%). 휘도 0.24
-  lightColor: 0xd3a47b,    // hsl(28, 50%, 65.6%). 휘도 0.42. 호박색
-  flameCore: 0xf1e2c8,     // hsl(38, 60%, 86.6%). 휘도 0.77
-  fogColor: 0x351e22,      // shadowColor와 같은 값
-};
-
 const GRADES = [
   { name: "일반", color: 0xb4c2b9, css: "#b4c2b9" },
   { name: "레어", color: 0x3d9bff, css: "#3d9bff" },
@@ -2022,7 +2007,7 @@ export const CONFIG = {
       // litColor, lightColor, flameCore, fogColor)뿐이고, 로비만의 설정(tower: false, 화로 배치, 무늬, 낮은 채도 올리기)은 그대로입니다.
       // 그전 값("따뜻한 쉼터". 디렉터, 2026-11-22. 호박색 계열: 색상은 그늘 350도 → 바닥 20도 → 빛 받은 바닥 36도. 쉬는 공간이라 탑보다 조금 밝게 바닥 휘도 0.062):
       //   void 0x181012 / floor 0x5a4135 / wall 0x3f2c28 / trim 0x9a7b67 / shadowColor 0x351e22 / litColor 0xa68047 / lightColor 0xd3a47b(휘도 0.42) / flameCore 0xf1e2c8 / fogColor 0x351e22
-      //   (이 값은 정비소의 "지금" 색으로 남아 있습니다: 파일 맨 위의 WORKSHOP_NOW, 아래 workshop)
+      //   (정비소도 2026-12-04까지 이 값이었습니다. 같은 날 디렉터가 정비소의 색을 따로 골랐습니다: 아래 workshop)
       // 알아 둘 것: 하늘색의 휘도는 탑의 값이라(바닥 0.043, 조명색 0.50) 그전 로비(바닥 0.062, 조명색 0.42)보다 바닥은 조금 어둡고 빛은 조금 밝습니다
       lobby: {
         tower: false,            // 탑의 방에는 쓰지 않는 팔레트(디버그 B 키의 차례에서도 뺍니다)
@@ -2042,35 +2027,30 @@ export const CONFIG = {
         edgeSaturation: 0.2,     // 외곽 띠 무늬의 채도 올리기(env.lighting.edgeSaturation 대신 쓰는 값)
       },
       // 정비소(디렉터, 2026-12-04: 로비와 팔레트를 나눔). 로비 맵이 정비소일 때(game.lobbyStage "after")만 쓰는 팔레트입니다(lobby.biomes.after).
-      // 형태 설정(화로 배치, 무늬, 낮은 채도 올리기)은 로비와 같습니다. 색은 아래 workshopLooks의 지금 고른 줄의 것입니다:
-      // **기본은 "지금"(그전의 로비 팔레트 = 갈색 계열. 파일 맨 위의 WORKSHOP_NOW)이고, 디렉터가 "너무 똥색 같다"고 해서 연한 노랑 후보와 견주는 중입니다.**
-      // 개발자 모드의 "정비소 색"이 후보의 색을 이 묶음에 옮겨 적습니다(lobby.js의 setWorkshopLook). 탑 20층의 정비소로 가는 문의 빛도 이 팔레트의 조명색입니다(run.exitDoor)
-      workshop: Object.assign({
+      // 형태 설정(화로 배치, 무늬, 낮은 채도 올리기)은 로비와 같습니다. 탑 20층의 정비소로 가는 문의 빛도 이 팔레트의 조명색입니다(run.exitDoor).
+      // **색은 디렉터가 고른 "상아"입니다(2026-12-04. 후보 넷 가운데 "연한 노랑 C": 거의 무채색의 따뜻한 돌. 그전의 갈색 계열은 "너무 똥색 같다").**
+      //   만드는 방법은 다른 바이옴과 같습니다: 토큰마다 색상과 채도를 정하고(그늘 30도 → 벽 40 → 바닥 46 → 빛 받은 바닥 54도. 채도 9 ~ 18%, 조명색 50도 · 30%)
+      //   그전 정비소(= 그전의 로비 팔레트)의 그 토큰과 같은 휘도가 되게 명도를 풉니다. 그래서 밝기는 그전 정비소와 같고(쉬는 공간이라 탑보다 조금 밝게:
+      //   바닥 0.062, 벽 0.030, 조명색 0.42) 색만 다릅니다. **색을 손으로 고치지 않습니다**: tools/workshop-colors.mjs의 정의를 고치고 그 도구가 찍는 값을 옮깁니다.
+      //   채도가 낮아서 조명색과 등급색의 거리는 그전 정비소와 같습니다(전설 노랑과 ΔE 49, 보상의 금색과 46. 색상은 4 ~ 9도로 가깝습니다).
+      //   고르지 않은 후보(지금 = 갈색, A 노랑 52도, B 레몬 64도)와 표는 그 도구와 docs/style/workshop_color_candidates.md에 기록으로 남아 있습니다. 비교 화면 biome2_v1.png
+      //   그전 값(갈색 계열): 위 lobby의 주석에 적힌 "그전 값"과 같습니다
+      workshop: {
         tower: false,
+        void: 0x141210,          // hsl(30, 11%, 7.1%). 휘도 0.006
+        floor: 0x4a463c,         // hsl(43, 10%, 26.3%). 휘도 0.062
+        wall: 0x33302b,          // hsl(38, 9%, 18.4%). 휘도 0.030
+        trim: 0x868170,          // hsl(46, 9%, 48.2%). 휘도 0.22. 문틀, 시설의 장식 선
+        shadowColor: 0x272420,   // hsl(34, 10%, 13.9%). 휘도 0.018
+        litColor: 0x8c8861,      // hsl(54, 18%, 46.5%). 휘도 0.24
+        lightColor: 0xb8ae7b,    // hsl(50, 30%, 60.2%). 휘도 0.42
+        flameCore: 0xe8e4ca,     // hsl(52, 39%, 85.1%). 휘도 0.77
+        fogColor: 0x272420,      // shadowColor와 같은 값
         lights: ["brazier"],
         edgePattern: "meander",
         flameSaturation: 0.2,
         edgeSaturation: 0.2,
-      }, WORKSHOP_NOW),
-    },
-
-    // 정비소 색의 후보(디렉터, 2026-12-04. **비교 중: 전부 임시값이고 디렉터가 고르기 전입니다**). 개발자 모드의 "정비소 색"이 차례로 바꿉니다.
-    //   look   지금 보이는 줄의 번호(0 = 지금 = 갈색. **기본값은 0입니다**)
-    //   list   후보들. colors는 팔레트의 색 아홉. 만드는 방법은 다른 바이옴과 같습니다: 토큰마다 색상과 채도를 정하고 "지금"의 그 토큰과 같은 휘도가 되게 명도를 풉니다
-    //          (바닥 0.062, 벽 0.030, 빛 받은 바닥 0.24, 조명색 0.42 …). 색상과 채도의 정의, 등급색과의 거리의 표는 tools/workshop-colors.mjs → docs/style/workshop_color_candidates.md
-    //          **색을 손으로 고치지 않습니다: 그 도구의 CANDIDATES를 고치고 도구가 찍는 값을 옮겨 적습니다**
-    //   주의: 전설 등급의 노랑(45도)과 보상의 금색(41도)이 노랑과 가깝습니다. 정비소는 퍼크를 파는 곳이라 등급색이 묻히면 안 됩니다(표를 보고 디렉터가 판단합니다)
-    workshopLooks: {
-      look: 0,
-      list: [
-        { name: "지금(갈색)", colors: WORKSHOP_NOW },
-        // A 노랑(52도. 중간 채도): 그늘 30도 → 벽 42 → 바닥 48 → 빛 받은 바닥 58도, 조명색 52도 · 채도 45%
-        { name: "연한 노랑 A", colors: { void: 0x15120e, shadowColor: 0x2b231b, wall: 0x353024, floor: 0x4c472f, trim: 0x89825c, litColor: 0x8c8a3f, lightColor: 0xbdae51, flameCore: 0xeae6ac, fogColor: 0x2b231b } },
-        // B 레몬(64도. 중간 채도. 초록 쪽으로: 전설 노랑·금색과 색상이 가장 멀다): 그늘 42도 → 벽 54 → 바닥 60 → 빛 받은 바닥 70도, 조명색 64도 · 채도 55%
-        { name: "연한 노랑 B", colors: { void: 0x14120e, shadowColor: 0x28241a, wall: 0x333122, floor: 0x48482c, trim: 0x838458, litColor: 0x808d3f, lightColor: 0xacb434, flameCore: 0xe1e9a8, fogColor: 0x28241a } },
-        // C 상아(48도. 낮은 채도: 거의 무채색의 따뜻한 돌): 그늘 30도 → 벽 40 → 바닥 46 → 빛 받은 바닥 54도, 조명색 50도 · 채도 30%
-        { name: "연한 노랑 C", colors: { void: 0x141210, shadowColor: 0x272420, wall: 0x33302b, floor: 0x4a463c, trim: 0x868170, litColor: 0x8c8861, lightColor: 0xb8ae7b, flameCore: 0xe8e4ca, fogColor: 0x272420 } },
-      ],
+      },
     },
 
     // 바이옴 조명: 조명색을 화면 전체에 묻히는 방법 (전부 임시값)

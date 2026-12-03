@@ -51,8 +51,8 @@ function tube(hex, bright) {
 
 const B = CONFIG.env.biomes;
 const C = CONFIG.colors;
-// 2026-12-04: 탑의 바이옴은 청록(1 ~ 10층)과 초록(11 ~ 20층) 둘이고, 하늘색은 시작 로비의 색, 황록은 쓰지 않는 팔레트입니다. 정비소는 팔레트를 따로 갖습니다(색은 비교 중: tools/workshop-colors.mjs)
-const NAMES = { blue: "하늘색", teal: "청록", green: "초록", lime: "황록(쓰지 않음)", boss: "보스 방", lobby: "시작 로비(하늘색)", workshop: "정비소(지금 = 갈색)" };
+// 2026-12-04: 탑의 바이옴은 청록(1 ~ 10층)과 초록(11 ~ 20층) 둘이고, 하늘색은 시작 로비의 색, 황록은 쓰지 않는 팔레트입니다. 정비소는 팔레트를 따로 갖습니다(상아. 디렉터가 고름: tools/workshop-colors.mjs)
+const NAMES = { blue: "하늘색", teal: "청록", green: "초록", lime: "황록(쓰지 않음)", boss: "보스 방", lobby: "시작 로비(하늘색)", workshop: "정비소(상아)" };
 const TOWER = CONFIG.env.biomeOrder;   // 탑에서 쓰는 바이옴
 const neonBright = CONFIG.env.neon.brightness;
 const bossBright = CONFIG.env.bossLooks.brightness;
