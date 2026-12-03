@@ -8,7 +8,7 @@
 // 빛 방향 후보(g3_<장소>_lights_v1), 고양이의 법선 두 가지(g3_normals_v1: 빛 방향 "옆"에서 견줌). 그 후보들은 설정과 이 도구에서 걷어 냈습니다(고른 값은 k60과 같은 화면).
 // 지금 이 도구가 찍는 것은 진하기 넷(끔 / 60 = 고른 값 / 80 / 100%)과 예고·피격입니다. 다시 찍을 때는 꼬리표를 v2로
 //
-// 장소 여섯(탑의 네 구간, 보스 방, 정비소)에서 먹 그림자의 진하기 넷(끔 / 60 / 80 / 100%. 묶음 셋을 같은 값으로)을 찍습니다.
+// 장소 넷(탑의 두 구간, 보스 방, 정비소. 2026-12-04부터. 그전에는 탑의 네 구간까지 여섯)에서 먹 그림자의 진하기 넷(끔 / 60 / 80 / 100%. 묶음 셋을 같은 값으로)을 찍습니다.
 //   탑의 장면은 기준 화면(tools/capture-frames.mjs)과 같은 시드·같은 방·같은 캐릭터 자리·게임의 확대입니다. 그 위에 예고하는 근접·돌진 몹, 서 있는 사수·침식술사·엘리트,
 //   침식 제단, 황금 상자(모형), 침식된 칸, 구슬을 놓습니다. 보스 방 = 할퀴기를 예고하는 용, 정비소 = 상인 둘·허수아비·캐릭터 거치대.
 //   g3_<장소>_<값>_<꼬리표>.png(한 장씩), g3_<장소>_sheet_<꼬리표>.png(넷을 한 장에)
@@ -37,8 +37,9 @@ const PORT = 5199;
 const SEED = 20261122;                 // 기준 화면과 같은 시드(같은 방)
 const PLAYER = { x: -5, z: -3.5 };     // 기준 화면과 같은 캐릭터 자리
 const PLACES = [
-  { id: "blue", kind: "tower", name: "하늘색 구간" }, { id: "teal", kind: "tower", name: "청록 구간" }, { id: "green", kind: "tower", name: "초록 구간" },
-  { id: "lime", kind: "tower", name: "황록 구간" }, { id: "boss", kind: "boss", name: "보스 방" }, { id: "lobby", kind: "lobby", name: "정비소" },
+  // 2026-12-04: 탑의 구간이 넷에서 둘로 줄었습니다(하늘색과 황록은 탑에서 쓰지 않습니다. 그전의 화면 g3_blue_*, g3_lime_*은 그때의 것입니다)
+  { id: "teal", kind: "tower", name: "청록 구간" }, { id: "green", kind: "tower", name: "초록 구간" },
+  { id: "boss", kind: "boss", name: "보스 방" }, { id: "lobby", kind: "lobby", name: "정비소" },
 ].filter(function (p) { return ONLY.length === 0 || ONLY.indexOf(p.id) >= 0; });
 const SETS = [
   { id: "off", label: "끔(먹 그림자를 넣기 전의 모습)", amount: [0, 0, 0] },
@@ -395,7 +396,7 @@ async function main() {
       }
 
       // 예고와 피격: 끔과 100%를 나란히
-      if (DO("signals") && place.kind !== "lobby" && (place.id === "blue" || place.id === "lime" || place.id === "boss")) {
+      if (DO("signals") && place.kind !== "lobby" && (place.id === "teal" || place.id === "green" || place.id === "boss")) {
         for (const id of ["off", "k100"]) {
           const set = SET(id);
           await applySet(set);

@@ -66,7 +66,10 @@ export function startFloor(kind) {
   const index = biomeIndexAt(game.floor);
   const order = CONFIG.env.biomeOrder;
   CONFIG.env.biome = order[Math.min(index, order.length - 1)];
-  game.dangerTier = index;
+  // 구간 번호와 그 구간의 위험도 단계(2026-12-04: 둘을 나눴습니다. 구간은 둘인데 단계는 0과 2를 씁니다. enemy.danger.zoneTiers)
+  const zoneTiers = CONFIG.enemy.danger.zoneTiers;
+  game.zone = index;
+  game.dangerTier = zoneTiers[Math.min(index, zoneTiers.length - 1)];
   finishChest();       // 다 때린 상자가 열리기를 기다리는 중이었다면 지금 엽니다(아래에서 그 구슬까지 줍습니다)
   collectAllDrops();   // 앞 방에서 아직 날아오던 구슬은 방을 떠나는 순간 전부 줍니다(보통은 문이 열리기 전에 다 들어옵니다. 개발자 모드의 층 이동 때 남습니다).
                        // 그때 오른 레벨의 3택은 사라지지 않고 이 방을 끝낼 때 같이 뜹니다(game.levelPaid가 그대로라서)

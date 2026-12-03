@@ -2,7 +2,7 @@
 // 플레이어 편 색 후보의 비교 화면(게임 코드가 아닙니다. 2026-11-28. D-1단계)
 //
 //   node tools/capture-ally.mjs [꼬리표]
-//     → docs/style/compare/ally_<후보>_<층>_<꼬리표>.png   후보마다 네 바이옴(1, 6, 11, 16층)의 화면
+//     → docs/style/compare/ally_<후보>_<층>_<꼬리표>.png   후보마다 탑의 두 바이옴(1, 11층. 2026-12-04부터. 그전에는 네 바이옴 1, 6, 11, 16층)의 화면
 //       docs/style/compare/ally_sheet_<꼬리표>.png          후보(줄) × 바이옴(칸)을 가운데만 잘라 한 장에
 //       docs/style/compare/ally_set6_<꼬리표>.png           마법 칼날 세트 6개(칼날 3개 + 관통)일 때의 화면: 몹의 보라 예고가 묻히는지(기본 후보, 네 바이옴)
 //
@@ -23,7 +23,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "docs", "style", "compare");
 const TAG = process.argv[2] || "v1";
 const PORT = 5196;
-const FLOORS = [{ floor: 1, name: "하늘색(1 ~ 5층)" }, { floor: 6, name: "청록(6 ~ 10층)" }, { floor: 11, name: "초록(11 ~ 15층)" }, { floor: 16, name: "황록(16 ~ 20층)" }];
+const FLOORS = [{ floor: 1, name: "청록(1 ~ 10층)" }, { floor: 11, name: "초록(11 ~ 20층)" }];   // 2026-12-04: 탑의 구간이 넷(5층 단위)에서 둘(10층 단위)로 줄었습니다. 그전의 화면(v1 등)은 네 구간의 것입니다
 const CROP = { x: 480, y: 190, w: 960, h: 640 };   // 한 장에 모을 때 잘라 내는 가운데 영역
 
 async function main() {

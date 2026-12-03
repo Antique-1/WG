@@ -177,7 +177,7 @@ function drawBounds() {
 let tokenKey = "";
 function refreshUiTokens() {
   const set = game.phase === "lobby" ? "lobby" : "farm";
-  const key = set + ":" + CONFIG.env.biome;
+  const key = set + ":" + CONFIG.env.biome + ":" + CONFIG.env.workshopLooks.look;   // 정비소 색의 후보를 바꾸면(개발자 모드) 같은 이름의 팔레트라도 다시 넣습니다
   if (key === tokenKey) return;
   tokenKey = key;
   applyUiTokens(document.body, set);

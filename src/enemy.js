@@ -18,8 +18,8 @@ import { cellAt, pickCells, warnCells, erodeCells, releaseOwner, clearErosion } 
 // 적의 종류(kind)는 CONFIG.enemy.types에 정의돼 있습니다.
 //   melee    근접 몹: 바짝 붙어서 앞쪽 부채꼴을 휘두름
 //   lunger   돌진 몹: 멀리서 방향을 정한 뒤 직선으로 돌진
-//   shooter  사수(2026-11-27. 2구간부터): 플레이어와 거리를 유지하며 보라 예고선 뒤 투사체를 쏨. 체력이 낮음
-//   eroder   침식술사(2026-11-27. 3구간부터): 사수보다 멀리서, 플레이어 둘레의 바닥 칸을 예고 → 침식시킴(erosion.js). 잡으면 그 칸들이 사라짐
+//   shooter  사수(2026-11-27. 2026-12-04부터 1층부터): 플레이어와 거리를 유지하며 보라 예고선 뒤 투사체를 쏨. 체력이 낮음
+//   eroder   침식술사(2026-11-27. 11층부터): 사수보다 멀리서, 플레이어 둘레의 바닥 칸을 예고 → 침식시킴(erosion.js). 잡으면 그 칸들이 사라짐
 //   boss     보스(용. 2026-11-27): 몸의 기본값만 이 종류에 있고 패턴과 페이즈는 boss.js가 움직입니다(updateEnemies는 건너뜀)
 //   elite    엘리트(2026-11-27): 따로 정의된 종류가 아니라, 그 구간에 나오는 종류 하나를 키우고(CONFIG.enemy.elite) 특성을 붙인 것입니다
 //            (makeEliteType). 적의 kind는 "elite"이고 원래 종류는 baseKind, 특성은 traits(신속, 침식 흔적)
@@ -32,7 +32,7 @@ import { cellAt, pickCells, warnCells, erodeCells, releaseOwner, clearErosion } 
 // stopAt이 있는 종류(사수, 침식술사)는 그 거리까지 다가오면 그 자리에 서서 공격합니다. 플레이어가 가까워져도 물러나지 않습니다
 // (디렉터, 2026-11-27: 몹은 도망치지 않는다. 그전에는 keep 범위를 유지하려고 물러나서 쫓아다녀야 했고 전투가 늘어졌습니다)
 //
-// 위험도 단계(dangerTier. CONFIG.enemy.danger): 몹 수와 체력은 층과 관계없이 일정하고, 바이옴(구간)마다 단계가 오르면서
+// 위험도 단계(dangerTier. CONFIG.enemy.danger): 몹 수와 체력은 층과 관계없이 일정하고, 구간마다 정해진 단계(zoneTiers: 1 ~ 10층 0단계, 11 ~ 20층 2단계)에 따라
 //   맞았을 때 잃는 시간, 예고 시간, 동시에 예고할 수 있는 몹의 수, 추가 행동이 달라집니다.
 //   추가 행동(그 단계의 patterns에 이름이 있고 종류에 수치가 있을 때만):
 //     combo       휘두르기를 마치면 플레이어 쪽으로 돌아서서 짧은 예고 뒤 한 번 더 휘두름(2연타)
@@ -61,7 +61,7 @@ const probe = new THREE.Vector3();
 // 디버그 키(H)로 고정한 단계. null이면 층 번호로 계산합니다
 let tierOverride = null;
 
-// 지금의 위험도 단계(0부터). 지금 방의 바이옴 번호(floor.js가 방에 들어갈 때 game.dangerTier에 적음)이고, 표보다 높으면 표의 마지막 단계입니다
+// 지금의 위험도 단계(0부터). 지금 방의 구간의 단계(floor.js가 방에 들어갈 때 enemy.danger.zoneTiers에서 골라 game.dangerTier에 적음)이고, 표보다 높으면 표의 마지막 단계입니다
 export function getDangerTier() {
   const top = CONFIG.enemy.danger.tiers.length - 1;
   if (tierOverride !== null) return Math.min(top, tierOverride);
@@ -371,9 +371,10 @@ export function flashEnemy(e, dt) {
 
 // ── 구간별 구성과 엘리트(2026-11-27. C-1단계) ──
 
-// 지금 방의 구간 번호(0부터). 바이옴 번호(game.dangerTier)이고 mix 표보다 높으면 표의 마지막 줄입니다
+// 지금 방의 구간 번호(0부터). 바이옴 번호(game.zone. floor.js가 방에 들어갈 때 적음)이고 mix 표보다 높으면 표의 마지막 줄입니다
+// (2026-12-04: 위험도 단계(game.dangerTier)와 나눴습니다. 그전에는 둘이 같은 번호였습니다)
 function zoneIndex() {
-  return Math.max(0, Math.min(game.dangerTier, CONFIG.enemy.mix.length - 1));
+  return Math.max(0, Math.min(game.zone, CONFIG.enemy.mix.length - 1));
 }
 
 // count마리를 zone 구간의 비율(CONFIG.enemy.mix)대로 나눠 종류 이름의 배열로 돌려줍니다.

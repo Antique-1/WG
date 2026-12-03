@@ -26,7 +26,7 @@ const OUT_DIR = path.join(ROOT, "docs", "style", "compare");
 const TAG = process.argv[2] || "v1";
 const PORT = 5199;
 const FPS = 30;                                  // 동작을 만든 프레임 수(초당)
-const TOWER = [["blue", 1], ["teal", 6], ["green", 11], ["lime", 16]];
+const TOWER = [["teal", 1], ["green", 11]];   // 2026-12-04: 탑의 구간이 넷(5층 단위)에서 둘(10층 단위)로 줄었습니다. 그전의 화면(v1 등)은 네 구간의 것입니다
 // 림 라이트의 제안 값(값을 바꾸지 않습니다: 화면과 숫자만 만듭니다)
 const RIM_TRIES = [
   { name: "끔", strength: 0, power: 2.2, topBias: 0.6 },
@@ -183,7 +183,7 @@ async function main() {
     await rimPass("로비");
     await hud(true);
 
-    // ── 2) 탑의 네 구간: 서 있는 모습 ──
+    // ── 2) 탑의 구간마다: 서 있는 모습 ──
     await page.evaluate(async function () {
       const { CONFIG } = await import("/src/config.js");
       const { game } = await import("/src/state.js");

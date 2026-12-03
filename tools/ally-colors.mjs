@@ -43,7 +43,7 @@ function luminance(hex) {
 const hex = function (v) { return "#" + v.toString(16).padStart(6, "0"); };
 
 const biomes = CONFIG.env.biomes;
-const BIOME_NAMES = { blue: "하늘색(1 ~ 5층)", teal: "청록(6 ~ 10층)", green: "초록(11 ~ 15층)", lime: "황록(16 ~ 20층)", boss: "보스 방" };
+const BIOME_NAMES = { teal: "청록(1 ~ 10층)", green: "초록(11 ~ 20층)", boss: "보스 방", lobby: "시작 로비(하늘색)", workshop: "정비소(지금 = 갈색)" };   // 2026-12-04: 탑의 구간이 넷(5층 단위)에서 둘(10층 단위)로 줄었습니다. 펫은 로비 맵에서도 따라다닙니다
 // 견줄 색을 묶음으로: [묶음 이름, [[이름, 색 값], …]]
 const groups = [
   ["신호색과 정보색(뜻이 고정된 색. 헷갈리면 안 되는 것)", [

@@ -5,252 +5,252 @@
    "col": 0,
    "row": 0,
    "hex": "#1c1a30",
-   "name": "하늘색(1 ~ 5층) · 그늘",
+   "name": "하늘색(시작 로비. 탑에서는 쓰지 않음) · 그늘",
    "from": "env.biomes.blue.shadowColor"
   },
   {
    "col": 1,
    "row": 0,
    "hex": "#222739",
-   "name": "하늘색(1 ~ 5층) · 돌 옆면",
+   "name": "하늘색(시작 로비. 탑에서는 쓰지 않음) · 돌 옆면",
    "from": "env.biomes.blue.wall"
   },
   {
    "col": 2,
    "row": 0,
    "hex": "#272d42",
-   "name": "하늘색(1 ~ 5층) · 돌 윗면",
+   "name": "하늘색(시작 로비. 탑에서는 쓰지 않음) · 돌 윗면",
    "from": "env.biomes.blue.wall × 1.15"
   },
   {
    "col": 3,
    "row": 0,
    "hex": "#2e3a56",
-   "name": "하늘색(1 ~ 5층) · 바닥",
+   "name": "하늘색(시작 로비. 탑에서는 쓰지 않음) · 바닥",
    "from": "env.biomes.blue.floor"
   },
   {
    "col": 4,
    "row": 0,
    "hex": "#3b7a8a",
-   "name": "하늘색(1 ~ 5층) · 빛 받은 바닥",
+   "name": "하늘색(시작 로비. 탑에서는 쓰지 않음) · 빛 받은 바닥",
    "from": "env.biomes.blue.litColor"
   },
   {
    "col": 5,
    "row": 0,
    "hex": "#5b6a97",
-   "name": "하늘색(1 ~ 5층) · 장식 선 옆면",
+   "name": "하늘색(시작 로비. 탑에서는 쓰지 않음) · 장식 선 옆면",
    "from": "env.biomes.blue.trim ÷ 1.15"
   },
   {
    "col": 6,
    "row": 0,
    "hex": "#697aae",
-   "name": "하늘색(1 ~ 5층) · 장식 선 윗면",
+   "name": "하늘색(시작 로비. 탑에서는 쓰지 않음) · 장식 선 윗면",
    "from": "env.biomes.blue.trim"
   },
   {
    "col": 7,
    "row": 0,
    "hex": "#70c4ff",
-   "name": "하늘색(1 ~ 5층) · 조명색",
+   "name": "하늘색(시작 로비. 탑에서는 쓰지 않음) · 조명색",
    "from": "env.biomes.blue.lightColor"
   },
   {
    "col": 8,
    "row": 0,
    "hex": "#cde8f6",
-   "name": "하늘색(1 ~ 5층) · 불꽃 심지",
+   "name": "하늘색(시작 로비. 탑에서는 쓰지 않음) · 불꽃 심지",
    "from": "env.biomes.blue.flameCore"
   },
   {
    "col": 0,
    "row": 1,
    "hex": "#151d27",
-   "name": "청록(6 ~ 10층) · 그늘",
+   "name": "청록(1 ~ 10층) · 그늘",
    "from": "env.biomes.teal.shadowColor"
   },
   {
    "col": 1,
    "row": 1,
    "hex": "#1c2a2f",
-   "name": "청록(6 ~ 10층) · 돌 옆면",
+   "name": "청록(1 ~ 10층) · 돌 옆면",
    "from": "env.biomes.teal.wall"
   },
   {
    "col": 2,
    "row": 1,
    "hex": "#203036",
-   "name": "청록(6 ~ 10층) · 돌 윗면",
+   "name": "청록(1 ~ 10층) · 돌 윗면",
    "from": "env.biomes.teal.wall × 1.15"
   },
   {
    "col": 3,
    "row": 1,
    "hex": "#253e45",
-   "name": "청록(6 ~ 10층) · 바닥",
+   "name": "청록(1 ~ 10층) · 바닥",
    "from": "env.biomes.teal.floor"
   },
   {
    "col": 4,
    "row": 1,
    "hex": "#367e68",
-   "name": "청록(6 ~ 10층) · 빛 받은 바닥",
+   "name": "청록(1 ~ 10층) · 빛 받은 바닥",
    "from": "env.biomes.teal.litColor"
   },
   {
    "col": 5,
    "row": 1,
    "hex": "#526e7b",
-   "name": "청록(6 ~ 10층) · 장식 선 옆면",
+   "name": "청록(1 ~ 10층) · 장식 선 옆면",
    "from": "env.biomes.teal.trim ÷ 1.15"
   },
   {
    "col": 6,
    "row": 1,
    "hex": "#5e7f8d",
-   "name": "청록(6 ~ 10층) · 장식 선 윗면",
+   "name": "청록(1 ~ 10층) · 장식 선 윗면",
    "from": "env.biomes.teal.trim"
   },
   {
    "col": 7,
    "row": 1,
    "hex": "#11d3b9",
-   "name": "청록(6 ~ 10층) · 조명색",
+   "name": "청록(1 ~ 10층) · 조명색",
    "from": "env.biomes.teal.lightColor"
   },
   {
    "col": 8,
    "row": 1,
    "hex": "#bceee2",
-   "name": "청록(6 ~ 10층) · 불꽃 심지",
+   "name": "청록(1 ~ 10층) · 불꽃 심지",
    "from": "env.biomes.teal.flameCore"
   },
   {
    "col": 0,
    "row": 2,
    "hex": "#141f1a",
-   "name": "초록(11 ~ 15층) · 그늘",
+   "name": "초록(11 ~ 20층) · 그늘",
    "from": "env.biomes.green.shadowColor"
   },
   {
    "col": 1,
    "row": 2,
    "hex": "#1c2c1d",
-   "name": "초록(11 ~ 15층) · 돌 옆면",
+   "name": "초록(11 ~ 20층) · 돌 옆면",
    "from": "env.biomes.green.wall"
   },
   {
    "col": 2,
    "row": 2,
    "hex": "#203321",
-   "name": "초록(11 ~ 15층) · 돌 윗면",
+   "name": "초록(11 ~ 20층) · 돌 윗면",
    "from": "env.biomes.green.wall × 1.15"
   },
   {
    "col": 3,
    "row": 2,
    "hex": "#2b4026",
-   "name": "초록(11 ~ 15층) · 바닥",
+   "name": "초록(11 ~ 20층) · 바닥",
    "from": "env.biomes.green.floor"
   },
   {
    "col": 4,
    "row": 2,
    "hex": "#537d36",
-   "name": "초록(11 ~ 15층) · 빛 받은 바닥",
+   "name": "초록(11 ~ 20층) · 빛 받은 바닥",
    "from": "env.biomes.green.litColor"
   },
   {
    "col": 5,
    "row": 2,
    "hex": "#537853",
-   "name": "초록(11 ~ 15층) · 장식 선 옆면",
+   "name": "초록(11 ~ 20층) · 장식 선 옆면",
    "from": "env.biomes.green.trim ÷ 1.15"
   },
   {
    "col": 6,
    "row": 2,
    "hex": "#608a60",
-   "name": "초록(11 ~ 15층) · 장식 선 윗면",
+   "name": "초록(11 ~ 20층) · 장식 선 윗면",
    "from": "env.biomes.green.trim"
   },
   {
    "col": 7,
    "row": 2,
    "hex": "#12d943",
-   "name": "초록(11 ~ 15층) · 조명색",
+   "name": "초록(11 ~ 20층) · 조명색",
    "from": "env.biomes.green.lightColor"
   },
   {
    "col": 8,
    "row": 2,
    "hex": "#c2f0c2",
-   "name": "초록(11 ~ 15층) · 불꽃 심지",
+   "name": "초록(11 ~ 20층) · 불꽃 심지",
    "from": "env.biomes.green.flameCore"
   },
   {
    "col": 0,
    "row": 3,
    "hex": "#221b17",
-   "name": "황록(16 ~ 20층) · 그늘",
+   "name": "황록(쓰지 않음) · 그늘",
    "from": "env.biomes.lime.shadowColor"
   },
   {
    "col": 1,
    "row": 3,
    "hex": "#2d271d",
-   "name": "황록(16 ~ 20층) · 돌 옆면",
+   "name": "황록(쓰지 않음) · 돌 옆면",
    "from": "env.biomes.lime.wall"
   },
   {
    "col": 2,
    "row": 3,
    "hex": "#342d21",
-   "name": "황록(16 ~ 20층) · 돌 윗면",
+   "name": "황록(쓰지 않음) · 돌 윗면",
    "from": "env.biomes.lime.wall × 1.15"
   },
   {
    "col": 3,
    "row": 3,
    "hex": "#413a27",
-   "name": "황록(16 ~ 20층) · 바닥",
+   "name": "황록(쓰지 않음) · 바닥",
    "from": "env.biomes.lime.floor"
   },
   {
    "col": 4,
    "row": 3,
    "hex": "#7a7434",
-   "name": "황록(16 ~ 20층) · 빛 받은 바닥",
+   "name": "황록(쓰지 않음) · 빛 받은 바닥",
    "from": "env.biomes.lime.litColor"
   },
   {
    "col": 5,
    "row": 3,
    "hex": "#756f52",
-   "name": "황록(16 ~ 20층) · 장식 선 옆면",
+   "name": "황록(쓰지 않음) · 장식 선 옆면",
    "from": "env.biomes.lime.trim ÷ 1.15"
   },
   {
    "col": 6,
    "row": 3,
    "hex": "#87805e",
-   "name": "황록(16 ~ 20층) · 장식 선 윗면",
+   "name": "황록(쓰지 않음) · 장식 선 윗면",
    "from": "env.biomes.lime.trim"
   },
   {
    "col": 7,
    "row": 3,
    "hex": "#8fce11",
-   "name": "황록(16 ~ 20층) · 조명색",
+   "name": "황록(쓰지 않음) · 조명색",
    "from": "env.biomes.lime.lightColor"
   },
   {
    "col": 8,
    "row": 3,
    "hex": "#e0eaab",
-   "name": "황록(16 ~ 20층) · 불꽃 심지",
+   "name": "황록(쓰지 않음) · 불꽃 심지",
    "from": "env.biomes.lime.flameCore"
   },
   {
@@ -320,64 +320,64 @@
    "col": 0,
    "row": 5,
    "hex": "#351e22",
-   "name": "로비·정비소 · 그늘",
-   "from": "env.biomes.lobby.shadowColor"
+   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 그늘",
+   "from": "env.workshopLooks.list[0].colors.shadowColor"
   },
   {
    "col": 1,
    "row": 5,
    "hex": "#3f2c28",
-   "name": "로비·정비소 · 돌 옆면",
-   "from": "env.biomes.lobby.wall"
+   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 돌 옆면",
+   "from": "env.workshopLooks.list[0].colors.wall"
   },
   {
    "col": 2,
    "row": 5,
    "hex": "#48332e",
-   "name": "로비·정비소 · 돌 윗면",
-   "from": "env.biomes.lobby.wall × 1.15"
+   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 돌 윗면",
+   "from": "env.workshopLooks.list[0].colors.wall × 1.15"
   },
   {
    "col": 3,
    "row": 5,
    "hex": "#5a4135",
-   "name": "로비·정비소 · 바닥",
-   "from": "env.biomes.lobby.floor"
+   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 바닥",
+   "from": "env.workshopLooks.list[0].colors.floor"
   },
   {
    "col": 4,
    "row": 5,
    "hex": "#a68047",
-   "name": "로비·정비소 · 빛 받은 바닥",
-   "from": "env.biomes.lobby.litColor"
+   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 빛 받은 바닥",
+   "from": "env.workshopLooks.list[0].colors.litColor"
   },
   {
    "col": 5,
    "row": 5,
    "hex": "#866b5a",
-   "name": "로비·정비소 · 장식 선 옆면",
-   "from": "env.biomes.lobby.trim ÷ 1.15"
+   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 장식 선 옆면",
+   "from": "env.workshopLooks.list[0].colors.trim ÷ 1.15"
   },
   {
    "col": 6,
    "row": 5,
    "hex": "#9a7b67",
-   "name": "로비·정비소 · 장식 선 윗면",
-   "from": "env.biomes.lobby.trim"
+   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 장식 선 윗면",
+   "from": "env.workshopLooks.list[0].colors.trim"
   },
   {
    "col": 7,
    "row": 5,
    "hex": "#d3a47b",
-   "name": "로비·정비소 · 조명색",
-   "from": "env.biomes.lobby.lightColor"
+   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 조명색",
+   "from": "env.workshopLooks.list[0].colors.lightColor"
   },
   {
    "col": 8,
    "row": 5,
    "hex": "#f1e2c8",
-   "name": "로비·정비소 · 불꽃 심지",
-   "from": "env.biomes.lobby.flameCore"
+   "name": "정비소(지금 = 갈색. 그전의 로비 색. 비교 중) · 불꽃 심지",
+   "from": "env.workshopLooks.list[0].colors.flameCore"
   },
   {
    "col": 0,

@@ -44,6 +44,17 @@ const T = E.types;
 const B = CONFIG.boss;
 const pat = B.patterns;
 const tiers = E.danger.tiers;
+// 구간(2026-12-04: 탑의 구간은 둘이고, 구간마다 쓰는 위험도 단계는 enemy.danger.zoneTiers입니다. 1단계는 쓰는 구간이 없어 시트에 나오지 않습니다)
+const PER = CONFIG.env.floorsPerBiome;
+const used = E.danger.zoneTiers.map(function (index) { return tiers[index]; });            // 구간마다의 단계의 값
+const ZONES = used.map(function (tier, i) { return (i * PER + 1) + " ~ " + (i + 1) * PER + "층"; });   // 구간마다의 층 범위
+const HEAD = ZONES.join(" / ");
+const has = function (tier, pattern) { return tier.patterns.indexOf(pattern) >= 0; };
+// 그 추가 행동(2연타, 방향 전환)이 처음 붙는 층과, 그 종류의 몹이 처음 나오는 층("N층부터")
+const fromFloor = function (pattern) { const i = used.findIndex(function (tier) { return has(tier, pattern); }); return i < 0 ? "없음" : (i * PER + 1) + "층부터"; };
+const firstFloor = function (kind) { const i = E.mix.findIndex(function (row) { return row[kind] > 0; }); return (i * PER + 1) + "층부터"; };
+const later = used.find(function (tier) { return tier.windup !== used[0].windup; }) || used[used.length - 1];   // 예고가 짧아지는 구간의 단계
+const laterFloor = (used.indexOf(later) * PER + 1) + "층";
 const bossR = T.boss.radius;
 const tile = CONFIG.env.tileSize;
 const rollDist = P.rollSpeed * P.rollTime;
@@ -79,8 +90,9 @@ table(["공격", "언제 판정하나", "맞는 조건"], [
   ["사수의 투사체", "날아가는 동안 닿으면 한 번", "(투사체의 값은 이 시트에 넣지 않는다)"],
   ["침식된 바닥 칸", "칸 위에 서 있는 동안", "발(반지름 " + n(CONFIG.erosion.footRadius) + "칸)이 칸 안. 피격이 아니라 지형이다(구르기 무적 중에도 시간을 잃는다)"],
 ]);
-add("- **위험도 단계(구간)**: 탑의 구간이 오르면 몹의 예고가 짧아진다(" + key("enemy.danger.tiers[].windup") + "). 1 ~ 5층 ×" + n(tiers[0].windup) + " / 6 ~ 10층 ×" + n(tiers[1].windup) + " / 11 ~ 20층 ×" + n(tiers[2].windup) +
-  ". 6층부터 근접 몹의 2연타와 돌진 몹의 방향 전환이 붙는다. 용은 단계와 관계없다");
+add("- **위험도 단계(구간)**: 탑의 구간이 오르면 몹의 예고가 짧아진다(" + key("enemy.danger.tiers[].windup") + "). " + used.map(function (tier, i) { return ZONES[i] + " ×" + n(tier.windup); }).join(" / ") +
+  ". " + fromFloor("combo") + " 근접 몹의 2연타와 돌진 몹의 방향 전환이 붙는다. 용은 단계와 관계없다" +
+  " (2026-12-04: 탑의 구간을 넷에서 둘로 줄였다. 그전에는 1 ~ 5층 ×" + n(tiers[0].windup) + " / 6 ~ 10층 ×" + n(tiers[1].windup) + " / 11 ~ 20층 ×" + n(tiers[2].windup) + "이고 2연타와 방향 전환이 6층부터였다)");
 add();
 
 // ── 1. 검사 ──
@@ -113,7 +125,7 @@ add();
 add("공통: 몸 반지름 " + n(E.radius) + "칸(" + key("enemy.radius") + "). 맞으면 " + t(E.hitStun) + " 멈칫한다(" + key("enemy.hitStun") + "). **예고와 돌진 중에는 맞아도 멈칫하지 않고(슈퍼아머) 넉백도 " +
   n(E.armorKnockback * 100) + "%만 받는다**(" + key("enemy.armorKnockback") + "). 공격을 끝내면 빈틈(recover) 동안 서 있다가 다시 쫓는다");
 add();
-const w3 = function (base) { return tiers.map(function (tier) { return t(base * tier.windup); }).join(" / "); };
+const w3 = function (base) { return used.map(function (tier) { return t(base * tier.windup); }).join(" / "); };
 
 // 근접 몹
 (function () {
@@ -127,12 +139,12 @@ const w3 = function (base) { return tiers.map(function (tier) { return t(base * 
     ["닿는 거리", n(m.melee.reach) + "칸(몹의 가운데에서 플레이어의 가운데까지)", key("enemy.types.melee.melee.reach")],
     ["부채꼴 각도", deg(m.melee.arc), key("enemy.types.melee.melee.arc")],
   ]);
-  table(["동작", "1 ~ 5층 / 6 ~ 10층 / 11 ~ 20층", "config 키", "비고"], [
+  table(["동작", HEAD, "config 키", "비고"], [
     ["예고", w3(m.melee.windup), key("enemy.types.melee.melee.windup"), "몸이 부풀며 균열과 가장자리가 보라로 켜지고 바닥에 부채꼴"],
     ["휘두르기(타격)", "예고가 끝나는 순간 (0f)", "-", "한 프레임 판정"],
-    ["2연타의 예고", "없음 / " + t(m.combo.windup * tiers[1].windup) + " / " + t(m.combo.windup * tiers[2].windup), key("enemy.types.melee.combo.windup"), "6층부터. 플레이어 쪽으로 다시 돌아선 뒤 한 번 더"],
+    ["2연타의 예고", used.map(function (tier) { return has(tier, "combo") ? t(m.combo.windup * tier.windup) : "없음"; }).join(" / "), key("enemy.types.melee.combo.windup"), fromFloor("combo") + ". 플레이어 쪽으로 다시 돌아선 뒤 한 번 더"],
     ["빈틈", t(m.recover), key("enemy.types.melee.recover"), "마지막 휘두르기 뒤"],
-    ["한 주기(붙어 있을 때)", tiers.map(function (tier, i) { return n(m.melee.windup * tier.windup + (i > 0 ? m.combo.windup * tier.windup : 0) + m.recover) + "초"; }).join(" / "), "-", "예고 + (2연타의 예고) + 빈틈"],
+    ["한 주기(붙어 있을 때)", used.map(function (tier) { return n(m.melee.windup * tier.windup + (has(tier, "combo") ? m.combo.windup * tier.windup : 0) + m.recover) + "초"; }).join(" / "), "-", "예고 + (2연타의 예고) + 빈틈"],
   ]);
 })();
 
@@ -150,19 +162,19 @@ const w3 = function (base) { return tiers.map(function (tier) { return t(base * 
     ["예고 띠의 폭", n(E.radius * 2) + "칸(몸 지름)", "-"],
     ["닿는 거리", n(E.radius + P.radius) + "칸(몸끼리 닿음)", "몸 반지름 + 플레이어의 몸 반지름"],
   ]);
-  table(["동작", "1 ~ 5층 / 6 ~ 10층 / 11 ~ 20층", "config 키", "비고"], [
+  table(["동작", HEAD, "config 키", "비고"], [
     ["예고", w3(m.lunge.windup), key("enemy.types.lunger.lunge.windup"), "방향을 고정하고 바닥에 띠"],
     ["돌진(타격)", t(m.lunge.time), key("enemy.types.lunger.lunge.time"), "뛰는 내내 판정. 한 번만 맞는다"],
-    ["방향 전환의 예고", "없음 / " + t(m.redirect.windup * tiers[1].windup) + " / " + t(m.redirect.windup * tiers[2].windup), key("enemy.types.lunger.redirect.windup"), "6층부터. 플레이어 쪽으로 방향을 다시 잡고 한 번 더 돌진"],
+    ["방향 전환의 예고", used.map(function (tier) { return has(tier, "redirect") ? t(m.redirect.windup * tier.windup) : "없음"; }).join(" / "), key("enemy.types.lunger.redirect.windup"), fromFloor("redirect") + ". 플레이어 쪽으로 방향을 다시 잡고 한 번 더 돌진"],
     ["빈틈", t(m.recover), key("enemy.types.lunger.recover"), "마지막 돌진 뒤"],
-    ["한 주기", tiers.map(function (tier, i) { return n(m.lunge.windup * tier.windup + m.lunge.time + (i > 0 ? m.redirect.windup * tier.windup + m.lunge.time : 0) + m.recover) + "초"; }).join(" / "), "-", "예고 + 돌진 + (방향 전환의 예고 + 돌진) + 빈틈"],
+    ["한 주기", used.map(function (tier) { return n(m.lunge.windup * tier.windup + m.lunge.time + (has(tier, "redirect") ? m.redirect.windup * tier.windup + m.lunge.time : 0) + m.recover) + "초"; }).join(" / "), "-", "예고 + 돌진 + (방향 전환의 예고 + 돌진) + 빈틈"],
   ]);
 })();
 
 // 사수
 (function () {
   const m = T.shooter;
-  add("### 사수 (6층부터)");
+  add("### 사수 (" + firstFloor("shooter") + ")");
   add();
   table(["값", "수치", "config 키"], [
     ["몸 반지름", n(E.radius) + "칸", key("enemy.radius")],
@@ -171,8 +183,8 @@ const w3 = function (base) { return tiers.map(function (tier) { return t(base * 
     ["쏘기 시작하는 거리", n(m.projectile.start) + "칸 안", key("enemy.types.shooter.projectile.start")],
     ["투사체", "(크기·속도·사거리는 고정 대상이 아니다. 참고: 반지름 " + n(m.projectile.radius) + "칸, 초당 " + n(m.projectile.speed) + "칸, " + n(m.projectile.range) + "칸)", key("enemy.types.shooter.projectile")],
   ]);
-  table(["동작", "1 ~ 5층 / 6 ~ 10층 / 11 ~ 20층", "config 키", "비고"], [
-    ["예고", w3(m.projectile.windup), key("enemy.types.shooter.projectile.windup"), "방향을 고정하고 바닥에 가는 띠(1 ~ 5층에는 나오지 않는다)"],
+  table(["동작", HEAD, "config 키", "비고"], [
+    ["예고", w3(m.projectile.windup), key("enemy.types.shooter.projectile.windup"), "방향을 고정하고 바닥에 가는 띠"],
     ["쏘기", "예고가 끝나는 순간 (0f)", "-", "투사체가 몸 앞에서 떠난다"],
     ["빈틈", t(m.recover), key("enemy.types.shooter.recover"), ""],
     ["다시 쏘기까지", t(m.projectile.cooldown), key("enemy.types.shooter.projectile.cooldown"), "예고를 시작한 때부터 잰다. 그동안은 서 있거나 다가온다"],
@@ -182,7 +194,7 @@ const w3 = function (base) { return tiers.map(function (tier) { return t(base * 
 // 침식술사
 (function () {
   const m = T.eroder;
-  add("### 침식술사 (11층부터)");
+  add("### 침식술사 (" + firstFloor("eroder") + ")");
   add();
   table(["값", "수치", "config 키"], [
     ["몸 반지름", n(E.radius) + "칸", key("enemy.radius")],
@@ -191,7 +203,7 @@ const w3 = function (base) { return tiers.map(function (tier) { return t(base * 
     ["침식을 쓰는 거리", n(m.erode.start) + "칸 안", key("enemy.types.eroder.erode.start")],
     ["침식 칸", "한 칸 = " + tile + " × " + tile + "칸(바닥 타일). 플레이어 둘레 " + n(m.erode.radius) + "칸 안에서 " + m.erode.cells[0] + " ~ " + m.erode.cells[1] + "칸", key("enemy.types.eroder.erode.radius") + ", " + key("….cells")],
   ]);
-  table(["동작", "1 ~ 5층 / 6 ~ 10층 / 11 ~ 20층", "config 키", "비고"], [
+  table(["동작", HEAD, "config 키", "비고"], [
     ["예고(몸)", w3(m.erode.windup), key("enemy.types.eroder.erode.windup"), "몸이 부풀며 균열과 가장자리가 보라로 켜진다. 바닥 표시는 없다"],
     ["시전", "예고가 끝나는 순간 (0f)", "-", "고른 칸들이 깜빡이기 시작한다"],
     ["칸의 예고", t(CONFIG.erosion.warnTime), key("erosion.warnTime"), "칸의 테두리가 보라로 깜빡인 뒤 침식된다"],
@@ -281,8 +293,8 @@ add();
 // ── 5. 애니메이션 기준 ──
 add("## 5. 애니메이션 기준");
 add();
-add("**동작 하나 = 예비 동작(예고 시간) → 타격 프레임(공격이 닿는 순간) → 회수(빈틈 시간).** 길이는 30fps 프레임으로 반올림한 값이다(괄호 안은 초). 몹의 예고는 1 ~ 5층의 길이로 만들고, 6층부터는 재생 속도로 맞춘다(×" +
-  n(1 / tiers[1].windup) + ", ×" + n(1 / tiers[2].windup) + "배 빠르게)");
+add("**동작 하나 = 예비 동작(예고 시간) → 타격 프레임(공격이 닿는 순간) → 회수(빈틈 시간).** 길이는 30fps 프레임으로 반올림한 값이다(괄호 안은 초). 몹의 예고는 " + ZONES[0] + "의 길이로 만들고, " + laterFloor + "부터는 재생 속도로 맞춘다(×" +
+  n(1 / later.windup) + "배 빠르게)");
 add();
 (function () {
   const A = function (who, name, pre, hit, post, note) { return [who, name, pre, hit, post, note]; };
@@ -291,8 +303,8 @@ add();
     A("검사", "베기", "0f(없음)", "0f(누른 프레임)", fr(S.attackCooldown) + " (" + n(S.attackCooldown) + "초: 다음 공격까지)", "예비 동작이 없으므로 첫 1 ~ 2f에 칼이 지나가야 판정과 맞는다. 연타하면 " + fr(S.attackCooldown) + "마다 이어진다"),
     A("검사", "구르기", "0f", "-", fr(P.rollTime) + " (" + n(P.rollTime) + "초)", "앞의 " + n(P.rollInvuln * FPS) + "f(" + n(P.rollInvuln) + "초)가 무적. 이동 거리 " + n(rollDist) + "칸"),
     A("검사", "피격", "-", "-", fr(P.invulnTime) + " (" + n(P.invulnTime) + "초: 무적 깜빡임)", "멈칫이나 넉백은 없다(바로 움직일 수 있다)"),
-    A("근접 몹", "휘두르기", fr(T.melee.melee.windup) + " (" + n(T.melee.melee.windup) + "초)", "예고의 마지막 프레임", fr(T.melee.recover) + " (" + n(T.melee.recover) + "초)", "6층부터 2연타: 1타 뒤 예비 " + fr(T.melee.combo.windup * tiers[1].windup) + " → 2타 → 회수"),
-    A("돌진 몹", "돌진", fr(T.lunger.lunge.windup) + " (" + n(T.lunger.lunge.windup) + "초)", fr(T.lunger.lunge.time) + " 동안 (" + n(T.lunger.lunge.time) + "초, " + n(T.lunger.lunge.speed * T.lunger.lunge.time) + "칸)", fr(T.lunger.recover) + " (" + n(T.lunger.recover) + "초)", "6층부터 방향 전환: 돌진 뒤 예비 " + fr(T.lunger.redirect.windup * tiers[1].windup) + " → 한 번 더 돌진 → 회수"),
+    A("근접 몹", "휘두르기", fr(T.melee.melee.windup) + " (" + n(T.melee.melee.windup) + "초)", "예고의 마지막 프레임", fr(T.melee.recover) + " (" + n(T.melee.recover) + "초)", fromFloor("combo") + " 2연타: 1타 뒤 예비 " + fr(T.melee.combo.windup * later.windup) + " → 2타 → 회수"),
+    A("돌진 몹", "돌진", fr(T.lunger.lunge.windup) + " (" + n(T.lunger.lunge.windup) + "초)", fr(T.lunger.lunge.time) + " 동안 (" + n(T.lunger.lunge.time) + "초, " + n(T.lunger.lunge.speed * T.lunger.lunge.time) + "칸)", fr(T.lunger.recover) + " (" + n(T.lunger.recover) + "초)", fromFloor("redirect") + " 방향 전환: 돌진 뒤 예비 " + fr(T.lunger.redirect.windup * later.windup) + " → 한 번 더 돌진 → 회수"),
     A("사수", "쏘기", fr(T.shooter.projectile.windup) + " (" + n(T.shooter.projectile.windup) + "초)", "예고의 마지막 프레임(투사체가 떠남)", fr(T.shooter.recover) + " (" + n(T.shooter.recover) + "초)", "다음 쏘기까지 " + n(T.shooter.projectile.cooldown) + "초"),
     A("침식술사", "침식 시전", fr(T.eroder.erode.windup) + " (" + n(T.eroder.erode.windup) + "초)", "예고의 마지막 프레임(칸이 깜빡이기 시작)", fr(T.eroder.recover) + " (" + n(T.eroder.recover) + "초)", "다음 시전까지 " + n(T.eroder.erode.every) + "초"),
     A("몹 공통", "피격(멈칫)", "-", "-", fr(E.hitStun) + " (" + n(E.hitStun) + "초)", "예고와 돌진 중에는 나오지 않는다(슈퍼아머). 용은 멈칫하지 않는다"),
@@ -427,11 +439,11 @@ const notes = [
   "히트 스톱 0.05초와 베기 궤적이 보이는 시간 0.14초는 `config.js`가 아니라 코드에 적힌 상수다(`combat.js`, `player.js`)",
   "히트 스톱 동안에는 게임 시간이 멈추므로, 맞히고 있을 때의 실제 공격 간격은 " + n(S.attackCooldown) + "초가 아니라 " + n(S.attackCooldown + 0.05) + "초다",
   "구르기의 무적(" + n(P.rollInvuln) + "초)은 구르기 시간(" + n(P.rollTime) + "초)보다 짧다. 구르기의 마지막 " + n((P.rollTime - P.rollInvuln) * FPS) + "프레임은 맞는다",
-  "탑의 구간이 오르면 몹의 예고가 5%, 10% 짧아진다. 같은 몹의 예비 동작 길이가 구간마다 다르다(5번: 재생 속도로 맞춘다)",
+  laterFloor + "부터 몹의 예고가 " + Math.round((1 - later.windup / used[0].windup) * 100) + "% 짧아진다. 같은 몹의 예비 동작 길이가 구간마다 다르다(5번: 재생 속도로 맞춘다)",
   "엘리트의 \"신속\"은 빈틈을 0.7배로 줄인다. 회수 동작이 그만큼 짧게 끊긴다",
   "몹은 예고와 돌진 중에 맞아도 멈칫하지 않는다. 피격 동작은 쫓는 중과 빈틈에서만 나온다. 용은 언제나 멈칫하지 않는다",
   "사수와 침식술사의 \"다시 쓰기까지\"는 예고를 시작한 때부터 잰다(빈틈이 끝난 때부터가 아니다)",
-  "한 방에서 동시에 예고할 수 있는 몹의 수가 정해져 있다(" + tiers.map(function (tier) { return tier.maxWindups; }).join(" / ") + "마리). 자리가 없으면 공격할 거리에서 서서 기다린다(대기 자세가 필요하다)",
+  "한 방에서 동시에 예고할 수 있는 몹의 수가 정해져 있다(" + used.map(function (tier, i) { return ZONES[i] + " " + tier.maxWindups; }).join(" / ") + "마리). 자리가 없으면 공격할 거리에서 서서 기다린다(대기 자세가 필요하다)",
 ];
 for (const note of notes) add("- " + note);
 add();

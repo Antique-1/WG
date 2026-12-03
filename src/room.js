@@ -465,7 +465,8 @@ export function repaintRoom() {
 export function cycleBiome() {
   // 탑에서 나오는 차례(CONFIG.env.biomeOrder)대로 넘기고, 그 목록에 없는 바이옴은 뒤에 붙입니다
   const names = CONFIG.env.biomeOrder.concat(Object.keys(CONFIG.env.biomes).filter(function (n) {
-    return CONFIG.env.biomeOrder.indexOf(n) === -1 && CONFIG.env.biomes[n].tower !== false;   // 로비의 팔레트는 탑에서 쓰지 않습니다
+    // 로비·정비소의 팔레트(tower: false)와 쓰지 않는 팔레트(unused: 하늘색, 황록. 2026-12-04)는 뺍니다. 그래서 차례는 청록 → 초록 → 보스 방
+    return CONFIG.env.biomeOrder.indexOf(n) === -1 && CONFIG.env.biomes[n].tower !== false && !CONFIG.env.biomes[n].unused;
   }));
   CONFIG.env.biome = names[(names.indexOf(CONFIG.env.biome) + 1) % names.length];
   repaintRoom();

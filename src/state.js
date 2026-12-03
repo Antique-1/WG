@@ -57,7 +57,8 @@ function initialGame() {
     paused: false,      // 창이 열려 있는 동안 true(탑의 퍼크 3택 창과 침식 제단 창, 로비의 상인·캐릭터 교체·안내판 창). 게임과 타이머, 캐릭터가 멈춥니다
     cleared: false,     // 현재 방의 할 일을 끝냈는지(전투 방 = 몹 전부, 상자 방 = 상자를 엶, 제단 방 = 창을 닫음). 문은 구슬을 다 받고 3택까지 끝난 뒤에 열립니다
     roomKind: "normal", // 현재 방의 종류: "normal", "elite", "altar", "gold"
-    dangerTier: 0,      // 현재 방의 위험도 단계(바이옴 번호). 방에 들어갈 때 정해집니다(floor.js)
+    zone: 0,            // 현재 방의 구간 번호(0부터. 바이옴 번호 = 층 ÷ env.floorsPerBiome). 몹의 구성표(enemy.mix)와 엘리트의 특성 수가 이 번호를 봅니다(2026-12-04)
+    dangerTier: 0,      // 현재 방의 위험도 단계: 그 구간의 단계(enemy.danger.zoneTiers. 2026-12-04부터 구간 번호와 다릅니다: 1 ~ 10층 0, 11 ~ 20층 2). 방에 들어갈 때 정해집니다(floor.js)
     eliteDown: false,   // 현재 방의 엘리트를 잡았는지(알림을 한 번만 띄우려고. 층 건너뛰기는 2026-11-27에 없앴습니다)
     toast: "",          // 보상을 받았을 때 잠깐 띄우는 문구
     toastTime: 0,

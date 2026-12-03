@@ -22,7 +22,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "docs", "style", "compare");
 const TAG = process.argv[2] || "v2";
 const PORT = 5196;
-const PLACES = [["blue", 1], ["teal", 6], ["green", 11], ["lime", 16], ["boss", 0]];
+const PLACES = [["teal", 1], ["green", 11], ["boss", 0]];   // 2026-12-04: 탑의 구간이 넷(5층 단위)에서 둘(10층 단위)로 줄었습니다. 그전의 화면(v1 등)은 네 구간의 것입니다
 const LOOKS = ["pick"];
 
 async function main() {

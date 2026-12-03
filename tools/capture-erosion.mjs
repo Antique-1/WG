@@ -3,7 +3,7 @@
 //
 //   node tools/capture-erosion.mjs [꼬리표]   → docs/style/compare/erosion_<바이옴>_<꼬리표>.png, erosion_sheet_<꼬리표>.png, erosion_crop_<꼬리표>.png
 //
-// 네 바이옴(1, 6, 11, 16층)의 바닥 위에 같은 장면을 놓고 찍습니다. 침식 칸이 바닥 위에서 보이는지, 공격 예고와 헷갈리지 않는지 견주는 용도입니다.
+// 탑의 두 바이옴(1, 11층. 2026-12-04부터. 그전에는 네 바이옴 1, 6, 11, 16층)의 바닥 위에 같은 장면을 놓고 찍습니다. 침식 칸이 바닥 위에서 보이는지, 공격 예고와 헷갈리지 않는지 견주는 용도입니다.
 //   캐릭터 왼쪽 위: 예고 중인 칸 셋(예고가 60% 지난 순간. 테두리가 켜진 박자)
 //   캐릭터 오른쪽 위: 침식된 칸 셋
 //   캐릭터 바로 위: 휘두르기를 예고하는 근접 몹(보라 부채꼴) / 왼쪽 멀리: 투사체를 예고하는 사수(보라 띠) / 오른쪽 멀리: 침식술사
@@ -20,7 +20,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "docs", "style", "compare");
 const TAG = process.argv[2] || "v1";
 const PORT = 5198;
-const FLOORS = [{ floor: 1, name: "하늘색(1 ~ 5층)" }, { floor: 6, name: "청록(6 ~ 10층)" }, { floor: 11, name: "초록(11 ~ 15층)" }, { floor: 16, name: "황록(16 ~ 20층)" }];
+const FLOORS = [{ floor: 1, name: "청록(1 ~ 10층)" }, { floor: 11, name: "초록(11 ~ 20층)" }];   // 2026-12-04: 탑의 구간이 넷(5층 단위)에서 둘(10층 단위)로 줄었습니다. 그전의 화면(v1 등)은 네 구간의 것입니다
 const CROP = { x: 560, y: 260, w: 800, h: 560 };   // 한 장에 모을 때 잘라 내는 가운데 영역(칸과 예고가 모인 곳)
 
 async function main() {

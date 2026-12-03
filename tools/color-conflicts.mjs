@@ -51,7 +51,9 @@ function tube(hex, bright) {
 
 const B = CONFIG.env.biomes;
 const C = CONFIG.colors;
-const NAMES = { blue: "하늘색", teal: "청록", green: "초록", lime: "황록", boss: "보스 방", lobby: "로비" };
+// 2026-12-04: 탑의 바이옴은 청록(1 ~ 10층)과 초록(11 ~ 20층) 둘이고, 하늘색은 시작 로비의 색, 황록은 쓰지 않는 팔레트입니다. 정비소는 팔레트를 따로 갖습니다(색은 비교 중: tools/workshop-colors.mjs)
+const NAMES = { blue: "하늘색", teal: "청록", green: "초록", lime: "황록(쓰지 않음)", boss: "보스 방", lobby: "시작 로비(하늘색)", workshop: "정비소(지금 = 갈색)" };
+const TOWER = CONFIG.env.biomeOrder;   // 탑에서 쓰는 바이옴
 const neonBright = CONFIG.env.neon.brightness;
 const bossBright = CONFIG.env.bossLooks.brightness;
 
@@ -86,15 +88,20 @@ add("## 1. 플레이어 편 민트 ↔ 바이옴의 조명색과 네온");
 add("");
 const mint = rgb(C.ally);
 table("민트(마법 칼날, 번개, 균열, 궤적, 펫의 선)", "민트는 가는 선과 작은 발광체로만 나온다. 견주는 것은 같은 꼴(선과 불꽃)로 나오는 바이옴의 빛이다.", mint, "민트",
-  ["blue", "teal", "green", "lime"].flatMap(function (name) {
+  TOWER.flatMap(function (name) {
     return [
       [NAMES[name] + " 조명색(불꽃, 드러난 띠의 무늬)", rgb(B[name].lightColor)],
       [NAMES[name] + " 네온관(밝기 " + neonBright + ")", tube(B[name].lightColor, neonBright)],
       [NAMES[name] + " 빛 받은 바닥", rgb(B[name].litColor)],
     ];
-  }));
+  }).concat(["lobby", "workshop"].flatMap(function (name) {   // 로비 맵에는 네온관이 없습니다. 펫이 따라다니고 허수아비에게 마법이 듣습니다
+    return [
+      [NAMES[name] + " 조명색(불꽃, 등)", rgb(B[name].lightColor)],
+      [NAMES[name] + " 빛 받은 바닥", rgb(B[name].litColor)],
+    ];
+  })));
 table("민트의 심지(가장 밝은 가운데)", "", rgb(C.allyCore), "민트의 심지",
-  ["teal", "green", "lime"].map(function (name) { return [NAMES[name] + " 불꽃 심지", rgb(B[name].flameCore)]; }));
+  TOWER.concat(["lobby"]).map(function (name) { return [NAMES[name] + " 불꽃 심지", rgb(B[name].flameCore)]; }));
 
 add("## 2. 위험의 보라 ↔ 보스 방의 자홍과 보스 방 후보의 네온");
 add("");
@@ -110,7 +117,7 @@ table("밝은 보라(적이 실제로 공격하는 순간의 몸빛, 용의 불�
   [
     ["보스 방 조명색(자홍)", rgb(B.boss.lightColor)],
     ["보스 방 불꽃 심지", rgb(B.boss.flameCore)],
-    ["하늘색 불꽃 심지", rgb(B.blue.flameCore)],
+    ["시작 로비(하늘색) 불꽃 심지", rgb(B.lobby.flameCore)],
   ]);
 table("침식된 칸의 어두운 막", "침식된 칸은 \"어두운 보라 막 + 보라 테두리\"다. 막의 색이 보스 방의 바닥과 가까우면 칸이 테두리로만 읽힌다.", rgb(CONFIG.erosion.look.film), "침식된 칸의 막",
   [
@@ -120,8 +127,10 @@ table("침식된 칸의 어두운 막", "침식된 칸은 \"어두운 보라 막
 
 add("## 3. 보상의 금 ↔ 황록 바이옴의 따뜻한 바닥");
 add("");
+add("**황록 팔레트는 2026-12-04부터 쓰지 않는다(탑의 구간을 둘로 줄임. 정의만 남아 있다).** 되살릴 때 볼 값으로 남긴다. 금과 정비소 색의 후보는 `docs/style/workshop_color_candidates.md`.");
+add("");
 const gold = rgb(C.reward);
-table("금(경험치 구슬, 황금 상자, 황금 방의 문)", "황록 구간(16 ~ 20층)만 바닥이 따뜻한 톤이다(의도된 예외. 2026-11-26).", gold, "금",
+table("금(경험치 구슬, 황금 상자, 황금 방의 문)", "황록 팔레트만 바닥이 따뜻한 톤이다(의도된 예외. 2026-11-26. 그때는 16 ~ 20층).", gold, "금",
   [
     ["황록 바닥", rgb(B.lime.floor)],
     ["황록 빛 받은 바닥", rgb(B.lime.litColor)],
@@ -134,7 +143,7 @@ table("금(경험치 구슬, 황금 상자, 황금 방의 문)", "황록 구간(
 
 add("## 4. 보스 방 후보에서 민트가 네온과 만날 때");
 add("");
-table("민트 ↔ 보스 방 후보의 네온", "보스 방에 지나온 바이옴의 색을 모으면 청록·초록·황록의 관이 민트의 마법과 한 화면에 나온다.", mint, "민트",
+table("민트 ↔ 보스 방 후보의 네온", "보스 방에 지나온 바이옴의 색을 모으면 청록·초록의 관이 민트의 마법과 한 화면에 나온다.", mint, "민트",
   CONFIG.env.biomeOrder.map(function (name) { return ["보스 방 후보의 네온: " + NAMES[name], tube(B[name].lightColor, bossBright)]; }));
 
 // 5. 팔레트의 무채색 줄(캐릭터 모델의 작은 부분. 2026-11-29. G-2단계) ↔ 신호색과 장소의 조명색
@@ -146,7 +155,7 @@ add("");
   const against = [
     ["흰색(타격)", rgb(C.impact)], ["보라(예고)", rgb(C.danger)], ["밝은 보라(공격)", rgb(C.dangerHot)], ["금(보상)", rgb(C.reward)],
     ["민트", rgb(C.ally)], ["민트의 심지", rgb(C.allyCore)], ["캐릭터의 몸", rgb(C.player)], ["적의 몸", rgb(C.enemyBody)],
-  ].concat(["blue", "teal", "green", "lime", "boss", "lobby"].map(function (name) { return [(NAMES[name] || name) + " 조명색", rgb(B[name].lightColor)]; }));
+  ].concat(TOWER.concat(["boss", "lobby", "workshop"]).map(function (name) { return [(NAMES[name] || name) + " 조명색", rgb(B[name].lightColor)]; }));
   add("| 칸 | 값 | 쓰임 | 휘도 | " + against.map(function (a) { return a[0]; }).join(" | ") + " |");
   add("| --- | --- | --- | --- | " + against.map(function () { return "---"; }).join(" | ") + " |");
   CONFIG.palette.neutrals.forEach(function (cell, col) {

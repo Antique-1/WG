@@ -2,7 +2,7 @@ import { CONFIG } from "./config.js";
 import { game } from "./state.js";
 import { skipTower, jumpToFloor } from "./run.js";
 import { refreshShop } from "./shop.js";
-import { refreshRelicStand } from "./lobby.js";
+import { refreshRelicStand, setWorkshopLook } from "./lobby.js";
 import { setHitView, hitViewOn } from "./hitview.js";
 import { setPerfView, perfViewOn } from "./perf.js";
 import { setEnvNeon, envNeonOn, setBossLook, bossLookName } from "./neon.js";
@@ -19,7 +19,7 @@ import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
 //
 // 오른쪽 위의 "개발자 모드" 버튼이나 ` 키(숫자 1의 왼쪽)로 패널을 엽니다. 패널에서 할 수 있는 것
 //   탑 건너뛰기    시작 로비나 탑 안에서 누르면 바로 정비소로 갑니다(run.js의 skipTower. 상인과 대문이 열린 상태. 가진 퍼크와 남은 시간은 그대로)
-//   층 이동        탑 안에서 적은 층의 일반 전투 방으로 바로 갑니다(run.js의 jumpToFloor. 2026-11-24: 20층 근처와 넷째 구간을 빨리 확인하려고).
+//   층 이동        탑 안에서 적은 층의 일반 전투 방으로 바로 갑니다(run.js의 jumpToFloor. 2026-11-24: 20층 근처와 뒤쪽 구간을 빨리 확인하려고).
 //                  20을 적으면 마지막 층이라 그 방을 끝내면 정비소로 가는 문이 열립니다
 //   남은 시간      숫자를 적으면 시계가 그 값으로 바뀝니다(상인 창이 열려 있으면 창도 바로 따라갑니다. 정비소의 상인은 시간으로 삽니다).
 //                  확인용입니다: 게임에는 시간을 늘리는 수단이 없습니다
@@ -36,12 +36,14 @@ import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
 //   성능 표시      초당 프레임, 한 프레임의 그리기 호출 수, 삼각형 수를 오른쪽 위에 적습니다(2026-11-29. G-1단계. perf.js)
 //   시험 모델      캐릭터 자리에 시험용 막대 인형(뼈대 있는 모델, 동작 idle·attack, 팔레트 텍스처, 손 뼈에 붙인 검)을 넣거나 도형으로 되돌립니다.
 //                  모델을 받아 게임에 넣는 길(models.js, actor.js)이 동작하는지 보는 확인용입니다. 켜면 그 모델의 숫자(삼각형, 뼈, 재질, 동작의 길이)가 알림과 콘솔에 나옵니다
-//   환경 네온      탑의 방(네 구간 전부)의 벽 윗선에 늘 켜진 네온관을 끄고 켭니다(neon.js. 기본은 켜짐: 디렉터, 2026-11-29)
+//   환경 네온      탑의 방(구간 전부)의 벽 윗선에 늘 켜진 네온관을 끄고 켭니다(neon.js. 기본은 켜짐: 디렉터, 2026-11-29)
 //   보스 방 후보   보스 방의 여러 색 조합을 지금 모습 → A → B → C로 차례로 바꿉니다(neon.js. 그레이박스)
 //   해 방향        해가 카메라 쪽에서 오른쪽으로 돌아간 각도를 지금(약 53도) → 비스듬히 뒤(25도) → 똑바로 뒤(0도)로 차례로 바꿉니다(2026-12-02. G-5단계. config.js의 sun.angle).
 //                  그림자가 떨어지는 쪽과 먹 그림자의 경계가 바로 따라 바뀝니다(scene.js가 매 프레임 설정을 봅니다). 25도는 임시값입니다
 //   그림자 길이    키 1칸짜리 물체의 그림자의 길이를 0.556(지금) → 0.8 → 1.0 → 1.2배로 차례로 바꿉니다(sun.shadow. 해의 높이). 0.8 · 1.0 · 1.2는 임시값입니다
 //                  (기본값은 둘 다 "지금"입니다. 새로 고치면 config.js의 값으로 돌아갑니다)
+//   정비소 색      정비소의 팔레트를 지금(갈색) → 연한 노랑 A → B → C로 차례로 바꿉니다(2026-12-04. 비교 중. config.js의 env.workshopLooks. lobby.js의 setWorkshopLook).
+//                  정비소에 있을 때 누르면 바로 다시 그립니다(바닥, 벽, 빛, 상점 창과 HUD의 색). 다른 곳에서 누르면 다음에 정비소에 갈 때 그 색입니다. 기본은 "지금"
 //   환경 재질      새 것(바닥·벽 텍스처, 화로 기둥 모델과 큰 불꽃) / 예전 것(임시 무늬 타일, 단색 벽, 원기둥)을 한꺼번에 바꿉니다(2026-12-02. G-4단계. config.js의 env.materials.on).
 //                  탑의 방과 보스 방에만 듣습니다(로비와 정비소는 언제나 예전 것). 겉모습만 바뀝니다: 기둥의 충돌 판정은 아래 "기둥 판정"의 배수 그대로입니다
 //   바닥 돌결      바닥 타일 네 종의 그림을 돌결 세기 100 → 60 → 35 → 15%의 것으로 한꺼번에 바꿉니다(env.floor.grain. 균열과 틈은 그대로이고 잔 돌결만 약해집니다.
@@ -93,6 +95,7 @@ const neonEl = document.getElementById("devNeon");
 const bossLookEl = document.getElementById("devBossLook");
 const sunAngleEl = document.getElementById("devSunAngle");
 const sunShadowEl = document.getElementById("devSunShadow");
+const workshopLookEl = document.getElementById("devWorkshopLook");
 const envLookEl = document.getElementById("devEnvLook");
 const grainEl = document.getElementById("devGrain");
 const pillarHitEl = document.getElementById("devPillarHit");
@@ -158,6 +161,7 @@ function sync() {
   const sunNow = Math.abs(CONFIG.sun.angle - CONFIG.sun.angleSteps[0]) < 1e-6;
   sunAngleEl.textContent = "해 방향: " + (sunNow ? "지금(약 " + Math.round(CONFIG.sun.angle) + "도)" : CONFIG.sun.angle === 0 ? "똑바로 뒤(0도)" : "비스듬히 뒤(" + CONFIG.sun.angle + "도)") + " (눌러서 다음)";
   sunShadowEl.textContent = "그림자 길이: " + Math.round(CONFIG.sun.shadow * 1000) / 1000 + "배" + (Math.abs(CONFIG.sun.shadow - CONFIG.sun.shadowSteps[0]) < 1e-6 ? "(지금)" : "") + " (눌러서 다음)";
+  workshopLookEl.textContent = "정비소 색: " + CONFIG.env.workshopLooks.list[CONFIG.env.workshopLooks.look].name + " (눌러서 다음)";
   envLookEl.textContent = "환경 재질: " + (CONFIG.env.materials.on ? "새 것" : "예전 것") + " (바닥·벽·기둥)";
   grainEl.textContent = "바닥 돌결: " + CONFIG.env.floor.grain + "% (눌러서 다음)";
   pillarHitEl.textContent = "기둥 판정: " + CONFIG.env.pillar.hitScale + "배 (눌러서 다음)";
@@ -436,6 +440,15 @@ export function initDevMode() {
     CONFIG.sun.shadow = nextOf(CONFIG.sun.shadowSteps, CONFIG.sun.shadow);
     showToast("개발자 모드: 그림자 길이 " + Math.round(CONFIG.sun.shadow * 1000) / 1000 + "배(키 1칸의 그림자가 바닥에서 몇 칸인지)");
     sunShadowEl.blur();
+    sync();
+  });
+  // 정비소 색(2026-12-04. 비교 중): 지금(갈색) → 연한 노랑 A → B → C
+  workshopLookEl.addEventListener("click", function () {
+    const look = setWorkshopLook();
+    const inWorkshop = game.phase === "lobby" && game.lobbyStage === "after";
+    showToast("개발자 모드: 정비소 색 · " + CONFIG.env.workshopLooks.list[look].name + (inWorkshop ? "" : " · 정비소에 가면 보입니다"));
+    refreshShop();
+    workshopLookEl.blur();
     sync();
   });
   envLookEl.addEventListener("click", function () {

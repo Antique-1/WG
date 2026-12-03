@@ -9,11 +9,12 @@ import { envNew } from "./envlook.js";
 // 환경 네온과 보스 방의 여러 색 조합(디렉터, 2026-11-29. G-1단계)
 //   환경 네온은 기본으로 켜져 있습니다(디렉터, 2026-11-29. env.neon.on. 개발자 모드에서 끄고 켜 볼 수 있습니다). 보스 방의 후보는 개발자 모드에서만 켭니다(기본 = 지금 모습)
 //
-// 1) 환경 네온(setEnvNeon): 탑의 네 구간(env.neon.biomes. 디렉터, 2026-11-29: 하늘색만 → 네 구간 전부)의 방에 늘 켜진 가는 네온관을 놓습니다. 지금 넣는 곳은 벽 윗선뿐입니다(env.neon.parts).
+// 1) 환경 네온(setEnvNeon): 탑의 구간 전부(env.neon.biomes. 2026-12-04부터 청록과 초록 둘)의 방에 늘 켜진 가는 네온관을 놓습니다. 지금 넣는 곳은 벽 윗선뿐입니다(env.neon.parts).
 //      벽 윗선(뒤쪽·좌우 벽의 윗면 안쪽 모서리, 앞쪽 턱의 윗면) / 문틀의 바깥 모서리 / 외곽 띠의 바깥쪽 홈(띠의 가는 선의 자리)
 //    규칙: 색은 그 바이옴의 조명색 하나, 가는 선, 깜빡이지 않음. 신호색을 쓰지 않습니다. 밝기는 적의 예고·타격과 보상보다 낮게(env.neon.brightness)
 // 2) 보스 방의 후보(setBossLook): 지금 도형 그대로, 탑에서 지나온 바이옴의 색을 네온관과 바닥에 번지는 빛으로 모읍니다(env.bossLooks). 바탕의 자홍 조명은 그대로입니다
 //      A 오른 길: 방을 네 구역으로 나눠 구역마다 오른 차례의 색(앞 왼쪽 → 뒤 왼쪽 → 뒤 오른쪽 → 앞 오른쪽)
+//      (2026-12-04: 탑의 바이옴이 넷에서 둘로 줄어 세 후보 모두 색이 둘뿐입니다. 구성은 고치지 않았습니다: A는 두 색을 돌려 쓰고, B는 두 줄, C는 왼쪽에 두 기둥만 섭니다)
 //      B 지층: 뒤쪽과 좌우 벽의 면에 가로 네 줄(아래가 1구간). 바닥의 띠는 자홍
 //      C 뒤쪽 벽의 네 기둥: 뒤쪽 벽에만 세로 네 줄. 나머지 벽 윗선과 띠는 자홍
 //
@@ -136,7 +137,7 @@ function bandLines(batch, d, w, colorAt, splitX, splitZ) {
   }
 }
 
-// 탑의 방(하늘색 바이옴): 벽 윗선, 문틀, 띠의 홈. 색은 바이옴의 조명색 하나
+// 탑의 방: 벽 윗선, 문틀, 띠의 홈. 색은 그 바이옴의 조명색 하나
 function buildEnv() {
   const cfg = CONFIG.env.neon;
   const d = dims();
@@ -181,7 +182,9 @@ function buildBoss(look) {
   if (look.kind === "path") {
     // 네 구역: 앞 왼쪽(입구에서 볼 때 가까운 왼쪽) → 뒤 왼쪽 → 뒤 오른쪽 → 앞 오른쪽. 시계 방향으로 한 바퀴가 오른 길입니다
     const zone = function (x, z) { return x < 0 ? (z > 0 ? 0 : 1) : (z < 0 ? 2 : 3); };
-    const colorAt = function (x, z) { return climb[zone(x, z)]; };
+    // (2026-12-04: 탑의 바이옴이 넷에서 둘로 줄어 색이 둘뿐입니다. 구역은 넷 그대로라 색을 돌려 씁니다(청록, 초록, 청록, 초록).
+    //  돌려 쓰지 않으면 없는 색을 읽어 매 프레임 오류가 나고 화면이 멈춥니다. 이 후보의 구성 자체는 고치지 않았습니다: 디렉터가 따로 정합니다)
+    const colorAt = function (x, z) { return climb[zone(x, z) % climb.length]; };
     wallTopLines(tubes, d, w, colorAt, [], [0], [0]);
     bandLines(tubes, d, w, colorAt, [0], [0]);
     if (cfg.spill > 0) {
@@ -249,7 +252,7 @@ export function updateNeon() {
   else if (want !== "") buildBoss(CONFIG.env.bossLooks.list[CONFIG.env.bossLooks.look - 1]);
 }
 
-// 환경 네온(탑의 하늘색 바이옴)을 켜고 끕니다
+// 환경 네온(탑의 방)을 켜고 끕니다
 export function setEnvNeon(on) {
   envOn = !!on;
 }

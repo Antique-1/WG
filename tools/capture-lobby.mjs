@@ -232,6 +232,20 @@ async function main() {
     check("퍼크 목록이 보이고(계열 줄 다섯) 조작 안내는 숨음", s.perkList && s.perkRows === 5 && !s.hints, { perkList: s.perkList, rows: s.perkRows, hints: s.hints });
     check("시작 로비: 경험치 막대와 남은 시간 표시(지갑)는 없음", !s.xpBar && s.wallet === null, { xpBar: s.xpBar, wallet: s.wallet });
     check("왼쪽 위: 캐릭터와 공격력만", s.stat.indexOf("공격력") !== -1 && s.stat.indexOf("Lv") === -1, s.stat);
+    // 바이옴 2가지와 로비의 색(2026-12-04): 시작 로비는 로비 팔레트이고 그 색 아홉은 하늘색(blue)의 값. 로비만의 설정은 그대로. 하늘색과 황록은 탑에서 빠지고 정의만 남음
+    const COLOR_KEYS = ["void", "floor", "wall", "trim", "shadowColor", "litColor", "lightColor", "flameCore", "fogColor"];
+    const lobbyPal = await page.evaluate(async function (keys) {
+      const { CONFIG } = await import("/src/config.js");
+      const b = CONFIG.env.biomes;
+      return { biome: CONFIG.env.biome, lobbyBiome: CONFIG.lobby.biome, same: keys.every(function (k) { return b.lobby[k] === b.blue[k]; }), light: b.lobby.lightColor.toString(16),
+        tower: b.lobby.tower, pattern: b.lobby.edgePattern, flameSat: b.lobby.flameSaturation, edgeSat: b.lobby.edgeSaturation, lights: b.lobby.lights.join(),
+        order: CONFIG.env.biomeOrder.join(), per: CONFIG.env.floorsPerBiome, unused: [!!b.blue.unused, !!b.lime.unused, !!b.teal.unused, !!b.green.unused].join(),
+        glow: document.body.style.getPropertyValue("--ui-glow") };
+    }, COLOR_KEYS);
+    check("시작 로비의 팔레트: 색 아홉이 하늘색(blue)의 값이고 로비만의 설정(탑에서 안 씀, 화로, 뇌문, 낮은 채도 올리기)은 그대로",
+      lobbyPal.biome === "lobby" && lobbyPal.lobbyBiome === "lobby" && lobbyPal.same && lobbyPal.light === "70c4ff" && lobbyPal.tower === false && lobbyPal.pattern === "meander" &&
+      lobbyPal.flameSat === 0.2 && lobbyPal.edgeSat === 0.2 && lobbyPal.lights === "brazier", lobbyPal);
+    check("탑의 바이옴은 청록 → 초록 둘이고 10층마다 바뀜. 하늘색과 황록은 정의만 남음(쓰지 않음 표시)", lobbyPal.order === "teal,green" && lobbyPal.per === 10 && lobbyPal.unused === "true,true,false,false", lobbyPal);
     const unlocked = await page.evaluate(async function () { const { loadRecords } = await import("/src/record.js"); return loadRecords().unlocked; });
     check("캐릭터 넷이 조건 없이 전부 열려 있음", Object.keys(unlocked).length === 4 && Object.values(unlocked).every(function (v) { return v === true; }), unlocked);
     await shoot("start_lobby");
@@ -752,7 +766,7 @@ async function main() {
       const { updateNeon, neonInfo, envNeonOn, setBossLook, setEnvNeon } = await import("/src/neon.js");
       const at = function (biome) { CONFIG.env.biome = biome; updateNeon(); return neonInfo().built + ":" + neonInfo().meshes; };
       const keep = CONFIG.env.biome;
-      const out = { on: envNeonOn(), button: document.getElementById("devNeon").textContent, lobby: at(keep), blue: at("blue"), teal: at("teal"), green: at("green"), lime: at("lime"), bossNow: at("boss") };
+      const out = { on: envNeonOn(), button: document.getElementById("devNeon").textContent, lobby: at(keep), blue: at("blue"), teal: at("teal"), green: at("green"), lime: at("lime"), workshop: at("workshop"), bossNow: at("boss") };
       setBossLook(1); out.bossA = at("boss");
       setBossLook(2); out.bossB = at("boss");
       setBossLook(3); out.bossC = at("boss");
@@ -766,7 +780,7 @@ async function main() {
       const { CONFIG } = await import("/src/config.js");
       const { updateNeon, neonInfo, envNeonOn } = await import("/src/neon.js");
       const keep = CONFIG.env.biome;
-      CONFIG.env.biome = "blue"; updateNeon();
+      CONFIG.env.biome = "teal"; updateNeon();
       const blue = neonInfo().built + ":" + neonInfo().meshes;
       CONFIG.env.biome = keep; updateNeon();
       return { on: envNeonOn(), blue: blue, button: document.getElementById("devNeon").textContent };
@@ -774,8 +788,8 @@ async function main() {
     await page.locator("#devNeon").click();   // 다시 켭니다(기본 상태로)
     g1.blueOff = neonOff.blue;
     g1.backOn = await page.evaluate(async function () { const { envNeonOn } = await import("/src/neon.js"); return envNeonOn(); });
-    check("환경 네온: 기본으로 켜져 있고(디렉터, 2026-11-29) 탑의 네 구간의 방에 놓임(디렉터, 2026-11-29: 하늘색만 → 네 구간. 로비와 보스 방에는 없음). 개발자 모드에서 끄면 사라지고 다시 누르면 켜짐",
-      neonDefault.config === true && neonDefault.on && neonDefault.button === "환경 네온(탑의 벽 윗선): 켜짐" && g1.on && g1.lobby === ":0" && g1.blue === "env:1" && g1.teal === "env:1" && g1.green === "env:1" && g1.lime === "env:1" && g1.bossNow === ":0" &&
+    check("환경 네온: 기본으로 켜져 있고(디렉터, 2026-11-29) 탑의 두 구간(청록, 초록)의 방에 놓임(2026-12-04: 쓰지 않는 하늘색·황록, 로비, 정비소, 보스 방에는 없음). 개발자 모드에서 끄면 사라지고 다시 누르면 켜짐",
+      neonDefault.config === true && neonDefault.on && neonDefault.button === "환경 네온(탑의 벽 윗선): 켜짐" && g1.on && g1.lobby === ":0" && g1.blue === ":0" && g1.teal === "env:1" && g1.green === "env:1" && g1.lime === ":0" && g1.workshop === ":0" && g1.bossNow === ":0" &&
       !neonOff.on && neonOff.button === "환경 네온(탑의 벽 윗선): 꺼짐" && g1.blueOff === ":0" && g1.backOn, { neonDefault, neonOff, g1 });
     check("보스 방 후보: 버튼이 지금 모습 → A → B → C → 지금 모습으로 돌고, 후보는 보스 방에서만 놓임. 기본은 지금 모습(아무것도 없음)",
       lookNames.map(function (s) { return s.replace("보스 방 후보: ", "").replace(" (눌러서 다음)", "").slice(0, 1); }).join("") === "지ABC지" &&
@@ -850,7 +864,7 @@ async function main() {
     check("시작 유물을 고르지 않고 들어가도 됨(유물 없음, 시계는 " + cfg.totalTime + "초에서 시작)", s.startRelic === null && s.relics.length === 0 && s.time > cfg.totalTime - 5 && s.time <= cfg.totalTime, { start: s.startRelic, time: s.time });
     check("1층: 조작 안내와 퍼크 목록이 같이 보임", s.hints && s.perkList, { hints: s.hints, perkList: s.perkList });
     check("문 둘이 닫혀 있음", s.doors.length === 2 && s.doors.every(function (d) { return !d.open; }), s.doors);
-    check("1 ~ 5층은 첫 바이옴(하늘색)", s.biome === "blue" && s.tier === 0, { biome: s.biome, tier: s.tier });
+    check("1 ~ 10층은 첫 바이옴(청록. 2026-12-04: 탑의 구간은 둘)", s.biome === "teal" && s.tier === 0, { biome: s.biome, tier: s.tier });
     check("오른쪽 아래: 경험치 막대(레벨 1, 0 / " + cfg.need1 + ")", s.xpBar && s.level === 1 && s.xpLevelText === "Lv 1" && s.xpText === "0 / " + cfg.need1 && s.xpGainText === "",
       { xpBar: s.xpBar, level: s.xpLevelText, text: s.xpText });
     const t0 = s.time;
@@ -1419,7 +1433,7 @@ async function main() {
     });
     check("엘리트 3택의 등급: 일반은 나오지 않고 레어 > 전설 > 신화", eliteRoll[0] === 0 && eliteRoll[1] > eliteRoll[2] && eliteRoll[2] > eliteRoll[3] && eliteRoll[3] > 0, eliteRoll);
 
-    // ── 5) 바이옴 네 구간 ──
+    // ── 5) 바이옴 두 구간(2026-12-04: 넷 → 둘. 10층 단위) ──
     console.log("5) 바이옴과 위험도 단계");
     const biomes = [];
     for (const floor of [1, 5, 6, 10, 11, 15, 16, 20]) {
@@ -1427,8 +1441,8 @@ async function main() {
       s = await state();
       biomes.push(floor + ":" + s.biome + ":" + s.tier + ":" + s.tierUsed);
     }
-    check("바이옴은 5층마다(하늘색 → 청록 → 초록 → 황록), 넷째 구간의 위험도는 셋째 단계의 것",
-      biomes.join(" ") === "1:blue:0:0 5:blue:0:0 6:teal:1:1 10:teal:1:1 11:green:2:2 15:green:2:2 16:lime:3:2 20:lime:3:2", biomes);
+    check("바이옴은 10층마다(청록 → 초록). 위험도는 1 ~ 10층 0단계, 11 ~ 20층 2단계(1단계는 쓰는 구간 없음)",
+      biomes.join(" ") === "1:teal:0:0 5:teal:0:0 6:teal:0:0 10:teal:0:0 11:green:2:2 15:green:2:2 16:green:2:2 20:green:2:2", biomes);
 
     // 개발자 모드: 층 이동과 경험치 더하기
     const jumped = await page.evaluate(async function () {
@@ -1437,7 +1451,7 @@ async function main() {
     });
     await page.waitForTimeout(600);
     s = await state();
-    check("개발자 모드의 층 이동(17층, 넷째 구간)", jumped && s.floor === 17 && s.biome === "lime" && s.roomKind === "normal", { floor: s.floor, biome: s.biome });
+    check("개발자 모드의 층 이동(17층, 둘째 구간 = 초록)", jumped && s.floor === 17 && s.biome === "green" && s.roomKind === "normal", { floor: s.floor, biome: s.biome });
     const devBefore = s.xpTotal;
     await page.locator("#devToggle").click();
     await page.locator("#devXp").fill("30");
@@ -1483,7 +1497,7 @@ async function main() {
     await page.locator("#devToggle").click();
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.paused = true; });   // 몹이 움직이지 않게 멈춰 두고 찍습니다
     await page.waitForTimeout(300);
-    await shoot("tower_lime");
+    await shoot("tower_floor17");
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.paused = false; });
 
     // ── 5-2) 새 몹과 바닥 칸 침식, 엘리트 특성(C-1단계. 2026-11-27) ──
@@ -1498,16 +1512,23 @@ async function main() {
       });
       zoneSets.push(floor + ":" + Array.from(new Set(kinds)).sort().join("+") + "(" + kinds.length + ")");
     }
-    check("구간마다 나오는 종류: 1구간 근접·돌진 / 2구간 + 사수 / 3구간 + 침식술사 / 4구간 네 종류",
-      zoneSets[0].indexOf("1:lunger+melee(") === 0 && zoneSets[1].indexOf("6:lunger+melee+shooter(") === 0 &&
+    check("구간마다 나오는 종류(2026-12-04: 두 구간): 1 ~ 10층 근접·돌진·사수 / 11 ~ 20층 + 침식술사(네 종류)",
+      zoneSets[0].indexOf("1:lunger+melee+shooter(") === 0 && zoneSets[1].indexOf("6:lunger+melee+shooter(") === 0 &&
       zoneSets[2].indexOf("11:eroder+lunger+melee+shooter(") === 0 && zoneSets[3].indexOf("16:eroder+lunger+melee+shooter(") === 0, zoneSets);
     const mixTable = await page.evaluate(async function () {
       const { mixFor } = await import("/src/enemy.js");
       const out = {};
       for (let zone = 0; zone < 4; zone++) for (const n of [4, 5]) out[zone + "/" + n] = mixFor(n, zone).join(",");
+      const { CONFIG } = await import("/src/config.js");
+      out.rows = CONFIG.enemy.mix.length;
+      out.zoneTiers = CONFIG.enemy.danger.zoneTiers.join();
+      out.tiers = CONFIG.enemy.danger.tiers.length;
+      out.traits = CONFIG.enemy.eliteTraits.countByZone.join();
       return out;
     });
-    check("구간별 구성표(최대 나머지 방식): 몹 수가 같으면 구성도 같음", mixTable["0/4"] === "melee,melee,lunger,lunger" && mixTable["3/4"] === "melee,lunger,shooter,eroder" && mixTable["2/5"] === "melee,melee,lunger,shooter,eroder", mixTable);
+    check("구간별 구성표(최대 나머지 방식. 두 줄): 몹 수가 같으면 구성도 같음. 표보다 높은 구간은 마지막 줄. 위험도의 표는 세 단계 그대로이고 구간의 연결만 0 · 2, 엘리트의 특성 수는 1 · 2",
+      mixTable.rows === 2 && mixTable["0/4"] === "melee,melee,lunger,shooter" && mixTable["0/5"] === "melee,melee,lunger,lunger,shooter" && mixTable["1/4"] === "melee,lunger,shooter,eroder" &&
+      mixTable["1/5"] === "melee,melee,lunger,shooter,eroder" && mixTable["3/5"] === mixTable["1/5"] && mixTable.zoneTiers === "0,2" && mixTable.tiers === 3 && mixTable.traits === "1,2", mixTable);
     const removedPatterns = await page.evaluate(async function () {
       const { CONFIG } = await import("/src/config.js");
       const t = CONFIG.enemy.types;
@@ -1734,14 +1755,15 @@ async function main() {
     });
     check("칸 고르기는 기둥에 걸친 칸과 문 앞 칸을 빼고 고름", blockedOk.allFree && blockedOk.picked < blockedOk.total, blockedOk);
 
-    // 엘리트: 그 구간의 종류 가운데 하나 + 특성(1 ~ 2구간 1개, 3 ~ 4구간 2개)
+    // 엘리트: 그 구간의 종류 가운데 하나 + 특성(1구간 = 1 ~ 10층 1개, 2구간 = 11 ~ 20층 2개)
     await goRoom(3, "elite");
     const eliteLow = await page.evaluate(async function () {
       const { enemies } = await import("/src/state.js");
       const e = enemies.find(function (x) { return x.kind === "elite"; });
       return { base: e.baseKind, traits: e.traits.slice(), hp: e.maxHp };
     });
-    check("1구간의 엘리트: 근접 또는 돌진을 키운 것, 특성 1개, 체력 = 기본 × 9(지금 297)", (eliteLow.base === "melee" || eliteLow.base === "lunger") && eliteLow.traits.length === 1 && eliteLow.hp === hpWant.elite && hpWant.elite === 297, { eliteLow, hpWant });
+    check("1구간의 엘리트: 그 구간의 종류(근접, 돌진, 사수) 가운데 하나를 키운 것, 특성 1개, 체력 = 기본 × 9(지금 297. 원래 종류와 관계없음)",
+      ["melee", "lunger", "shooter"].indexOf(eliteLow.base) >= 0 && eliteLow.traits.length === 1 && eliteLow.hp === hpWant.elite && hpWant.elite === 297, { eliteLow, hpWant });   // 엘리트의 체력은 원래 종류와 관계없이 기본 체력 × 9입니다(사수를 키워도 297)
     await goRoom(16, "elite");
     const eliteHigh = await page.evaluate(async function () {
       const { CONFIG } = await import("/src/config.js");
@@ -1758,7 +1780,7 @@ async function main() {
       return { base: e.baseKind, traits: e.traits.slice().sort(), speed: e.type.speed / base.speed, recover: e.type.recover / base.recover, size: e.type.size[1] / base.size[1],
         label: e.traitLabel ? e.traitLabel.visible : false, color: e.type.color.toString(16) };
     });
-    check("4구간의 엘리트: 특성 2개(신속 · 침식 흔적), 신속 = 이동 × 1.35 · 빈틈 × 0.7, 크기 × 1.6, 체력 막대 위에 특성 꼬리표, 몸 색은 적의 몸 색",
+    check("2구간(11 ~ 20층)의 엘리트: 특성 2개(신속 · 침식 흔적), 신속 = 이동 × 1.35 · 빈틈 × 0.7, 크기 × 1.6, 체력 막대 위에 특성 꼬리표, 몸 색은 적의 몸 색",
       eliteHigh.traits.join(",") === "swift,trail" && Math.abs(eliteHigh.speed - 1.35) < 1e-6 && Math.abs(eliteHigh.recover - 0.7) < 1e-6 && Math.abs(eliteHigh.size - 1.6) < 1e-6 && eliteHigh.label && eliteHigh.color === "4a4458", eliteHigh);   // 엘리트의 몸 색은 적의 몸 색 하나입니다(2026-11-29. 그전 b03a5a)
     await page.waitForTimeout(1800);
     const trail = await page.evaluate(async function () {
@@ -2411,6 +2433,12 @@ async function main() {
     await standAt(s.doors[0].x + 2.5, s.doors[0].z + 5.5);
     await page.waitForTimeout(600);
     await shoot("tower_exit_door");
+    const exitLight = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { roomInfo } = await import("/src/reward.js");
+      return { biome: CONFIG.run.exitDoor.colorBiome, door: roomInfo("exit").color.toString(16), workshop: CONFIG.env.biomes.workshop.lightColor.toString(16) };
+    });
+    check("정비소로 가는 문의 빛은 정비소 팔레트의 조명색(기본 = 지금의 갈색 계열 d3a47b)", exitLight.biome === "workshop" && exitLight.door === exitLight.workshop && exitLight.door === "d3a47b", exitLight);
     s = await state();
     const timeAtDoor = s.time;
     // 문에 닿은 직후를 봅니다(화면이 어두워지는 0.35초 안에. standAt의 기다림을 쓰지 않습니다)
@@ -2450,6 +2478,38 @@ async function main() {
     await standAt(0, 6);
     await page.waitForTimeout(900);
     await shoot("workshop");
+    // 정비소의 팔레트(2026-12-04): 로비와 나눔. 기본은 "지금"(그전의 로비 팔레트 = 갈색 계열). 개발자 모드의 "정비소 색"이 후보를 차례로 바꾸고 UI의 색도 따라옴
+    const workshopLook = async function () {
+      return await page.evaluate(async function (keys) {
+        const { CONFIG } = await import("/src/config.js");
+        const { game } = await import("/src/state.js");
+        const looks = CONFIG.env.workshopLooks;
+        const pal = CONFIG.env.biomes.workshop;
+        return { biome: CONFIG.env.biome, lobbyBiome: CONFIG.lobby.biome, look: looks.look, name: looks.list[looks.look].name, count: looks.list.length,
+          matches: keys.every(function (k) { return pal[k] === looks.list[looks.look].colors[k]; }), light: pal.lightColor.toString(16), floor: pal.floor.toString(16),
+          tower: pal.tower, pattern: pal.edgePattern, flameSat: pal.flameSaturation, lights: pal.lights.join(),
+          glow: document.body.style.getPropertyValue("--ui-glow"), button: document.getElementById("devWorkshopLook").textContent, enemies: game.phase + ":" + game.lobbyStage };
+      }, COLOR_KEYS);
+    };
+    const ws0 = await workshopLook();
+    check("정비소는 정비소 팔레트(workshop)를 쓰고 기본은 '지금(갈색)' = 그전의 로비 색(조명색 d3a47b, 바닥 5a4135). 형태 설정은 로비와 같음. UI의 색은 시작 로비(하늘색)와 다름",
+      ws0.biome === "workshop" && ws0.lobbyBiome === "workshop" && ws0.look === 0 && ws0.name === "지금(갈색)" && ws0.count === 4 && ws0.matches && ws0.light === "d3a47b" && ws0.floor === "5a4135" &&
+      ws0.tower === false && ws0.pattern === "meander" && ws0.flameSat === 0.2 && ws0.lights === "brazier" && ws0.glow !== "" && ws0.glow !== lobbyPal.glow, { ws0, lobbyGlow: lobbyPal.glow });
+    await page.locator("#devToggle").click();
+    const wsSteps = [];
+    for (let i = 0; i < 4; i++) {
+      await page.locator("#devWorkshopLook").click();
+      await page.waitForTimeout(250);
+      wsSteps.push(await workshopLook());
+    }
+    await page.locator("#devToggle").click();
+    check("개발자 모드의 '정비소 색': 지금 → 연한 노랑 A → B → C → 지금. 누를 때마다 팔레트의 색과 UI의 색이 바뀌고, 시설과 장소는 그대로. 기본으로 돌아옴",
+      wsSteps.map(function (w) { return w.name; }).join() === "연한 노랑 A,연한 노랑 B,연한 노랑 C,지금(갈색)" && wsSteps.every(function (w) { return w.matches && w.biome === "workshop" && w.enemies === "lobby:after"; }) &&
+      new Set(wsSteps.map(function (w) { return w.light; })).size === 4 && new Set(wsSteps.map(function (w) { return w.glow; })).size === 4 && wsSteps[3].glow === ws0.glow && wsSteps[3].light === "d3a47b" &&
+      wsSteps[0].button.indexOf("정비소 색: 연한 노랑 A") === 0 && wsSteps[3].button.indexOf("정비소 색: 지금(갈색)") === 0,
+      wsSteps.map(function (w) { return { name: w.name, light: w.light, glow: w.glow, button: w.button }; }));
+    s = await state();
+    check("정비소 색을 바꾼 뒤에도 허수아비와 대문의 봉인 해제는 그대로", s.enemies === 1 && s.kinds[0] === "dummy" && s.gateUnsealed, { kinds: s.kinds, gate: s.gateUnsealed });
 
     await standAt(spots.character.x, spots.character.z);
     await pressE();

@@ -2,7 +2,7 @@
 // 그림자 펫의 화면(게임 코드가 아닙니다. 2026-11-28. D-2단계)
 //
 //   node tools/capture-pet.mjs [꼬리표]
-//     → docs/style/compare/pet_<장면>_<곳>_<꼬리표>.png   장면 셋 × 곳 다섯(네 바이옴 1, 6, 11, 16층과 보스 방)
+//     → docs/style/compare/pet_<장면>_<곳>_<꼬리표>.png   장면 셋 × 곳 셋(탑의 두 바이옴 1, 11층과 보스 방. 2026-12-04부터. 그전에는 네 바이옴)
 //       docs/style/compare/pet_sheet_<꼬리표>.png          전부를 가운데만 잘라 한 장에(줄 = 장면, 칸 = 곳)
 //
 // 장면(게임을 멈춘 채 놓습니다. 펫은 게임의 펫 그대로이고 자리만 도구가 잡습니다. 빛은 allyfx.js의 함수를 그대로 씁니다)
@@ -24,8 +24,7 @@ const OUT_DIR = path.join(ROOT, "docs", "style", "compare");
 const TAG = process.argv[2] || "v1";
 const PORT = 5194;
 const PLACES = [
-  { id: "1", floor: 1, name: "하늘색(1 ~ 5층)" }, { id: "6", floor: 6, name: "청록(6 ~ 10층)" },
-  { id: "11", floor: 11, name: "초록(11 ~ 15층)" }, { id: "16", floor: 16, name: "황록(16 ~ 20층)" },
+  { id: "1", floor: 1, name: "청록(1 ~ 10층)" }, { id: "11", floor: 11, name: "초록(11 ~ 20층)" },   // 2026-12-04: 탑의 구간이 넷(5층 단위)에서 둘(10층 단위)로 줄었습니다. 그전의 화면(v1 등)은 네 구간의 것입니다
   { id: "boss", floor: 0, name: "보스 방(용의 할퀴기 예고)" },
 ];
 const SCENES = [

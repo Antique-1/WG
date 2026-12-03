@@ -613,7 +613,7 @@ async function main() {
     const bodyRow = function (s) { return s ? [s.dark + " / " + s.mid + " / " + s.bright, s.floor, s.contrast, s.buried + "%", sh(s)].join(" | ") : "-"; };
 
     // ── 새 것과 예전 것을 나란히: 초록(15타일 방), 하늘색(19타일 방) ──
-    const PLACES = [{ id: "green", name: "초록 구간", tiles: 15 }, { id: "blue", name: "하늘색 구간", tiles: 19 }];
+    const PLACES = [{ id: "green", name: "초록 구간", tiles: 15 }, { id: "teal", name: "청록 구간", tiles: 19 }];   // 2026-12-04: 탑의 구간이 넷(5층 단위)에서 둘(10층 단위)로 줄었습니다. v1의 19타일 방은 하늘색 구간이었습니다
     if (DO("shots")) {
       for (const place of PLACES) {
         const r = await makeRoom(place.tiles);
@@ -642,18 +642,18 @@ async function main() {
         }
         await sheet(place.id + "_sheet", shots, 2, "환경 재질 · " + place.name + "(가로 " + r.tilesW + "타일 방): 예전 것 / 새 것(같은 방, 같은 자리)", 1280);
       }
-      // 네 구간의 새 것(19타일 방 그대로)
+      // 탑의 구간마다의 새 것(19타일 방 그대로)
       const all = [];
-      for (const biome of [{ id: "blue", name: "하늘색(1 ~ 5층)" }, { id: "teal", name: "청록(6 ~ 10층)" }, { id: "green", name: "초록(11 ~ 15층)" }, { id: "lime", name: "황록(16 ~ 20층)" }]) {
+      for (const biome of [{ id: "teal", name: "청록(1 ~ 10층)" }, { id: "green", name: "초록(11 ~ 20층)" }]) {
         await E(function (id) { window.__em.biome(id); }, biome.id);
         await look({ on: true });
         all.push({ buffer: await page.screenshot({ type: "png" }), label: biome.name });
-        if (biome.id === "teal" || biome.id === "lime") {
+        if (biome.id === "green") {   // 청록은 위에서 이미 쟀습니다(19타일 방). 초록은 15타일 방에서 쟀고 여기는 19타일 방입니다
           rows.push({ place: biome.name, look: "new", m: await E(function () { return window.__em.measure(); }) });
           signalRows.push({ place: biome.name, look: "new", s: await E(function () { return window.__em.signal(); }) });
         }
       }
-      await sheet("biomes", all, 2, "환경 재질 · 새 것: 탑의 네 구간(가로 19타일 방)", 1280);
+      await sheet("biomes", all, 2, "환경 재질 · 새 것: 탑의 두 구간(가로 19타일 방)", 1280);
     }
 
     // ── 가까이 당겨 찍기(초록 구간, 15타일 방) ──
