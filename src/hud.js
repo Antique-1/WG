@@ -1,6 +1,5 @@
 import { CONFIG } from "./config.js";
-import { game, enemies } from "./state.js";
-import { getDamage, getCharacter } from "./progress.js";
+import { game } from "./state.js";
 import { hudShown } from "./hudlayout.js";
 import { relicById } from "./perk.js";
 
@@ -13,9 +12,7 @@ import { relicById } from "./perk.js";
 // 요소들의 자리와 크기는 hudlayout.js와 index.html의 스타일에 있습니다
 // ─────────────────────────────────────────────
 const el = {
-  enemyLine: document.getElementById("enemyLine"),
   wallet: document.getElementById("lobbyWallet"),
-  statLine: document.getElementById("statLine"),
   toast: document.getElementById("toast"),
   bossBar: document.getElementById("bossBar"),
   bossFill: document.getElementById("bossFill"),
@@ -87,11 +84,7 @@ export function updateHud(rawDt) {
   }
   el.wallet.classList.toggle("show", inWorkshop);
 
-  // 남은 적(탑 안에서만. 보스전과 로비 맵에서는 숨깁니다). 디버그 표시라서 CONFIG.debugHud가 꺼져 있으면 나오지 않습니다
-  const hideEnemies = inBoss || game.phase === "lobby" || !CONFIG.debugHud;
-  setText(el.enemyLine, hideEnemies ? "" : "남은 적 " + enemies.length);
-  el.enemyLine.classList.toggle("hide", hideEnemies);
-
+  // (왼쪽 위의 "남은 적 N"(디버그)과 캐릭터 줄("검사 · 공격력 12")은 2026-12-04에 없앴습니다: 디렉터. 왼쪽 위의 판에는 버프 줄만 남고, 버프가 없으면 판째 숨습니다)
   // 침식 제단에서 받은 버프의 남은 시간(있을 때만). 예: "무적 8초 · 이동 속도 +60% 42초"
   const buffs = [];
   if (game.buffs.invuln > 0) buffs.push("무적 " + Math.ceil(game.buffs.invuln) + "초");
@@ -105,10 +98,6 @@ export function updateHud(rawDt) {
   const showGoal = hudShown("goal") && !game.paused;
   if (showGoal) setText(el.goal, CONFIG.lobby.goalTexts[game.lobbyStage].replace("{t}", Math.floor(game.time)));
   el.goal.classList.toggle("show", showGoal);
-
-  // 캐릭터의 지금 수치(왼쪽 위): 캐릭터 이름과 공격력. 퍼크로 오르는 값이라 탑에서도 보여 줍니다(2026-11-24.
-  // 그전에는 레벨과 무기 단계를 적었고, 탑에서는 오르지 않는 값이라 파밍 중에는 숨겼습니다. 레벨과 무기 단계는 없앴습니다)
-  setText(el.statLine, getCharacter().name + " · 공격력 " + getDamage());
 
   // 알림 글(두 줄까지 쌓입니다): 글마다 남은 시간을 줄이고, 화면의 줄을 지금 떠 있는 글에 맞춥니다
   updateToasts(rawDt);

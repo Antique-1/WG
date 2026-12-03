@@ -105,12 +105,14 @@ async function main() {
           biome: CONFIG.env.biome, tier: game.dangerTier, tierUsed: getDangerTier(),
           clock: shown("clockArea"), clockFloor: document.getElementById("clockFloor").textContent,
           goal: shown("lobbyGoal") ? document.getElementById("lobbyGoal").textContent : null,
-          stat: document.getElementById("statLine").textContent,
+          // 왼쪽 위의 판: 버프 줄만 남았습니다(2026-12-04. 캐릭터 줄과 "남은 적"을 없앰). status = 판이 보이는지, buff = 버프 줄의 글, statGone = 지운 요소가 없는지
+          status: shown("status"), buff: document.getElementById("buffLine").textContent,
+          statGone: !document.getElementById("statLine") && !document.getElementById("enemyLine"),
           xpBar: shown("xpArea"), xpLevelText: document.getElementById("xpLevel").textContent, xpGainText: document.getElementById("xpGain").textContent,
           xpText: document.getElementById("xpText").textContent, xpIgnite: document.getElementById("xpLevel").classList.contains("ignite"),
           wallet: shown("lobbyWallet") ? document.getElementById("lobbyWallet").textContent : null,
           perkList: shown("perkList") && opacity("perkList") > 0.01, perkRows: document.querySelectorAll("#perkList .perkRow").length,
-          hints: shown("hintList") && opacity("hintList") > 0.01,
+          hints: !!document.getElementById("hintList"),   // 조작 안내는 2026-12-04에 없앴습니다(요소째)
           select: document.getElementById("select").classList.contains("show"),
           shop: shop.classList.contains("show"), shopTitle: text("h1"), shopStep: text(".pickStep"), shopText: shop.textContent,
           cards: shop.querySelectorAll(".pc").length, closable: !!document.getElementById("shopStart"), reroll: !!document.getElementById("shopReroll"),
@@ -231,9 +233,34 @@ async function main() {
     check("판의 시계는 " + cfg.totalTime + "초이고 로비에서는 숨음", cfg.totalTime === 480 && Math.round(s.time) === cfg.totalTime && !s.clock, { time: s.time, clock: s.clock });
     check("위쪽 가운데: 장소의 이름과 다음 목적지", s.goal === "로비 · 탑 1층부터 · " + cfg.totalTime + "초", s.goal);
     check("상인과 허수아비는 숨김(적 목록이 비어 있음)", s.enemies === 0, s.kinds);
-    check("퍼크 목록이 보이고(계열 줄 다섯) 조작 안내는 숨음", s.perkList && s.perkRows === 5 && !s.hints, { perkList: s.perkList, rows: s.perkRows, hints: s.hints });
+    check("퍼크 목록이 보이고(계열 줄 다섯) 조작 안내는 없음", s.perkList && s.perkRows === 5 && !s.hints, { perkList: s.perkList, rows: s.perkRows, hints: s.hints });
     check("시작 로비: 경험치 막대와 남은 시간 표시(지갑)는 없음", !s.xpBar && s.wallet === null, { xpBar: s.xpBar, wallet: s.wallet });
-    check("왼쪽 위: 캐릭터와 공격력만", s.stat.indexOf("공격력") !== -1 && s.stat.indexOf("Lv") === -1, s.stat);
+    check("왼쪽 위: 캐릭터 줄과 '남은 적'은 없고(2026-12-04에 없앰), 버프가 없으면 판이 보이지 않음", s.statGone && !s.status && s.buff === "", { gone: s.statGone, status: s.status, buff: s.buff });
+    // (시작 로비에서 봅니다: 버프의 시간이 줄지 않고, 탑에서 보면 그동안 몹에게 맞아 뒤의 검사가 흔들립니다)
+    // 버프 줄: 침식 제단의 버프가 있으면 왼쪽 위에 판이 나타나고(판에는 그 줄 하나), 없어지면 판째 숨음
+    const buffLine = await page.evaluate(async function () {
+      const { game } = await import("/src/state.js");
+      const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      const read = function () {
+        const el = document.getElementById("status");
+        const box = el.getBoundingClientRect();
+        return { shown: getComputedStyle(el).display !== "none" && box.width > 0, text: document.getElementById("buffLine").textContent, lines: el.children.length,
+          left: Math.round(box.left), top: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height) };
+      };
+      const keep = { invuln: game.buffs.invuln, speed: game.buffs.speed, amount: game.buffs.speedAmount };
+      game.buffs.invuln = 8; game.buffs.speed = 42; game.buffs.speedAmount = 60;
+      await wait(200);
+      const on = read();
+      game.buffs.invuln = 0; game.buffs.speed = 0;
+      await wait(200);
+      const off = read();
+      game.buffs.invuln = keep.invuln; game.buffs.speed = keep.speed; game.buffs.speedAmount = keep.amount;
+      await wait(100);
+      return { on: on, off: off, safe: Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.02) };
+    });
+    check("버프 줄: 버프가 있으면 왼쪽 위 모서리(가장자리 여백 안쪽)에 판이 나타나 '무적 N초 · 이동 속도 +60% N초' 한 줄, 없어지면 판째 숨음",
+      buffLine.on.shown && buffLine.on.lines === 1 && /^무적 \d+초 · 이동 속도 \+60% \d+초$/.test(buffLine.on.text) && buffLine.on.left > 0 && buffLine.on.left < 80 && buffLine.on.top > 0 && buffLine.on.top < 80 &&
+      buffLine.on.h > 10 && buffLine.on.h < 60 && !buffLine.off.shown && buffLine.off.text === "", buffLine);
     // 바이옴 2가지와 로비의 색(2026-12-04): 시작 로비는 로비 팔레트이고 그 색 아홉은 하늘색(blue)의 값. 로비만의 설정은 그대로. 하늘색과 황록은 탑에서 빠지고 정의만 남음
     const COLOR_KEYS = ["void", "floor", "wall", "trim", "shadowColor", "litColor", "lightColor", "flameCore", "fogColor"];
     const lobbyPal = await page.evaluate(async function (keys) {
@@ -864,7 +891,7 @@ async function main() {
     check("대문으로 들어가면 탑 1층", s.phase === "farming" && s.floor === 1 && s.title === "탑 1층", { phase: s.phase, floor: s.floor, title: s.title });   // 큰 글씨만(작은 줄 "침식 타이머 N초"는 2026-12-04에 없앰)
     check("층수 배지는 'N / 20'", s.clockFloor === "1 / 20" && s.clock, s.clockFloor);
     check("시작 유물을 고르지 않고 들어가도 됨(유물 없음, 시계는 " + cfg.totalTime + "초에서 시작)", s.startRelic === null && s.relics.length === 0 && s.time > cfg.totalTime - 5 && s.time <= cfg.totalTime, { start: s.startRelic, time: s.time });
-    check("1층: 조작 안내와 퍼크 목록이 같이 보임", s.hints && s.perkList, { hints: s.hints, perkList: s.perkList });
+    check("1층: 조작 안내는 없고(2026-12-04에 없앰) 퍼크 목록만 보임. 왼쪽 위의 판도 없음(남은 적, 캐릭터 줄 없음)", !s.hints && s.perkList && s.statGone && !s.status, { hints: s.hints, perkList: s.perkList, status: s.status });
     check("문 둘이 닫혀 있음", s.doors.length === 2 && s.doors.every(function (d) { return !d.open; }), s.doors);
     check("1 ~ 10층은 첫 바이옴(청록. 2026-12-04: 탑의 구간은 둘)", s.biome === "teal" && s.tier === 0, { biome: s.biome, tier: s.tier });
     check("오른쪽 아래: 경험치 막대(레벨 1, 0 / " + cfg.need1 + ")", s.xpBar && s.level === 1 && s.xpLevelText === "Lv 1" && s.xpText === "0 / " + cfg.need1 && s.xpGainText === "",
@@ -910,6 +937,9 @@ async function main() {
       const { game, enemies } = await import("/src/state.js");
       const { damageEnemy } = await import("/src/combat.js");
       const { dropsLeft } = await import("/src/drop.js");
+      // 사수가 죽어도 날아오던 투사체는 남습니다(게임의 동작. 2026-12-04부터 사수가 1층부터 나와서 이 검사에서 한 번 맞았습니다: 구슬을 받는 동안 15초를 잃음).
+      // 이 검사는 "시계가 흐르지 않는지"만 봅니다: 맞지 않게 맞은 직후의 무적을 걸어 둡니다
+      game.invuln = 5;
       for (const e of enemies.slice()) damageEnemy(e, 999999, false);
       const frame = function () { return new Promise(function (done) { requestAnimationFrame(done); }); };
       await frame();
@@ -996,7 +1026,7 @@ async function main() {
     await page.waitForTimeout(300);
     s = await state();
     check("열린 문에 닿으면 다음 층(2층)", s.floor === 2 && s.clockFloor === "2 / 20", { floor: s.floor, badge: s.clockFloor });
-    check("2층부터는 조작 안내가 숨고 퍼크 목록만", !s.hints && s.perkList, { hints: s.hints, perkList: s.perkList });
+    check("2층에서도 퍼크 목록만(조작 안내 없음)", !s.hints && s.perkList, { hints: s.hints, perkList: s.perkList });
 
     // 침식 제단: 바치지 않고 나가면 바로 문이 열립니다
     await goRoom(3, "altar");

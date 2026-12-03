@@ -7,6 +7,8 @@
 //    한 줄일 때 / 두 줄일 때 / 위 줄이 사라지고 아래 줄이 올라온 뒤를 화면 위쪽 가운데만 잘라 찍습니다
 // 2) 장소의 이름(화면 가운데 큰 글씨): 탑 1층과 보스. 작은 줄이 없는지
 // 3) 정비소: 위쪽 가운데의 문구("정비소 · 다음: 보스"), 캐릭터 거치대의 꼬리표("캐릭터 교체". "(잠김)" 없음), 거기서 E를 눌렀을 때의 알림(잠긴 이유)
+// 4) 지운 HUD(같은 날의 추가 결정): 탑 1층의 첫 화면(왼쪽 아래의 조작 안내, 왼쪽 위의 "남은 적"과 캐릭터 줄이 없는지)과,
+//    침식 제단의 버프가 떠 있을 때의 왼쪽 위(버프 줄만 남은 판이 제자리에 뜨는지)
 // 터미널에는 장면마다의 글(알림의 줄, 큰 글씨, 위쪽 문구, 꼬리표)을 찍습니다.
 // 알림의 목록과 디렉터의 결정은 docs/NOTICE_LIST.md. **알림의 겉모습(index.html의 #toast, .toastLine)이나 CONFIG.hud.toast를 고치면 다시 돌립니다**(지금 판은 v1)
 // ─────────────────────────────────────────────
@@ -89,7 +91,7 @@ async function main() {
         game.floor = 5;
         startFloor("normal");
         clearEnemies();
-        game.time = 300; game.buffs.invuln = 9999; game.relics = {}; game.toasts.length = 0;
+        game.time = 300; game.buffs.invuln = 0; game.buffs.speed = 0; game.relics = {}; game.toasts.length = 0;
         game.levelPaid = game.level;
         const keep = CONFIG.rooms.eliteRelicChance;
         CONFIG.rooms.eliteRelicChance = 1;
@@ -137,7 +139,27 @@ async function main() {
     shots.tower = await page.screenshot({ type: "png" });
     let title = await E(function () { return window.__nt.title(); });
     log.push("탑에 들어갈 때의 큰 글씨: \"" + title.big + "\" · 작은 줄: " + (title.small === null ? "없음" : "\"" + title.small + "\""));
-    await page.waitForTimeout(2200);
+    // 몹이 다가와 때리기 전의 모습을 찍으려고, 큰 글씨가 사라질 때까지 게임을 멈춰 둡니다(들어선 순간의 화면 그대로. HUD는 멈춰 있어도 그려집니다)
+    await E(async function () { const { game } = await import("/src/state.js"); game.paused = true; });
+    await page.waitForTimeout(2000);
+    // ── 4) 탑 1층의 첫 화면(큰 글씨가 사라진 뒤)과, 버프가 떠 있을 때의 왼쪽 위 ──
+    shots.floor1 = await page.screenshot({ type: "png" });
+    const hudNow = await E(function () {
+      const status = document.getElementById("status");
+      return { hints: !!document.getElementById("hintList"), stat: !!document.getElementById("statLine"), enemy: !!document.getElementById("enemyLine"), status: getComputedStyle(status).display !== "none" };
+    });
+    log.push("탑 1층의 첫 화면: 조작 안내 " + (hudNow.hints ? "있음" : "없음") + " · 캐릭터 줄 " + (hudNow.stat ? "있음" : "없음") + " · 남은 적 " + (hudNow.enemy ? "있음" : "없음") + " · 왼쪽 위의 판 " + (hudNow.status ? "보임" : "안 보임(버프 없음)"));
+    const buff = await E(async function () {
+      const { game } = await import("/src/state.js");
+      game.buffs.invuln = 30; game.buffs.speed = 60; game.buffs.speedAmount = 60;   // 침식 제단의 버프 둘을 받은 상태
+      await new Promise(function (r) { setTimeout(r, 400); });
+      const box = document.getElementById("status").getBoundingClientRect();
+      return { text: document.getElementById("buffLine").textContent, left: Math.round(box.left), top: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height) };
+    });
+    shots.buff = await page.screenshot({ type: "png", clip: { x: 0, y: 0, width: 800, height: 260 } });
+    shots.buffFull = await page.screenshot({ type: "png" });
+    log.push("버프가 떠 있을 때의 왼쪽 위: \"" + buff.text + "\" · 판의 자리 (" + buff.left + ", " + buff.top + ") · 크기 " + buff.w + " × " + buff.h + "픽셀");
+    await E(async function () { const { game } = await import("/src/state.js"); game.buffs.invuln = 0; game.buffs.speed = 0; game.paused = false; });
 
     // ── 1) 알림 글 두 줄 ──
     const spots = await E(function () { return window.__nt.relicRoom(); });
@@ -197,7 +219,11 @@ async function main() {
       "<h2>2) 장소의 이름: 큰 글씨만(탑 1층의 \"침식 타이머 N초\", 보스의 \"남은 시간 N초\"를 없앰)</h2><div class=r>" +
       fig(shots.tower, 940, "탑 1층에 들어갈 때") + fig(shots.boss, 940, "보스 방에 들어갈 때") + "</div>" +
       "<h2>3) 정비소: 위쪽 문구 \"정비소 · 다음: 보스\"(남은 시간은 오른쪽 아래에만), 캐릭터 거치대의 꼬리표 \"캐릭터 교체\"((잠김) 없음. 자물쇠와 어두운 거치대는 그대로)</h2><div class=r>" +
-      fig(shots.workshop, 1400, "정비소 · 캐릭터 거치대 앞") + "</div>";
+      fig(shots.workshop, 1400, "정비소 · 캐릭터 거치대 앞") + "</div>" +
+      "<h2>4) 지운 HUD: 탑 1층의 조작 안내(왼쪽 아래), 왼쪽 위의 \"남은 적 N\"과 캐릭터 줄(\"검사 · 공격력 12\"). 버프 줄은 남김</h2><div class=r>" +
+      fig(shots.floor1, 940, "탑 1층의 첫 화면: 왼쪽 아래에 퍼크 목록만, 왼쪽 위는 비어 있음(버프가 없으면 판도 없음)") +
+      fig(shots.buffFull, 940, "침식 제단의 버프를 받은 동안: 왼쪽 위 모서리에 버프 줄만 담긴 판") + "</div><div class=r>" +
+      fig(shots.buff, 800, "왼쪽 위를 제 크기로: 버프 줄(무적 · 이동 속도의 남은 초)") + "</div>";
     await pageB.setContent(html);
     const box = await pageB.locator("body").boundingBox();
     await pageB.setViewportSize({ width: Math.ceil(box.width), height: Math.ceil(box.height) });

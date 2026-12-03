@@ -14,7 +14,6 @@ import { updatePlayerGlow } from "./playerglow.js";
 import { tickRunLog } from "./runlog.js";
 import { updateDamageText } from "./damagetext.js";
 import { mouse } from "./input.js";
-import { updateHints } from "./hints.js";
 import { updatePerkList } from "./perklist.js";
 import { updateLights } from "./lighting.js";
 import { game } from "./state.js";
@@ -70,7 +69,6 @@ import { updateIgnite } from "./ui/ignite.js";
 //   xpbar.js    오른쪽 아래의 경험치 막대(레벨 숫자, 주운 구슬이 막대로 날아가는 연출, 레벨업 점등, 가림 페이드)
 //   relicbar.js 오른쪽 아래의 유물 줄(가진 유물의 아이콘, 설명, 얻었을 때 날아와 점등)
 //   perklist.js 왼쪽 아래의 퍼크 목록(계열별 세트 진행도, 아이콘 설명). 로비, 탑, 보스전 어디서나 보입니다
-//   hints.js    탑 1층에서만 나오는 왼쪽 아래의 조작 안내 목록(키캡 + 동사, 누르면 눌림 연출). input.js 다음에 옵니다
 //   tempart.js  임시 그림 (타일 무늬, 가운데 문양. 모델·그림 파일이 없을 때 대신 씀)
 //   patterns.js 코드로 그리는 무늬 (방 가장자리 장식 띠의 마름모·점 무늬와 귀퉁이 사각 장식)
 //   roomart.js  방 환경 아트 (바닥 타일, 테두리, 번지는 빛, 문양, 기둥)
@@ -236,7 +234,6 @@ function frame() {
   updateClock(rawDt);        // 위쪽 가운데의 원형 시계(침식 타이머)
   updateXpBar(rawDt, player.position);     // 오른쪽 아래의 경험치 막대: 주운 구슬이 날아가는 연출, 레벨업 점등, 캐릭터나 몹이 뒤에 오면 흐리게
   updateRelicBar(rawDt);                   // 오른쪽 아래의 유물 줄: 가진 유물의 아이콘, 얻었을 때 날아와 점등
-  updateHints(rawDt, player.position);     // 왼쪽 아래: 탑 1층에서만 조작 안내(퍼크 목록 위에 쌓입니다)
   updatePerkList(rawDt, player.position);  // 왼쪽 아래: 퍼크 목록(로비, 탑, 보스전 어디서나)
   perfFrameStart();   // 이 프레임의 그리기 호출 수와 삼각형 수를 0부터 셉니다(perf.js)
   renderFrame();   // 장면을 그리고 블룸·비네트를 입혀 화면에 내보냅니다(postfx.js)

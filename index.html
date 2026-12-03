@@ -33,7 +33,7 @@
          왼쪽 아래: 싸우는 동안 조작 안내, 기지에서는 선택지 목록 / 아래쪽 가운데: 보스 체력 / 오른쪽 아래: 경험치 막대(탑), 남은 시간(정비소) */
     #hud {
       --safe: 3vmin; --clock: 12vh; --clockNumber: 3vh; --clockFloor: 2vh; --lossText: 2.6vh; --lossTime: 0.9s; --pulse: 1s; --erodePulse: 0.4s;
-      --hintText: 2vh; --hintCap: 2.6vh; --hintGap: 0.7vh; --perkText: 1.5vh; --perkRow: 4vh;
+      --perkText: 1.5vh; --perkRow: 4vh;
       --xpW: 26vh; --xpH: 1.4vh; --xpLevel: 2.6vh; --xpGain: 2vh; --xpText: 1.4vh; --relicIcon: 3.4vh; --relicGap: 0.5vh;
       /* 시계의 색(2026-11-22): 평소의 고리는 발광선(지금 바이옴의 조명색), 위기일 때만 침식의 보라, 맞았을 때의 조각·"-4s"·번쩍임은 흰색(피격 신호).
          어느 토큰을 쓰는지는 hudlayout.js가 CONFIG.hud.clock에서 읽어 넣습니다. 색 토큰(--ui-…)은 src/ui/tokens.js가 넣습니다 */
@@ -53,7 +53,6 @@
       border-style: solid; border-width: 0.9vh; border-image: var(--ui-panel-image) 32 fill / 0.9vh stretch; padding: 0.2vh 0.6vh;
       font-size: 1.3vh; line-height: 1.65;
     }
-    #enemyLine { color: var(--dim); }
     #status .hide { display: none; }
     #status:not(:has(> div:not(.hide))) { display: none; }   /* 보여 줄 줄이 하나도 없으면 판도 숨깁니다 */
     #buffLine { font-weight: 800; color: var(--ink); }   /* 침식 제단에서 받은 버프의 남은 시간(hud.js) */
@@ -180,40 +179,12 @@
     #bossTrack { position: relative; overflow: visible; }
     #bossHalf { position: absolute; left: 50%; top: -0.4vh; bottom: -0.4vh; width: 0.2vh; margin-left: -0.1vh; background: var(--ui-ink); }
 
-    /* 왼쪽 아래(2026-11-24): 퍼크 목록(#perkList)이 로비, 탑, 보스전 어디서나 보이고, 탑 1층에서만 그 위에 조작 안내(#hintList)가 쌓입니다.
+    /* 왼쪽 아래(2026-11-24): 퍼크 목록(#perkList)이 로비, 탑, 보스전 어디서나 보입니다(그 위에 쌓이던 탑 1층의 조작 안내는 2026-12-04에 없앴습니다).
        왼쪽 아래 모서리에 붙은 세로 줄입니다(아래에서 위로 쌓임). 퍼크 3택 창과 상인 창 위에 보여야 해서 마크업은 창들보다 뒤에 있습니다 */
     #lowerLeft {
       position: absolute; left: var(--safe); bottom: var(--safe);
       display: flex; flex-direction: column; align-items: flex-start; gap: 1.6vh; pointer-events: none;
     }
-
-    /* 조작 안내(hints.js): 한 줄 = 키캡 + 동사. 키캡 열과 글자 열을 각각 왼쪽으로 맞춥니다. 늘 떠 있으므로 작고 차분하게 */
-    #hintList {
-      opacity: 0;
-      display: none; grid-template-columns: auto auto; column-gap: 1.2vh; row-gap: var(--hintGap);
-      grid-template-rows: auto; align-items: center; justify-items: start;
-      font-size: var(--hintText); font-weight: 600; line-height: 1; white-space: nowrap; text-shadow: var(--outline);
-    }
-    .hintCaps { display: flex; gap: 0.4vh; }
-    .keycap {
-      box-sizing: border-box; min-width: var(--hintCap); height: var(--hintCap); padding: 0 0.7vh;
-      display: flex; align-items: center; justify-content: center;
-      font-size: calc(var(--hintText) * 0.7); font-weight: 800; line-height: 1; text-shadow: none;
-      /* UI 키트의 키캡: 직각 + 선 테두리 + 위쪽 변의 굵은 선.
-         테두리는 평소의 선(--ui-line)보다 밝은 trim 색입니다(디렉터, 2026-11-22: 맵 위에서 키캡이 어두운 네모로만 보여서 밝게) */
-      border: 0.14vh solid var(--ui-trim); border-top: 0.28vh solid var(--ui-trim);
-      background: var(--ui-face);
-    }
-    /* 눌린 모습: 살짝 내려가고 밝아집니다 */
-    .keycap.pressed {
-      transform: translateY(0.2vh) scale(0.94); filter: brightness(1.3);
-      /* 바닥등의 틈처럼 가운데가 밝은 가로 띠 */
-      background: linear-gradient(90deg, var(--ui-glow), var(--ui-glow-core) 50%, var(--ui-glow)) center bottom 0.25vh / 70% 0.24vh no-repeat, var(--ui-face);
-    }
-    .keycap.mouse, .keycap.image { border: none; background: none; padding: 0; height: calc(var(--hintCap) * 1.25); }
-    .keycap.mouse svg, .keycap.image img { display: block; height: 100%; width: auto; }
-    .keycap.mouse.pressed { background: none; }
-    .keycap.mouse.pressed .mouseButton { fill-opacity: 1; }
 
     /* 퍼크 목록(perklist.js): 계열별로 한 줄. 계열 아이콘 + 계열 이름 + 세트 진행도(가진 퍼크마다의 한 글자 칸은 2026-12-04에 없앴습니다: 디렉터) */
     #perkList {
@@ -454,12 +425,11 @@
 </head>
 <body>
   <div id="hud">
-    <!-- 왼쪽 위: 남은 적(디버그), 제단의 버프, 캐릭터 이름과 공격력 -->
+    <!-- 왼쪽 위: 침식 제단에서 받은 버프의 남은 시간(있을 때만 판이 나타납니다).
+         2026-12-04(디렉터): 같이 있던 "남은 적 N"(디버그)과 캐릭터 줄("검사 · 공격력 12")을 없앴습니다 -->
     <div id="topLeft">
       <div id="status">
-        <div id="enemyLine">남은 적 0</div>
         <div id="buffLine" class="hide"></div>
-        <div id="statLine"></div>
       </div>
     </div>
     <!-- 위쪽 가운데: 원형 시계(침식 타이머)와 층수. 시계 그림은 clock.js가 그립니다 -->
@@ -509,10 +479,9 @@
       <p>R 키를 누르면 시작 로비에서 새 판을 시작합니다</p>
     </div>
 
-    <!-- 왼쪽 아래: 퍼크 목록(perklist.js. 로비, 탑, 보스전 어디서나)과 그 위의 조작 안내(hints.js. 탑 1층에서만).
+    <!-- 왼쪽 아래: 퍼크 목록(perklist.js. 로비, 탑, 보스전 어디서나).
          퍼크 3택 창 위에 보여야 해서 전체 화면 창들보다 뒤에 둡니다(뒤에 있는 요소가 위에 그려집니다) -->
     <div id="lowerLeft">
-      <div id="hintList"></div>
       <div id="perkList"></div>
     </div>
     <div id="perkTip"></div>

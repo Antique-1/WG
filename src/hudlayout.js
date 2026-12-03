@@ -14,7 +14,6 @@ import { applyUiTokens } from "./ui/tokens.js";
 // 2) 영역: 다른 파일이 HUD의 자리를 알아야 할 때 쓰는 사각형(hudRects). 매 프레임 refreshHudLayout이 다시 잽니다
 //      hudRects.clock  시계 + 층수. 화면 밖 화살표의 금지 구역(edgearrows.js)
 //      hudRects.xp     경험치 막대(레벨 숫자까지). 가림 페이드의 감지 영역 / hudRects.xpBar 막대만. 날아가는 구슬 아이콘의 도착점(xpbar.js)
-//      hudRects.hints  왼쪽 아래의 조작 안내. 가림 페이드의 감지 영역(hints.js)
 //      hudRects.perks  왼쪽 아래의 퍼크 목록. 싸우는 동안의 가림 페이드의 감지 영역(perklist.js)
 // 3) 단계: 어느 게임 단계에 무엇이 보이는지를 표 하나(SHOWN_IN)에 모았습니다. HUD 파일들은 hudShown("이름")으로 묻습니다.
 //    단계는 run.js가 바꾸는 game.phase를 그대로 읽습니다. HUD가 단계를 따로 짐작하지 않습니다
@@ -38,9 +37,6 @@ function applyVars() {
   set("--lossTime", cfg.clock.lossTextTime + "s");
   set("--pulse", cfg.clock.pulsePeriod + "s");
   set("--erodePulse", cfg.clock.erodePulsePeriod + "s");
-  set("--hintText", vh(cfg.hints.textSize));
-  set("--hintCap", vh(cfg.hints.capSize));
-  set("--hintGap", vh(cfg.hints.rowGap));
   set("--perkText", vh(cfg.perkList.textSize));
   set("--perkRow", vh(cfg.perkList.rowHeight));
   set("--toastFade", cfg.toast.fade + "s");
@@ -61,10 +57,10 @@ function applyVars() {
 applyVars();
 
 // 다른 파일이 읽는 HUD의 영역(화면의 픽셀 좌표 { left, top, right, bottom }). 화면에 없으면 null
-export const hudRects = { clock: null, xp: null, xpBar: null, xpFade: null, hints: null, hintsFade: null, perks: null, perksFade: null };
+export const hudRects = { clock: null, xp: null, xpBar: null, xpFade: null, perks: null, perksFade: null };
 
 // 어느 단계(game.phase)에 무엇이 보이는지. 단계가 바뀔 때의 나타남·사라짐은 각 파일이 CONFIG.hud.phaseFadeTime초에 걸쳐 처리합니다
-//   hints     조작 안내: 탑 1층에서만(디렉터, 2026-11-24. 그전에는 싸우는 내내). 퍼크 목록 바로 위에 쌓입니다
+//   (hints 조작 안내는 2026-12-04에 없앴습니다)
 //   perkList  퍼크 목록: 로비, 탑, 보스전 어디서나(디렉터, 2026-11-24: 탑을 오르며 퍼크를 얻으므로 등반 중에도 항상. 그전에는 로비에서만)
 //   xp        경험치 막대: 탑 안(과 판 실패의 연출 동안). 정비소와 보스전에는 없습니다(경험치는 탑에서만 얻습니다. 2026-11-27. 그전에는 가방)
 //   relics    유물 줄: 유물을 가진 동안 어디서나(결과 화면만 빼고). 경험치 막대(정비소에서는 남은 시간) 바로 위
@@ -72,7 +68,6 @@ export const hudRects = { clock: null, xp: null, xpBar: null, xpFade: null, hint
 //   goal      장소의 이름과 다음 목적지("로비 · 탑 1층부터" / "정비소 · 다음: 보스"): 로비 맵에서만. 시계가 있던 위쪽 가운데에 나옵니다
 // "ending"은 시계가 0이 되어 판이 실패했을 때의 짧은 연출 동안의 단계입니다(run.js)
 const SHOWN_IN = {
-  hints: function () { return game.phase === "farming" && game.floor === 1; },
   perkList: function () { return game.phase === "lobby" || game.phase === "farming" || game.phase === "boss" || game.phase === "ending"; },
   xp: function () { return game.phase === "farming" || (game.phase === "ending" && game.failedIn === "tower"); },
   // 유물 줄: 유물을 하나라도 가졌을 때, 탑과 정비소와 보스전에서(2026-11-27. 결과 화면에서는 숨깁니다: 결과에 목록이 글로 나옵니다)
@@ -125,14 +120,13 @@ function rectOf(element) {
 const clockArea = document.getElementById("clockArea");
 const xpArea = document.getElementById("xpArea");
 const xpBar = document.getElementById("xpBar");
-const hintList = document.getElementById("hintList");
 const perkList = document.getElementById("perkList");
 
 // ── 디버그: 영역 그리기 ──
 // [요소의 id, 이름표]. 화면에 없는 요소(display: none)는 건너뜁니다
 const BOUND_TARGETS = [
   ["status", "상태"], ["clockArea", "시계 + 층수"], ["message", "문 안내"], ["toast", "알림"],
-  ["bossBar", "보스 체력"], ["xpArea", "경험치 막대"], ["hintList", "조작 안내"], ["perkList", "선택지 목록"], ["debugInfo", "디버그 표시"],
+  ["bossBar", "보스 체력"], ["xpArea", "경험치 막대"], ["perkList", "선택지 목록"], ["debugInfo", "디버그 표시"],
 ];
 const boundPool = [];
 
@@ -167,7 +161,7 @@ function drawBounds() {
     }
     if (hudRects.clock) drawBound(used++, hudRects.clock, "화살표 금지 구역", "zone");
     if (hudRects.xpFade) drawBound(used++, hudRects.xpFade, "가림 감지 영역", "fade");
-    if (hudRects.hintsFade && hudShown("hints")) drawBound(used++, hudRects.hintsFade, "가림 감지 영역", "fade");
+    if (hudRects.perksFade && hudShown("perkList")) drawBound(used++, hudRects.perksFade, "가림 감지 영역", "fade");
   }
   for (let i = used; i < boundPool.length; i++) boundPool[i].style.display = "none";
 }
@@ -189,10 +183,8 @@ export function refreshHudLayout() {
   hudRects.clock = rectOf(clockArea);
   hudRects.xp = rectOf(xpArea);
   hudRects.xpBar = rectOf(xpBar);
-  hudRects.hints = rectOf(hintList);
   // 가림 감지 영역: 그 요소보다 가로·세로로 fadeMargin 비율만큼씩 넓습니다
   hudRects.xpFade = grow(hudRects.xp, cfg.xpBar.fadeMargin);
-  hudRects.hintsFade = grow(hudRects.hints, cfg.hints.fadeMargin);
   hudRects.perks = rectOf(perkList);
   hudRects.perksFade = grow(hudRects.perks, cfg.perkList.fadeMargin);
   drawBounds();
