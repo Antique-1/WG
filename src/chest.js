@@ -3,7 +3,6 @@ import { CONFIG } from "./config.js";
 import { applyInk } from "./ink.js";
 import { disposeObject } from "./utils.js";
 import { scene } from "./scene.js";
-import { showToast } from "./toast.js";
 import { getChestHits } from "./progress.js";
 import { getStat } from "./perk.js";
 import { collide } from "./room.js";
@@ -182,6 +181,11 @@ export function centerObjectKind() {
 
 // 지금 시계가 흐르는 빠르기(1 = 보통). 유물 "금고 열쇠"(chestClock. %)가 있으면 황금 상자가 방에 서 있는 동안(들어와서 열릴 때까지) 느려집니다(50 = 절반 속도).
 // 상자가 열리면 current가 비므로 바로 1로 돌아옵니다. 메인 루프가 매 프레임 game.clockRate에 적습니다(timer.js와 clock.js가 읽습니다)
+// 도구용: 지금 놓인 황금 상자의 등급 번호(0 = 일반). 상자가 없으면 -1(흐름 확인이 등급이 올랐는지를 봅니다. 그전에는 알림 글로 봤습니다)
+export function chestGrade() {
+  return current && current.kind === "gold" ? current.grade : -1;
+}
+
 export function chestClockRate() {
   if (!current || current.kind !== "gold") return 1;
   return Math.max(0, 1 - getStat("chestClock") / 100);
@@ -239,9 +243,7 @@ export function hitChest(from) {
   if (Math.random() < chance) {
     current.grade += 1;
     current.flash = cfg.flashTime;
-    const next = cfg.grades[current.grade];
-    paintGrade();
-    showToast(next.name + " 등급으로 상승!");
+    paintGrade();   // 등급이 오른 것은 상자의 색과 번쩍임으로 알립니다(알림 글 "○○ 등급으로 상승!"은 2026-12-04에 없앴습니다: 디렉터)
     // (효과음 자리) 상자 등급이 올랐을 때
   }
 
@@ -269,7 +271,7 @@ function openChest() {
   const grade = CONFIG.goldChest.grades[current.grade];
   const value = Math.round(CONFIG.xp.chestBase * grade.rewardMult);
   spawnXp(current.mesh.position, value);
-  showToast(grade.name + " 상자! 경험치 +" + value);
+  // (알림 글 "○○ 상자! 경험치 +N"은 2026-12-04에 없앴습니다. 디렉터가 알고 고른 것: 등급의 이름과 받은 숫자는 글로 나오지 않습니다. 상자의 색, 구슬, 경험치 막대가 알립니다)
   // (효과음 자리) 상자가 열렸을 때. 등급이 높을수록 다른 소리
   clearCenterObject();
 }

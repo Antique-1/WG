@@ -126,14 +126,22 @@
     #clockFloor { font-size: var(--clockFloor); font-weight: 800; line-height: 1.2; text-shadow: var(--outline); }
 
     /* 시계 아래: 알림(문 안내 문구는 2026-11-22에 없앴습니다. 문 뒤의 방 종류는 문의 팻말이 아이콘과 색으로 알립니다) */
+    /* 알림 글(토스트. hud.js): 두 줄까지 아래로 쌓입니다(2026-12-04). #toast는 줄들을 담는 틀이고 줄 하나(.toastLine)가 그전의 판 하나입니다.
+       사라지는 줄(.out)은 흐려지면서 높이·여백·테두리가 0으로 줄어서 아래 줄이 미끄러지듯 올라옵니다. 시간은 CONFIG.hud.toast.fade(--toastFade) */
     #toast {
       position: absolute; left: 50%; top: calc(var(--underClock) + 4.6vh); transform: translateX(-50%);
-      background: var(--ui-panel); border: 0.14vh solid var(--ui-line); border-top-color: var(--ui-panel-top);
-      padding: 1vh 1.8vh; max-width: 80vw; text-align: center;
-      font-size: 1.6vh; font-weight: 700;
-      opacity: 0; transition: opacity 0.25s;
+      display: flex; flex-direction: column; align-items: center; max-width: 80vw;
     }
-    #toast.show { opacity: 1; }
+    .toastLine {
+      box-sizing: border-box; overflow: hidden; flex: none;
+      background: var(--ui-panel); border: 0.14vh solid var(--ui-line); border-top-color: var(--ui-panel-top);
+      padding: 1vh 1.8vh; margin-bottom: 0.6vh; max-width: 80vw; text-align: center;
+      font-size: 1.6vh; font-weight: 700;
+      animation: toastIn var(--toastFade, 0.25s) both;
+      transition: opacity var(--toastFade, 0.25s), height var(--toastFade, 0.25s), padding var(--toastFade, 0.25s), margin var(--toastFade, 0.25s), border-width var(--toastFade, 0.25s);
+    }
+    .toastLine.out { opacity: 0; height: 0 !important; padding-top: 0; padding-bottom: 0; margin-bottom: 0; border-top-width: 0; border-bottom-width: 0; }
+    @keyframes toastIn { from { opacity: 0; } to { opacity: 1; } }
 
     /* 화면 밖 표시: 화면에 보이지 않는 몹과 열린 문의 방향을 가리키는 화살표(edgearrows.js가 만들어 넣습니다) */
     #edgeArrows { position: absolute; inset: 0; overflow: hidden; }

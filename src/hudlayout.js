@@ -43,6 +43,7 @@ function applyVars() {
   set("--hintGap", vh(cfg.hints.rowGap));
   set("--perkText", vh(cfg.perkList.textSize));
   set("--perkRow", vh(cfg.perkList.rowHeight));
+  set("--toastFade", cfg.toast.fade + "s");
   set("--xpW", vh(cfg.xpBar.width));
   set("--xpH", vh(cfg.xpBar.height));
   set("--xpLevel", vh(cfg.xpBar.levelSize));

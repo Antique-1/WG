@@ -33,7 +33,43 @@ function setText(element, text) {
   if (element.textContent !== text) element.textContent = text;
 }
 
-// rawDt: 실제로 흐른 시간. 알림 문구가 사라지는 시간을 재는 데 씁니다
+// ── 알림 글(토스트. 2026-12-04: 두 줄까지 쌓임) ──
+// game.toasts(toast.js가 넣습니다)의 글 하나마다 화면의 줄(.toastLine) 하나를 둡니다. 번호(id)로 짝짓습니다.
+// 새 글의 줄은 아래에 붙으며 나타나고, 시간이 다 됐거나 밀려난 글의 줄은 흐려지면서 높이가 0으로 줄어듭니다(그래서 아래 줄이 미끄러지듯 올라옵니다)
+const toastLines = new Map();   // id → 줄의 요소
+
+function leaveToast(line) {
+  const fade = CONFIG.hud.toast.fade;
+  line.style.height = line.offsetHeight + "px";   // 높이를 숫자로 적어 둬야 0으로 줄어드는 것이 이어져 보입니다(auto에서는 바로 0이 됩니다)
+  void line.offsetHeight;
+  line.classList.add("out");
+  setTimeout(function () { line.remove(); }, fade * 1000 + 60);
+}
+
+function updateToasts(rawDt) {
+  const list = game.toasts;
+  for (let i = list.length - 1; i >= 0; i--) {
+    list[i].time -= rawDt;
+    if (list[i].time <= 0) list.splice(i, 1);
+  }
+  // 없어진 글의 줄을 치웁니다(시간이 다 됨, 셋째 글에 밀려남, 새 판)
+  for (const [id, line] of toastLines) {
+    if (list.some(function (t) { return t.id === id; })) continue;
+    toastLines.delete(id);
+    leaveToast(line);
+  }
+  // 새 글의 줄을 아래에 붙입니다
+  for (const t of list) {
+    if (toastLines.has(t.id)) continue;
+    const line = document.createElement("div");
+    line.className = "toastLine";
+    line.textContent = t.text;
+    el.toast.appendChild(line);
+    toastLines.set(t.id, line);
+  }
+}
+
+// rawDt: 실제로 흐른 시간. 알림 글이 사라지는 시간을 재는 데 씁니다
 let walletHtml = "";   // 지갑에 지금 적혀 있는 글(바뀔 때만 화면을 건드립니다)
 
 export function updateHud(rawDt) {
@@ -74,10 +110,8 @@ export function updateHud(rawDt) {
   // 그전에는 레벨과 무기 단계를 적었고, 탑에서는 오르지 않는 값이라 파밍 중에는 숨겼습니다. 레벨과 무기 단계는 없앴습니다)
   setText(el.statLine, getCharacter().name + " · 공격력 " + getDamage());
 
-  // 알림 문구: 남은 시간이 있으면 보이고, 시간이 다 되면 사라집니다
-  game.toastTime = Math.max(0, game.toastTime - rawDt);
-  setText(el.toast, game.toast);
-  el.toast.classList.toggle("show", game.toastTime > 0);
+  // 알림 글(두 줄까지 쌓입니다): 글마다 남은 시간을 줄이고, 화면의 줄을 지금 떠 있는 글에 맞춥니다
+  updateToasts(rawDt);
 
   // 보스 체력 막대 (보스전에서만)
   el.bossBar.classList.toggle("show", inBoss);

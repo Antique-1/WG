@@ -97,7 +97,9 @@ async function main() {
           cardNames: Array.from(shop.querySelectorAll(".pcName")).map(function (el) { return el.textContent; }),
           cardFamilies: Array.from(shop.querySelectorAll(".pcChip")).map(function (el) { return el.textContent; }),
           rerollOff: !!(document.getElementById("shopReroll") && document.getElementById("shopReroll").disabled),
-          toast: game.toast, enemies: enemies.length, kinds: enemies.map(function (e) { return e.kind; }),
+          toast: game.toast, toasts: game.toasts.map(function (t) { return t.text; }),
+          toastLines: Array.from(document.querySelectorAll("#toast .toastLine:not(.out)")).map(function (el) { return el.textContent; }),
+          enemies: enemies.length, kinds: enemies.map(function (e) { return e.kind; }),
           roomW: room.halfW * 2, roomH: room.halfH * 2, roomKind: game.roomKind,
           doors: room.doors.map(function (d) { return { kind: d.kind, open: d.look.open.visible, x: d.x, z: d.z }; }),
           biome: CONFIG.env.biome, tier: game.dangerTier, tierUsed: getDangerTier(),
@@ -859,7 +861,7 @@ async function main() {
     // ── 2) 탑 1층 ──
     console.log("2) 탑 1층");
     s = await state();
-    check("대문으로 들어가면 탑 1층", s.phase === "farming" && s.floor === 1 && s.title.indexOf("탑 1층") === 0, { phase: s.phase, floor: s.floor, title: s.title });
+    check("대문으로 들어가면 탑 1층", s.phase === "farming" && s.floor === 1 && s.title === "탑 1층", { phase: s.phase, floor: s.floor, title: s.title });   // 큰 글씨만(작은 줄 "침식 타이머 N초"는 2026-12-04에 없앰)
     check("층수 배지는 'N / 20'", s.clockFloor === "1 / 20" && s.clock, s.clockFloor);
     check("시작 유물을 고르지 않고 들어가도 됨(유물 없음, 시계는 " + cfg.totalTime + "초에서 시작)", s.startRelic === null && s.relics.length === 0 && s.time > cfg.totalTime - 5 && s.time <= cfg.totalTime, { start: s.startRelic, time: s.time });
     check("1층: 조작 안내와 퍼크 목록이 같이 보임", s.hints && s.perkList, { hints: s.hints, perkList: s.perkList });
@@ -1048,7 +1050,7 @@ async function main() {
     s = await state();
     const chestGain = s.xpTotal - chestBefore;
     check("황금 상자가 열리면 등급에 따른 경험치(" + cfg.chestMults.map(function (m) { return cfg.chestBase * m; }).join(" / ") + "), 그 뒤에 문이 열림",
-      cfg.chestMults.some(function (m) { return chestGain === cfg.chestBase * m; }) && s.toast.indexOf("상자! 경험치 +" + chestGain) !== -1 && s.doors.every(function (d) { return d.open; }), { gained: chestGain, toast: s.toast });
+      cfg.chestMults.some(function (m) { return chestGain === cfg.chestBase * m; }) && s.toast.indexOf("상자!") === -1 && s.toast.indexOf("등급으로 상승") === -1 && s.doors.every(function (d) { return d.open; }), { gained: chestGain, toast: s.toast });
 
     // 엘리트: 층을 건너뛰지 않고, 경험치를 많이 주고, 방을 끝내면 엘리트 3택이 레벨업 3택보다 먼저
     await goRoom(5, "elite");
@@ -1057,7 +1059,7 @@ async function main() {
     await killAll("elite");
     await page.waitForTimeout(1800);   // 엘리트가 떨어뜨린 구슬이 다 들어올 때까지
     s = await state();
-    check("엘리트를 잡아도 층은 그대로(건너뛰기 없음)이고 경험치를 많이 줌", s.floor === 5 && s.toast === "엘리트 처치!" && !s.shop && s.xpTotal - eliteBefore >= cfg.eliteDrops[0] * 3, { floor: s.floor, toast: s.toast, gained: s.xpTotal - eliteBefore });
+    check("엘리트를 잡아도 층은 그대로(건너뛰기 없음)이고 경험치를 많이 줌", s.floor === 5 && s.toast.indexOf("엘리트") === -1 && !s.shop && s.xpTotal - eliteBefore >= cfg.eliteDrops[0] * 3, { floor: s.floor, toast: s.toast, gained: s.xpTotal - eliteBefore });
     // 레벨업 하나가 같이 뜨게 경험치를 맞춰 둡니다
     await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
@@ -1128,7 +1130,7 @@ async function main() {
     const dropSpots = await page.evaluate(async function () { const { relicDropSpots } = await import("/src/drop.js"); return relicDropSpots(); });
     s = await state();
     check("엘리트를 잡으면 유물이 바닥에 떨어짐(구슬처럼 빨려 오지 않고 그 자리에 있음)", dropSpots.length === 1 && s.relics.length === 1 && s.relics.indexOf(dropSpots[0].id) === -1, { spots: dropSpots, relics: s.relics });
-    check("엘리트를 잡은 순간의 알림은 그전 그대로(유물의 글은 넣지 않음: 나중에 빛의 연출로 알림)", s.toast === "엘리트 처치!", s.toast);
+    check("엘리트를 잡은 순간에는 알림 글이 없음('엘리트 처치!'는 2026-12-04에 없앰. 유물이 떨어졌다는 글도 없음)", s.toast.indexOf("엘리트") === -1 && s.toasts.every(function (t) { return t.indexOf("엘리트") === -1; }), { toast: s.toast, toasts: s.toasts });
     await killAll();
     await waitSettle();
     s = await state();
@@ -1405,12 +1407,16 @@ async function main() {
       const keep = Math.random;
       Math.random = function () { return 0.09; };
       game.relics = {};
-      game.toast = "";
+      // 등급이 올랐는지는 상자의 등급 번호로 봅니다(알림 글 "○○ 등급으로 상승!"은 2026-12-04에 없앴습니다)
+      const { chestGrade } = await import("/src/chest.js");
+      const grade0 = chestGrade();
       hitChest({ x: 0, z: 3 });
-      out.upNone = game.toast.indexOf("등급으로 상승") !== -1;
+      out.upNone = chestGrade() > grade0;
+      const grade1 = chestGrade();
       game.relics = { vaultKey: true };
       hitChest({ x: 0, z: 3 });
-      out.upKey = game.toast.indexOf("등급으로 상승") !== -1;
+      out.upKey = chestGrade() > grade1;
+      out.noToast = game.toasts.every(function (t) { return t.text.indexOf("등급") === -1; });
       Math.random = keep;
       game.relics = {};
       game.perks = keptPerks;
@@ -1418,7 +1424,7 @@ async function main() {
     });
     check("금고 열쇠: 황금 상자가 서 있는 동안 시계가 절반 속도(없으면 보통 속도), 시계 아래에 '느리게 ×0.5'",
       vault.rateNone === 1 && vault.rateKey === 0.5 && vault.lossNone > 0.8 && vault.lossNone < 1.2 && vault.lossKey > 0.38 && vault.lossKey < 0.62 && vault.labelNone === "" && vault.labelKey === "느리게 ×0.5", vault);
-    check("금고 열쇠: 상자를 때릴 때 등급이 오를 확률 1.5배(같은 난수에서 열쇠가 있을 때만 오름)", !vault.upNone && vault.upKey, vault);
+    check("금고 열쇠: 상자를 때릴 때 등급이 오를 확률 1.5배(같은 난수에서 열쇠가 있을 때만 오름)", !vault.upNone && vault.upKey && vault.noToast, vault);
     await goRoom(9, "normal");
     const afterChest = await page.evaluate(async function () { const { game } = await import("/src/state.js"); const { chestClockRate } = await import("/src/chest.js"); game.relics = { vaultKey: true }; const r = chestClockRate(); game.relics = {}; return r; });
     check("금고 열쇠: 황금 상자가 없는 방에서는 시계가 보통 속도", afterChest === 1, afterChest);
@@ -2470,7 +2476,7 @@ async function main() {
     await page.waitForTimeout(2200);   // 대문의 봉인이 풀립니다(점등)
     s = await state();
     check("조금 뒤에 대문의 봉인이 풀림", s.gateUnsealed, s.gateUnsealed);
-    check("정비소: 시계와 경험치 막대는 숨고, 위쪽에 장소의 이름, 오른쪽 아래에 남은 시간", !s.clock && !s.xpBar && s.goal === "정비소 · 다음: 보스 · 남은 시간 " + Math.floor(timeStopped) + "초" && s.wallet === "남은 시간" + Math.floor(timeStopped) + "초",
+    check("정비소: 시계와 경험치 막대는 숨고, 위쪽에 장소의 이름, 오른쪽 아래에 남은 시간", !s.clock && !s.xpBar && s.goal === "정비소 · 다음: 보스" && s.wallet === "남은 시간" + Math.floor(timeStopped) + "초",
       { goal: s.goal, wallet: s.wallet });
     const timeInShop = s.time;
     check("탑에서 남은 시간이 그대로 보존됨", Math.abs(timeInShop - timeAtDoor) < 0.5, { door: timeAtDoor, workshop: timeInShop });
@@ -2495,7 +2501,38 @@ async function main() {
     await standAt(spots.character.x, spots.character.z);
     await pressE();
     s = await state();
-    check("정비소: 캐릭터 교체는 잠김", !s.select && s.toast.indexOf("캐릭터 교체는") === 0, s.toast);
+    check("정비소: 캐릭터 교체는 잠김(E를 누르면 이유의 알림. 꼬리표는 '(잠김)' 없이 '캐릭터 교체')", !s.select && s.toast.indexOf("캐릭터 교체는") === 0 && s.toastLines.length === 1 &&
+      s.labels.indexOf("캐릭터 교체") !== -1 && !s.labels.some(function (l) { return l.indexOf("잠김") !== -1; }), { toast: s.toast, lines: s.toastLines, labels: s.labels });
+    // 알림 글이 두 줄까지 쌓이는지(2026-12-04): 새 글은 아래에, 셋째 글은 가장 오래된 글을 밀어내고, 글마다 제 시간만큼 떠 있음
+    const toastStack = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { game } = await import("/src/state.js");
+      const { showToast } = await import("/src/toast.js");
+      const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      const lines = function () { return Array.from(document.querySelectorAll("#toast .toastLine:not(.out)")).map(function (el) { return el.textContent; }).join(" | "); };
+      const cfg = CONFIG.hud.toast;
+      game.toasts.length = 0;
+      await wait(500);
+      const out = { seconds: cfg.seconds, max: cfg.maxLines, empty: lines() };
+      showToast("가"); await wait(300);
+      out.one = lines();
+      showToast("나"); await wait(500);
+      out.two = lines();
+      showToast("다"); await wait(200);
+      out.three = lines();
+      out.state = game.toasts.map(function (t) { return t.text; }).join(" | ");
+      // "나"는 "다"보다 0.5초 먼저 떴으므로 먼저 사라집니다(0.5초 먼저)
+      await wait((cfg.seconds - 0.7) * 1000 + 250);   // 0.3 + 0.5 + 0.2 = 1.0초가 지났습니다. "나"는 3.1초에, "다"는 3.6초에 사라집니다: 3.35초에 봅니다
+      out.afterFirst = lines();
+      await wait(500);
+      out.afterAll = lines();
+      await wait(400);
+      out.left = document.querySelectorAll("#toast .toastLine").length;
+      return out;
+    });
+    check("알림 글은 두 줄까지 쌓임: 새 글은 아래에, 셋째 글이 오면 가장 오래된 글을 밀어냄, 글마다 제 시간(2.8초)만큼 떠 있다가 사라짐",
+      toastStack.seconds === 2.8 && toastStack.max === 2 && toastStack.empty === "" && toastStack.one === "가" && toastStack.two === "가 | 나" && toastStack.three === "나 | 다" && toastStack.state === "나 | 다" &&
+      toastStack.afterFirst === "다" && toastStack.afterAll === "" && toastStack.left === 0, toastStack);
 
     // ── 상점: 시간으로 삽니다(퍼크 뽑기, 리롤, 가진 퍼크 관리, 유물) ──
     console.log("6-2) 정비소의 시간 상점");
@@ -2864,7 +2901,7 @@ async function main() {
     check("굶주린 탑은 용의 체력을 올리지 않음", dragonHp.hp === dragonHp.want, dragonHp);
     await page.waitForTimeout(300);
     s = await state();
-    check("정비소의 대문으로 들어가면 보스 방", s.phase === "boss" && s.kinds[0] === "boss" && s.title.indexOf("보스") === 0, { phase: s.phase, kinds: s.kinds, title: s.title });
+    check("정비소의 대문으로 들어가면 보스 방", s.phase === "boss" && s.kinds[0] === "boss" && s.title === "보스", { phase: s.phase, kinds: s.kinds, title: s.title });
     check("보스전은 정비소에서 쓰고 남은 시간에서 이어서 흐름(다시 채우지 않음)", s.time <= t3 && s.time > t3 - 3 && s.clockFloor === "보스" && s.bossStartTime === t3, { workshop: t3, boss: s.time, badge: s.clockFloor, start: s.bossStartTime });
     check("보스 방에서도 퍼크 목록과 유물 줄이 보이고 조작 안내와 경험치 막대는 없음", s.perkList && s.relicBar && s.relicSlots === s.relics.length && !s.hints && !s.xpBar, { perkList: s.perkList, relicBar: s.relicBar, hints: s.hints, xpBar: s.xpBar });
     await shoot("boss_relics");

@@ -9,7 +9,6 @@ import { collectAllDrops, dropsLeft } from "./drop.js";
 import { placeCenterObject, clearCenterObject, centerObjectKind, touchedAltar, blockByChest, finishChest } from "./chest.js";
 import { openAltar } from "./altar.js";
 import { openPerkReward } from "./perkpick.js";
-import { showToast } from "./toast.js";
 
 // ─────────────────────────────────────────────
 // 층 진행(탑): 새 층 시작, 방의 할 일, 구슬 받기, 퍼크 3택(엘리트 보상, 레벨업), 문으로 다음 층 이동
@@ -137,11 +136,11 @@ function startRewards() {
 
 // 매 프레임 호출(dt: 게임 시간)
 export function updateFloor(dt) {
-  // 0) 엘리트 전투 방에서 엘리트를 잡은 순간: 알림만 띄웁니다(한 방에 한 번). 보상(경험치, 엘리트 3택)은 따로 옵니다
+  // 0) 엘리트 전투 방에서 엘리트를 잡은 순간을 적어 둡니다(한 방에 한 번). 보상(경험치, 엘리트 3택)은 따로 옵니다.
+  //    (알림 글 "엘리트 처치!"는 2026-12-04에 없앴습니다. 디렉터: 구슬이 쏟아지고 방을 끝내면 엘리트 보상 창이 뜨므로 글이 없어도 압니다)
   if (game.roomKind === "elite" && !game.eliteDown && !enemies.some(function (e) { return e.kind === "elite"; })) {
     game.eliteDown = true;
     // (유물이 떨어졌다는 글은 넣지 않습니다. 디렉터, 2026-11-27: 유물의 드랍은 나중에 연출 단계에서 빛으로 강조합니다)
-    showToast("엘리트 처치!");
   }
 
   // 1) 방의 할 일을 끝낸 순간

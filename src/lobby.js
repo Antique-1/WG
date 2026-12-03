@@ -554,7 +554,8 @@ function facilityState(id) {
     return { ok: true, text: name + " · " + (mine ? mine.name : "고르지 않음") };
   }
   // 캐릭터 교체: 시작 로비에서만
-  if (after) return { ok: false, text: name + " (잠김)", why: "캐릭터 교체는 탑에 들어가기 전에만 할 수 있습니다" };
+  // 정비소에서는 잠겨 있습니다. 꼬리표의 글은 이름 그대로이고(2026-12-04: "(잠김)"을 뺐습니다. 디렉터) 잠긴 것은 어두운 꼬리표, 자물쇠, 어두워진 거치대가 알립니다
+  if (after) return { ok: false, text: name, why: "캐릭터 교체는 탑에 들어가기 전에만 할 수 있습니다" };
   return { ok: true, text: name };
 }
 
@@ -645,8 +646,7 @@ function useCharacter() {
   openCharacterSelect(function (id) {
     game.character = id;
     applyCharacterLook();
-    buildRack();   // 거치대의 빛나는 선을 새 캐릭터의 칸으로 옮깁니다
-    showToast("캐릭터: " + CONFIG.characters[id].name);
+    buildRack();   // 거치대의 빛나는 선을 새 캐릭터의 칸으로 옮깁니다(알림 글 "캐릭터: ○○"은 2026-12-04에 없앴습니다: 겉모습, 거치대의 선, 왼쪽 위의 이름이 알립니다)
     resume();
   }, { title: "캐릭터 교체", note: "캐릭터를 누르면 그 캐릭터로 바꿉니다. 탑에 들어간 뒤에는 바꿀 수 없습니다", onClose: resume });
 }

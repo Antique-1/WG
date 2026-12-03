@@ -79,7 +79,7 @@ function cancelTransition() {
 // 장소의 이름을 화면 가운데에 띄웁니다(나타났다 사라지는 것은 index.html의 애니메이션)
 function showTitle(texts, seconds) {
   const sub = texts.sub.replace("{t}", Math.floor(seconds));
-  titleEl.innerHTML = "<b>" + texts.title + "</b><span>" + sub + "</span>";
+  titleEl.innerHTML = "<b>" + texts.title + "</b>" + (sub ? "<span>" + sub + "</span>" : "");   // 작은 줄은 있을 때만(탑 1층과 보스는 큰 글씨만: 2026-12-04)
   titleEl.style.setProperty("--titleTime", CONFIG.lobby.transition.titleTime + "s");
   titleEl.classList.remove("show");
   void titleEl.offsetWidth;   // 애니메이션을 처음부터 다시 틀게 합니다(같은 클래스를 뗐다 붙이기만 하면 다시 틀지 않습니다)
