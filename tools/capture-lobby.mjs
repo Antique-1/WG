@@ -276,6 +276,17 @@ async function main() {
     check("해: 디렉터가 고른 값(방향 약 -138.66도 = 그림자가 화면 오른쪽 아래로, 그림자 길이 0.556배, 빛 하나). 해의 자리는 방의 왼쪽 뒤. 후보 목록과 버튼 셋은 없음",
       sun0.angle === -138.655 && sun0.shadow === 0.556 && sun0.offset === "-6.606,18,-7.507" && sun0.lights === 1 && sun0.steps === "undefined,undefined,undefined" && sun0.buttons === 0, sun0);
     check("그림자의 범위는 화면에 보이는 바닥을 덮는 네모(그전의 고정된 36칸보다 넓음)이고 그림의 크기는 그에 맞춤", sun0.boxW > 36 && sun0.boxH > 20 && sun0.map >= 2048 && sun0.map <= 4096, sun0);
+    // 환경 재질의 네 값(디렉터가 확정, 2026-12-04): 바닥 돌결 60% · 기둥 판정 1.2배 · 가로판 돌출 0.3칸 · 불꽃 높이 2.4칸. 후보와 개발자 모드의 버튼 넷은 없앰
+    const envFixed = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const env = CONFIG.env;
+      return { grain: env.floor.grain, grains: Object.keys(env.floor.grains).join(), folder: env.floor.grains[env.floor.grain].folder, hit: env.pillar.hitScale, over: env.wall.cap.overhang, fire: env.pillar.fire.height,
+        steps: [typeof env.pillar.hitScaleSteps, typeof env.wall.cap.overhangSteps, typeof env.pillar.fire.heightSteps].join(),
+        buttons: ["devGrain", "devPillarHit", "devCapOver", "devFireHeight"].filter(function (id) { return !!document.getElementById(id); }).length, envButton: !!document.getElementById("devEnvLook") };
+    });
+    check("환경 재질의 확정 값: 바닥 돌결 60%(그림 폴더 env/grain60/), 기둥 판정 1.2배, 가로판 돌출 0.3칸, 불꽃 높이 2.4칸. 후보 목록과 버튼 넷은 없고 '환경 재질' 버튼은 남아 있음",
+      envFixed.grain === "60" && envFixed.grains === "60" && envFixed.folder === "env/grain60/" && envFixed.hit === 1.2 && envFixed.over === 0.3 && envFixed.fire === 2.4 &&
+      envFixed.steps === "undefined,undefined,undefined" && envFixed.buttons === 0 && envFixed.envButton, envFixed);
     // 바이옴 2가지와 로비의 색(2026-12-04): 시작 로비는 로비 팔레트이고 그 색 아홉은 하늘색(blue)의 값. 로비만의 설정은 그대로. 하늘색과 황록은 탑에서 빠지고 정의만 남음
     const COLOR_KEYS = ["void", "floor", "wall", "trim", "shadowColor", "litColor", "lightColor", "flameCore", "fogColor"];
     const lobbyPal = await page.evaluate(async function (keys) {

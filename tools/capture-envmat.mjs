@@ -753,7 +753,9 @@ async function main() {
     if (DO("grain")) {
       const r = await makeRoom(17);
       await E(function (id) { window.__em.biome(id); }, "green");
-      const GRAINS = [{ id: "100", label: "돌결 100%(지금)" }, { id: "60", label: "돌결 60%" }, { id: "35", label: "돌결 35%" }, { id: "15", label: "돌결 15%" }];
+      // 2026-12-04: 디렉터가 60%로 확정했고 후보(100 / 35 / 15%)의 설정과 그림 폴더(grain35, grain15)를 지웠습니다. 넷을 견준 화면은 envmat_grain_v1.png · envmat_grain_near_v1.png로 남아 있습니다.
+      // 지금은 고른 값과 예전 재질만 찍습니다(꼬리표를 v2로)
+      const GRAINS = [{ id: "60", label: "돌결 60%(디렉터가 확정)" }];
       const state = await look({ on: true });
       // 게임의 확대: 방 전체(빛이 닿는 기둥 둘레와 닿지 않는 방 한가운데·구석이 함께 보입니다)
       const wide = [];

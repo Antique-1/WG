@@ -230,7 +230,7 @@ function floorTiles() {
 // 텍스처 타일의 킷(2026-12-02. G-4단계): 판 한 장에 돌판 그림을 입힙니다. 그림은 무채색이고 색은 타일별 조명이 곱합니다(tileMaterial).
 // 그림의 평균 밝기로 나눠 둬서(envlook.js의 matchGain) 타일의 평균 색이 임시 무늬 타일일 때와 같습니다.
 //   textureMatch "each" = 타일마다 제 평균으로 / "room" = 네 그림을 가중치로 평균한 값 하나로(금과 얼룩이 있는 타일이 그만큼 어둡게)
-//   그림의 폴더와 평균 밝기, 밝기 보정은 지금 돌결 세기(floor.grain → floor.grains)의 것입니다: 개발자 모드의 "바닥 돌결"이 바꾸면 네 종의 그림이 한꺼번에 바뀝니다
+//   그림의 폴더와 평균 밝기, 밝기 보정은 돌결 세기(floor.grain → floor.grains. 디렉터가 60%로 확정, 2026-12-04)의 것입니다: (그전에는) 개발자 모드의 "바닥 돌결"이 바꾸면 네 종의 그림이 한꺼번에 바뀝니다
 function textureKit(tile) {
   const cfg = CONFIG.env.floor;
   const grain = cfg.grains[cfg.grain];

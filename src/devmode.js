@@ -41,13 +41,7 @@ import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
 //   (해 방향 · 그림자 길이 · 그림자 방식의 버튼은 디렉터가 고른 뒤 2026-12-04에 없앴습니다: 오른쪽 아래 · 0.556배 · 해를 통째로. config.js의 sun)
 //   환경 재질      새 것(바닥·벽 텍스처, 화로 기둥 모델과 큰 불꽃) / 예전 것(임시 무늬 타일, 단색 벽, 원기둥)을 한꺼번에 바꿉니다(2026-12-02. G-4단계. config.js의 env.materials.on).
 //                  탑의 방과 보스 방에만 듣습니다(로비와 정비소는 언제나 예전 것). 겉모습만 바뀝니다: 기둥의 충돌 판정은 아래 "기둥 판정"의 배수 그대로입니다
-//   바닥 돌결      바닥 타일 네 종의 그림을 돌결 세기 100 → 60 → 35 → 15%의 것으로 한꺼번에 바꿉니다(env.floor.grain. 균열과 틈은 그대로이고 잔 돌결만 약해집니다.
-//                  어느 것이든 방 전체의 밝기는 같습니다). 기본은 100%. 새 환경 재질일 때만 보입니다
-//   기둥 판정      기둥의 충돌 판정을 크기의 1.0 → 1.1 → 1.2 → 1.3배로 차례로 바꿉니다(env.pillar.hitScale). 누르면 "판정 보기"가 같이 켜져 판정 원이 바닥에 보입니다.
-//                  지금 방의 기둥은 자리는 그대로 두고 판정만 바뀝니다(기둥을 벽에서 떼어 놓는 거리는 다음 방부터 새 배수를 따릅니다)
-//   가로판 돌출    벽 꼭대기의 가로판이 벽면보다 튀어나오는 길이를 0.15 ↔ 0.3칸으로 바꿉니다(env.wall.cap.overhang. 새 환경 재질일 때만 보입니다)
-//   불꽃 높이      화로 기둥의 가운데 불길의 높이를 1.6 → 2.4 → 3.0칸으로 차례로 바꿉니다(env.pillar.fire.height. 새 환경 재질일 때만 보입니다)
-//                  (넷 다 CONFIG의 값만 바꿉니다. 방의 겉모습은 room.js의 updateEnvLook이 다음 프레임에 다시 그립니다. 새로 고치면 config.js의 값으로 돌아갑니다)
+//   (바닥 돌결 · 기둥 판정 · 가로판 돌출 · 불꽃 높이의 버튼은 디렉터가 확정한 뒤 2026-12-04에 없앴습니다: 60% · 1.2배 · 0.3칸 · 2.4칸. config.js의 env)
 //   (캐릭터 색 후보 / 적 색 후보의 버튼은 디렉터가 고른 뒤 2026-11-29에 없앴습니다)
 //   (먹 그림자의 버튼 다섯(진하기 셋, 먹 색, 먹 빛 방향)은 디렉터가 고른 뒤 2026-11-30에 없앴습니다: 셋 다 60%, 검정, 해 그대로. config.js의 ink)
 //   몹 소환        탑 안에서 고른 종류의 몹 한 마리를 놓습니다(2026-11-27. C-1단계. enemy.js의 spawnMob. 플레이어에게서 떨어진 빈 곳에)
@@ -89,10 +83,6 @@ const charModelEl = document.getElementById("devCharModel");
 const neonEl = document.getElementById("devNeon");
 const bossLookEl = document.getElementById("devBossLook");
 const envLookEl = document.getElementById("devEnvLook");
-const grainEl = document.getElementById("devGrain");
-const pillarHitEl = document.getElementById("devPillarHit");
-const capOverEl = document.getElementById("devCapOver");
-const fireHeightEl = document.getElementById("devFireHeight");
 const mobKindEl = document.getElementById("devMobKind");
 const mobEl = document.getElementById("devMob");
 const eliteEl = document.getElementById("devElite");
@@ -151,10 +141,6 @@ function sync() {
   neonEl.textContent = "환경 네온(탑의 벽 윗선): " + (envNeonOn() ? "켜짐" : "꺼짐");
   bossLookEl.textContent = "보스 방 후보: " + bossLookName() + " (눌러서 다음)";
   envLookEl.textContent = "환경 재질: " + (CONFIG.env.materials.on ? "새 것" : "예전 것") + " (바닥·벽·기둥)";
-  grainEl.textContent = "바닥 돌결: " + CONFIG.env.floor.grain + "% (눌러서 다음)";
-  pillarHitEl.textContent = "기둥 판정: " + CONFIG.env.pillar.hitScale + "배 (눌러서 다음)";
-  capOverEl.textContent = "가로판 돌출: " + CONFIG.env.wall.cap.overhang + "칸 (눌러서 다음)";
-  fireHeightEl.textContent = "불꽃 높이: " + CONFIG.env.pillar.fire.height + "칸 (눌러서 다음)";
   mobEl.disabled = !inTower;
   eliteEl.disabled = !inTower;
   erosionEl.textContent = erosionOn ? "칸 침식 끄기" : "칸 침식 켜기";
@@ -410,50 +396,13 @@ export function initDevMode() {
     sync();
   });
 
-  // G-4단계(2026-12-02)의 확인용 넷: 환경 재질(새 것 / 예전 것), 기둥 판정, 가로판 돌출, 불꽃 높이.
-  // CONFIG의 값만 바꿉니다: 방의 겉모습과 기둥의 판정은 room.js의 updateEnvLook이 다음 프레임에 맞춥니다
-  const nextOf = function (steps, now) {   // 목록에서 지금 값의 다음 값(목록에 없는 값이면 첫 값)
-    let at = -1;
-    steps.forEach(function (v, i) { if (Math.abs(v - now) < 1e-6) at = i; });
-    return steps[(at + 1) % steps.length];
-  };
+  // 환경 재질(G-4단계. 2026-12-02): 새 것 / 예전 것. CONFIG의 값만 바꿉니다: 방의 겉모습은 room.js의 updateEnvLook이 다음 프레임에 맞춥니다
   envLookEl.addEventListener("click", function () {
     CONFIG.env.materials.on = !CONFIG.env.materials.on;
     showToast("개발자 모드: 환경 재질 " + (CONFIG.env.materials.on ? "새 것(텍스처 바닥·벽, 화로 기둥)" : "예전 것") + (game.phase === "lobby" ? " · 로비와 정비소는 언제나 예전 것입니다" : ""));
     envLookEl.blur();
     sync();
   });
-  grainEl.addEventListener("click", function () {
-    const floor = CONFIG.env.floor;
-    const names = Object.keys(floor.grains).sort(function (a, b) { return Number(b) - Number(a); });   // 100 → 60 → 35 → 15
-    floor.grain = names[(names.indexOf(floor.grain) + 1) % names.length];
-    showToast("개발자 모드: 바닥 돌결 " + floor.grain + "%" + (CONFIG.env.materials.on ? "" : " · 환경 재질이 예전 것이라 보이지 않습니다"));
-    grainEl.blur();
-    sync();
-  });
-  pillarHitEl.addEventListener("click", function () {
-    const pillar = CONFIG.env.pillar;
-    pillar.hitScale = nextOf(pillar.hitScaleSteps, pillar.hitScale);
-    setHitView(true);   // 판정 원을 바닥에 보여 줍니다(판정 보기가 기둥의 원도 그립니다)
-    showToast("개발자 모드: 기둥 판정 " + pillar.hitScale + "배 · 판정 보기를 켰습니다");
-    pillarHitEl.blur();
-    sync();
-  });
-  capOverEl.addEventListener("click", function () {
-    const cap = CONFIG.env.wall.cap;
-    cap.overhang = nextOf(cap.overhangSteps, cap.overhang);
-    showToast("개발자 모드: 가로판 돌출 " + cap.overhang + "칸" + (CONFIG.env.materials.on ? "" : " · 환경 재질이 예전 것이라 보이지 않습니다"));
-    capOverEl.blur();
-    sync();
-  });
-  fireHeightEl.addEventListener("click", function () {
-    const fire = CONFIG.env.pillar.fire;
-    fire.height = nextOf(fire.heightSteps, fire.height);
-    showToast("개발자 모드: 불꽃 높이 " + fire.height + "칸" + (CONFIG.env.materials.on ? "" : " · 환경 재질이 예전 것이라 보이지 않습니다"));
-    fireHeightEl.blur();
-    sync();
-  });
-
 
   // 용(보스전에서만)
   bossForceEl.addEventListener("click", function () {
