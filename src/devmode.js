@@ -38,13 +38,7 @@ import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
 //                  모델을 받아 게임에 넣는 길(models.js, actor.js)이 동작하는지 보는 확인용입니다. 켜면 그 모델의 숫자(삼각형, 뼈, 재질, 동작의 길이)가 알림과 콘솔에 나옵니다
 //   환경 네온      탑의 방(구간 전부)의 벽 윗선에 늘 켜진 네온관을 끄고 켭니다(neon.js. 기본은 켜짐: 디렉터, 2026-11-29)
 //   보스 방 후보   보스 방의 여러 색 조합을 지금 모습 → A → B → C로 차례로 바꿉니다(neon.js. 그레이박스)
-//   해 방향        해가 카메라 쪽에서 오른쪽으로 돌아간 각도를 지금(약 53도) → 비스듬히 뒤(25도) → 똑바로 뒤(0도)로 차례로 바꿉니다(2026-12-02. G-5단계. config.js의 sun.angle).
-//                  그림자가 떨어지는 쪽과 먹 그림자의 경계가 바로 따라 바뀝니다(scene.js가 매 프레임 설정을 봅니다). 25도는 임시값입니다
-//   그림자 방식    해를 통째로 ↔ 바닥 그림자만(2026-12-04. 비교 중. sun.mode). "바닥 그림자만"은 바닥에 떨어지는 그림자의 방향·길이만 위의 두 버튼을 따르고
-//                  먹 그림자와 조명은 지금 해 그대로입니다. "해 방향"의 넷째 후보 "오른쪽 아래"(화면에서 45도)와 같이 견줍니다. 기본은 "해를 통째로"
-//   그림자 길이    키 1칸짜리 물체의 그림자의 길이를 0.556(지금) → 0.8 → 1.0 → 1.2배로 차례로 바꿉니다(sun.shadow. 해의 높이). 0.8 · 1.0 · 1.2는 임시값입니다
-//                  (기본값은 둘 다 "지금"입니다. 새로 고치면 config.js의 값으로 돌아갑니다)
-//   (정비소 색의 버튼은 디렉터가 "상아"(후보 C)를 고른 뒤 2026-12-04에 없앴습니다)
+//   (해 방향 · 그림자 길이 · 그림자 방식의 버튼은 디렉터가 고른 뒤 2026-12-04에 없앴습니다: 오른쪽 아래 · 0.556배 · 해를 통째로. config.js의 sun)
 //   환경 재질      새 것(바닥·벽 텍스처, 화로 기둥 모델과 큰 불꽃) / 예전 것(임시 무늬 타일, 단색 벽, 원기둥)을 한꺼번에 바꿉니다(2026-12-02. G-4단계. config.js의 env.materials.on).
 //                  탑의 방과 보스 방에만 듣습니다(로비와 정비소는 언제나 예전 것). 겉모습만 바뀝니다: 기둥의 충돌 판정은 아래 "기둥 판정"의 배수 그대로입니다
 //   바닥 돌결      바닥 타일 네 종의 그림을 돌결 세기 100 → 60 → 35 → 15%의 것으로 한꺼번에 바꿉니다(env.floor.grain. 균열과 틈은 그대로이고 잔 돌결만 약해집니다.
@@ -94,18 +88,7 @@ const modelEl = document.getElementById("devModel");
 const charModelEl = document.getElementById("devCharModel");
 const neonEl = document.getElementById("devNeon");
 const bossLookEl = document.getElementById("devBossLook");
-const sunAngleEl = document.getElementById("devSunAngle");
-const sunShadowEl = document.getElementById("devSunShadow");
-const sunModeEl = document.getElementById("devSunMode");
 const envLookEl = document.getElementById("devEnvLook");
-// "해 방향" 버튼에 적는 이름(CONFIG.sun.angleSteps의 차례: 지금 / 비스듬히 뒤 / 똑바로 뒤 / 오른쪽 아래)
-function sunAngleName() {
-  const sun = CONFIG.sun;
-  const at = sun.angleSteps.findIndex(function (v) { return Math.abs(v - sun.angle) < 1e-6; });
-  if (at === 0) return "지금(약 " + Math.round(sun.angle) + "도)";
-  if (at === 3) return "오른쪽 아래(화면에서 45도. 약 " + Math.round(sun.angle) + "도)";
-  return sun.angle === 0 ? "똑바로 뒤(0도)" : "비스듬히 뒤(" + sun.angle + "도)";
-}
 const grainEl = document.getElementById("devGrain");
 const pillarHitEl = document.getElementById("devPillarHit");
 const capOverEl = document.getElementById("devCapOver");
@@ -167,10 +150,6 @@ function sync() {
   charModelEl.textContent = "캐릭터 모델: " + (characterModelOn() ? "켜짐" : "꺼짐(도형)");
   neonEl.textContent = "환경 네온(탑의 벽 윗선): " + (envNeonOn() ? "켜짐" : "꺼짐");
   bossLookEl.textContent = "보스 방 후보: " + bossLookName() + " (눌러서 다음)";
-  const sunNow = Math.abs(CONFIG.sun.angle - CONFIG.sun.angleSteps[0]) < 1e-6;
-  sunAngleEl.textContent = "해 방향: " + sunAngleName() + " (눌러서 다음)";
-  sunModeEl.textContent = "그림자 방식: " + (CONFIG.sun.mode === "shadow" ? "바닥 그림자만(명암은 지금 해 그대로)" : "해를 통째로") + " (눌러서 다음)";
-  sunShadowEl.textContent = "그림자 길이: " + Math.round(CONFIG.sun.shadow * 1000) / 1000 + "배" + (Math.abs(CONFIG.sun.shadow - CONFIG.sun.shadowSteps[0]) < 1e-6 ? "(지금)" : "") + " (눌러서 다음)";
   envLookEl.textContent = "환경 재질: " + (CONFIG.env.materials.on ? "새 것" : "예전 것") + " (바닥·벽·기둥)";
   grainEl.textContent = "바닥 돌결: " + CONFIG.env.floor.grain + "% (눌러서 다음)";
   pillarHitEl.textContent = "기둥 판정: " + CONFIG.env.pillar.hitScale + "배 (눌러서 다음)";
@@ -438,27 +417,6 @@ export function initDevMode() {
     steps.forEach(function (v, i) { if (Math.abs(v - now) < 1e-6) at = i; });
     return steps[(at + 1) % steps.length];
   };
-  // 해(G-5단계. 2026-12-02): 방향과 그림자 길이. CONFIG.sun의 값만 바꿉니다(scene.js의 followTarget이 다음 프레임에 해를 옮기고, 먹 그림자도 같은 방향을 봅니다)
-  sunAngleEl.addEventListener("click", function () {
-    CONFIG.sun.angle = nextOf(CONFIG.sun.angleSteps, CONFIG.sun.angle);
-    showToast("개발자 모드: 해 방향 " + sunAngleName() + " · " + Math.round(CONFIG.sun.angle * 10) / 10 + "도(카메라 쪽에서 오른쪽으로. 0 = 그림자가 똑바로 뒤로)");
-    sunAngleEl.blur();
-    sync();
-  });
-  sunShadowEl.addEventListener("click", function () {
-    CONFIG.sun.shadow = nextOf(CONFIG.sun.shadowSteps, CONFIG.sun.shadow);
-    showToast("개발자 모드: 그림자 길이 " + Math.round(CONFIG.sun.shadow * 1000) / 1000 + "배(키 1칸의 그림자가 바닥에서 몇 칸인지)");
-    sunShadowEl.blur();
-    sync();
-  });
-  // 그림자 방식(2026-12-04. 비교 중): 해를 통째로 / 바닥 그림자만(명암은 지금 해 그대로). scene.js가 다음 프레임에 빛을 맞춥니다
-  sunModeEl.addEventListener("click", function () {
-    const steps = CONFIG.sun.modeSteps;
-    CONFIG.sun.mode = steps[(steps.indexOf(CONFIG.sun.mode) + 1) % steps.length];
-    showToast("개발자 모드: 그림자 방식 · " + (CONFIG.sun.mode === "shadow" ? "바닥 그림자만(먹 그림자와 조명은 지금 해 그대로)" : "해를 통째로"));
-    sunModeEl.blur();
-    sync();
-  });
   envLookEl.addEventListener("click", function () {
     CONFIG.env.materials.on = !CONFIG.env.materials.on;
     showToast("개발자 모드: 환경 재질 " + (CONFIG.env.materials.on ? "새 것(텍스처 바닥·벽, 화로 기둥)" : "예전 것") + (game.phase === "lobby" ? " · 로비와 정비소는 언제나 예전 것입니다" : ""));

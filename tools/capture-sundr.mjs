@@ -1,19 +1,21 @@
 // ─────────────────────────────────────────────
-// G-5 이어서: 그림자를 화면 오른쪽 아래로 — 두 방식의 비교 화면과 측정(게임 코드가 아닙니다. 2026-12-04)
+// 해(그림자를 화면 오른쪽 아래로): 화면과 측정(게임 코드가 아닙니다. 2026-12-04. G-5)
 //
 //   node tools/capture-sundr.mjs [꼬리표]   → docs/style/compare/sun_dr_<꼬리표>.png, sun_dr_windup_<꼬리표>.png, sun_dr_check_<꼬리표>.png
 //
-// sun_dr         해 방향 "오른쪽 아래"(화면에서 45도) × 그림자 방식 둘(해를 통째로 / 바닥 그림자만) × 그림자 길이 넷 = 8칸 + 지금 모습 1칸.
-//                초록 구간의 같은 방, 같은 자리에 플레이어 · 몹 네 종류 · 황금 상자(모형) · 화로 기둥. 가로 타일 8칸으로 당긴 화면
-// sun_dr_windup  같은 장면에서 몹 넷이 공격을 예고하는 중: 지금 / 해를 통째로 / 바닥 그림자만(그림자 길이 1.0배)
-// sun_dr_check   게임의 확대로: 화면 가장자리의 몹(그림자의 범위), 보스 방, 정비소, 시작 로비 — "오른쪽 아래"의 두 방식
+// **디렉터가 고른 해(2026-12-04): 방향 = 오른쪽 아래(약 -138.66도) · 그림자 길이 0.556배 · 해를 통째로.** 설정에는 고른 값만 있고(CONFIG.sun),
+// 견준 값은 이 도구 안에 기록으로 있습니다(ANGLES: 그전 약 53.13도 = (8, 18, 6) / 25도 / 0도 / 오른쪽 아래, LENGTHS: 0.556 / 0.8 / 1.0 / 1.2배).
+// (v1은 고르기 전에 "해를 통째로 / 바닥 그림자만" 두 방식을 견준 판입니다. "바닥 그림자만"의 코드는 고르지 않아 걷어 냈습니다: 커밋 b5be05e. 그전의 비교 도구 capture-sun.mjs도 지웠습니다)
+// sun_dr         그전의 해 1칸 + 지금의 방향 × 그림자 길이 넷. 초록 구간의 같은 방, 같은 자리에 플레이어 · 몹 네 종류 · 황금 상자(모형) · 화로 기둥. 가로 타일 8칸
+// sun_dr_windup  같은 장면에서 몹 넷이 공격을 예고하는 중: 그전 / 지금
+// sun_dr_check   게임의 확대로: 화면 가장자리의 몹(그림자의 범위), 보스 방, 정비소, 시작 로비
 // 재는 것(터미널)
 //   칸마다  그림자가 화면에서 놓인 각도(캐릭터의 발 → 머리의 그림자. 0 = 오른쪽, 90 = 아래), 캐릭터와 근접 몹의 그림자가 몸에 가려지는 비율
 //   몸마다  보이는 면 가운데 먹으로 어두워진 비율(먹 그림자를 껐을 때보다 휘도가 25% 넘게 낮은 픽셀), 몸의 휘도와 그 뒤의 바닥의 휘도(대비)
 //   예고    예고를 켰을 때 달라진 픽셀의 수와 그 픽셀의 휘도(켜기 전 → 뒤)
 //   범위    해 방향 넷 × 길이 둘에서 그림자가 그려지는 범위(빛의 방향에서 본 네모)와 그림의 크기, 화면 안의 몹 가운데 그림자가 없는 것이 있는지
-//   성능    방식마다 그리기 호출 · 삼각형 · 한 프레임을 그리는 시간
-// **CONFIG.sun이나 scene.js의 해·그림자 범위를 고치면 다시 돌립니다**(지금 판은 v1). 그전의 비교(방향 셋 × 길이 넷)는 tools/capture-sun.mjs
+//   성능    그리기 호출 · 삼각형 · 한 프레임을 그리는 시간
+// **CONFIG.sun이나 scene.js의 해·그림자 범위를 고치면 다시 돌립니다**(지금 판은 v2)
 // ─────────────────────────────────────────────
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
@@ -23,7 +25,10 @@ import path from "node:path";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "docs", "style", "compare");
-const TAG = process.argv[2] || "v1";
+const TAG = process.argv[2] || "v2";
+// 견준 값의 기록(설정에는 고른 값만 있습니다)
+const OLD_ANGLE = Math.atan2(8, 6) * 180 / Math.PI;   // 그전의 해 (8, 18, 6): 약 53.13도
+const LENGTH_VALUES = [10 / 18, 0.8, 1.0, 1.2];
 const PORT = 5192;
 const SEED = 20261122;
 
@@ -100,7 +105,7 @@ async function main() {
       CONFIG.rooms.eliteRelicChance = 0;
       debugPetsOff(true);
       for (let i = 0; i < 100 && !pillarKit(); i++) await wait(50);
-      const now = { angle: CONFIG.sun.angle, shadow: CONFIG.sun.shadow, mode: CONFIG.sun.mode };
+      const now = { angle: CONFIG.sun.angle, shadow: CONFIG.sun.shadow };
 
       T.face = function (nx, ny) {
         for (const code in keys) keys[code] = false;
@@ -109,10 +114,9 @@ async function main() {
         mouse.ndc.set(0, 0);
       };
       // 해의 설정(적지 않으면 지금 값)
-      T.sun = function (angle, shadow, mode) {
+      T.sun = function (angle, shadow) {
         CONFIG.sun.angle = angle === null || angle === undefined ? now.angle : angle;
         CONFIG.sun.shadow = shadow === null || shadow === undefined ? now.shadow : shadow;
-        CONFIG.sun.mode = mode || now.mode;
         sceneModule.followTarget(player.position, 0, 0, mouse.ndc);   // 해를 바로 옮깁니다(게임에서는 다음 프레임에 옮겨집니다)
         return sceneModule.sunInfo();
       };
@@ -268,7 +272,7 @@ async function main() {
       // 그림자가 화면에서 놓인 각도: 캐릭터의 발 → 머리(키 1.9칸)의 그림자가 떨어지는 바닥의 점. 0 = 오른쪽, 90 = 아래, 180 = 왼쪽, -90 = 위
       T.shadowAngle = function () {
         const info = sceneModule.sunInfo();
-        const d = info.shadowDirection;
+        const d = info.direction;
         const k = 1.9 / d[1];
         const foot = T.screenAt(player.position.x, 0, player.position.z);
         const tip = T.screenAt(player.position.x - d[0] * k, 0, player.position.z - d[2] * k);
@@ -288,6 +292,7 @@ async function main() {
         for (const k in T.mobs) out[k] = signalStats(T.mobs[k]);
         return out;
       };
+      T.sunNow = function () { return sceneModule.sunInfo(); };
       T.draws = function () {
         perfFrameStart();
         renderFrame();
@@ -323,7 +328,7 @@ async function main() {
       // 세운 몹마다: 그림자의 픽셀 수, 그 몹의 그림자가 떨어지는 바닥의 점(몸통 가운데 높이의 그림자)이 화면 안인지
       T.edgeShadows = function () {
         const info = sceneModule.sunInfo();
-        const d = info.shadowDirection;
+        const d = info.direction;
         return T.edge.map(function (e) {
           const s = shadowStats(matsOf(e), e.group);
           const h = e.type.size[1] * 0.5, k = h / d[1];
@@ -364,21 +369,19 @@ async function main() {
         T.face(0, -0.6);
         await wait(300);
       };
-      return { now: now, steps: { angle: CONFIG.sun.angleSteps, shadow: CONFIG.sun.shadowSteps }, sun: sceneModule.sunInfo() };
+      return { now: now, sun: sceneModule.sunInfo() };
     }, { seed: SEED });
 
     const E = function (fn, arg) { return page.evaluate(fn, arg); };
-    const DR = setup.steps.angle[3];
-    console.log("해 방향의 후보: " + setup.steps.angle.map(function (a) { return Math.round(a * 100) / 100; }).join(" / ") + "도 · \"오른쪽 아래\" = " + Math.round(DR * 100) / 100 + "도");
-    console.log("지금: 해의 자리 " + JSON.stringify(setup.sun.offset) + " · 방식 " + setup.sun.mode + " · 빛 " + setup.sun.lights + "개 · 그림자의 범위 " + JSON.stringify(setup.sun.box) + " · 그림 " + setup.sun.mapSize + "픽셀");
-    const LENGTHS = [{ v: setup.steps.shadow[0], name: "0.556배(지금)" }, { v: setup.steps.shadow[1], name: "0.8배" }, { v: setup.steps.shadow[2], name: "1.0배" }, { v: setup.steps.shadow[3], name: "1.2배" }];
-    const MODES = [{ v: "all", name: "해를 통째로" }, { v: "shadow", name: "바닥 그림자만" }];
-    const setSun = async function (angle, shadow, mode) { const r = await E(function (a) { return window.__dr.sun(a[0], a[1], a[2]); }, [angle, shadow, mode]); await page.waitForTimeout(450); return r; };
+    console.log("지금의 해: 방향 " + Math.round(setup.now.angle * 100) / 100 + "도 · 그림자 길이 " + Math.round(setup.now.shadow * 1000) / 1000 + "배 · 자리 " + JSON.stringify(setup.sun.offset.map(function (v) { return Math.round(v * 1000) / 1000; })) +
+      " · 그림자의 범위 " + JSON.stringify(setup.sun.box) + " · 그림 " + setup.sun.mapSize + "픽셀");
+    const LENGTHS = [{ v: LENGTH_VALUES[0], name: "0.556배(지금)" }, { v: LENGTH_VALUES[1], name: "0.8배" }, { v: LENGTH_VALUES[2], name: "1.0배" }, { v: LENGTH_VALUES[3], name: "1.2배" }];
+    const setSun = async function (angle, shadow) { const r = await E(function (a) { return window.__dr.sun(a[0], a[1]); }, [angle, shadow]); await page.waitForTimeout(450); return r; };
 
     const info = await E(function () { return window.__dr.tower(); });
     console.log("방(시드 " + info.seed + "): " + info.halfW * 2 + " × " + info.halfH * 2 + "칸 · 기둥 " + info.pillars + "개");
 
-    // ── 9칸: 가로 타일 8칸으로 당긴 화면 ──
+    // ── 가로 타일 8칸으로 당긴 화면: 그전의 해 1칸 + 지금의 방향 × 길이 넷 ──
     await E(function () { window.__dr.zoom(8, true); });
     await page.waitForTimeout(1300);
     const center = await E(function () { const T = window.__dr; return T.screenAt(T.pillar.x + T.side * 1.6, 0.8, T.pillar.z + 0.3); });
@@ -388,74 +391,62 @@ async function main() {
     const bodyRows = [];
     const perfRows = [];
     const shoot = async function () { return await page.screenshot({ type: "png", clip: clip }); };
-    await setSun(null, null, "all");
-    cells.push({ buffer: await shoot(), label: "지금(해 약 53도 · 그림자 길이 0.556배 · 해를 통째로)" });
-    rows.push({ name: "지금", m: await E(function () { return window.__dr.cell(); }) });
-    bodyRows.push({ name: "지금", b: await E(function () { return window.__dr.bodies(); }) });
-    perfRows.push({ name: "지금", d: await E(function () { return window.__dr.draws(); }), ms: await E(function () { return window.__dr.frameMs(200); }), s: await E(function () { return window.__dr.sun(null, null, "all"); }) });
-    for (const mode of MODES) {
-      for (const l of LENGTHS) {
-        const s = await setSun(DR, l.v, mode.v);
-        cells.push({ buffer: await shoot(), label: "오른쪽 아래 · " + mode.name + " · 그림자 길이 " + l.name });
-        rows.push({ name: "오른쪽 아래 · " + mode.name + " · " + l.name, m: await E(function () { return window.__dr.cell(); }) });
-        if (l === LENGTHS[0] || l === LENGTHS[2] || l === LENGTHS[3]) bodyRows.push({ name: "오른쪽 아래 · " + mode.name + " · " + l.name, b: await E(function () { return window.__dr.bodies(); }) });
-        if (l === LENGTHS[2]) perfRows.push({ name: "오른쪽 아래 · " + mode.name + " · " + l.name, d: await E(function () { return window.__dr.draws(); }), ms: await E(function () { return window.__dr.frameMs(200); }), s: s });
-      }
+    const measure = async function (name, bodies, perf) {
+      rows.push({ name: name, m: await E(function () { return window.__dr.cell(); }) });
+      if (bodies) bodyRows.push({ name: name, b: await E(function () { return window.__dr.bodies(); }) });
+      if (perf) perfRows.push({ name: name, d: await E(function () { return window.__dr.draws(); }), ms: await E(function () { return window.__dr.frameMs(200); }), s: await E(function () { return window.__dr.sunNow(); }) });
+    };
+    await setSun(OLD_ANGLE, LENGTH_VALUES[0]);
+    cells.push({ buffer: await shoot(), label: "그전의 해(약 53도 · 그림자 길이 0.556배. 2026-12-04까지)" });
+    await measure("그전(약 53도 · 0.556배)", true, true);
+    for (const l of LENGTHS) {
+      await setSun(null, l.v);
+      cells.push({ buffer: await shoot(), label: (l === LENGTHS[0] ? "지금(디렉터가 고름): " : "견준 값: ") + "오른쪽 아래 · 그림자 길이 " + l.name });
+      await measure("오른쪽 아래 · " + l.name, l !== LENGTHS[1], l === LENGTHS[0]);
     }
-    // 차례: 지금 / (해를 통째로 × 길이 넷) / (바닥 그림자만 × 길이 넷). 3칸씩 놓으면 지금 + 통째로 둘 / 통째로 둘 + … 이 되므로 지금을 맨 앞에 두고 4칸씩 놓습니다
-    const blank = { buffer: cells[0].buffer, label: cells[0].label };
-    const grid = [blank].concat(cells.slice(1, 5), [blank], cells.slice(5, 9));
-    await sheet("", [cells[0]].concat(cells.slice(1)), 4, "그림자를 화면 오른쪽 아래로: 첫 칸 = 지금 / 이어서 \"오른쪽 아래\" × 해를 통째로(길이 넷) → 바닥 그림자만(길이 넷) · 초록 구간, 같은 방·같은 자리, 가로 타일 8칸", 760);
-    void grid;
+    await sheet("", cells, 3, "해: 그전(왼쪽 위로 떨어지던 그림자) / 지금 = 오른쪽 아래 · 0.556배(디렉터가 고름, 2026-12-04) / 견준 길이 0.8 · 1.0 · 1.2배 · 초록 구간, 같은 방·같은 자리, 가로 타일 8칸", 900);
 
     // ── 예고 중인 몹 ──
     const windupShots = [];
     const signalRows = [];
-    for (const item of [{ a: null, l: null, mode: "all", name: "지금" }, { a: DR, l: LENGTHS[2].v, mode: "all", name: "오른쪽 아래 · 해를 통째로 · 1.0배" }, { a: DR, l: LENGTHS[2].v, mode: "shadow", name: "오른쪽 아래 · 바닥 그림자만 · 1.0배" }]) {
-      await setSun(item.a, item.l, item.mode);
+    for (const item of [{ a: OLD_ANGLE, l: LENGTH_VALUES[0], name: "그전의 해" }, { a: null, l: null, name: "지금(오른쪽 아래 · 0.556배)" }]) {
+      await setSun(item.a, item.l);
       signalRows.push({ name: item.name, s: await E(function () { return window.__dr.signals(); }) });
       await E(function () { window.__dr.signal("windup"); });
       await page.waitForTimeout(250);
       windupShots.push({ buffer: await shoot(), label: "몹 넷이 공격을 예고하는 중 · " + item.name });
       await E(function () { window.__dr.signal("none"); });
     }
-    await sheet("windup", windupShots, 3, "공격을 예고하는 몹(균열과 가장자리가 보라): 지금 / 오른쪽 아래의 두 방식 · 같은 장면", 760);
+    await sheet("windup", windupShots, 2, "공격을 예고하는 몹(균열과 가장자리가 보라): 그전의 해 / 지금 · 같은 장면", 900);
 
     // ── 그림자의 범위: 게임의 확대에서 화면 가장자리의 몹 ──
-    await setSun(null, null, "all");
+    await setSun(null, null);
     await E(function () { const T = window.__dr; T.zoom(20, false); T.stand(0, 0); });
     await page.waitForTimeout(1100);
     await E(function () { window.__dr.edgeMobs([[-19, 0, "왼쪽 끝"], [19, 0, "오른쪽 끝"], [0, -9, "위쪽 끝"], [0, 8, "아래쪽 끝"], [-18, -8, "왼쪽 위"], [18, -8, "오른쪽 위"], [-18, 7, "왼쪽 아래"], [18, 7, "오른쪽 아래"], [-10, -4, "안쪽 왼쪽 위"], [10, 4, "안쪽 오른쪽 아래"]]); });
-    const ANGLES = [{ v: setup.steps.angle[0], name: "지금(약 53도)" }, { v: setup.steps.angle[1], name: "비스듬히 뒤(25도)" }, { v: setup.steps.angle[2], name: "똑바로 뒤(0도)" }, { v: DR, name: "오른쪽 아래" }];
+    const ANGLES = [{ v: OLD_ANGLE, name: "그전(약 53도)" }, { v: 25, name: "비스듬히 뒤(25도)" }, { v: 0, name: "똑바로 뒤(0도)" }, { v: null, name: "지금(오른쪽 아래)" }];
     const rangeRows = [];
     const checkShots = [];
     for (const a of ANGLES) {
       for (const l of [LENGTHS[0], LENGTHS[3]]) {
-        const s = await setSun(a.v, l.v, "all");
-        rangeRows.push({ name: a.name + " · " + l.name, s: s, e: await E(function () { return window.__dr.edgeShadows(); }) });
+        const sun = await setSun(a.v, l.v);
+        rangeRows.push({ name: a.name + " · " + l.name, s: sun, e: await E(function () { return window.__dr.edgeShadows(); }) });
       }
     }
-    for (const mode of MODES) {
-      await setSun(DR, LENGTHS[2].v, mode.v);
-      checkShots.push({ buffer: await page.screenshot({ type: "png" }), label: "탑의 방(화면 가장자리에 몹 열) · 오른쪽 아래 · " + mode.name + " · 1.0배" });
-    }
+    await setSun(null, null);
+    checkShots.push({ buffer: await page.screenshot({ type: "png" }), label: "탑의 방(화면 가장자리에 몹 열)" });
     await E(function () { window.__dr.clearEdge(); });
     await E(function () { return window.__dr.boss(); });
     await page.waitForTimeout(1200);
-    for (const mode of MODES) {
-      await setSun(DR, LENGTHS[2].v, mode.v);
-      checkShots.push({ buffer: await page.screenshot({ type: "png" }), label: "보스 방(용) · 오른쪽 아래 · " + mode.name + " · 1.0배" });
-    }
+    await setSun(null, null);
+    checkShots.push({ buffer: await page.screenshot({ type: "png" }), label: "보스 방(용)" });
     for (const stage of [{ id: "after", name: "정비소" }, { id: "start", name: "시작 로비" }]) {
       await E(function (id) { return window.__dr.lobby(id); }, stage.id);
       await page.waitForTimeout(900);
-      for (const mode of MODES) {
-        await setSun(DR, LENGTHS[2].v, mode.v);
-        checkShots.push({ buffer: await page.screenshot({ type: "png" }), label: stage.name + " · 오른쪽 아래 · " + mode.name + " · 1.0배" });
-      }
+      await setSun(null, null);
+      checkShots.push({ buffer: await page.screenshot({ type: "png" }), label: stage.name });
     }
-    await setSun(null, null, "all");
-    await sheet("check", checkShots, 2, "\"오른쪽 아래\"의 두 방식을 게임의 확대로: 탑(화면 가장자리의 몹), 보스 방, 정비소, 시작 로비 · 그림자 길이 1.0배", 1280);
+    await sheet("check", checkShots, 2, "지금의 해(오른쪽 아래 · 0.556배)를 게임의 확대로: 탑(화면 가장자리의 몹), 보스 방, 정비소, 시작 로비", 1280);
 
     // ── 숫자 ──
     console.log("\n칸마다: 그림자가 화면에서 놓인 각도(0 = 오른쪽, 90 = 아래. 괄호는 머리의 그림자까지의 길이 픽셀) | 캐릭터의 그림자(전체 픽셀 · 몸에 가려지는 비율) | 근접 몹의 그림자");
@@ -476,8 +467,8 @@ async function main() {
       console.log("  " + row.name + ": " + Math.round(w * 10) / 10 + " × " + Math.round(h * 10) / 10 + "칸 · 그림 " + row.s.mapSize + "픽셀(1칸 " + Math.round(row.s.mapSize / Math.max(w, h) * 10) / 10 + "픽셀) · 그림자가 화면 안에 떨어지는 몹 " + (row.e.length - off) + "마리 가운데 그림자 없음 " + missing.length + (missing.length ? " (" + missing.join(", ") + ")" : "") +
         " · 픽셀 수 " + row.e.map(function (e) { return e.full; }).join(","));
     }
-    console.log("\n성능(가로 타일 8칸의 장면): 그리기 호출 · 삼각형 · 한 프레임을 그리는 시간 · 빛의 수 · 그림자용 그림");
-    for (const row of perfRows) console.log("  " + row.name + ": " + row.d.calls + " · " + row.d.triangles + " · " + row.ms + "ms · 빛 " + row.s.lights + "개 · " + row.s.mapSize + "픽셀");
+    console.log("\n성능(가로 타일 8칸의 장면): 그리기 호출 · 삼각형 · 한 프레임을 그리는 시간 · 그림자용 그림");
+    for (const row of perfRows) console.log("  " + row.name + ": " + row.d.calls + " · " + row.d.triangles + " · " + row.ms + "ms · " + row.s.mapSize + "픽셀");
     console.log("\n페이지 오류 " + errors.length + "건" + (errors.length ? "\n  " + errors.slice(0, 8).join("\n  ") : ""));
   } finally {
     await browser.close();
