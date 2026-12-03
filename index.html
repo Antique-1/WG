@@ -33,7 +33,7 @@
          왼쪽 아래: 싸우는 동안 조작 안내, 기지에서는 선택지 목록 / 아래쪽 가운데: 보스 체력 / 오른쪽 아래: 경험치 막대(탑), 남은 시간(정비소) */
     #hud {
       --safe: 3vmin; --clock: 12vh; --clockNumber: 3vh; --clockFloor: 2vh; --lossText: 2.6vh; --lossTime: 0.9s; --pulse: 1s; --erodePulse: 0.4s;
-      --hintText: 2vh; --hintCap: 2.6vh; --hintGap: 0.7vh; --perkText: 1.5vh; --perkIcon: 3vh;
+      --hintText: 2vh; --hintCap: 2.6vh; --hintGap: 0.7vh; --perkText: 1.5vh; --perkRow: 4vh;
       --xpW: 26vh; --xpH: 1.4vh; --xpLevel: 2.6vh; --xpGain: 2vh; --xpText: 1.4vh; --relicIcon: 3.4vh; --relicGap: 0.5vh;
       /* 시계의 색(2026-11-22): 평소의 고리는 발광선(지금 바이옴의 조명색), 위기일 때만 침식의 보라, 맞았을 때의 조각·"-4s"·번쩍임은 흰색(피격 신호).
          어느 토큰을 쓰는지는 hudlayout.js가 CONFIG.hud.clock에서 읽어 넣습니다. 색 토큰(--ui-…)은 src/ui/tokens.js가 넣습니다 */
@@ -207,14 +207,14 @@
     .keycap.mouse.pressed { background: none; }
     .keycap.mouse.pressed .mouseButton { fill-opacity: 1; }
 
-    /* 선택지 목록(perklist.js): 계열별로 한 줄. 계열 이름 + 세트 진행도 + 가진 선택지의 아이콘 */
+    /* 퍼크 목록(perklist.js): 계열별로 한 줄. 계열 아이콘 + 계열 이름 + 세트 진행도(가진 퍼크마다의 한 글자 칸은 2026-12-04에 없앴습니다: 디렉터) */
     #perkList {
       opacity: 0; display: none;
       flex-direction: column; align-items: flex-start; gap: 0.5vh;
       font-size: var(--perkText); white-space: nowrap; pointer-events: auto;
     }
     .perkRow {
-      position: relative; display: flex; align-items: center; gap: 0.9vh; min-height: calc(var(--perkIcon) + 1vh);
+      position: relative; display: flex; align-items: center; gap: 0.9vh; min-height: var(--perkRow);
       padding: 0.5vh 1vh; border: 1px solid transparent; border-top-color: var(--ui-panel-top); background: var(--ui-panel);
     }
     .perkRow.done { border-color: var(--gold); }            /* 세트 단계를 하나라도 열었음: 금색 테두리 */
@@ -229,20 +229,11 @@
     .famIcon { display: inline-block; width: 1.15em; height: 1.15em; margin-right: 0.3em; vertical-align: -0.22em; }
     .famIcon svg { display: block; width: 100%; height: 100%; }
     .perkProgress { display: inline-block; min-width: 2em; font-weight: 800; font-variant-numeric: tabular-nums; transform-origin: 0 50%; }
-    .perkIcons { display: flex; gap: 0.5vh; }
-    .perkIcons.text { color: var(--dim); }
-    .perkIcon { position: relative; width: var(--perkIcon); height: var(--perkIcon); }
-    .perkIcon svg, .perkIcon img { display: block; width: 100%; height: 100%; }
-    .perkLetter {
-      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-      font-size: calc(var(--perkIcon) * 0.48); font-weight: 900; line-height: 1; text-shadow: var(--outline);
-    }
-    .perkPicks { position: absolute; right: -0.4vh; bottom: -0.4vh; font-size: calc(var(--perkIcon) * 0.38); font-weight: 900; line-height: 1; text-shadow: var(--outline); }
     .perkRowGlow {
       position: absolute; inset: -1px; opacity: 0; pointer-events: none;
       background: color-mix(in srgb, var(--gold) 40%, transparent); box-shadow: 0 0 1.2vh var(--gold);
     }
-    /* 아이콘에 마우스를 올렸을 때의 설명 */
+    /* 계열 이름(퍼크 목록)이나 유물의 칸(유물 줄)에 마우스를 올렸을 때의 설명 */
     #perkTip {
       position: fixed; left: 0; top: 0; display: none; max-width: 38vh; pointer-events: none;
       padding: 0.8vh 1.1vh; border: 0.14vh solid var(--ui-line); border-top-color: var(--ui-panel-top); background: var(--ui-panel-solid);

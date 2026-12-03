@@ -42,7 +42,7 @@ function applyVars() {
   set("--hintCap", vh(cfg.hints.capSize));
   set("--hintGap", vh(cfg.hints.rowGap));
   set("--perkText", vh(cfg.perkList.textSize));
-  set("--perkIcon", vh(cfg.perkList.iconSize));
+  set("--perkRow", vh(cfg.perkList.rowHeight));
   set("--xpW", vh(cfg.xpBar.width));
   set("--xpH", vh(cfg.xpBar.height));
   set("--xpLevel", vh(cfg.xpBar.levelSize));

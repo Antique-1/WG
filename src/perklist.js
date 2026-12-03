@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
-import { perkById, perkEffect, plainEffect, familyProgress } from "./perk.js";
+import { perkById, plainEffect, familyProgress } from "./perk.js";
 import { hudRects, hudShown, actorsOver, stepToward } from "./hudlayout.js";
 import { familyIconHtml } from "./ui/icons.js";
 import { pipsHtml } from "./ui/perkcard.js";
@@ -15,52 +15,23 @@ igniteKeyframes("perkRowIgnite", function (value) { return "border-color: color-
 // **로비, 탑, 보스전 어디서나 보입니다**(탑을 오르며 방마다 퍼크를 얻으므로 등반 중에도 항상. 그전에는 로비에서만 보였고 싸우는 동안에는 그 자리를 조작 안내가 썼습니다).
 // 퍼크 3택 창과 상인 창 위에도 보입니다(고르면서 세트 진행도를 볼 수 있게).
 //
-//   계열 줄 넷   계열 아이콘 + 계열 이름 + 세트 진행도("연타 2/3", 3개를 넘으면 "4/6", 6에서 멈춤) + 가진 퍼크의 아이콘.
+//   계열 줄 다섯 계열 아이콘 + 계열 이름 + 세트 진행도("연타 2/3", 3개를 넘으면 "4/6", 6에서 멈춤).
+//                **가진 퍼크마다의 한 글자 칸(등급 색 테두리 + 이름의 첫 글자)과 그 칸의 마우스 설명(퍼크별 조건·효과)은 2026-12-04에 없앴습니다(디렉터):**
+//                목록은 "계열마다 몇 개를 모았나"만 보여 줍니다. 가진 퍼크 하나하나는 정비소의 퍼크 상인 창(shop.js의 관리 칸)에서 봅니다
 //                세트 단계를 하나라도 연 줄은 금색 테두리, 끝까지(6개) 연 줄은 숫자도 금색
 //                (그 위에 있던 "강화 줄"(무기 단계, 레벨)은 2026-11-24에 레벨·무기 단계와 같이 없앴습니다)
-//   아이콘       마우스를 올리면 그 퍼크의 조건과 효과가 뜹니다
+//   계열 이름    마우스를 올리면 그 계열의 세트 보너스가 단계마다 한 줄씩 뜹니다
 //   새로 얻으면  그 줄이 금색으로 짧게 빛나고 진행도 숫자가 커졌다 돌아옵니다(세트 단계를 달성했으면 테두리가 점등)
 //   싸우는 동안  조금 차분하게(CONFIG.hud.perkList.fightOpacity), 캐릭터나 몹이 뒤에 오면 더 흐리게(가림 페이드. 조작 안내와 같은 처리)
 //
 // 이 파일은 game.perks를 읽어서 그리기만 합니다(퍼크 3택 창은 perkpick.js, 뽑기 규칙은 perk.js).
 // 무엇이 바뀌었는지는 매 프레임 "지금 가진 것"을 글로 만들어 앞 프레임과 견줘서 알아냅니다. 그래서 perkpick.js는 이 파일을 모릅니다.
-// 퍼크 아이콘은 임시 네모 칸 + 이름의 첫 글자입니다. CONFIG.hud.perkList의 perkImages에 그림 경로를 적으면 그 그림으로 바뀝니다.
 // 계열은 색 없이 줄 맨 앞의 무채색 아이콘으로만 구분합니다(src/ui/icons.js)
 // ─────────────────────────────────────────────
 
 const cfg = CONFIG.hud.perkList;
 const base = CONFIG.base;
 const listEl = document.getElementById("perkList");
-
-// 선택지의 임시 아이콘(24 × 24): 어두운 네모 칸 + 등급 색 테두리 + 이름의 첫 글자.
-// 계열은 색이나 칸의 모양으로 알리지 않습니다(디렉터, 2026-11-22: 계열 색 폐지). 계열은 줄 맨 앞의 계열 아이콘(src/ui/icons.js)이 알립니다.
-// 그전에는 계열마다 칸의 모양(원, 마름모, 세모, 육각형)과 채우는 색이 달랐습니다
-const TILE_FILL = "#0a0c12";   // 칸의 바탕: 외곽선과 같은 중립의 어두운 색(CONFIG.outline.color)
-
-function iconHtml(perk, owned) {
-  const image = cfg.perkImages[perk.id];
-  let html;
-  if (image) {
-    html = '<img src="' + image + '" alt="">';
-  } else {
-    const stroke = base.rarities[owned.rarity].css;
-    html = '<svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" fill="' + TILE_FILL + '" fill-opacity="0.8" stroke="' + stroke + '" stroke-width="2"/></svg>' +
-      '<span class="perkLetter">' + (perk.letter || perk.name.charAt(0)) + "</span>";   // 이름의 첫 글자가 겹치는 퍼크는 letter를 따로 적어 둡니다(config.js)
-  }
-  // "항상" 선택지를 여러 번 골랐으면 고른 횟수를 작게 적습니다
-  if (owned.picks > 1) html += '<span class="perkPicks">×' + owned.picks + "</span>";
-  return html;
-}
-
-// 마우스를 올렸을 때 뜨는 설명: 이름, 등급, 조건과 효과
-function tipHtml(perk, owned) {
-  const rarity = base.rarities[owned.rarity];
-  // "항상" 선택지는 고를 때마다 더해지므로 합친 수치를, 조건이 붙은 선택지는 가진 등급의 수치를 보여 줍니다
-  const text = perk.when === "always"
-    ? plainEffect(perkEffect(perk, owned.total)) + (owned.picks > 1 ? " (" + owned.picks + "번 고른 합)" : "")
-    : plainEffect(perkEffect(perk, perk.values[owned.rarity]));
-  return '<b>' + perk.name + '</b> <span style="color:' + rarity.css + '">[' + rarity.name + "]</span><br>" + text;
-}
 
 // 줄 하나를 만듭니다. key는 계열 이름. 이름 앞에 무채색 계열 아이콘이 붙습니다
 function addRow(key, label, progress, done, empty) {
@@ -73,16 +44,13 @@ function addRow(key, label, progress, done, empty) {
   const count = document.createElement("span");
   count.className = "perkProgress";
   count.textContent = progress;
-  const icons = document.createElement("span");
-  icons.className = "perkIcons";
   const glow = document.createElement("span");
   glow.className = "perkRowGlow";
   row.appendChild(name);
   row.appendChild(count);
-  row.appendChild(icons);
   row.appendChild(glow);
   listEl.appendChild(row);
-  return { row: row, name: name, icons: icons };
+  return { row: row, name: name };
 }
 
 // 목록을 지금 가진 것으로 통째로 다시 만듭니다(선택지를 고를 때만 불리므로 가볍습니다)
@@ -107,18 +75,6 @@ function rebuild() {
     });
     made.name.addEventListener("mouseenter", function () { showTip(made.name, bonusTip); });
     made.name.addEventListener("mouseleave", hideTip);
-    for (const id in game.perks) {
-      const perk = perkById(id);
-      if (perk.family !== key) continue;
-      const owned = game.perks[id];
-      const icon = document.createElement("span");
-      icon.className = "perkIcon";
-      icon.innerHTML = iconHtml(perk, owned);
-      const html = tipHtml(perk, owned);
-      icon.addEventListener("mouseenter", function () { showTip(icon, html); });
-      icon.addEventListener("mouseleave", hideTip);
-      made.icons.appendChild(icon);
-    }
   }
 }
 

@@ -131,7 +131,7 @@ try {
     player.position.set(-3, 0, 6);
   });
   await page.waitForTimeout(1500);
-  const icon = page.locator("#perkList .perkIcon").first();
+  const icon = page.locator("#perkList .perkFamily").first();   // 계열 이름의 설명(세트 보너스). 2026-12-04: 가진 퍼크의 한 글자 칸은 없앴습니다
   if (await icon.count()) await icon.hover();
   await page.waitForTimeout(400);
   await shoot("lobby");

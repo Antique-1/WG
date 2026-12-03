@@ -569,7 +569,7 @@ export const CONFIG = {
     //             mark       표식: 펫이 때린 적에게 markTime초 동안 표식(values = 그 적에게 내 공격의 피해 증가 %)
     //   bonus   가지고 있는 동안 언제나 더해지는 수치 { stat, value }(등급과 관계없음. 지금은 균열의 치명타 확률 +10 하나). 효과문의 {bonus} 자리에 value가 들어갑니다
     //   signature  간판 퍼크인지(카드에 "간판"이라고 적습니다. 위 families의 설명)
-    //   letter  임시 아이콘에 적는 한 글자. 없으면 이름의 첫 글자(이름의 첫 글자가 겹치는 퍼크에만 적습니다)
+    //   (letter: 퍼크 목록의 한 글자 칸에 적던 글자. 그 칸을 없애며 같이 지웠습니다. 2026-12-04)
     //   weight  뽑기에 나올 가중치. 적지 않으면 1 (3이면 다른 선택지보다 세 배 자주 나옴)
     //   "항상" 선택지는 합친 값이 statCaps의 상한에 닿으면 더 나오지 않습니다(골라도 소용없으므로)
     //   values  등급별 수치 [일반, 레어, 전설, 신화]. area 선택지는 "공격력의 몇 %"
@@ -616,10 +616,10 @@ export const CONFIG = {
       { id: "flurry",      family: "combo", name: "몰아치기",     when: "bossGap",   stat: "haste",     values: [12, 20, 30, 50],    text: "적이 [빈틈]일 때 공격 간격 <-{v}%>", roles: ["attack"] },
       // 마법 칼날(간판. 2026-11-28): 휘두를 때마다 칼날이 캐릭터 둘레에 소환돼 가장 가까운 적에게 날아갑니다(사거리와 빠르기는 perkFx.blade).
       //   칼날 수는 연타 세트로 늡니다(위 families.combo의 blades: 세트 없음 1, 3개 2, 6개 3 + 관통). 칼날 하나의 피해가 values
-      { id: "magicBlade",  family: "combo", name: "마법 칼날",    when: "onAttack",  effect: "blade",   values: [25, 40, 60, 120],   text: "공격할 때마다 가장 가까운 적에게 [마법 칼날] 피해 <x{x}>", signature: true, letter: "칼", roles: ["attack"] },
+      { id: "magicBlade",  family: "combo", name: "마법 칼날",    when: "onAttack",  effect: "blade",   values: [25, 40, 60, 120],   text: "공격할 때마다 가장 가까운 적에게 [마법 칼날] 피해 <x{x}>", signature: true, roles: ["attack"] },
       // 연쇄 번개(2026-11-28): 맞은 적에게서 jump칸(perkFx.lightning) 안의 가까운 적으로 차례로 튑니다.
       //   튈 적이 하나도 없으면(보스 혼자) 맞은 적에게 한 번 떨어집니다(디렉터, 2026-11-28. 처음에는 튀지 않았습니다)
-      { id: "chainLightning", family: "combo", name: "연쇄 번개", when: "onHitChance", effect: "lightning", values: [50, 80, 125, 250], text: "[적중]할 때 {chance}% 확률로 가까운 적 {targets}명에게 [번개] 피해 <x{x}>", chance: 35, targets: 2, letter: "번", roles: ["attack"] },
+      { id: "chainLightning", family: "combo", name: "연쇄 번개", when: "onHitChance", effect: "lightning", values: [50, 80, 125, 250], text: "[적중]할 때 {chance}% 확률로 가까운 적 {targets}명에게 [번개] 피해 <x{x}>", chance: 35, targets: 2, roles: ["attack"] },
       // ── 강타 ──
       { id: "sharpen",     family: "heavy", name: "날 세우기",    when: "always",    stat: "power",     values: [8, 13, 20, 40],     text: "공격력 <+{v}%>", roles: ["attack"] },
       { id: "vitalSpot",   family: "heavy", name: "급소",         when: "always",    stat: "crit",      values: [6, 10, 15, 30],     text: "[치명타] 확률 <+{v}%>", roles: ["attack"] },
@@ -650,16 +650,16 @@ export const CONFIG = {
       { id: "callus",      family: "grit",  name: "굳은살",       when: "always",    stat: "guard",     values: [10, 16, 25, 50],    text: "[피격] 시 [시간 손실] <-{v}%>", roles: ["defense"] },
       // 시간 동결(2026-11-28): 적을 처치할 때마다 시계가 멈춥니다. 남은 정지 시간에 이어서 더하되 한 번에 cap초까지만 쌓입니다.
       //   **멈춤일 뿐입니다: 시간이 늘거나 돌아오지 않습니다.** 멈춘 동안에도 피격과 침식된 칸의 시간 손실은 그대로 받습니다(timer.js)
-      { id: "timeFreeze",  family: "grit",  name: "시간 동결",    when: "onKill",    effect: "freeze",  values: [0.3, 0.5, 0.75, 1.5], text: "적을 처치할 때마다 한 번에 최대 {cap}초까지 [시간 정지] <+{v}초>", cap: 3, letter: "동", roles: ["utility"] },
+      { id: "timeFreeze",  family: "grit",  name: "시간 동결",    when: "onKill",    effect: "freeze",  values: [0.3, 0.5, 0.75, 1.5], text: "적을 처치할 때마다 한 번에 최대 {cap}초까지 [시간 정지] <+{v}초>", cap: 3, roles: ["utility"] },
       // 시간 연소(2026-11-28): 휘두를 때마다(맞았는지와 관계없이) 시간 cost초를 쓰고 그 공격의 피해가 늡니다.
       //   쌍검만 공격 2번에 한 번 씁니다(characters.dual.burnEvery. 디렉터, 2026-11-28). 피해 증가는 어느 캐릭터든 모든 공격에 붙습니다.
       //   남은 시간이 lowTime초 이하가 되면 소모와 피해 증가가 같이 멈춥니다. 방에 적이 없을 때(방을 끝낸 뒤, 상자 방, 제단 방)와 정비소에서도 멈춥니다.
       //   쓴 시간은 결과 화면에 따로 적습니다(game.burnSpent)
-      { id: "timeBurn",    family: "grit",  name: "시간 연소",    when: "burning",   stat: "damage",    effect: "burn",    values: [60, 95, 150, 300], text: "[남은 시간]이 {low}초보다 많을 때 {per} 시간 {cost}초를 쓰고 피해 <+{v}%>", cost: 0.2, letter: "소", roles: ["attack"] },
+      { id: "timeBurn",    family: "grit",  name: "시간 연소",    when: "burning",   stat: "damage",    effect: "burn",    values: [60, 95, 150, 300], text: "[남은 시간]이 {low}초보다 많을 때 {per} 시간 {cost}초를 쓰고 피해 <+{v}%>", cost: 0.2, roles: ["attack"] },
       // ── 소환(디렉터, 2026-11-28. D-2단계. 전부 임시값) ──
       // 그림자 펫(간판): 펫 한 마리가 생깁니다. 캐릭터를 따라다니다 pet.range칸 안에 적이 오면 달려가 interval초마다 공격하고 돌아옵니다.
       //   이 퍼크가 없으면 아래 다섯은 3택에 나오지 않습니다(families.summon.gate). 펫의 수는 "무리", 피해와 크기는 세트 3개, 폭발은 세트 6개
-      { id: "shadowPet",   family: "summon", name: "그림자 펫",   when: "pet",       effect: "pet",     values: [50, 80, 125, 250],  text: "[그림자 펫]이 따라다니며 가까운 적을 {interval}초마다 공격, 피해 <x{x}>", interval: 1, signature: true, letter: "펫", roles: ["attack"] },
+      { id: "shadowPet",   family: "summon", name: "그림자 펫",   when: "pet",       effect: "pet",     values: [50, 80, 125, 250],  text: "[그림자 펫]이 따라다니며 가까운 적을 {interval}초마다 공격, 피해 <x{x}>", interval: 1, signature: true, roles: ["attack"] },
       // 무리: 고를 때마다 펫이 한 마리 늘어납니다(그림자 펫까지 합쳐 pet.max마리). 등급의 뜻: 어느 등급이든 +1마리이고, 등급이 높을수록 펫 전체의 피해가 더 오릅니다
       { id: "pack",        family: "summon", name: "무리",        when: "always",    stat: "petDamage", effect: "pack",    values: [5, 10, 20, 40], text: "[그림자 펫] +1마리(최대 {petMax}마리), 펫의 피해 <+{v}%>", roles: ["attack"] },
       { id: "frenzy",      family: "summon", name: "맹공",        when: "always",    stat: "petHaste",  values: [10, 16, 25, 50],    text: "[그림자 펫]의 공격 간격 <-{v}%>", roles: ["attack"] },
@@ -671,7 +671,7 @@ export const CONFIG = {
       //   (처음에는 "막은 펫은 다음 방에서 돌아옴, 방마다 1 / 2 / 3번"이었습니다. 한 번에 15초 이상을 아끼는 데 견줘 대가가 작아서 바꿨습니다)
       //   **시간을 늘리거나 돌려주는 것이 아니라 잃지 않게 막는 것입니다**
       //   (효과문은 카드에 두 줄로 들어가게 짧게 적고, 빠졌다 돌아오는 것은 키워드 "대신 맞음"의 설명에 적었습니다: 세 줄이면 카드 맨 아래의 등급 글자가 잘립니다)
-      { id: "petGuard",    family: "summon", name: "대신 맞기",   when: "pet",       effect: "guard",   values: [60, 50, 40, 25],    text: "[피격]을 [그림자 펫]이 [대신 맞음], 그 펫이 빠지는 시간 <{v}초>", letter: "막", roles: ["defense"] },
+      { id: "petGuard",    family: "summon", name: "대신 맞기",   when: "pet",       effect: "guard",   values: [60, 50, 40, 25],    text: "[피격]을 [그림자 펫]이 [대신 맞음], 그 펫이 빠지는 시간 <{v}초>", roles: ["defense"] },
       // 표식: 펫이 때린 적에게 markTime초 동안 표식이 붙고, 그 적은 내 공격(휘두르기와 마법 칼날 같은 내 퍼크의 효과)에 더 큰 피해를 입습니다. 펫의 피해에는 듣지 않습니다
       { id: "petMark",     family: "summon", name: "표식",        when: "marked",    stat: "damage",    effect: "mark",    values: [15, 24, 38, 75],  text: "[그림자 펫]이 때린 적은 {markTime}초 동안 [표식], 그 적에게 내 공격의 피해 <+{v}%>", markTime: 3, roles: ["attack"] },
       // (계열이 없는 강화 카드는 없앴습니다. "무기 강화"(무기 단계 +1 / 2 / 3 / 5)는 2026-11-23, "레벨 업"(레벨 +1 / 2 / 3 / 5. 가중치 3)은 2026-11-24.
@@ -1591,7 +1591,7 @@ export const CONFIG = {
     //   계열은 무채색 아이콘(src/ui/icons.js)으로, 등급은 base.rarities의 색(정보색)으로 알립니다. 세트를 다 모은 줄의 테두리와 새로 얻었을 때의 빛은 금색(보상)
     perkList: {
       textSize: 0.015,         // 글자 크기
-      iconSize: 0.03,          // 아이콘의 크기
+      rowHeight: 0.04,         // 줄의 높이(가장 작을 때). 2026-12-04: 한 글자 칸을 없애기 전의 높이 그대로입니다(칸의 크기 0.03 + 위아래 여백 0.01이었습니다)
       glowTime: 0.45,          // 새로 얻은 줄이 금색으로 빛나는 시간(초)
       punchScale: 1.3,         // 그때 진행도 숫자가 커지는 배수
       punchTime: 0.25,         // 숫자가 커졌다 돌아오는 시간(초)
@@ -1599,9 +1599,6 @@ export const CONFIG = {
       fadeOpacity: 0.25,       // 싸우는 동안 캐릭터나 몹이 목록 뒤에 왔을 때의 불투명도(조작 안내와 같은 가림 페이드)
       fadeTime: 0.15,          // 흐려지고 돌아오는 시간(초)
       fadeMargin: 0.05,        // 가림을 감지하는 영역을 목록 크기보다 이 비율만큼 넓게
-      // 선택지 아이콘 그림. 지금은 비어 있어서 임시 아이콘(어두운 네모 칸 + 등급 색 테두리 + 이름의 첫 글자)이 나옵니다.
-      // 그림을 넣으려면 선택지의 id에 경로를 적습니다. 예: perkImages: { quickHands: "/textures/perk_quickHands.png" }
-      perkImages: {},
     },
   },
 
