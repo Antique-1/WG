@@ -12,7 +12,7 @@ import { startIgnite, clearIgnites, scaleColor } from "./ui/ignite.js";
 import { buildRoomArt } from "./roomart.js";
 import { clearRoom, makeLabel, makeDoorLook } from "./room.js";
 import { makeStairsLook } from "./stairs.js";
-import { loadRecords } from "./record.js";
+import { loadRecords, usable } from "./record.js";
 import { getAttackInterval } from "./progress.js";
 import { player, applyCharacterLook } from "./player.js";
 import { spawnDummy, flashEnemy, removeEnemy, makeGapMark } from "./enemy.js";
@@ -492,7 +492,7 @@ function buildRack() {
   const t = tokens();
   const locked = game.lobbyStage === "after";
   const dim = locked ? art.lockedShade : 1;
-  const unlocked = loadRecords().unlocked;
+  const records = loadRecords();
   const ids = Object.keys(CONFIG.characters);
   const slot = ch.w / ids.length;
   const boardFront = rect.z0 + 0.24;
@@ -502,7 +502,7 @@ function buildRack() {
   addBlock(rackGroup, ch.x, rect.z0 + 0.12, ch.w, 1.6, 0.24, ch.h, dim);          // 뒤에 세운 판
   ids.forEach(function (id, index) {
     const x = ch.x - ch.w / 2 + slot * (index + 0.5);
-    const open = unlocked[id] === true;
+    const open = usable(records, id);   // 해금됐고 배포판에서 잠기지 않은 캐릭터(2026-12-10)
     // 칸: 판에 파인 면. 해금하지 않은 칸은 더 어둡습니다
     addFlat(rackGroup, x, ch.h + 0.78, boardFront + 0.011, slot - 0.14, 1.4, 0.02, shade(t.wall, art.blockSide * art.insetShade * dim * (open ? 1 : art.lockedShade)));
     if (open) addWeapon(rackGroup, id, x, ch.h, boardFront + 0.16, shade(t.trim, 1.3 * dim));

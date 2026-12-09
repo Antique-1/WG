@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>탑 등반 테스트</title>
+  <!-- 아이콘: 파일 없이 주소 안에 그림을 적습니다(브라우저가 /favicon.ico를 찾다가 404가 나지 않게. 2026-12-10) -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230d0f12'/%3E%3Cpath d='M5 13V4h6v9' fill='none' stroke='%2345c3b8' stroke-width='2'/%3E%3C/svg%3E" />
   <style>
     :root {
       --ink: #e9edf2;
@@ -419,6 +421,10 @@
     .shopbox .card.character { width: 220px; min-height: 230px; }
     .shopbox .card.character.selected { background: rgba(255,255,255,0.16); }
     .shopbox .card .own.lock { color: var(--gold); }
+    /* 배포판에서 잠긴 캐릭터(모델이 아직 없음. 2026-12-10): 카드 전체를 어둡게 하고 이름 옆에 자물쇠. 누를 수 없습니다 */
+    .shopbox .card.character.locked { filter: brightness(0.45); cursor: not-allowed; }
+    .shopbox .card.character.locked .own.lock { color: var(--ink); }
+    .shopbox .card .lockIcon { width: 0.9em; height: 0.9em; margin-left: 0.4em; vertical-align: -0.08em; }
     #resultBody .unlock { color: var(--gold); font-weight: 800; }
     #resultBody .reason { color: var(--ui-danger); font-weight: 800; }   /* 실패 사유 "침식됨"(신호색 보라 = 침식) */
   </style>

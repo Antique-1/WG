@@ -17,6 +17,7 @@ import { mouse } from "./input.js";
 import { updatePerkList } from "./perklist.js";
 import { updateLights } from "./lighting.js";
 import { game } from "./state.js";
+import { CONFIG } from "./config.js";
 import { updateHud } from "./hud.js";
 import { updateTimer } from "./timer.js";
 import { updatePerks } from "./perk.js";
@@ -109,14 +110,17 @@ window.addEventListener("keydown", function (e) {
   if (e.code === "KeyR" && game.phase === "result") newRun();
   // 로비: E 키로 가까이 있는 시설을 엽니다(창이 열려 있는 동안에는 받지 않습니다)
   if (e.code === "KeyE" && !e.repeat && game.phase === "lobby" && !game.paused) interactLobby();
+  // ── 아래의 디버그 키(T, B, C, P, F, [ ], H, G)는 개발 스위치(CONFIG.dev)가 켜져 있을 때만 듣습니다(디렉터, 2026-12-10. 첫 배포):
+  //    배포판에서는 주소에 ?dev를 붙였을 때만. 꺼져 있으면 눌러도 아무 일이 없습니다. 개발자 모드의 ` 키는 devmode.js가 같은 스위치로 막습니다
+  const debugKeys = CONFIG.dev === true;
   // 디버그: T 키로 타일별 조명의 "타일 단위로 끊어지는 정도"(tileStep)를 차례로 바꿔 봅니다
-  if (e.code === "KeyT" && !e.repeat && isPlaying()) showToast("타일 끊어짐(tileStep): " + cycleTileStep());
+  if (debugKeys && e.code === "KeyT" && !e.repeat && isPlaying()) showToast("타일 끊어짐(tileStep): " + cycleTileStep());
   // 디버그: B 키로 바이옴(구간의 색 묶음)을 차례로 바꿔 지금 방을 그 색으로 다시 그립니다
-  if (e.code === "KeyB" && !e.repeat && isPlaying()) showToast("바이옴: " + cycleBiome());
+  if (debugKeys && e.code === "KeyB" && !e.repeat && isPlaying()) showToast("바이옴: " + cycleBiome());
   // 디버그: 카메라를 바꿔 봅니다. C 눕힌 각도, P 투영 방식(직교/원근), F 화면에 담는 방식(캐릭터를 따라감/방에 맞춤).
   // 빛무리와 팻말처럼 카메라에 맞춰 놓는 것들이 있어서 방의 겉모습을 다시 그립니다
   const cameraKeys = { KeyC: "angle", KeyP: "projection", KeyF: "framing" };
-  if (cameraKeys[e.code] && !e.repeat && isPlaying()) {
+  if (debugKeys && cameraKeys[e.code] && !e.repeat && isPlaying()) {
     const label = cycleCamera(cameraKeys[e.code]);
     repaintRoom();
     showToast("카메라: " + label);
@@ -124,17 +128,17 @@ window.addEventListener("keydown", function (e) {
   // 디버그: [ 키와 ] 키로 확대(화면의 가로에 보이는 타일의 수)를 1칸씩 줄이고 늘립니다. 누르고 있으면 계속 바뀝니다.
   // 지금 값은 화면 오른쪽 위에 나옵니다(debugview.js)
   const zoomKeys = { BracketLeft: -1, BracketRight: 1 };
-  if (zoomKeys[e.code] && isPlaying()) {
+  if (debugKeys && zoomKeys[e.code] && isPlaying()) {
     changeViewTiles(zoomKeys[e.code]);
     repaintRoom();
   }
   // 디버그: H 키로 몹의 위험도 단계를 자동(층에 따라) → 0 → 1 → 2 → 자동 차례로 바꿉니다. 방에 있는 몹에게도 바로 적용됩니다
-  if (e.code === "KeyH" && !e.repeat && isPlaying()) {
+  if (debugKeys && e.code === "KeyH" && !e.repeat && isPlaying()) {
     const fixed = cycleDangerTier();
     showToast("위험도 단계: " + (fixed === null ? "자동(지금 " + getDangerTier() + "단계)" : fixed + "단계로 고정"));
   }
   // 디버그: G 키로 가독성 확인용 물체(몹 종류별 하나씩, 경험치 구슬, 황금 상자, 공격 범위 표시)를 가장 밝은 타일에 놓거나 치웁니다
-  if (e.code === "KeyG" && !e.repeat && isPlaying()) {
+  if (debugKeys && e.code === "KeyG" && !e.repeat && isPlaying()) {
     showToast(toggleReadability() ? "가독성 확인용 물체를 놓았습니다 (G: 치우기)" : "가독성 확인용 물체를 치웠습니다");
   }
   if (e.code === "Space") {

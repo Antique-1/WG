@@ -19,6 +19,19 @@ const ENEMY_BODY = 0x4a4458;
 //   (잰 값: 화면에서 45.0도. docs/ART_DIRECTION.md의 G-19. **카메라의 기울기를 바꾸면 이 값도 다시 계산해야 합니다**)
 const SUN_ANGLE = -(90 + Math.atan(1 / Math.sin(61.631 * Math.PI / 180)) * 180 / Math.PI);
 
+// 개발 스위치(디렉터, 2026-12-10. 첫 배포): 개발자 모드, 디버그 키, 디버그 표시, 모델 없는 캐릭터의 선택을 한꺼번에 켜고 끕니다.
+//   배포판(GitHub Pages)       꺼짐. 주소 끝에 ?dev를 붙이면 켜집니다(예: https://antique-1.github.io/WG/?dev)
+//   개발 서버(npm run dev)     켜짐(그전 그대로). 배포판의 모습을 보려면 주소 끝에 ?dev=0
+//   노드 스크립트(tools/)      꺼짐(주소가 없습니다. import.meta.env도 Vite를 거칠 때만 있어서 있는지부터 봅니다)
+function readDevSwitch() {
+  if (typeof location !== "undefined") {
+    const param = new URLSearchParams(location.search).get("dev");
+    if (param !== null) return param !== "0";   // ?dev, ?dev=1 → 켬 / ?dev=0 → 끔
+  }
+  return !!(import.meta.env && import.meta.env.DEV);
+}
+const DEV_ON = readDevSwitch();
+
 const GRADES = [
   { name: "일반", color: 0xb4c2b9, css: "#b4c2b9" },
   { name: "레어", color: 0x3d9bff, css: "#3d9bff" },
@@ -27,6 +40,8 @@ const GRADES = [
 ];
 
 export const CONFIG = {
+  // dev: 개발 스위치(위의 readDevSwitch. 배포판은 주소에 ?dev가 있을 때만 true). 아래의 devMode와 debugHud, main.js의 디버그 키, record.js의 캐릭터 잠금이 이 값을 봅니다
+  dev: DEV_ON,
   grades: GRADES,              // 등급 4단계의 이름과 색(위). 선택지와 황금 상자가 같이 씁니다
 
   // 강조색: 색마다 의미가 하나씩 고정돼 있습니다(docs/ART_DIRECTION.md의 컬러 코딩). 전부 임시값
@@ -178,10 +193,16 @@ export const CONFIG = {
   //                    value: 그 값이 이 숫자 이상이면 해금 / text: 화면에 보여 줄 조건 설명
   // 개발 서버(npm run dev)에서만 처음부터 해금된 것으로 보는 캐릭터(디렉터의 시험용, 2026-11-18).
   // 저장된 기록은 바꾸지 않고, 배포용 빌드(npm run build)에서는 쓰이지 않습니다. 빈 목록이면 끔
+  // (지금은 아래 unlockAllCharacters가 켜져 있어 쓰이지 않습니다. 배포판에서 캐릭터를 잠그는 것은 그 아래의 characterLock입니다)
   devUnlocked: ["spear", "dual", "great"],   // 2026-11-22(디렉터): 시험하려고 전부 해금. 그전에는 쌍검만이었습니다. 검사는 해금 조건이 없어서 적지 않습니다
   // 캐릭터를 조건 없이 전부 열어 둘지(디렉터, 2026-11-24). true면 해금 조건(아래 characters의 unlock)과 관계없이 전부 쓸 수 있습니다(배포용 빌드에서도).
   // 해금 조건의 데이터와 코드(record.js)는 그대로 남겨 두었습니다. false로 바꾸면 그전처럼 조건을 채워야 열립니다
   unlockAllCharacters: true,
+  // 배포판의 캐릭터 잠금(디렉터, 2026-12-10. 첫 배포): 모델이 없는 캐릭터(characters에 model이 없는 것. 지금 창병·쌍검·대검)는
+  //   캐릭터 교체 창에 보이되 자물쇠와 함께 어둡게 나오고 고를 수 없습니다. 저장된 선택이 잠긴 캐릭터면 쓸 수 있는 첫 캐릭터(검사)로 돌아갑니다.
+  //   개발 스위치(dev)가 켜져 있으면 잠그지 않습니다. 해금 조건(unlock)과는 다른 것입니다: 이것은 "아직 준비되지 않음"이고 기록에 저장하지 않습니다(record.js의 locked).
+  //   캐릭터에 model을 적으면 그 캐릭터는 저절로 풀립니다. modelOnly를 false로 바꾸면 잠금이 꺼집니다. text: 잠긴 카드에 적는 글
+  characterLock: { modelOnly: true, text: "준비 중" },
   characters: {
     sword: {
       name: "검사", desc: "고르게 넓은 베기", color: 0x4fb3ff,
@@ -1493,11 +1514,12 @@ export const CONFIG = {
   },
 
   // debugHud: 화면 구석의 디버그 표시를 보여 줄지(디렉터, 2026-11-22). 오른쪽 위의 "화면 가로: 타일 N칸 · [ 줄이기 ] 늘리기"(왼쪽 위의 "남은 적"은 2026-12-04에 없앴습니다: 디렉터).
-  //   기본은 켜 둡니다. 끌지는 배포 때(남은 일 5번) 정합니다. 꺼도 제단 버프의 남은 시간은 그대로 나옵니다
-  debugHud: true,
+  //   2026-12-10(디렉터. 첫 배포): 개발 스위치(dev)를 따릅니다: 배포판에서는 주소에 ?dev가 있을 때만. 꺼도 제단 버프의 남은 시간은 그대로 나옵니다
+  debugHud: DEV_ON,
   // devMode: 개발자 모드(디렉터, 2026-11-23. src/devmode.js). 켜면 오른쪽 위에 "개발자 모드" 버튼이 생기고(` 키로도 열림)
-  // 탑 건너뛰기(→ 정비소), 층 이동, 경험치 더하기, 남은 시간 바꾸기, 유물 주기를 쓸 수 있습니다. 과제 제출 전에 false로 끕니다
-  devMode: true,
+  // 탑 건너뛰기(→ 정비소), 층 이동, 경험치 더하기, 남은 시간 바꾸기, 유물 주기를 쓸 수 있습니다.
+  //   2026-12-10(디렉터. 첫 배포): 개발 스위치(dev)를 따릅니다: 배포판에서는 주소에 ?dev가 있을 때만 버튼과 ` 키가 생깁니다
+  devMode: DEV_ON,
   // debugHudBounds: 켜면 HUD 요소마다의 영역, 화살표 금지 구역, 경험치 막대의 가림 감지 영역을 선으로 그립니다(확인용)
   debugHudBounds: false,
   hud: {

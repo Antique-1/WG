@@ -3872,6 +3872,102 @@ async function main() {
     await page.waitForTimeout(500);
     s = await state();
     check("R: 다시 시작 로비", s.phase === "lobby" && s.stage === "start" && !s.result);
+
+    {
+    // ── 개발 스위치와 배포판의 캐릭터 잠금(2026-12-10. 첫 배포). 배포판에서는 주소에 ?dev가 없으면 꺼지고, 개발 서버에서는 ?dev=0으로 그 모습을 봅니다.
+    //    (배포용으로 빌드한 것 자체의 확인은 node tools/check-deploy.mjs)
+    const devOn = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { loadRecords, usable } = await import("/src/record.js");
+      const r = loadRecords();
+      return { dev: CONFIG.dev, devMode: CONFIG.devMode, debugHud: CONFIG.debugHud, lock: CONFIG.characterLock,
+               usable: Object.keys(CONFIG.characters).filter(function (id) { return usable(r, id); }),
+               toggle: getComputedStyle(document.getElementById("devToggle")).display };
+    });
+    check("개발 스위치: 개발 서버에서는 켜져 있고(개발자 모드, 디버그 표시) 네 캐릭터를 모두 고를 수 있음",
+      devOn.dev === true && devOn.devMode === true && devOn.debugHud === true && devOn.usable.length === 4 && devOn.toggle !== "none" && devOn.lock.modelOnly === true, devOn);
+
+    const plainContext = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+    const plain = await plainContext.newPage();
+    plain.on("pageerror", function (error) { errors.push("(?dev=0) " + String(error)); });
+    plain.on("console", function (message) {
+      const url = message.location().url || "";
+      if (message.type() === "error" && !url.endsWith("/favicon.ico")) errors.push("(?dev=0) " + message.text() + " @ " + url);
+    });
+    await plain.goto("http://localhost:" + PORT + "/?dev=0", { waitUntil: "networkidle" });
+    await plain.waitForTimeout(600);
+    const off = await plain.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { game } = await import("/src/state.js");
+      const { loadRecords, saveSelected, usable } = await import("/src/record.js");
+      const { newRun } = await import("/src/run.js");
+      const first = loadRecords();
+      const out = { dev: CONFIG.dev, devMode: CONFIG.devMode, debugHud: CONFIG.debugHud,
+                    locked: Object.keys(first.locked).filter(function (id) { return first.locked[id]; }),
+                    unlocked: Object.keys(first.unlocked).filter(function (id) { return first.unlocked[id]; }),
+                    usable: Object.keys(CONFIG.characters).filter(function (id) { return usable(first, id); }),
+                    toggle: getComputedStyle(document.getElementById("devToggle")).display };
+      // 저장된 선택이 잠긴 캐릭터일 때: 검사로 돌아가는지(저장소에 직접 적습니다), 잠긴 캐릭터는 고른 것으로 저장되지 않는지
+      localStorage.setItem("tower-test-records-v2", JSON.stringify({ selected: "great", unlocked: { great: true } }));
+      out.selectedAfterGreat = loadRecords().selected;
+      saveSelected("dual");
+      out.selectedAfterSave = loadRecords().selected;
+      out.storedLocked = JSON.parse(localStorage.getItem("tower-test-records-v2")).locked;
+      newRun();
+      out.character = game.character;
+      return out;
+    });
+    check("?dev=0(배포판의 모습): 개발 스위치·개발자 모드·디버그 표시가 꺼짐, 개발자 모드의 버튼 없음",
+      off.dev === false && off.devMode === false && off.debugHud === false && off.toggle === "none", off);
+    check("?dev=0: 모델이 없는 창병·쌍검·대검이 잠기고(해금과는 따로) 검사만 고를 수 있음",
+      off.locked.join() === "spear,dual,great" && off.unlocked.length === 4 && off.usable.join() === "sword", { locked: off.locked, usable: off.usable });
+    check("?dev=0: 저장된 선택이 잠긴 캐릭터면 검사로, 잠긴 캐릭터는 고른 것으로 저장되지 않음, 잠금은 저장하지 않음",
+      off.selectedAfterGreat === "sword" && off.selectedAfterSave === "sword" && off.character === "sword" && off.storedLocked === undefined, off);
+    // 캐릭터 교체 창: 잠긴 카드 셋(자물쇠, 누를 수 없음)
+    const offCards = await plain.evaluate(async function () {
+      const { openCharacterSelect, closeCharacterSelect } = await import("/src/character.js");
+      let picked = null;
+      openCharacterSelect(function (id) { picked = id; }, {});
+      const cards = Array.from(document.querySelectorAll("#select .card.character")).map(function (el) {
+        return { id: el.dataset.id, disabled: el.disabled, locked: el.classList.contains("locked"), icon: !!el.querySelector(".lockIcon"), text: el.querySelector(".own").textContent };
+      });
+      document.querySelector('#select .card[data-id="spear"]').click();
+      const afterLocked = picked;
+      document.querySelector('#select .card[data-id="sword"]').click();
+      closeCharacterSelect();
+      return { cards: cards, afterLocked: afterLocked, picked: picked };
+    });
+    check("?dev=0: 캐릭터 교체 창에 넷이 다 보이고 셋은 자물쇠 + \"준비 중\", 눌러도 골라지지 않음, 검사는 골라짐",
+      offCards.cards.length === 4 && offCards.cards.slice(1).every(function (c) { return c.disabled && c.locked && c.icon && c.text.indexOf("준비 중") !== -1; }) &&
+      !offCards.cards[0].disabled && !offCards.cards[0].locked && offCards.afterLocked === null && offCards.picked === "sword", offCards);
+    // 탑에서 디버그 키: 아무 일도 없어야 합니다(바이옴, 타일 끊어짐, 카메라, 확대, 위험도, 알림 글, 개발자 모드의 패널). 게임의 키(구르기)는 그대로
+    await plain.evaluate(async function () { const { startRun } = await import("/src/run.js"); startRun("sword"); });
+    await plain.waitForTimeout(400);
+    const snap = function () {
+      return plain.evaluate(async function () {
+        const { CONFIG } = await import("/src/config.js");
+        const { game } = await import("/src/state.js");
+        const { getDangerTier } = await import("/src/enemy.js");
+        return { phase: game.phase, biome: CONFIG.env.biome, tileStep: CONFIG.env.floorLight.tileStep, camera: JSON.stringify([CONFIG.camera.projection, CONFIG.camera.angle, CONFIG.camera.framing]),
+                 tiles: CONFIG.camera.follow.viewTilesAcross, tier: getDangerTier(), toasts: game.toasts.length, roll: game.roll,
+                 panel: getComputedStyle(document.getElementById("devPanel")).display, info: getComputedStyle(document.getElementById("debugInfo")).display };
+      });
+    };
+    const before = await snap();
+    for (const code of ["KeyT", "KeyB", "KeyC", "KeyP", "KeyF", "KeyH", "KeyG", "BracketLeft", "BracketRight", "Backquote"]) {
+      await plain.keyboard.press(code);
+      await plain.waitForTimeout(60);
+    }
+    const after = await snap();
+    check("?dev=0: 탑에서 디버그 키(T B C P F H G [ ] `)를 눌러도 아무 일이 없음(바이옴, 타일 끊어짐, 카메라, 확대, 위험도, 알림, 패널, 디버그 표시)",
+      before.phase === "farming" && after.biome === before.biome && after.tileStep === before.tileStep && after.camera === before.camera && after.tiles === before.tiles &&
+      after.tier === before.tier && after.toasts === 0 && after.panel === "none" && after.info === "none", { before: before, after: after });
+    await plain.keyboard.press("Space");
+    await plain.waitForTimeout(80);
+    const rolled = await snap();
+    check("?dev=0: 게임의 키는 그대로(스페이스 = 구르기)", rolled.roll > 0, rolled.roll);
+    await plainContext.close();
+    }
   } finally {
     await browser.close();
     await server.close();

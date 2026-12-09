@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.js";
 import { hexToCss } from "./utils.js";
-import { loadRecords, saveSelected } from "./record.js";
+import { loadRecords, saveSelected, usable } from "./record.js";
 
 // ─────────────────────────────────────────────
 // 캐릭터 교체 창(로비의 시설. 디렉터, 2026-11-22. 그전에는 판을 시작하기 전에 뜨는 캐릭터 선택 화면이었습니다)
@@ -10,17 +10,23 @@ import { loadRecords, saveSelected } from "./record.js";
 // ─────────────────────────────────────────────
 const selectEl = document.getElementById("select");
 
-// 캐릭터 한 명의 카드 HTML. 잠긴 캐릭터는 누를 수 없고 해금 조건을 보여 줍니다
+// 자물쇠 그림(배포판에서 잠긴 캐릭터의 카드. 선의 색은 놓인 자리의 글자색을 따라갑니다)
+const LOCK_SVG = '<svg class="lockIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2"/>' +
+                 '<rect x="5" y="11" width="14" height="10" fill="currentColor"/></svg>';
+
+// 캐릭터 한 명의 카드 HTML. 쓸 수 없는 캐릭터는 누를 수 없습니다: 해금 전이면 해금 조건을, 배포판에서 잠긴 캐릭터(모델이 아직 없음. record.js의 locked)면
+// 자물쇠와 "준비 중"을 보여 주고 카드를 어둡게 합니다(디렉터, 2026-12-10)
 function cardHtml(id, records) {
   const c = CONFIG.characters[id];
-  const unlocked = records.unlocked[id];
+  const locked = records.locked[id] === true;
+  const unlocked = records.unlocked[id] && !locked;
   const record = records.characters[id];
   const color = hexToCss(c.color);
   const damage = Math.round(CONFIG.weapon.baseDamage * c.damageMult);
 
-  let html = '<button class="card character' + (id === records.selected ? " selected" : "") + '" data-id="' + id + '"';
+  let html = '<button class="card character' + (id === records.selected ? " selected" : "") + (locked ? " locked" : "") + '" data-id="' + id + '"';
   html += ' style="border-color:' + color + '"' + (unlocked ? "" : " disabled") + ">";
-  html += "<strong>" + c.name + "</strong>";
+  html += "<strong>" + c.name + (locked ? LOCK_SVG : "") + "</strong>";
   html += '<span class="family" style="color:' + color + '">' + c.desc + "</span>";
   html += '<span class="desc">공격 거리 ' + c.attackRange + "칸 · 각도 " + c.attackArcDeg + "도<br>" +
           (c.burst ? c.burst.hits + "연타 · 평균 간격 " : "간격 ") + c.attackCooldown + "초 · 한 대 " + damage + "<br>" +
@@ -28,6 +34,8 @@ function cardHtml(id, records) {
   if (unlocked) {
     html += '<span class="own">' + record.runs + "판 · 보스 처치 " + record.clears + "번<br>" +
             "최고 " + record.bestFloor + "층 · 보스 최대 피해 " + record.bestBossDamagePct + "%</span>";
+  } else if (locked) {
+    html += '<span class="own lock">잠김 · ' + CONFIG.characterLock.text + "</span>";
   } else {
     html += '<span class="own lock">잠김<br>해금: ' + c.unlock.text + "</span>";
   }
@@ -54,6 +62,7 @@ export function openCharacterSelect(onPick, options = {}) {
   for (const button of selectEl.querySelectorAll(".card")) {
     button.addEventListener("click", function () {
       const id = button.dataset.id;
+      if (!usable(records, id)) return;   // 잠긴 카드는 disabled라 눌리지 않지만, 한 번 더 막습니다
       saveSelected(id);
       selectEl.classList.remove("show");
       // (효과음 자리) 캐릭터를 골랐을 때

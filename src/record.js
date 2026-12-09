@@ -16,6 +16,9 @@ import { CONFIG } from "./config.js";
 //                                  bossStartTime 보스전을 시작할 때의 시간(초. 보스 방에 못 갔으면 null) } }, ... }
 //   unlocked    캐릭터별 해금 여부. { sword: true, spear: false, ... }
 //   selected    마지막으로 고른 캐릭터 (다음에 켰을 때 기본으로 가리킴)
+// 저장하지 않는 것: locked(배포판의 캐릭터 잠금. 2026-12-10). 모델이 없는 캐릭터는 배포판에서 "준비 중"으로 잠깁니다(CONFIG.characterLock).
+//   해금(unlocked)과 따로 둡니다: 해금은 플레이로 얻어 저장하는 것이고, 잠금은 그때그때 설정과 개발 스위치(CONFIG.dev)로 정해집니다.
+//   쓸 수 있는 캐릭터 = 해금됨 + 잠기지 않음(usable)
 // 2026-11-24(구조 변경): 귀환 계단이 없어져서 귀환 기록(returns, lastRun의 boss / returned / returnFloor / returnTime)을 뺐습니다.
 //   저장 이름(KEY)은 그대로 두었습니다: 옛 기록에 남아 있는 그 항목들은 읽지 않을 뿐이고, 판 수와 최고 기록은 이어집니다
 // 2026-11-27(B-1단계): 재화와 돈을 없애고 경험치와 레벨을 넣으면서 레벨(bestLevel, lastRun.level)과 고른 퍼크 수(lastRun.perkPicks)를 더했습니다.
@@ -38,7 +41,7 @@ export function loadRecords() {
   const savedChars = (saved && saved.characters) || {};
   const savedUnlocked = (saved && saved.unlocked) || {};
 
-  const records = { characters: {}, unlocked: {}, selected: null };
+  const records = { characters: {}, unlocked: {}, locked: {}, selected: null };
   for (const id in CONFIG.characters) {
     records.characters[id] = Object.assign(emptyCharacterRecord(), savedChars[id]);
     // CONFIG.unlockAllCharacters가 켜져 있으면 조건 없이 전부 쓸 수 있습니다(디렉터, 2026-11-24). 아래의 해금 조건 코드는 그대로 두었습니다(끄면 다시 조건대로).
@@ -46,16 +49,24 @@ export function loadRecords() {
     // 개발 서버에서는 CONFIG.devUnlocked의 캐릭터도 해금된 것으로 봅니다(시험용. import.meta.env.DEV는 npm run dev일 때만 true)
     const devUnlock = import.meta.env.DEV && CONFIG.devUnlocked.indexOf(id) !== -1;
     records.unlocked[id] = CONFIG.unlockAllCharacters === true || !CONFIG.characters[id].unlock || savedUnlocked[id] === true || devUnlock;
+    // 배포판의 잠금(디렉터, 2026-12-10): 모델이 없는 캐릭터는 고를 수 없습니다. 개발 스위치가 켜져 있으면(개발 서버, 주소의 ?dev) 잠그지 않습니다
+    records.locked[id] = CONFIG.characterLock.modelOnly === true && CONFIG.dev !== true && !CONFIG.characters[id].model;
   }
-  // 마지막으로 고른 캐릭터. 없거나 잠겨 있으면 쓸 수 있는 첫 캐릭터
-  const selectedOk = saved && records.unlocked[saved.selected];
-  records.selected = selectedOk ? saved.selected : Object.keys(CONFIG.characters).find(function (id) { return records.unlocked[id]; });
+  // 마지막으로 고른 캐릭터. 없거나 쓸 수 없으면(해금 전, 배포판에서 잠김) 쓸 수 있는 첫 캐릭터(검사)
+  const selectedOk = saved && usable(records, saved.selected);
+  records.selected = selectedOk ? saved.selected : Object.keys(CONFIG.characters).find(function (id) { return usable(records, id); });
   return records;
+}
+
+// 그 캐릭터를 지금 고를 수 있는지: 해금됐고 잠기지 않았을 때(캐릭터 교체 창, 로비의 거치대, 판을 시작할 때의 캐릭터가 같이 봅니다)
+export function usable(records, id) {
+  return records.unlocked[id] === true && records.locked[id] !== true;
 }
 
 function store(records) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(records));
+    // locked는 저장하지 않습니다(설정과 개발 스위치로 그때그때 정해지는 값)
+    localStorage.setItem(KEY, JSON.stringify({ characters: records.characters, unlocked: records.unlocked, selected: records.selected }));
   } catch (err) {
     // 저장에 실패해도 게임은 계속되게 합니다
   }
@@ -64,6 +75,7 @@ function store(records) {
 // 고른 캐릭터를 기억해 둡니다
 export function saveSelected(id) {
   const records = loadRecords();
+  if (!usable(records, id)) return;   // 쓸 수 없는 캐릭터는 고른 것으로 남기지 않습니다
   records.selected = id;
   store(records);
 }

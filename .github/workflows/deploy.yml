@@ -1,0 +1,51 @@
+# GitHub Pages 배포(2026-12-10. 첫 배포)
+# master에 push하면 빌드해서 https://antique-1.github.io/WG/ 에 올립니다.
+# 저장소 설정이 필요합니다: Settings → Pages → Build and deployment → Source를 "GitHub Actions"로.
+# Actions 탭의 "Run workflow" 버튼으로 손으로 돌릴 수도 있습니다(workflow_dispatch)
+name: GitHub Pages 배포
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+# Pages에 올리는 데 필요한 권한만 줍니다
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 배포는 한 번에 하나씩. 도는 중인 배포는 끊지 않고, 그 사이에 쌓인 것은 마지막 것만 돕니다
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      # 마지막 커밋만 받습니다(기록 전체는 스크린샷 때문에 2GB가 넘습니다)
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # vite.config.js가 base를 "/WG/"로 놓고 빌드합니다 → dist/
+      - run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
