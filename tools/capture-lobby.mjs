@@ -9,8 +9,11 @@
 // (2026-11-27. B-1단계: 재화·돈·리롤권·결산 연출·엘리트의 층 건너뛰기를 없애고 경험치와 레벨업으로 바꾼 흐름에 맞춰 다시 썼습니다.
 //  그전의 판은 2026-11-24의 "전투 방마다 3택 + 재화" 흐름이었습니다)
 //
-//   npm run lobbyshots            → docs/lobby/flow_v5_*.png
+//   npm run lobbyshots            → 확인만. 화면은 docs/lobby/run/flow_v5_*.png(저장소에 넣지 않는 폴더. .gitignore)
+//   npm run lobbyshots -- v5      → 판 번호를 주면 기록으로 남깁니다: docs/lobby/flow_v5_*.png(저장소에 들어가는 화면을 덮어씁니다)
 //   npm run lobbyshots -- v6      → 판 번호를 바꿔서 찍습니다(겉모습을 바꾸기 전과 후를 견줄 때)
+// (2026-12-10. 디렉터: 흐름 확인의 화면을 돌릴 때마다 커밋하지 않습니다. 55장 약 80MB가 매번 새 파일로 쌓여 저장소가 2.1GB가 됐습니다.
+//  저장소의 docs/lobby/flow_v5_*.png는 마지막으로 기록해 둔 판입니다: 화면이 실제로 달라져 기록을 바꿀 때만 판 번호를 줍니다)
 //
 // 방법은 tools/capture-frames.mjs와 같습니다: Vite 개발 서버를 스크립트 안에서 띄우고, Playwright로 설치돼 있는 크롬을
 // 화면 없이 실행합니다. 캐릭터는 자리를 직접 옮겨 놓고, 시설은 실제로 E 키를 눌러서 엽니다(카드와 버튼도 실제로 누릅니다).
@@ -25,7 +28,8 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const OUT_DIR = path.join(ROOT, "docs", "lobby");
+const KEEP = !!process.argv[2];   // 판 번호를 줬으면 기록으로 남기는 실행
+const OUT_DIR = KEEP ? path.join(ROOT, "docs", "lobby") : path.join(ROOT, "docs", "lobby", "run");
 const VERSION = process.argv[2] || "v5";
 const PORT = 5197;
 

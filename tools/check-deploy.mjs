@@ -26,11 +26,16 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const OUT_DIR = path.join(ROOT, "docs", "deploy");
+const OUT_DIR_BASE = path.join(ROOT, "docs", "deploy");
 const PORT = 4196;
 const W = 1600, H = 900;
 const RECORD_KEY = "tower-test-records-v2";   // record.js의 KEY와 같은 이름
-const LIVE = process.argv[2] || null;
+// 인자: 주소(http로 시작)와 "keep". keep을 붙이면 화면을 기록으로 남기고(docs/deploy/), 없으면 저장소에 넣지 않는 폴더(docs/deploy/run/)에 찍습니다
+//   (2026-12-10. 디렉터: 확인을 돌릴 때마다 다시 찍히는 화면은 커밋하지 않습니다)
+const ARGS = process.argv.slice(2);
+const KEEP = ARGS.includes("keep");
+const LIVE = ARGS.find(function (a) { return /^https?:/.test(a); }) || null;
+const OUT_DIR = KEEP ? OUT_DIR_BASE : path.join(OUT_DIR_BASE, "run");
 const TAG = LIVE ? "live" : "local";
 
 const checks = [];

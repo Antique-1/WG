@@ -3,3 +3,7 @@ dist
 
 # Blender가 저장할 때마다 만드는 자동 백업(원본은 art/의 .blend)
 *.blend1
+
+# 확인 도구가 돌 때마다 다시 찍는 화면(2026-12-10. 디렉터: 커밋하지 않습니다. 기록으로 남길 때만 판 번호나 keep을 줘서 위 폴더에)
+docs/lobby/run/
+docs/deploy/run/
