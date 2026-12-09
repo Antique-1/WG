@@ -18,6 +18,7 @@ import { updatePerkList } from "./perklist.js";
 import { updateLights } from "./lighting.js";
 import { game } from "./state.js";
 import { CONFIG } from "./config.js";
+import { applyFonts, loadFonts } from "./ui/fonts.js";
 import { updateHud } from "./hud.js";
 import { updateTimer } from "./timer.js";
 import { updatePerks } from "./perk.js";
@@ -32,7 +33,7 @@ import { updateMagic } from "./magic.js";
 import { updatePets } from "./pet.js";
 import { updateAllyFx } from "./allyfx.js";
 import { updateFloor } from "./floor.js";
-import { updateLobby, interactLobby } from "./lobby.js";
+import { updateLobby, interactLobby, repaintLobby } from "./lobby.js";
 import { newRun, updateRun, updateTransition } from "./run.js";
 import { initDevMode } from "./devmode.js";
 import { updateHitView } from "./hitview.js";
@@ -244,6 +245,14 @@ function frame() {
   perfFrameEnd();
 }
 
-newRun();   // 시작 로비에서 시작합니다. 위쪽의 대문으로 나가면 탑 1층입니다
-initDevMode();   // 개발자 모드(CONFIG.devMode가 켜져 있을 때만 버튼과 패널이 생깁니다)
-frame();
+// 글꼴(2026-12-10): 변수에 글꼴의 차례를 넣고, 본문 글꼴이 올 때까지 잠깐(CONFIG.ui.fonts.waitMs까지) 기다렸다가 시작합니다.
+//   기다리는 이유는 캔버스에 그리는 꼬리표입니다(그린 뒤에는 글꼴이 바뀌지 않습니다). 그 시간 안에 못 받으면 그대로 시작하고,
+//   나중에 글꼴이 왔을 때 아직 로비 맵이면 로비의 겉모습을 한 번 다시 그립니다(꼬리표가 새 글꼴로)
+applyFonts();
+loadFonts(function () {
+  if (game.phase === "lobby" && !game.paused) repaintLobby();
+}).then(function () {
+  newRun();   // 시작 로비에서 시작합니다. 위쪽의 대문으로 나가면 탑 1층입니다
+  initDevMode();   // 개발자 모드(CONFIG.devMode가 켜져 있을 때만 버튼과 패널이 생깁니다)
+  frame();
+});

@@ -3,6 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- 글꼴 미리 받기(2026-12-10): 본문 글꼴과 지금의 제목 글꼴(CONFIG.ui.fonts.title)을 JS와 같이 받습니다. 주소는 src/ui/fonts.css와 같아야 합니다.
+       제목 글꼴을 다른 후보로 확정하면 둘째 줄의 파일 이름을 바꿉니다 -->
+  <link rel="preload" href="/fonts/wg-body.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/wg-title-hahmlet.woff2" as="font" type="font/woff2" crossorigin>
   <title>탑 등반 테스트</title>
   <!-- 아이콘: 파일 없이 주소 안에 그림을 적습니다(브라우저가 /favicon.ico를 찾다가 404가 나지 않게. 2026-12-10) -->
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230d0f12'/%3E%3Cpath d='M5 13V4h6v9' fill='none' stroke='%2345c3b8' stroke-width='2'/%3E%3C/svg%3E" />
@@ -20,8 +24,15 @@
     html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1220; }
     body {
       color: var(--ink);
-      font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+      /* 글꼴(2026-12-10): 본문은 --font-body, 제목은 --font-title. 값은 src/ui/fonts.js가 CONFIG.ui.fonts에서 넣습니다(뒤의 차례는 넣기 전의 시스템 글꼴) */
+      font-family: var(--font-body, "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif);
+      font-variant-numeric: tabular-nums;   /* 숫자의 폭을 고정합니다(시계, 남은 시간, 값, 진행도: 숫자가 바뀌어도 글이 좌우로 떨리지 않게). 어디서나 */
       user-select: none;
+    }
+    /* 제목 글꼴(명조. 비교 중): 장소 이름 큰 글씨 / 창의 제목(퍼크 3택, 캐릭터 교체, 제단, 안내판, 상인, 유물 진열대) / 결과 화면의 큰 글씨 / 퍼크 카드의 이름 / 보스 이름
+       제목 글꼴은 굵기가 하나뿐이라 font-weight와 관계없이 제 굵기로 나옵니다(fonts.css의 font-weight: 100 900) */
+    #stageTitle b, .overlay h1, #store h1, .pcName, #bossName {
+      font-family: var(--font-title, "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif);
     }
     canvas { display: block; }
 
@@ -530,6 +541,7 @@
       <button id="devNeon">환경 네온</button>
       <button id="devBossLook">보스 방 후보</button>
       <button id="devEnvLook">환경 재질</button>
+      <button id="devTitleFont">제목 글꼴</button>
       <label>층 이동 <input id="devFloor" type="number" min="1" step="1"></label>
       <button id="devJump">그 층으로 이동</button>
       <button id="devSkip">탑 건너뛰기</button>

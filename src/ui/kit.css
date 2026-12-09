@@ -13,7 +13,7 @@
    크기는 화면 높이에 대한 비율(vh)로 적습니다(HUD 규칙). --uk는 부품의 기준 크기이고 부모에서 바꾸면 통째로 커집니다
    ───────────────────────────────────────────── */
 
-.uk { --uk: 1vh; color: var(--ui-ink); font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif; }
+.uk { --uk: 1vh; color: var(--ui-ink); font-family: var(--font-body, "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif); font-variant-numeric: tabular-nums; }
 .uk, .uk * { box-sizing: border-box; border-radius: 0; }
 
 /* 글자: 3D 화면 위에서도 읽히게 짧고 진한 외곽선(멀리 번지는 그림자는 쓰지 않습니다) */

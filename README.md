@@ -22,6 +22,11 @@ node tools/check-deploy.mjs [주소]   # 배포판을 실제로 플레이해 보
 
 `master`에 push하면 GitHub Actions(`.github/workflows/deploy.yml`)가 빌드해서 GitHub Pages에 올립니다.
 
+## 글꼴
+
+본문은 Pretendard, 제목은 명조(Hahmlet / Song Myung / 나눔명조 ExtraBold 가운데 비교 중)이고 넷 모두 SIL Open Font License 1.1입니다.
+게임이 쓰는 글자만 추린 서브셋을 `public/fonts/`에 두었고(`npm run fonts`로 다시 만듭니다) 라이선스 파일(`OFL-*.txt`)과 출처(`README.txt`)가 같이 있습니다. 원본은 `art/fonts/`입니다.
+
 ## 문서
 
 - `docs/GAME_DESIGN.md` 게임 기획 · `docs/ART_DIRECTION.md` 아트 방향 · `docs/ROADMAP.md` 진행 상태

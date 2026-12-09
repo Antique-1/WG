@@ -12,6 +12,7 @@ import { igniteBraziers, clearLights, setBraziers, braziersLit } from "./lightin
 import { envKey } from "./envlook.js";
 import { uiTokens } from "./ui/tokens.js";
 import { roomIconPaths } from "./ui/icons.js";
+import { canvasFont } from "./ui/fonts.js";
 
 // ─────────────────────────────────────────────
 // 방: 생성, 문, 벽·기둥 충돌
@@ -210,11 +211,12 @@ export function makeLabel(text, cssColor, wide = 1, icon = null) {
   }
   // 글이 자리를 넘치면 글자를 줄입니다(아이콘이 들어간 긴 이름)
   const space = width - left - 16;
+  // 글꼴은 본문 글꼴입니다(2026-12-10. ui/fonts.js. 그전에는 맑은 고딕을 직접 적었습니다)
   let fontSize = 30;
-  ctx.font = "bold " + fontSize + 'px "Malgun Gothic", "Noto Sans KR", sans-serif';
+  ctx.font = canvasFont("bold", fontSize);
   while (fontSize > 18 && ctx.measureText(text).width > space) {
     fontSize -= 1;
-    ctx.font = "bold " + fontSize + 'px "Malgun Gothic", "Noto Sans KR", sans-serif';
+    ctx.font = canvasFont("bold", fontSize);
   }
   ctx.fillText(text, left + (width - left) / 2, 34);
 

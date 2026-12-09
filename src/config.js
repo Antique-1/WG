@@ -1412,6 +1412,21 @@ export const CONFIG = {
   // UI 토큰(디렉터, 2026-11-22. src/ui/tokens.js): UI의 색을 맵의 색(바이옴 토큰)에서 계산할 때의 배수와, 바이옴과 관계없는 고정 색.
   //   계산한 색은 파밍 HUD용(지금 바이옴)과 로비용(로비 팔레트) 두 벌이고, 부품의 스타일은 src/ui/kit.css입니다(아직 HUD에는 쓰지 않습니다. 다음 단계)
   ui: {
+    // 글꼴(2026-12-10. 남은 일 6번. 디렉터의 결정: 제목 = 명조(석판 비문 느낌), 본문 = 프리텐다드, 숫자는 폭 고정)
+    //   글꼴 파일은 public/fonts/의 서브셋입니다(게임이 쓰는 글자만. npm run fonts). family는 src/ui/fonts.css(자동 생성)의 @font-face 이름과 같아야 합니다
+    //   **제목 글꼴은 비교 중입니다**: 후보 셋을 개발자 모드의 "제목 글꼴" 버튼으로 바꿔 봅니다. 기본값 "hahmlet"은 임시입니다.
+    //   디렉터가 고르면 나머지 둘의 줄과 글꼴 파일(tools/subset-fonts.mjs의 FONTS, art/fonts/, public/fonts/)을 지웁니다
+    fonts: {
+      body: "WG Body",         // 본문: 프리텐다드(굵기 400 ~ 900)
+      title: "hahmlet",        // 제목: 지금 후보(아래 titles의 이름). 비교 중
+      titles: {
+        hahmlet:   { name: "함렛",              family: "WG Title Hahmlet" },     // Hahmlet 굵기 700
+        songmyung: { name: "송명",              family: "WG Title SongMyung" },   // Song Myung(굵기가 하나뿐입니다: Regular)
+        nanum:     { name: "나눔명조 ExtraBold", family: "WG Title NM" },
+        system:    { name: "지금(시스템)",       family: null },                   // 글꼴을 넣기 전의 모습(견줄 때)
+      },
+      waitMs: 1000,            // 게임을 시작하기 전에 글꼴을 기다리는 가장 긴 시간(밀리초. 임시값). 캔버스에 그리는 꼬리표가 시스템 글꼴로 남지 않게
+    },
     tokens: {
       panel: 0.62,             // 패널 배경 = wall × 이 값(닫힌 문짝의 어두운 돌 env.door.closedShade와 같은 값)
       panelAlpha: 0.85,        // 패널 배경의 불투명도

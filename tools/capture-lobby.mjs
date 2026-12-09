@@ -24,6 +24,7 @@
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -3971,6 +3972,47 @@ async function main() {
     const rolled = await snap();
     check("?dev=0: 게임의 키는 그대로(스페이스 = 구르기)", rolled.roll > 0, rolled.roll);
     await plainContext.close();
+    }
+
+    // ── 글꼴(2026-12-10. 남은 일 6번): 본문 = 프리텐다드, 제목 = 명조 후보(비교 중), 숫자는 폭 고정
+    {
+      const fonts = await page.evaluate(async function () {
+        const { CONFIG } = await import("/src/config.js");
+        const f = await import("/src/ui/fonts.js");
+        await document.fonts.ready;
+        const loaded = {};
+        for (const family of [CONFIG.ui.fonts.body, "WG Title Hahmlet", "WG Title SongMyung", "WG Title NM"]) {
+          const faces = await document.fonts.load('700 20px "' + family + '"', "가0A");
+          loaded[family] = faces.length > 0 && faces[0].status === "loaded";
+        }
+        const first = f.titleFontId();
+        const button = document.getElementById("devTitleFont");
+        const order = [];
+        for (let i = 0; i < 4; i++) { button.click(); order.push(f.titleFontId()); }
+        const title = document.createElement("h1");
+        document.getElementById("result").appendChild(title);
+        const out = {
+          loaded: loaded, first: first, order: order, back: f.titleFontId(), button: button.textContent,
+          body: getComputedStyle(document.body).fontFamily.split(",")[0].replace(/"/g, ""),
+          title: getComputedStyle(title).fontFamily.split(",")[0].replace(/"/g, ""),
+          cardName: Array.from(document.styleSheets).some(function (sheet) { return Array.from(sheet.cssRules).some(function (rule) { return rule.selectorText && rule.selectorText.includes(".pcName") && rule.style.fontFamily.includes("--font-title"); }); }),
+          numeric: getComputedStyle(document.getElementById("clockArea")).fontVariantNumeric,
+          canvas: f.canvasFont("bold", 30),
+          waitMs: CONFIG.ui.fonts.waitMs,
+        };
+        title.remove();
+        return out;
+      });
+      check("글꼴: 본문 글꼴과 제목 후보 셋의 파일이 전부 옴", Object.values(fonts.loaded).every(Boolean), fonts.loaded);
+      check("글꼴: 본문은 프리텐다드의 서브셋(WG Body), 제목(창의 h1, 퍼크 카드의 이름)은 제목 글꼴 = 기본 함렛(비교 중)",
+        fonts.body === "WG Body" && fonts.first === "hahmlet" && fonts.title === "WG Title Hahmlet" && fonts.cardName === true, { body: fonts.body, title: fonts.title, first: fonts.first, cardName: fonts.cardName });
+      check("글꼴: 개발자 모드의 \"제목 글꼴\" 버튼이 함렛 → 송명 → 나눔명조 → 지금(시스템) → 함렛으로 돎",
+        fonts.order.join(",") === "songmyung,nanum,system,hahmlet" && fonts.back === "hahmlet" && fonts.button.includes("함렛"), { order: fonts.order, button: fonts.button });
+      check("글꼴: 숫자의 폭 고정(시계가 tabular-nums를 물려받음), 캔버스의 꼬리표도 본문 글꼴", fonts.numeric.includes("tabular-nums") && fonts.canvas.includes("WG Body"), { numeric: fonts.numeric, canvas: fonts.canvas.slice(0, 40) });
+      // 게임의 글자가 글꼴 서브셋에 다 들어 있는지(새 글을 넣고 npm run fonts를 돌리지 않으면 그 글자만 시스템 글꼴로 나옵니다)
+      const sub = spawnSync(process.execPath, [path.join(ROOT, "tools", "subset-fonts.mjs"), "check"], { cwd: ROOT, encoding: "utf8" });
+      const lastLine = String(sub.stdout || "").trim().split(/\r?\n/).pop();
+      check("글꼴: 게임의 글자가 서브셋에 전부 들어 있음(npm run fonts -- check)", sub.status === 0, lastLine);
     }
   } finally {
     await browser.close();

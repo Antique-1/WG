@@ -258,6 +258,16 @@ async function main() {
                   "textures/env/grain60/floor_base.jpg", "textures/env/grain60/floor_crack.jpg", "textures/env/grain60/floor_hairline.jpg", "textures/env/grain60/floor_heavy.jpg"];
     const lost = need.filter(function (tail) { return !got(tail); });
     check("모델 3개와 그림 8개가 전부 200으로 왔는가", lost.length === 0, lost.length ? "못 받은 것: " + lost.join(", ") : need.length + "개");
+    // 글꼴(2026-12-10): 본문 글꼴과 지금의 제목 글꼴은 플레이하는 동안 왔어야 하고(미리 받기), 라이선스 파일도 같이 올라가 있어야 합니다
+    const fontLost = ["fonts/wg-body.woff2", "fonts/wg-title-hahmlet.woff2"].filter(function (tail) { return !got(tail); });
+    check("글꼴: 본문 글꼴과 제목 글꼴(함렛)이 200으로 왔는가", fontLost.length === 0, fontLost.length ? "못 받은 것: " + fontLost.join(", ") : "2개");
+    const licenses = [];
+    for (const name of ["OFL-Pretendard.txt", "OFL-Hahmlet.txt", "OFL-SongMyung.txt", "OFL-NanumMyeongjo.txt", "README.txt"]) {
+      const res = await fetch(new URL("fonts/" + name, baseUrl));
+      if (res.status === 200) seen[new URL("fonts/" + name, baseUrl).pathname] = 200;
+      else licenses.push(name + " " + res.status);
+    }
+    check("글꼴: 라이선스 파일 넷과 README가 글꼴 옆에 있는가", licenses.length === 0, licenses.length ? licenses.join(", ") : "5개");
     const cssPath = paths.find(function (p) { return p.endsWith(".css"); });
     const css = await (await fetch(new URL(cssPath, baseUrl))).text();
     const urls = Array.from(css.matchAll(/url\(([^)]+)\)/g)).map(function (m) { return m[1].replace(/["']/g, ""); }).filter(function (u) { return !u.startsWith("data:") && !u.startsWith("#"); });
@@ -266,7 +276,6 @@ async function main() {
       check("CSS의 그림 " + u, res.status === 200, "상태 " + res.status);
       if (res.status === 200) seen[new URL(u, new URL(cssPath, baseUrl)).pathname] = 200;   // 아래의 "받지 않은 파일"에서 빼려고
     }
-    check("글꼴 파일: 없음(시스템 글꼴을 씁니다)", !paths.some(function (p) { return /\.(woff2?|ttf|otf)$/.test(p); }));
 
     if (distFiles) {
       // 로컬: dist/의 크기와, GitHub Pages가 글 파일을 gzip으로 보낼 때의 어림

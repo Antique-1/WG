@@ -1,0 +1,30 @@
+/* 자동으로 만든 파일입니다(tools/subset-fonts.mjs. npm run fonts). 직접 고치지 않습니다.
+   글꼴이 늦게 와도 글이 비지 않게 font-display: swap(올 때까지 시스템 글꼴로 보입니다) */
+@font-face {
+  font-family: "WG Body";
+  src: url("/fonts/wg-body.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "WG Title Hahmlet";
+  src: url("/fonts/wg-title-hahmlet.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "WG Title SongMyung";
+  src: url("/fonts/wg-title-songmyung.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "WG Title NM";
+  src: url("/fonts/wg-title-nm.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}

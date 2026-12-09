@@ -73,7 +73,8 @@
 .pcName { font-size: calc(var(--u) * 19); font-weight: 800; line-height: 1.2; }
 /* 효과문: 키워드는 굵게 + 점선 밑줄, 수치는 등급 색 굵게 */
 .pcDesc { font-size: calc(var(--u) * 14); line-height: 1.5; }
-.pcDesc .kw, .pcSet .kw { font-weight: 700; border-bottom: 1px dotted var(--ui-dim); cursor: help; }
+/* white-space: nowrap(2026-12-10. 글꼴을 바꾼 뒤): 두 낱말짜리 키워드("범위 피해")가 줄 끝에서 둘로 끊기지 않게 통째로 다음 줄로 넘깁니다 */
+.pcDesc .kw, .pcSet .kw { font-weight: 700; border-bottom: 1px dotted var(--ui-dim); cursor: help; white-space: nowrap; }
 .pcDesc .num { color: var(--c); font-weight: 800; }
 .pcNote { font-size: calc(var(--u) * 11); color: var(--ui-dim); line-height: 1.3; }
 /* 세트 보너스 상자: 달성한 단계는 밝게(.got), 이 카드로 달성되는 단계는 금색(.hit), 먼 단계는 흐리게 */

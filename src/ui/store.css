@@ -12,7 +12,7 @@
   justify-content: flex-start; align-items: center; gap: 1.4vh; padding: 4vh 3vh 3vh; overflow-y: auto;
   pointer-events: auto; text-align: left; color: var(--ui-ink);
   --uk: 1vh;
-  font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  font-family: var(--font-body, "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif);
 }
 #store, #store * { box-sizing: border-box; border-radius: 0; }
 #store button { font-family: inherit; }
@@ -74,7 +74,7 @@
 #store .stRelicText { display: flex; flex-direction: column; gap: 0.2vh; font-size: 1.5vh; line-height: 1.45; min-width: 0; }
 #store .stRelicText b { font-size: 1.7vh; font-weight: 800; }
 #store .stRelicText .num { color: var(--ui-ink); font-weight: 800; }
-#store .stRelicText .kw { font-weight: 800; border-bottom: 0.1vh dotted var(--ui-dim); }
+#store .stRelicText .kw { font-weight: 800; border-bottom: 0.1vh dotted var(--ui-dim); white-space: nowrap; }
 #store .stMine { margin-top: auto; }
 /* 시작 유물 고르기(시작 로비. 2026-11-29): 같은 칸을 3칸씩 두 줄로. 고른 칸은 색을 바꾸지 않고 슬롯의 선만 밝게(.is-glow), 이름 옆에 "고름" 꼬리표 */
 #store.start .stRelics { flex: 0 0 136vh; }
