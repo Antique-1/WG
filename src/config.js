@@ -1414,17 +1414,11 @@ export const CONFIG = {
   ui: {
     // 글꼴(2026-12-10. 남은 일 6번. 디렉터의 결정: 제목 = 명조(석판 비문 느낌), 본문 = 프리텐다드, 숫자는 폭 고정)
     //   글꼴 파일은 public/fonts/의 서브셋입니다(게임이 쓰는 글자만. npm run fonts). family는 src/ui/fonts.css(자동 생성)의 @font-face 이름과 같아야 합니다
-    //   **제목 글꼴은 비교 중입니다**: 후보 셋을 개발자 모드의 "제목 글꼴" 버튼으로 바꿔 봅니다. 기본값 "hahmlet"은 임시입니다.
-    //   디렉터가 고르면 나머지 둘의 줄과 글꼴 파일(tools/subset-fonts.mjs의 FONTS, art/fonts/, public/fonts/)을 지웁니다
+    //   **제목 글꼴은 함렛입니다(디렉터가 고름, 2026-12-10. 견준 것: 송명, 나눔명조 ExtraBold. 그 둘의 파일과 개발자 모드의 버튼은 지웠습니다)**
+    //   글꼴을 바꾸려면 tools/subset-fonts.mjs의 FONTS와 index.html의 미리 받기 줄을 같이 고칩니다
     fonts: {
-      body: "WG Body",         // 본문: 프리텐다드(굵기 400 ~ 900)
-      title: "hahmlet",        // 제목: 지금 후보(아래 titles의 이름). 비교 중
-      titles: {
-        hahmlet:   { name: "함렛",              family: "WG Title Hahmlet" },     // Hahmlet 굵기 700
-        songmyung: { name: "송명",              family: "WG Title SongMyung" },   // Song Myung(굵기가 하나뿐입니다: Regular)
-        nanum:     { name: "나눔명조 ExtraBold", family: "WG Title NM" },
-        system:    { name: "지금(시스템)",       family: null },                   // 글꼴을 넣기 전의 모습(견줄 때)
-      },
+      body: "WG Body",            // 본문: 프리텐다드(굵기 400 ~ 900)
+      title: "WG Title Hahmlet",  // 제목: 함렛(Hahmlet 굵기 700). 어디에 쓰는지는 index.html의 "제목 글꼴" 규칙
       waitMs: 1000,            // 게임을 시작하기 전에 글꼴을 기다리는 가장 긴 시간(밀리초. 임시값). 캔버스에 그리는 꼬리표가 시스템 글꼴로 남지 않게
     },
     tokens: {

@@ -29,11 +29,14 @@
       font-variant-numeric: tabular-nums;   /* 숫자의 폭을 고정합니다(시계, 남은 시간, 값, 진행도: 숫자가 바뀌어도 글이 좌우로 떨리지 않게). 어디서나 */
       user-select: none;
     }
-    /* 제목 글꼴(명조. 비교 중): 장소 이름 큰 글씨 / 창의 제목(퍼크 3택, 캐릭터 교체, 제단, 안내판, 상인, 유물 진열대) / 결과 화면의 큰 글씨 / 퍼크 카드의 이름 / 보스 이름
-       제목 글꼴은 굵기가 하나뿐이라 font-weight와 관계없이 제 굵기로 나옵니다(fonts.css의 font-weight: 100 900) */
-    #stageTitle b, .overlay h1, #store h1, .pcName, #bossName {
+    /* 제목 글꼴(명조 = 함렛. 디렉터가 고름, 2026-12-10): 장소 이름 큰 글씨 / 창의 제목(퍼크 3택, 캐릭터 교체, 제단, 안내판, 상인, 유물 진열대) / 결과 화면의 큰 글씨 / 퍼크 카드의 이름 / 보스 이름
+       같은 날 디렉터가 넓힌 곳(둘째 줄): 상인 창의 구역 제목 / 유물의 이름(유물 상인, 유물 진열대) / 캐릭터 카드의 이름 / 위쪽의 장소 문구("정비소 · 다음: 보스") / 층수 배지
+       제목 글꼴은 굵기가 하나뿐이라 font-weight와 관계없이 제 굵기로 나옵니다(fonts.css의 font-weight: 100 900). 글을 읽어야 하는 문장(효과문, 안내 글)에는 쓰지 않습니다 */
+    #stageTitle b, .overlay h1, #store h1, .pcName, #bossName,
+    #store h2, #store .stRelicText b, .shopbox .card.character strong, #lobbyGoal, #clockFloor {
       font-family: var(--font-title, "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif);
     }
+    #store .stRelicText b .uk-tag { font-family: var(--font-body, "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif); }   /* 유물의 이름 옆의 꼬리표("고름")는 본문 글꼴 그대로 */
     canvas { display: block; }
 
     /* HUD는 3D 화면 위에 겹쳐 있고, 마우스 클릭은 통과시킵니다(쇼핑 화면만 클릭을 받음) */
@@ -541,7 +544,6 @@
       <button id="devNeon">환경 네온</button>
       <button id="devBossLook">보스 방 후보</button>
       <button id="devEnvLook">환경 재질</button>
-      <button id="devTitleFont">제목 글꼴</button>
       <label>층 이동 <input id="devFloor" type="number" min="1" step="1"></label>
       <button id="devJump">그 층으로 이동</button>
       <button id="devSkip">탑 건너뛰기</button>

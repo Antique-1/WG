@@ -3,9 +3,12 @@
 //
 //   node tools/capture-font.mjs <꼬리표>   → docs/style/compare/font_<꼬리표>.png
 //
-// 화면: 제목 후보마다 한 줄(장소 이름 큰 글씨 · 퍼크 3택 창(카드 넷 = 등급 넷) · 퍼크 상인 창), 맨 아래에 시계와 정비소의 남은 시간(100 → 99초, 10 → 9초)
+// 화면(v2부터. 디렉터가 함렛을 고르고 제목 글꼴을 쓰는 곳을 넓힌 뒤): 세 줄 = 지금 / 넓히기 전(제목 글꼴이 창의 제목과 카드 이름에만) / 넣기 전(시스템 글꼴),
+//   칸 = 장소 이름 큰 글씨 · 퍼크 상인 창(구역 제목) · 유물 상인 창(유물의 이름) · 캐릭터 교체 창(캐릭터의 이름) · 위쪽의 장소 문구.
+//   맨 아래에 탑의 시계(층수 배지: 넓히기 전 / 지금, 100 → 99초, 10 → 9초)와 정비소의 남은 시간
+//   **v1(font_v1.png)은 제목 후보 셋(함렛 / 송명 / 나눔명조 ExtraBold)을 견준 판입니다: 그 둘의 글꼴 파일을 지웠으므로 다시 찍을 수 없습니다(v1로 돌리지 않습니다)**
 // 측정(터미널에 찍습니다):
-//   (1) 글꼴이 실제로 왔는지(글꼴 넷), 숫자의 폭이 고정인지(0 ~ 9의 폭이 같은지)
+//   (1) 글꼴이 실제로 왔는지(본문, 제목), 숫자의 폭이 고정인지(0 ~ 9의 폭이 같은지)
 //   (2) 글꼴을 넣기 전(시스템 글꼴)과 견줘 줄 수가 달라졌거나 자리를 넘치는 글: 퍼크 카드 전부(29장 × 일반·신화), 상인 창 둘, 유물 진열대,
 //       캐릭터 교체 창, 침식 제단 창, 결과 화면, 탑의 HUD(알림 글 두 줄 포함), 캔버스에 그리는 꼬리표의 폭
 //       "넣기 전"은 글꼴의 변수 둘을 시스템 글꼴의 차례로 되돌려서 만듭니다(같은 화면, 같은 상태에서 글꼴만 다르게)
@@ -19,7 +22,10 @@ import path from "node:path";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "docs", "style", "compare");
-const TAG = process.argv[2] || "v1";
+const TAG = process.argv[2] || "v2";
+if (TAG === "v1") { console.error("v1은 제목 후보 셋을 견준 기록입니다(다시 찍을 수 없습니다). 꼬리표를 v2 이상으로 주세요"); process.exit(1); }
+// 2026-12-10에 제목 글꼴을 넓힌 곳("넓히기 전"의 화면은 이 선택자들만 본문 글꼴로 되돌려서 만듭니다). index.html의 "제목 글꼴" 규칙의 둘째 줄과 같습니다
+const WIDENED = "#store h2, #store .stRelicText b, .shopbox .card.character strong, #lobbyGoal, #clockFloor";
 const PORT = 5187;
 const SYSTEM = '"Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif';
 mkdirSync(OUT_DIR, { recursive: true });
@@ -35,26 +41,29 @@ try {
   await page.goto("http://localhost:" + PORT + "/", { waitUntil: "networkidle" });
   await page.waitForTimeout(800);
 
-  // 글꼴 바꾸기: "new" = 게임 그대로(제목은 후보의 이름) / "old" = 넣기 전(변수 둘을 시스템 글꼴로)
-  const setFonts = async function (mode, titleId) {
-    await page.evaluate(async function (arg) {
+  // 글꼴 바꾸기: "new" = 게임 그대로 / "narrow" = 넓히기 전(넓힌 곳만 본문 글꼴로) / "old" = 넣기 전(변수 둘을 시스템 글꼴로)
+  const setFontsOn = async function (target, mode) {
+    await target.evaluate(async function (arg) {
       const fonts = await import("/src/ui/fonts.js");
-      if (arg.titleId) fonts.setTitleFont(arg.titleId);
       fonts.applyFonts();
+      let style = document.getElementById("fontNarrow");
+      if (!style) { style = document.createElement("style"); style.id = "fontNarrow"; document.head.appendChild(style); }
+      style.textContent = arg.mode === "narrow" ? arg.widened + " { font-family: var(--font-body) !important; }" : "";
       if (arg.mode === "old") {
         document.documentElement.style.setProperty("--font-body", arg.system);
         document.documentElement.style.setProperty("--font-title", arg.system);
       }
       await document.fonts.ready;
-    }, { mode: mode, titleId: titleId, system: SYSTEM });
-    await page.evaluate(function () { return document.fonts.ready; });
-    await page.waitForTimeout(250);
+    }, { mode: mode, system: SYSTEM, widened: WIDENED });
+    await target.evaluate(function () { return document.fonts.ready; });
+    await target.waitForTimeout(250);
   };
+  const setFonts = function (mode) { return setFontsOn(page, mode); };
 
   // ── (1) 글꼴이 왔는지, 숫자의 폭 ───────────────────
   const loaded = await page.evaluate(async function () {
     const { CONFIG } = await import("/src/config.js");
-    const families = [CONFIG.ui.fonts.body].concat(Object.values(CONFIG.ui.fonts.titles).map(function (t) { return t.family; }).filter(Boolean));
+    const families = [CONFIG.ui.fonts.body, CONFIG.ui.fonts.title];
     const out = {};
     for (const family of families) {
       const faces = await document.fonts.load('700 20px "' + family + '"', "가0A");
@@ -217,21 +226,16 @@ try {
     }
     return { count: after.length, changed: changed, more: more, bad: bad, stillBad: after.filter(function (a) { return a.overflow || a.outside; }).length };
   };
-  // 같은 장면을 넣기 전의 글꼴과 지금의 글꼴(제목 후보마다)로 잽니다
-  const TITLES = ["hahmlet", "songmyung", "nanum"];
+  // 같은 장면을 넣기 전의 글꼴과 지금의 글꼴로 잽니다
   const measureScene = async function (label, open, rootSelector) {
     await closeAll();
     await open();
     await page.waitForTimeout(200);
     await setFonts("old");
     const before = await measure(rootSelector);
-    const line = [];
-    for (const id of TITLES) {
-      await setFonts("new", id);
-      const result = compare(label + "(" + id + ")", before, await measure(rootSelector));
-      line.push(id + ": 줄 줄어듦 " + (result.changed - result.more) + " · 줄 늘어남 " + result.more + " · 새로 넘침 " + result.bad);
-    }
-    console.log("  " + label + " (글 " + before.length + "곳)  " + line.join(" / "));
+    await setFonts("new");
+    const result = compare(label, before, await measure(rootSelector));
+    console.log("  " + label + " (글 " + before.length + "곳)  줄 줄어듦 " + (result.changed - result.more) + " · 줄 늘어남 " + result.more + " · 새로 넘침 " + result.bad);
   };
 
   await toWorkshop();
@@ -248,7 +252,12 @@ try {
   await measureScene("유물 상인 창", scenes.relicShop, "#store");
   await measureScene("캐릭터 교체 창", scenes.characters, "#select");
   await measureScene("침식 제단 창", scenes.altar, "#altar");
-  await measureScene("정비소의 HUD", async function () {}, "#lobbyGoal, #lobbyWallet, #perkList");
+  // 위쪽의 장소 문구(#lobbyGoal)는 게임이 멈춰 있는 동안(창이 열려 있을 때) 숨으므로 멈춤을 풀고 잽니다
+  const unpause = async function () {
+    await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.paused = false; });
+    await page.waitForTimeout(250);
+  };
+  await measureScene("정비소의 HUD", unpause, "#lobbyGoal, #lobbyWallet, #perkList");
   // 시작 로비의 유물 진열대
   await closeAll();
   await page.evaluate(async function () {
@@ -328,34 +337,27 @@ try {
       return { x: x0, y: y0, width: Math.min(innerWidth, Math.ceil(x1 + arg.pad)) - x0, height: Math.min(innerHeight, Math.ceil(y1 + arg.pad)) - y0 };
     }, { selector: selector, pad: pad });
   };
-  const PICK = "#shop h1, #shop .pc", STORE = "#store .stHead, #store section";
+  const STORE = "#store .stHead, #store section", CHARS = "#select h1, #select .card, #select .note";
   await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.toasts.length = 0; });
   await page.waitForTimeout(200);
   await toWorkshop();
-  for (const id of TITLES) {
-    await closeAll();
-    await setFonts("new", id);
-    await scenes.title();
-    await page.waitForTimeout(150);
+  const MODES = [["new", "지금: 제목 = 함렛 · 본문 = 프리텐다드(제목 글꼴을 넓힌 뒤)"], ["narrow", "넓히기 전: 제목 글꼴이 창의 제목과 카드 이름에만"], ["old", "넣기 전(시스템 글꼴)"]];
+  for (const mode of MODES) {
+    const id = mode[0];
+    await closeAll(); await setFonts(id);
+    await scenes.title(); await page.waitForTimeout(150);
     shots[id + "_title"] = await grab({ x: 480, y: 250, width: 960, height: 340 });
-    await closeAll();
-    await scenes.pick();
-    await page.waitForTimeout(400);
-    shots[id + "_pick"] = await grab(await boxOf(PICK, 26));
-    await closeAll();
-    await scenes.store();
-    await page.waitForTimeout(300);
+    await closeAll(); await unpause();
+    shots[id + "_goal"] = await grab(await boxOf("#lobbyGoal", 12));
+    await scenes.store(); await page.waitForTimeout(300);
     shots[id + "_store"] = await grab(await boxOf(STORE, 14));
+    await closeAll(); await scenes.relicShop(); await page.waitForTimeout(300);
+    shots[id + "_relics"] = await grab(await boxOf(STORE, 14));
+    await closeAll(); await scenes.characters(); await page.waitForTimeout(300);
+    shots[id + "_chars"] = await grab(await boxOf(CHARS, 16));
   }
-  // 넣기 전(시스템 글꼴)의 같은 세 장면
-  await closeAll(); await setFonts("old"); await scenes.title(); await page.waitForTimeout(150);
-  shots.old_title = await grab({ x: 480, y: 250, width: 960, height: 340 });
-  await closeAll(); await scenes.pick(); await page.waitForTimeout(400);
-  shots.old_pick = await grab(await boxOf(PICK, 26));
-  await closeAll(); await scenes.store(); await page.waitForTimeout(300);
-  shots.old_store = await grab(await boxOf(STORE, 14));
   await closeAll();
-  await setFonts("new", "hahmlet");
+  await setFonts("new");
 
   // 시계(탑)와 정비소의 남은 시간: 100 → 99초, 10 → 9초. 화면을 3배로 찍습니다
   const big = await (await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 3 })).newPage();
@@ -372,18 +374,19 @@ try {
       else { game.phase = "lobby"; game.lobbyStage = "after"; game.gateUnsealed = true; openLobby({ onExit: function () {} }); }
     }, where);
     await big.waitForTimeout(1900);   // 장소의 큰 글씨가 사라질 때까지
-    for (const seconds of [100, 99, 10, 9]) {
+    for (const seconds of (where === "tower" ? [-100, 100, 99, 10, 9] : [100, 99, 10, 9])) {   // 음수 = 넓히기 전의 모습으로 그 초
+      await setFontsOn(big, seconds < 0 ? "narrow" : "new");
       await big.evaluate(async function (t) {
         const { game } = await import("/src/state.js");
         game.paused = true;
         game.time = t;
-      }, seconds);
+      }, Math.abs(seconds));
       await big.waitForTimeout(250);
       const box = await big.locator(where === "tower" ? "#clockArea" : "#lobbyWallet").boundingBox();
       const pad = 8;
       const data = (await big.screenshot({ type: "png", clip: { x: box.x - pad, y: box.y - pad, width: box.width + pad * 2, height: box.height + pad * 2 } })).toString("base64");
       const text = await big.evaluate(function (sel) { return document.querySelector(sel).textContent.trim().replace(/\s+/g, " "); }, where === "tower" ? "#clockArea" : "#lobbyWallet");
-      clockShots.push({ where: where, seconds: seconds, data: data, w: box.width + pad * 2, text: text });
+      clockShots.push({ where: where, seconds: Math.abs(seconds), narrow: seconds < 0, data: data, w: box.width + pad * 2, text: text });
     }
     await big.evaluate(async function () { const { game } = await import("/src/state.js"); game.paused = false; });
   }
@@ -391,25 +394,19 @@ try {
   await big.close();
 
   // 한 장에 모으기
-  const names = await page.evaluate(async function () {
-    const { CONFIG } = await import("/src/config.js");
-    const out = {};
-    for (const id of Object.keys(CONFIG.ui.fonts.titles)) out[id] = CONFIG.ui.fonts.titles[id].name;
-    return out;
-  });
   const img = function (data, width) { return "<img style='display:block;width:" + width + "px' src='data:image/png;base64," + data + "'>"; };
   let html = "<body style='margin:0;padding:18px;background:#0d0f12;color:#e9edf2;font:16px \"Malgun Gothic\",sans-serif'><div id='sheet' style='display:inline-block'>";
-  html += "<div style='font-size:20px;font-weight:700;margin-bottom:10px'>글꼴 비교 · 본문 = 프리텐다드, 제목 = 후보 셋(장소 이름 큰 글씨 / 퍼크 3택 창 / 퍼크 상인 창)</div>";
-  const rows = TITLES.map(function (id) { return [id, "제목: " + names[id] + " · 본문: 프리텐다드"]; }).concat([["old", "넣기 전(시스템 글꼴)"]]);
-  for (const row of rows) {
+  html += "<div style='font-size:20px;font-weight:700;margin-bottom:10px'>글꼴 · 제목 = 함렛(디렉터가 고름), 본문 = 프리텐다드 · 칸: 장소 이름 큰 글씨와 위쪽의 장소 문구 / 퍼크 상인 창 / 유물 상인 창 / 캐릭터 교체 창</div>";
+  for (const row of MODES) {
     html += "<div style='margin:14px 0 6px;font-weight:700'>" + row[1] + "</div><div style='display:flex;gap:8px;align-items:flex-start'>";
-    html += img(shots[row[0] + "_title"], 620) + img(shots[row[0] + "_pick"], 1180) + img(shots[row[0] + "_store"], 1500) + "</div>";
+    html += "<div>" + img(shots[row[0] + "_title"], 560) + "<div style='height:8px'></div>" + img(shots[row[0] + "_goal"], 360) + "</div>";
+    html += img(shots[row[0] + "_store"], 1300) + img(shots[row[0] + "_relics"], 900) + img(shots[row[0] + "_chars"], 900) + "</div>";
   }
-  html += "<div style='margin:18px 0 6px;font-weight:700'>시계(본문 글꼴 + 숫자 폭 고정): 남은 시간 100 → 99초, 10 → 9초 · 왼쪽 넷 = 탑의 시계, 오른쪽 넷 = 정비소의 남은 시간</div><div style='display:flex;gap:10px;align-items:flex-end'>";
-  for (const c of clockShots) html += "<div style='text-align:center'>" + img(c.data, Math.round(c.w * 1.5)) + "<div style='padding-top:4px'>" + c.seconds + "초</div></div>";
+  html += "<div style='margin:18px 0 6px;font-weight:700'>탑의 시계(숫자 = 본문 글꼴 + 폭 고정, 층수 배지 = 제목 글꼴)와 정비소의 남은 시간: 100 → 99초, 10 → 9초</div><div style='display:flex;gap:10px;align-items:flex-end'>";
+  for (const c of clockShots) html += "<div style='text-align:center'>" + img(c.data, Math.round(c.w * 1.5)) + "<div style='padding-top:4px'>" + (c.narrow ? "넓히기 전 · " : "") + c.seconds + "초</div></div>";
   html += "</div></div></body>";
   const sheet = await page.context().newPage();
-  await sheet.setViewportSize({ width: 3500, height: 200 });
+  await sheet.setViewportSize({ width: 4400, height: 200 });
   await sheet.setContent(html);
   await sheet.waitForTimeout(300);
   const file = path.join(OUT_DIR, "font_" + TAG + ".png");

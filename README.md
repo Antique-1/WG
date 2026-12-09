@@ -24,7 +24,7 @@ node tools/check-deploy.mjs [주소]   # 배포판을 실제로 플레이해 보
 
 ## 글꼴
 
-본문은 Pretendard, 제목은 명조(Hahmlet / Song Myung / 나눔명조 ExtraBold 가운데 비교 중)이고 넷 모두 SIL Open Font License 1.1입니다.
+본문은 Pretendard, 제목은 Hahmlet(함렛)이고 둘 다 SIL Open Font License 1.1입니다.
 게임이 쓰는 글자만 추린 서브셋을 `public/fonts/`에 두었고(`npm run fonts`로 다시 만듭니다) 라이선스 파일(`OFL-*.txt`)과 출처(`README.txt`)가 같이 있습니다. 원본은 `art/fonts/`입니다.
 
 ## 문서

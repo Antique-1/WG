@@ -14,17 +14,3 @@
   font-style: normal;
   font-display: swap;
 }
-@font-face {
-  font-family: "WG Title SongMyung";
-  src: url("/fonts/wg-title-songmyung.woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "WG Title NM";
-  src: url("/fonts/wg-title-nm.woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}

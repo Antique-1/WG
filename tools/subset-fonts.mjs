@@ -12,13 +12,13 @@
 //   소스에는 한국어 주석이 많아서 그대로 읽으면 쓰지 않는 글자가 두 배쯤 들어갑니다. 빌드는 주석을 지우므로 화면에 나올 수 있는 글만 남습니다.
 //   빌드는 파일로 쓰지 않고 메모리에서만 합니다(dist/를 건드리지 않습니다). 거기에 ASCII 전부(영문, 숫자, 기호)와 EXTRA를 더합니다.
 //
-// 원본과 라이선스: art/fonts/ (디렉터의 결정: 넷 모두 SIL OFL 1.1. 이 도구가 돌 때마다 라이선스 파일과 글꼴 안의 라이선스 글을 확인합니다)
+// 원본과 라이선스: art/fonts/ (디렉터의 결정: 넣는 글꼴은 모두 SIL OFL 1.1. 이 도구가 돌 때마다 라이선스 파일과 글꼴 안의 라이선스 글을 확인합니다)
 // 결과: public/fonts/wg-*.woff2 + 라이선스 파일(글꼴 옆에 같이) + README.txt + glyphs.json(추린 글자의 목록)
 //       src/ui/fonts.css(@font-face. **자동으로 만듭니다: 직접 고치지 않습니다**)
 //
-// **이름을 바꾸는 이유(OFL의 "Reserved Font Name")**: 프리텐다드와 나눔명조는 라이선스에 예약한 이름이 있습니다.
+// **이름을 바꾸는 이유(OFL의 "Reserved Font Name")**: 프리텐다드는 라이선스에 예약한 이름이 있습니다(견주다 뺀 나눔명조도 그랬습니다).
 //   글자를 추린 파일은 "수정본"이고, 수정본은 예약한 이름을 글꼴의 이름으로 쓸 수 없습니다.
-//   그래서 그 둘은 글꼴 파일 안의 이름(name 테이블)을 바꿔 적습니다(저작권과 라이선스의 글은 그대로 둡니다). 파일 이름과 CSS의 이름도 "WG …"입니다.
+//   그래서 그런 글꼴은 글꼴 파일 안의 이름(name 테이블)을 바꿔 적습니다(저작권과 라이선스의 글은 그대로 둡니다). 파일 이름과 CSS의 이름도 "WG …"입니다.
 //   어느 파일이 어느 글꼴에서 나왔는지는 public/fonts/README.txt에 적습니다(출처를 밝히는 것은 허용됩니다).
 // ─────────────────────────────────────────────
 import { build } from "vite";
@@ -47,12 +47,9 @@ const EXTRA = "·×→…—";
 const FONTS = [
   { id: "body", label: "본문: Pretendard 1.3.9(굵기 400 ~ 900을 한 파일에)", source: "PretendardVariable.ttf", license: "OFL-Pretendard.txt",
     file: "wg-body.woff2", family: "WG Body", axes: { wght: { min: 400, max: 900 } }, weight: "400 900", reserved: ["Pretendard"] },
-  { id: "hahmlet", label: "제목 후보: 함렛(Hahmlet) 굵기 700", source: "Hahmlet[wght].ttf", license: "OFL-Hahmlet.txt",
+  // 제목 = 함렛(디렉터가 고름, 2026-12-10. 견준 송명과 나눔명조 ExtraBold는 원본 파일과 같이 지웠습니다)
+  { id: "hahmlet", label: "제목: 함렛(Hahmlet) 굵기 700", source: "Hahmlet[wght].ttf", license: "OFL-Hahmlet.txt",
     file: "wg-title-hahmlet.woff2", family: "WG Title Hahmlet", axes: { wght: 700 }, weight: "100 900", reserved: [] },
-  { id: "songmyung", label: "제목 후보: 송명(Song Myung) Regular", source: "SongMyung-Regular.ttf", license: "OFL-SongMyung.txt",
-    file: "wg-title-songmyung.woff2", family: "WG Title SongMyung", axes: null, weight: "100 900", reserved: [] },
-  { id: "nanum", label: "제목 후보: 나눔명조 ExtraBold", source: "NanumMyeongjo-ExtraBold.ttf", license: "OFL-NanumMyeongjo.txt",
-    file: "wg-title-nm.woff2", family: "WG Title NM", axes: null, weight: "100 900", reserved: ["NanumMyeongjo", "Nanum Myeongjo", "Nanum", "나눔명조", "나눔"] },
 ];
 
 const kb = function (n) { return (n / 1024).toFixed(0) + "KB"; };
@@ -239,7 +236,7 @@ mkdirSync(OUT_DIR, { recursive: true });
 const faces = [];
 const readme = [
   "이 폴더의 글꼴(wg-*.woff2)은 아래 글꼴에서 게임이 쓰는 글자만 추린 수정본입니다(tools/subset-fonts.mjs).",
-  "넷 모두 SIL Open Font License 1.1이고 라이선스 파일이 같이 있습니다.",
+  "모두 SIL Open Font License 1.1이고 라이선스 파일이 같이 있습니다.",
   "예약한 이름(Reserved Font Name)이 있는 글꼴은 수정본이라서 파일 안의 글꼴 이름을 바꿔 적었습니다.",
   "",
 ];

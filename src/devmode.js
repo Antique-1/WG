@@ -9,7 +9,6 @@ import { setEnvNeon, envNeonOn, setBossLook, bossLookName } from "./neon.js";
 import { addXp } from "./progress.js";
 import { availableRelics, takeRelic, perkById, startRelics, setStartRelic, relicById } from "./perk.js";
 import { showToast } from "./toast.js";
-import { nextTitleFont, titleFontName } from "./ui/fonts.js";
 import { player, setPlayerModel, playerModelOn, setCharacterModel, characterModelOn, playerModelName } from "./player.js";
 import { spawnMob, spawnElite } from "./enemy.js";
 import { pickCells, warnCells, releaseOwner } from "./erosion.js";
@@ -40,7 +39,7 @@ import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
 //   환경 네온      탑의 방(구간 전부)의 벽 윗선에 늘 켜진 네온관을 끄고 켭니다(neon.js. 기본은 켜짐: 디렉터, 2026-11-29)
 //   보스 방 후보   보스 방의 여러 색 조합을 지금 모습 → A → B → C로 차례로 바꿉니다(neon.js. 그레이박스)
 //   (해 방향 · 그림자 길이 · 그림자 방식의 버튼은 디렉터가 고른 뒤 2026-12-04에 없앴습니다: 오른쪽 아래 · 0.556배 · 해를 통째로. config.js의 sun)
-//   제목 글꼴      함렛 → 송명 → 나눔명조 ExtraBold → 지금(시스템)을 차례로(2026-12-10. 남은 일 6번. 비교 중. ui/fonts.js). 본문은 언제나 프리텐다드입니다
+//   (제목 글꼴의 버튼은 디렉터가 함렛을 고른 뒤 2026-12-10에 없앴습니다)
 //   환경 재질      새 것(바닥·벽 텍스처, 화로 기둥 모델과 큰 불꽃) / 예전 것(임시 무늬 타일, 단색 벽, 원기둥)을 한꺼번에 바꿉니다(2026-12-02. G-4단계. config.js의 env.materials.on).
 //                  탑의 방과 보스 방에만 듣습니다(로비와 정비소는 언제나 예전 것). 겉모습만 바뀝니다: 기둥의 충돌 판정은 아래 "기둥 판정"의 배수 그대로입니다
 //   (바닥 돌결 · 기둥 판정 · 가로판 돌출 · 불꽃 높이의 버튼은 디렉터가 확정한 뒤 2026-12-04에 없앴습니다: 60% · 1.2배 · 0.3칸 · 2.4칸. config.js의 env)
@@ -85,7 +84,6 @@ const charModelEl = document.getElementById("devCharModel");
 const neonEl = document.getElementById("devNeon");
 const bossLookEl = document.getElementById("devBossLook");
 const envLookEl = document.getElementById("devEnvLook");
-const titleFontEl = document.getElementById("devTitleFont");
 const mobKindEl = document.getElementById("devMobKind");
 const mobEl = document.getElementById("devMob");
 const eliteEl = document.getElementById("devElite");
@@ -144,7 +142,6 @@ function sync() {
   neonEl.textContent = "환경 네온(탑의 벽 윗선): " + (envNeonOn() ? "켜짐" : "꺼짐");
   bossLookEl.textContent = "보스 방 후보: " + bossLookName() + " (눌러서 다음)";
   envLookEl.textContent = "환경 재질: " + (CONFIG.env.materials.on ? "새 것" : "예전 것") + " (바닥·벽·기둥)";
-  titleFontEl.textContent = "제목 글꼴: " + titleFontName() + " (눌러서 다음)";
   mobEl.disabled = !inTower;
   eliteEl.disabled = !inTower;
   erosionEl.textContent = erosionOn ? "칸 침식 끄기" : "칸 침식 켜기";
@@ -405,15 +402,6 @@ export function initDevMode() {
     CONFIG.env.materials.on = !CONFIG.env.materials.on;
     showToast("개발자 모드: 환경 재질 " + (CONFIG.env.materials.on ? "새 것(텍스처 바닥·벽, 화로 기둥)" : "예전 것") + (game.phase === "lobby" ? " · 로비와 정비소는 언제나 예전 것입니다" : ""));
     envLookEl.blur();
-    sync();
-  });
-
-  // 제목 글꼴(2026-12-10. 남은 일 6번. 비교 중): 함렛 → 송명 → 나눔명조 ExtraBold → 지금(시스템) → …
-  //   제목(장소 이름 큰 글씨, 창의 제목, 퍼크 카드의 이름, 보스 이름, 결과 화면의 큰 글씨)의 글꼴만 바뀝니다. 본문은 언제나 프리텐다드입니다
-  titleFontEl.addEventListener("click", function () {
-    nextTitleFont();
-    showToast("개발자 모드: 제목 글꼴 " + titleFontName());
-    titleFontEl.blur();
     sync();
   });
 
