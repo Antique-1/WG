@@ -42,3 +42,5 @@ body.win-stone #store .stBox {
 }
 body.win-stone #store .stBox.on { filter: brightness(1.7); }
 body.win-stone #store .stBox:active { filter: brightness(1.4); }
+body.win-stone #store .stBox.off { filter: brightness(0.5); }
+body.win-stone #store .stBox.off.on { filter: brightness(0.66); }

@@ -24,6 +24,7 @@ import { mkdirSync, readdirSync, statSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { CONFIG } from "../src/config.js";   // 유물의 목록(유물 그림이 전부 왔는지 보려고)
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR_BASE = path.join(ROOT, "docs", "deploy");
@@ -248,6 +249,20 @@ async function main() {
         await page.keyboard.press("Escape");
         await page.waitForTimeout(300);
         check("?dev: 제단의 창: 아래 키 + Enter → 퍼크 승급 화면(뒤로 버튼) → Esc → 박스 셋", inPage === "퍼크 승급 · 뒤로" && (await page.locator("#store .stBox").count()) === 3 && (await visible("#store")), inPage);
+        // 유물 구입(2026-12-10): 박스마다 유물 그림이 뜨는지(그림을 못 받으면 .noPic이 붙어 임시 아이콘으로 돌아갑니다)
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("Enter");
+        await page.waitForTimeout(900);
+        const relicPics = await page.evaluate(function () {
+          return Array.from(document.querySelectorAll("#store .stRelicBox .relicIcon")).map(function (el) {
+            const img = el.querySelector("img");
+            return (img.complete && img.naturalWidth > 0 && !el.classList.contains("noPic") ? "" : "없음:") + img.getAttribute("src").split("/").pop() + " " + img.naturalWidth;
+          });
+        });
+        await shot("5_altar_relic");
+        check("?dev: 제단의 유물 구입 화면: 진열된 유물의 박스마다 그림이 뜸", (await text("#store h2")) === "유물 구입" && relicPics.length === CONFIG.workshop.relicSlots && relicPics.every(function (t) { return t.indexOf("없음") !== 0; }), relicPics.join(", "));
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(300);
         await page.click("#stClose");
         await page.waitForTimeout(300);
         const hold = async function (code, ms) { await page.keyboard.down(code); await page.waitForTimeout(ms); await page.keyboard.up(code); await page.waitForTimeout(80); };
@@ -280,6 +295,10 @@ async function main() {
                   "textures/env/grain60/floor_base.jpg", "textures/env/grain60/floor_crack.jpg", "textures/env/grain60/floor_hairline.jpg", "textures/env/grain60/floor_heavy.jpg"];
     const lost = need.filter(function (tail) { return !got(tail); });
     check("모델 3개와 그림 8개가 전부 200으로 왔는가", lost.length === 0, lost.length ? "못 받은 것: " + lost.join(", ") : need.length + "개");
+    // 유물 그림(2026-12-10): 게임이 시작한 뒤에 뒤에서 미리 받으므로(ui/icons.js의 preloadRelicImages) 플레이하는 동안 전부 왔어야 합니다
+    const art = CONFIG.relics.art;
+    const relicLost = CONFIG.relics.list.map(function (r) { return art.folder + r.id + art.ext; }).filter(function (tail) { return !got(tail); });
+    check("유물 그림 " + CONFIG.relics.list.length + "장이 전부 200으로 왔는가", relicLost.length === 0, relicLost.length ? "못 받은 것: " + relicLost.join(", ") : CONFIG.relics.list.length + "장");
     // 글꼴(2026-12-10): 본문 글꼴과 지금의 제목 글꼴은 플레이하는 동안 왔어야 하고(미리 받기), 라이선스 파일도 같이 올라가 있어야 합니다
     const fontLost = ["fonts/wg-body.woff2", "fonts/wg-title-hahmlet.woff2"].filter(function (tail) { return !got(tail); });
     check("글꼴: 본문 글꼴과 제목 글꼴(함렛)이 200으로 왔는가", fontLost.length === 0, fontLost.length ? "못 받은 것: " + fontLost.join(", ") : "2개");

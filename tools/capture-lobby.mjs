@@ -94,10 +94,13 @@ async function main() {
           store: document.getElementById("store").classList.contains("show"), storeText: document.getElementById("store").textContent,
           storeHeads: Array.from(document.querySelectorAll("#store h2")).map(function (el) { return el.textContent; }),
           storePerks: Array.from(document.querySelectorAll("#store .stPerk")).map(function (el) { return el.dataset.id + ":" + el.dataset.index; }),
-          storeRows: Array.from(document.querySelectorAll("#store .stRow.stUp")).map(function (el) { return el.dataset.key; }),
+          storeRows: Array.from(document.querySelectorAll("#store .stUpCard")).map(function (el) { return el.dataset.key; }),
           storeBoxes: Array.from(document.querySelectorAll("#store .stBox")).map(function (el) { return (el.classList.contains("on") ? "[켜짐] " : "") + el.dataset.page + ": " + Array.from(el.querySelectorAll("p")).map(function (p) { return p.textContent; }).join(" / "); }),
           storeBack: !!document.getElementById("stBack"),
-          storeRowText: (function () { const out = {}; for (const el of document.querySelectorAll("#store .stRow.stUp")) out[el.dataset.key] = el.textContent + (el.querySelector("button").disabled ? " [꺼짐]" : ""); return out; })(),
+          // 승급 카드마다: 이름 · 카드의 등급 · 띠의 글, 어두운 카드면 " [꺼짐]"
+          storeRowText: (function () { const out = {}; for (const el of document.querySelectorAll("#store .stUpCard")) out[el.dataset.key] = el.querySelector(".pcName").textContent + " · " + el.querySelector(".pcGrade").textContent + " · " + el.querySelector(".stUpBand").textContent + (el.classList.contains("off") ? " [꺼짐]" : ""); return out; })(),
+          // 유물 박스마다: 글, 어두운(산) 박스면 "[샀음] "
+          storeRelicBoxes: Array.from(document.querySelectorAll("#store .stRelicBox")).map(function (el) { return (el.classList.contains("gone") ? "[샀음] " : "") + el.textContent; }),
           storeCard: (function () { const el = document.querySelector("#store .pc"); return el ? el.className : ""; })(),
           storeWhy: Array.from(document.querySelectorAll("#store .stWhy")).map(function (el) { return el.textContent; }),
           disabled: Array.from(document.querySelectorAll("#store button:disabled")).map(function (el) { return el.id; }),
@@ -229,7 +232,7 @@ async function main() {
       const { CONFIG } = await import("/src/config.js");
       const { xpToNext } = await import("/src/xp.js");
       return {
-        totalTime: CONFIG.run.totalTime, prices: CONFIG.workshop.prices, relics: CONFIG.relics.list, altarCost: CONFIG.altar.cost, altarBase: CONFIG.xp.altarBase,
+        totalTime: CONFIG.run.totalTime, prices: CONFIG.workshop.prices, altarCards: CONFIG.workshop.altarMenu.cards, relics: CONFIG.relics.list, altarCost: CONFIG.altar.cost, altarBase: CONFIG.xp.altarBase,
         chestBase: CONFIG.xp.chestBase, chestMults: CONFIG.goldChest.grades.map(function (g) { return g.rewardMult; }),
         need1: xpToNext(1), need2: xpToNext(2), eliteRarities: CONFIG.rooms.eliteRarities, eliteDrops: CONFIG.enemy.elite.drops,
       };
@@ -2624,15 +2627,16 @@ async function main() {
     };
     const cutMenu = await state();
     const cutRelic = await altarGo("relic");
-    s = await altarGo("draw");
-    check("단골손님: 제단의 값이 내려감(뽑기 12초: 박스의 설명과 버튼, 유물 30 → 24초 · 25 → 20초. 리롤 3초는 올림이라 그대로), 무료 재추첨이 몇 번 남았는지 보임",
-      s.store && cutMenu.storeBoxes[0].indexOf("12초를 내고 퍼크 3장 가운데 하나를 고릅니다") !== -1 && s.storeText.indexOf("퍼크 뽑기12초") !== -1 && s.storeText.indexOf("시간 12초를 내고") !== -1 &&
-      s.storeText.indexOf("리롤 3초") !== -1 && s.storeText.indexOf("무료 재추첨: 3번 남음") !== -1 && cutRelic.storeText.indexOf("구입24초") !== -1 && cutRelic.storeText.indexOf("구입20초") !== -1,
-      { menu: cutMenu.storeBoxes, draw: s.storeText.slice(0, 160) });
-    await page.locator("#stDraw").click();
+    const cutUp = await altarGo("up");
+    s = await altarGo("menu");
+    check("단골손님: 제단의 값이 내려감(뽑기 12초: 박스의 설명, 승급 8초: 화면의 안내 줄, 유물 30 → 24초 · 25 → 20초)",
+      s.store && cutMenu.storeBoxes[0].indexOf("12초를 내고 퍼크 3장 가운데 하나를 고릅니다") !== -1 && cutUp.storeText.indexOf("한 단계 오릅니다 · 8초") !== -1 &&
+      cutRelic.storeText.indexOf("구입24초") !== -1 && cutRelic.storeText.indexOf("구입20초") !== -1,
+      { menu: cutMenu.storeBoxes, up: cutUp.storeText.slice(0, 120) });
+    await page.locator('#store .stBox[data-page="draw"]').click();
     await page.waitForTimeout(3000);
     s = await state();
-    check("단골손님: 뽑기를 누르면 12초가 빠짐. 3택의 리롤 버튼은 '무료'", Math.abs(s.time - 188) < 0.01 && s.spent.draw === 12 && s.shop && s.shopText.indexOf("다시 뽑기 무료") !== -1 && s.shopText.indexOf("무료 재추첨: 3번 남음") !== -1, { time: s.time, text: s.shopText.slice(-60) });
+    check("단골손님: 뽑기의 박스를 누르면 12초가 빠짐. 3택의 리롤 버튼은 '무료'(무료 재추첨이 몇 번 남았는지 보임)", Math.abs(s.time - 188) < 0.01 && s.spent.draw === 12 && s.shop && s.shopText.indexOf("다시 뽑기 무료") !== -1 && s.shopText.indexOf("무료 재추첨: 3번 남음") !== -1, { time: s.time, text: s.shopText.slice(-60) });
     for (let i = 0; i < 3; i++) {
       await page.locator("#shopReroll").click();
       await page.waitForTimeout(900);
@@ -2705,8 +2709,9 @@ async function main() {
       altarLayout.boxes[0].top < altarLayout.boxes[1].top && altarLayout.boxes[1].top < altarLayout.boxes[2].top && !altarLayout.scroll && !s.storeBack && s.storeRows.length === 0 && s.disabled.indexOf("stDraw") === -1 &&
       !(await page.locator("#stDraw").count()) && altarLayout.timeRight && altarLayout.titleFont === "WG Title Hahmlet" && altarLayout.boxFont === "WG Title Hahmlet" && altarLayout.stone && altarLayout.boxStone && altarLayout.cursor === "pointer",
       { heads: s.storeHeads, layout: altarLayout });
-    check("박스의 한 줄 설명: 뽑기의 값(" + cfg.prices.draw + "초), 올릴 수 있는 퍼크 수(신화 하나를 뺀 4개), 남은 진열 수(2개). 할 수 있는 항목에는 이유가 없고 첫 박스가 켜져 있음",
-      s.storeBoxes.join("|") === "[켜짐] draw: " + cfg.prices.draw + "초를 내고 퍼크 3장 가운데 하나를 고릅니다|up: 가진 퍼크의 등급을 올립니다 · 올릴 수 있는 퍼크 4개|relic: 판의 규칙을 바꾸는 유물을 삽니다 · 남은 진열 2개", s.storeBoxes);
+    const drawsText = function (time) { return "지금 시간으로 " + Math.max(0, Math.ceil(time / cfg.prices.draw) - 1) + "번 뽑을 수 있음"; };
+    check("박스의 한 줄 설명: 뽑기의 값(" + cfg.prices.draw + "초)과 뽑을 수 있는 횟수, 올릴 수 있는 퍼크 수(신화 하나를 뺀 4개), 남은 진열 수(2개). 할 수 있는 항목에는 이유가 없고 첫 박스가 켜져 있음",
+      s.storeBoxes.join("|") === "[켜짐] draw: " + cfg.prices.draw + "초를 내고 퍼크 3장 가운데 하나를 고릅니다 · " + drawsText(200) + "|up: 가진 퍼크의 등급을 올립니다 · 올릴 수 있는 퍼크 4개|relic: 판의 규칙을 바꾸는 유물을 삽니다 · 남은 진열 2개", s.storeBoxes);
     await shoot("store_menu");
     const boxAt = await page.evaluate(function () { const r = document.querySelectorAll("#store .stBox")[2].getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
     await page.mouse.move(boxAt.x, boxAt.y);
@@ -2729,11 +2734,27 @@ async function main() {
       s.storeHeads.join() === "퍼크 승급" && s.storeBoxes.length === 0 && s.storeBack && s.storeText.indexOf("시간의 제단남은 시간 200초") === 0 && s.storeText.indexOf("퍼크 뽑기") === -1 && s.storeText.indexOf("유물 구입") === -1 &&
       (await page.evaluate(function () { const b = document.getElementById("stBack").getBoundingClientRect(), p = document.querySelector("#store .stScroll").getBoundingClientRect(); return b.bottom <= p.top && document.querySelector("#store .stScroll").dataset.page === "up"; })),
       { heads: s.storeHeads, back: s.storeBack });
-    check("승급의 값이 버튼에 적혀 있음(승급 " + cfg.prices.upgrade + "초)", s.storeText.indexOf("승급" + cfg.prices.upgrade + "초") !== -1, s.storeText.slice(0, 160));
-    check("퍼크 승급: 가진 퍼크가 한 줄에 하나씩(합산 퍼크 두 번 = 두 줄). 줄마다 이름, 지금 등급 → 다음 등급, 승급 버튼",
-      s.storeRows.length === 5 && s.storeRows.indexOf("sharpen:0") !== -1 && s.storeRows.indexOf("sharpen:1") !== -1 && s.storeRowText["sharpen:0"].trim().indexOf("날 세우기") === 0 &&
-      s.storeRowText["sharpen:0"].indexOf("일반 → 레어") !== -1 && s.storeRowText["exploit:0"].indexOf("전설 → 신화") !== -1, s.storeRowText);
-    check("교체와 버리기가 없음(고르는 단계도 없음: 줄 끝의 버튼을 바로 누름)", s.storePerks.length === 0 && s.storeText.indexOf("교체") === -1 && s.storeText.indexOf("버리기") === -1 &&
+    // 퍼크 승급(디렉터, 2026-12-10): 가진 퍼크의 카드(3택과 같은 퍼크 카드)를 늘어놓고, 카드 아래 띠에 "→ 다음 등급 · 값"
+    const cardLayout = await page.evaluate(function () {
+      const cards = Array.from(document.querySelectorAll("#store .stUpCard"));
+      const rect = function (el) { const r = el.getBoundingClientRect(); return { left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), bottom: Math.round(r.bottom) }; };
+      const first = cards[0], pc = first.querySelector(".pc"), band = first.querySelector(".stUpBand");
+      const maxed = document.querySelector('#store .stUpCard[data-key="vitalSpot:0"]');
+      return { count: cards.length, pcs: document.querySelectorAll("#store .stUpCard .pc").length, sameCard: pc.querySelector(".pcFrame") !== null && pc.querySelector(".pcNeon") !== null && pc.querySelector(".pcName") !== null,
+        tops: cards.map(function (el) { return rect(el).top; }), lefts: cards.map(function (el) { return rect(el).left; }), bandBelow: rect(band).top >= rect(pc).bottom, cursor: getComputedStyle(first).cursor,
+        grades: cards.map(function (el) { return el.querySelector(".pc").className.match(/\bg(\d)\b/)[1]; }).join(""),
+        dim: getComputedStyle(maxed.querySelector(".pc")).filter, lit: getComputedStyle(pc).filter, maxCursor: getComputedStyle(maxed).cursor, buttons: document.querySelectorAll("#store .stUpCard button").length };
+    });
+    check("퍼크 승급: 가진 퍼크가 퍼크 카드로 한 장씩(합산 퍼크 두 번 = 두 장. 3택과 같은 카드: 석판 틀, 네온, 이름). 카드는 가로로 나란히, 카드 아래에 띠",
+      s.storeRows.length === 5 && cardLayout.count === 5 && cardLayout.pcs === 5 && cardLayout.sameCard && s.storeRows.indexOf("sharpen:0") !== -1 && s.storeRows.indexOf("sharpen:1") !== -1 &&
+      cardLayout.tops.every(function (t) { return t === cardLayout.tops[0]; }) && cardLayout.lefts.every(function (x, i) { return i === 0 || x > cardLayout.lefts[i - 1]; }) && cardLayout.bandBelow && cardLayout.cursor === "pointer" && cardLayout.buttons === 0,
+      cardLayout);
+    check("띠의 글 '→ 다음 등급 · 값'(승급 " + cfg.prices.upgrade + "초). 카드는 지금 등급의 모습",
+      s.storeRowText["sharpen:0"] === "날 세우기 · 일반 · → 레어 · " + cfg.prices.upgrade + "초" && s.storeRowText["exploit:0"] === "빈틈 노리기 · 전설 · → 신화 · " + cfg.prices.upgrade + "초" && s.storeRowText["quickHands:0"].indexOf("→ 레어 · " + cfg.prices.upgrade + "초") !== -1,
+      s.storeRowText);
+    check("최고 등급: 신화 퍼크의 카드는 어둡고 띠에 '최고 등급'(화살표와 값 없음). 손 모양 커서도 아님",
+      s.storeRowText["vitalSpot:0"] === "급소 · 신화 · 최고 등급 [꺼짐]" && cardLayout.dim.indexOf("brightness(0.4") === 0 && cardLayout.lit === "none" && cardLayout.maxCursor === "default", { text: s.storeRowText["vitalSpot:0"], dim: cardLayout.dim, lit: cardLayout.lit });
+    check("교체와 버리기가 없음(고르는 단계와 버튼도 없음: 카드를 바로 누름)", s.storePerks.length === 0 && s.storeText.indexOf("교체") === -1 && s.storeText.indexOf("버리기") === -1 &&
       !(await page.locator("#stSwap, #stDiscard, #stUpgrade").count()), { text: s.storeText.slice(0, 80) });
     await shoot("store");
     // 뒤로: Esc와 "뒤로" 버튼. 박스 셋으로 돌아오면 들어갔던 박스가 켜져 있습니다
@@ -2747,24 +2768,25 @@ async function main() {
     await page.waitForTimeout(250);
     s = await state();
     const backLit = s.storeBoxes.length;   // (켜진 박스는 보지 않습니다: "뒤로"를 누른 마우스가 첫 박스의 자리에 있어서 그 박스가 켜집니다)
-    s = await altarGo("draw");
-    check("'뒤로' 버튼: 유물 구입 → 뒤로(박스 셋) → 다른 항목(퍼크 뽑기)으로", inRelic === "유물 구입" && backLit === 3 && s.storeHeads.join() === "퍼크 뽑기" && s.storeBack &&
-      s.storeText.indexOf("퍼크 뽑기" + cfg.prices.draw + "초") !== -1, { relic: inRelic, lit: backLit, heads: s.storeHeads });
+    s = await altarGo("up");
+    check("'뒤로' 버튼: 유물 구입 → 뒤로(박스 셋) → 다른 항목(퍼크 승급)으로", inRelic === "유물 구입" && backLit === 3 && s.storeHeads.join() === "퍼크 승급" && s.storeBack, { relic: inRelic, lit: backLit, heads: s.storeHeads });
+    s = await altarGo("menu");
 
-    // 퍼크 뽑기: 누르는 순간 시간을 내고, 3택에서 반드시 하나를 고르고, 고르면 제단의 창(퍼크 뽑기 화면)으로 돌아옵니다(디렉터, 2026-11-27. 그대로)
-    const drawsText = function (time) { return "지금 시간으로 " + Math.max(0, Math.ceil(time / cfg.prices.draw) - 1) + "번 뽑을 수 있음"; };
-    check("뽑기 버튼 옆의 글: 내고 뽑는다는 것과 뽑을 수 있는 횟수, 리롤 안내 한 줄", s.storeText.indexOf("시간 " + cfg.prices.draw + "초를 내고 3장 가운데 하나를 고릅니다 (" + drawsText(200) + ")") !== -1 &&
-      s.storeText.indexOf("리롤 " + cfg.prices.reroll + "초: 뽑기에서 나온 3장을 다시 뽑습니다") !== -1, s.storeText.slice(0, 160));
+    // 퍼크 뽑기(디렉터, 2026-12-10): 뽑기만의 화면이 없습니다. 박스를 누르는 순간 값을 내고 3택 창이 뜨고, 반드시 하나를 고르고, 고르면 박스 셋 화면으로 돌아옵니다
     const picksInShop = s.perkPicks;
-    await page.locator("#stDraw").click();
+    await page.locator('#store .stBox[data-page="draw"]').click();
     await page.waitForTimeout(250);
     s = await state();
-    check("퍼크 뽑기를 누르는 순간 시계에서 " + cfg.prices.draw + "초가 빠지고 3택 창이 뜸", Math.abs(s.time - (200 - cfg.prices.draw)) < 0.01 && s.spent.draw === cfg.prices.draw && s.shop && !s.store && s.shopTitle === "퍼크 뽑기" && s.perkPicks === picksInShop,
-      { time: s.time, spent: s.spent, shop: s.shop });
+    check("퍼크 뽑기의 박스를 누르는 순간 시계에서 " + cfg.prices.draw + "초가 빠지고 바로 3택 창이 뜸(뽑기만의 화면·버튼 없음)", Math.abs(s.time - (200 - cfg.prices.draw)) < 0.01 && s.spent.draw === cfg.prices.draw && s.shop && !s.store && s.shopTitle === "퍼크 뽑기" && s.perkPicks === picksInShop &&
+      !(await page.locator("#stDraw").count()), { time: s.time, spent: s.spent, shop: s.shop });
     await page.waitForTimeout(3000);
     s = await state();
     check("뽑기의 3택 창: 카드 3장, 닫기·돌아가기 버튼 없음, 리롤 " + cfg.prices.reroll + "초", s.cards === 3 && !s.closable && s.shopText.indexOf("돌아가기") === -1 && s.shopText.indexOf("닫기") === -1 && s.reroll && !s.rerollOff &&
       s.shopText.indexOf("다시 뽑기 " + cfg.prices.reroll + "초") !== -1, { cards: s.cards, closable: s.closable, reroll: s.reroll });
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+    const escInPicker = await state();
+    check("3택 창이 떠 있는 동안의 Esc는 아무 일도 없음(반드시 하나를 고름)", escInPicker.shop && !escInPicker.store && escInPicker.paused, { shop: escInPicker.shop, store: escInPicker.store });
     const drawBefore = s.cardNames.join(",");
     await page.locator("#shopReroll").click();
     await page.waitForTimeout(900);
@@ -2774,39 +2796,64 @@ async function main() {
     await shoot("store_draw");
     await pickCard();
     await page.waitForTimeout(400);
+    await page.mouse.move(30, 30);
+    await page.waitForTimeout(100);
     s = await state();
-    check("하나를 고르면(고를 때는 시간이 빠지지 않음) 다음 3장 없이 제단의 창으로 돌아옴: 박스 셋이 아니라 퍼크 뽑기 화면(이어서 또 뽑을 수 있게)", s.store && !s.shop && Math.abs(s.time - afterReroll) < 0.01 && s.shopPicks === 1 && s.perkPicks === picksInShop + 1 && s.spent.draw === cfg.prices.draw &&
-      s.storeText.indexOf("시간의 제단") === 0 && s.storeHeads.join() === "퍼크 뽑기" && s.storeBack && s.storeBoxes.length === 0 && s.disabled.indexOf("stDraw") === -1, { store: s.store, shop: s.shop, time: s.time, spent: s.spent });
-    check("돌아온 창의 남은 시간과 뽑을 수 있는 횟수가 지금 값", s.storeText.indexOf("남은 시간 " + afterReroll + "초") !== -1 && s.storeText.indexOf(drawsText(afterReroll)) !== -1, s.storeText.slice(0, 120));
-    // 한 번 더: 누를 때마다 다시 내고 새 3장이 나옵니다
-    await page.locator("#stDraw").click();
+    check("하나를 고르면(고를 때는 시간이 빠지지 않음) 다음 3장 없이 제단의 창으로 돌아옴: 박스 셋 화면(뒤로 버튼 없음)", s.store && !s.shop && Math.abs(s.time - afterReroll) < 0.01 && s.shopPicks === 1 && s.perkPicks === picksInShop + 1 && s.spent.draw === cfg.prices.draw &&
+      s.storeText.indexOf("시간의 제단") === 0 && s.storeBoxes.length === 3 && !s.storeBack && s.storeHeads.join(",") === "퍼크 뽑기,퍼크 승급,유물 구입", { store: s.store, shop: s.shop, time: s.time, spent: s.spent, boxes: s.storeBoxes.length });
+    check("돌아온 창의 남은 시간과 뽑을 수 있는 횟수가 지금 값", s.storeText.indexOf("남은 시간 " + afterReroll + "초") !== -1 && s.storeBoxes[0].indexOf(drawsText(afterReroll)) !== -1, s.storeBoxes[0]);
+    // 한 번 더: 이번에는 키로(첫 박스에서 Enter). 누를 때마다 다시 내고 새 3장이 나옵니다
+    await page.keyboard.press("ArrowUp"); await page.keyboard.press("ArrowDown");
+    while ((await litAt()) !== 0) { await page.keyboard.press("ArrowDown"); await page.waitForTimeout(60); }
+    await page.keyboard.press("Enter");
     await page.waitForTimeout(3200);
     s = await state();
-    check("다시 누르면 다시 " + cfg.prices.draw + "초를 내고 새 3택", Math.abs(s.time - (afterReroll - cfg.prices.draw)) < 0.01 && s.spent.draw === cfg.prices.draw * 2 && s.shop && s.cards === 3 && !s.closable, { time: s.time, spent: s.spent });
+    check("첫 박스에서 Enter: 다시 " + cfg.prices.draw + "초를 내고 새 3택", Math.abs(s.time - (afterReroll - cfg.prices.draw)) < 0.01 && s.spent.draw === cfg.prices.draw * 2 && s.shop && s.cards === 3 && !s.closable, { time: s.time, spent: s.spent });
     await pickCard();
     await page.waitForTimeout(400);
+    await page.mouse.move(30, 30);
     s = await state();
-    check("고르면 다시 퍼크 뽑기 화면으로(뽑기 두 번 = 고른 퍼크 둘)", s.store && !s.shop && s.shopPicks === 2 && s.perkPicks === picksInShop + 2 && s.storeHeads.join() === "퍼크 뽑기", { shopPicks: s.shopPicks, heads: s.storeHeads });
+    check("고르면 다시 박스 셋 화면으로(뽑기 두 번 = 고른 퍼크 둘)", s.store && !s.shop && s.shopPicks === 2 && s.perkPicks === picksInShop + 2 && s.storeBoxes.length === 3 && !s.storeBack, { shopPicks: s.shopPicks, boxes: s.storeBoxes.length });
 
-    // 퍼크 승급: 다시 정해 둔 퍼크로(뽑기에서 고른 것을 빼고) 확인합니다. 고르는 단계 없이 그 줄의 버튼을 바로 누릅니다
+    // 퍼크 승급: 다시 정해 둔 퍼크로(뽑기에서 고른 것을 빼고) 확인합니다. 카드를 누르는 즉시 값을 내고 승급하고, 그 카드가 그 자리에서 다음 등급으로 바뀝니다
     await setPerks();
     await page.waitForTimeout(200);
     await altarGo("up");
+    const cardAt = function (key) { return page.evaluate(function (key) { const el = document.querySelector('#store .stUpCard[data-key="' + key + '"]'), r = el.getBoundingClientRect(), pc = el.querySelector(".pc"); return { left: Math.round(r.left), top: Math.round(r.top), cls: pc.className, grade: el.querySelector(".pcGrade").textContent }; }, key); };
     const beforeUp = await page.evaluate(async function () { const { game } = await import("/src/state.js"); const { familyCount } = await import("/src/perk.js"); return { time: game.time, sharpen: JSON.parse(JSON.stringify(game.perks.sharpen)), heavy: familyCount("heavy") }; });
+    const cardBefore = await cardAt("sharpen:0");
     await shoot("store_upgrade_before");
-    await page.locator('#store .stRow[data-key="sharpen:0"] button').click();
-    await page.waitForTimeout(150);
-    const litRows = await page.evaluate(function () { return Array.from(document.querySelectorAll("#store .stRow.lit")).map(function (el) { return el.dataset.key; }); });
-    await page.waitForTimeout(700);
+    await page.locator('#store .stUpCard[data-key="sharpen:0"]').click();
+    await page.waitForTimeout(120);
+    const cardLit = await cardAt("sharpen:0");
+    const others = await page.evaluate(function () { return Array.from(document.querySelectorAll("#store .stUpCard .pc.pcFull")).length; });
+    await page.mouse.move(30, 30);
+    await page.waitForTimeout(1500);
     s = await state();
     const afterUp = await page.evaluate(async function () { const { game } = await import("/src/state.js"); const { familyCount } = await import("/src/perk.js"); return { time: game.time, sharpen: JSON.parse(JSON.stringify(game.perks.sharpen)), heavy: familyCount("heavy") }; });
-    check("승급: 시간 -" + cfg.prices.upgrade + "초, 그 줄의 하나만 한 단계(일반 → 레어. 합 16 → 21), 세트 진행도는 그대로",
+    check("카드를 누르는 즉시 승급: 시간 -" + cfg.prices.upgrade + "초, 그 카드의 하나만 한 단계(일반 → 레어. 합 16 → 21), 세트 진행도는 그대로",
       Math.abs(beforeUp.time - afterUp.time - cfg.prices.upgrade) < 0.01 && beforeUp.sharpen.each.join() === "0,0" && afterUp.sharpen.each.join() === "1,0" && beforeUp.sharpen.total === 16 && afterUp.sharpen.total === 21 &&
       afterUp.sharpen.picks === 2 && afterUp.sharpen.rarity === 1 && afterUp.heavy === beforeUp.heavy && s.spent.upgrade === cfg.prices.upgrade, { before: beforeUp.sharpen, after: afterUp.sharpen });
-    check("승급한 줄이 한 번 점등하고 다음 등급으로 바뀜(레어 → 전설). 다른 줄은 그대로", litRows.join() === "sharpen:0" && s.storeRowText["sharpen:0"].indexOf("레어 → 전설") !== -1 && s.storeRowText["sharpen:1"].indexOf("일반 → 레어") !== -1,
-      { lit: litRows, rows: s.storeRowText });
+    check("승급한 카드가 그 자리에서 다음 등급의 카드로 바뀌며 한 번 점등(카드의 등장 연출 그대로. 그 카드 하나만), 띠는 다음 값으로(→ 전설). 다른 카드는 그대로",
+      cardBefore.cls.indexOf("g0") !== -1 && cardBefore.grade === "일반" && cardLit.cls.indexOf("g1") !== -1 && cardLit.cls.indexOf("pcFull") !== -1 && cardLit.grade === "레어" && others === 1 &&
+      cardLit.left === cardBefore.left && cardLit.top === cardBefore.top && s.storeRowText["sharpen:0"] === "날 세우기 · 레어 · → 전설 · " + cfg.prices.upgrade + "초" && s.storeRowText["sharpen:1"].indexOf("일반 · → 레어") !== -1 &&
+      s.storeText.indexOf("남은 시간 " + Math.round(afterUp.time) + "초") !== -1, { before: cardBefore, lit: cardLit, full: others, rows: s.storeRowText });
     await shoot("store_upgrade_after");
-    check("최고 등급: 신화 퍼크의 줄은 버튼이 꺼지고 '최고 등급'", s.storeRowText["vitalSpot:0"].indexOf("최고 등급") !== -1 && s.storeRowText["vitalSpot:0"].indexOf("[꺼짐]") !== -1 && s.storeRowText["vitalSpot:0"].indexOf("→") === -1, s.storeRowText["vitalSpot:0"]);
+    // 어두운 카드(최고 등급)는 눌러도 아무 일이 없습니다
+    await page.locator('#store .stUpCard[data-key="vitalSpot:0"]').click();
+    await page.waitForTimeout(200);
+    const afterMax = await page.evaluate(async function () { const { game } = await import("/src/state.js"); return { time: game.time, each: game.perks.vitalSpot.each.join() }; });
+    await page.mouse.move(30, 30);
+    check("최고 등급의 카드는 눌러도 아무 일이 없음(시간 그대로)", Math.abs(afterMax.time - afterUp.time) < 0.01 && afterMax.each === "3", afterMax);
+    // 전설 → 신화: 신화의 등장 연출로 바뀌고, 끝나면 최고 등급의 어두운 카드가 됩니다
+    await page.locator('#store .stUpCard[data-key="exploit:0"]').click();
+    await page.waitForTimeout(120);
+    const mythLit = await cardAt("exploit:0");
+    await page.mouse.move(30, 30);
+    await page.waitForTimeout(300);
+    s = await state();
+    check("전설 → 신화: 그 카드가 신화의 카드로(신화의 등장 연출), 띠는 '최고 등급'이고 어두워짐", mythLit.cls.indexOf("g3") !== -1 && mythLit.cls.indexOf("myth") !== -1 && mythLit.cls.indexOf("pcFull") !== -1 &&
+      s.storeRowText["exploit:0"] === "빈틈 노리기 · 신화 · 최고 등급 [꺼짐]" && s.spent.upgrade === cfg.prices.upgrade * 2, { cls: mythLit.cls, text: s.storeRowText["exploit:0"] });
     // 가진 퍼크가 없으면 한 줄 안내
     const emptyText = await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
@@ -2815,14 +2862,14 @@ async function main() {
       game.perks = {};
       refreshShop();
       const text = document.querySelector("#store .stSecUp").textContent;
-      const rows = document.querySelectorAll("#store .stRow.stUp").length;
+      const rows = document.querySelectorAll("#store .stUpCard").length;
       game.perks = kept;
       refreshShop();
       return { text: text, rows: rows };
     });
-    check("가진 퍼크가 없으면 승급 구역에 한 줄 안내", emptyText.rows === 0 && emptyText.text.indexOf("가진 퍼크가 없습니다") !== -1, emptyText);
+    check("가진 퍼크가 없으면 승급 화면에 한 줄 안내", emptyText.rows === 0 && emptyText.text.indexOf("가진 퍼크가 없습니다") !== -1, emptyText);
 
-    // 그림자 펫(소환의 간판): 승급 목록에 다른 퍼크처럼 나옵니다. 펫은 정비소에서 따라다니기만 합니다(D-2단계)
+    // 그림자 펫(소환의 간판): 승급 화면에 다른 퍼크처럼 카드로 나옵니다. 펫은 정비소에서 따라다니기만 합니다(D-2단계)
     await petsOn(true);
     const petShopKept = await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
@@ -2846,8 +2893,8 @@ async function main() {
       game.paused = true;
       return petInfo().map(function (p) { return p.state; }).concat(["hits:" + (petLog.hits - hits0)]);
     });
-    check("정비소: 그림자 펫도 승급 목록의 한 줄(일반 → 레어). 교체와 버리기는 없음",
-      s.storeRows.indexOf("shadowPet:0") !== -1 && s.storeRowText["shadowPet:0"].indexOf("일반 → 레어") !== -1 && s.storeText.indexOf("교체") === -1 && s.storeText.indexOf("버리기") === -1, s.storeRowText["shadowPet:0"]);
+    check("정비소: 그림자 펫도 승급 화면의 카드 한 장(일반 → 레어. '간판' 칩). 교체와 버리기는 없음",
+      s.storeRows.indexOf("shadowPet:0") !== -1 && s.storeRowText["shadowPet:0"].indexOf("그림자 펫 · 일반 · → 레어") === 0 && s.storeText.indexOf("간판") !== -1 && s.storeText.indexOf("교체") === -1 && s.storeText.indexOf("버리기") === -1, s.storeRowText["shadowPet:0"]);
     check("정비소: 펫이 같이 들어와 따라다니기만 함(허수아비를 때리지 않음)", petInShop.join() === "follow,hits:0", petInShop);
     await shoot("store_pet");
     await page.evaluate(async function (kept) {
@@ -2858,14 +2905,28 @@ async function main() {
     }, petShopKept);
     await petsOn(false);
 
-    // 유물 구입: 같은 창의 셋째 구역
+    // 유물 구입(디렉터, 2026-12-10): 진열된 유물을 정사각형 박스로 가로로. 박스마다 위에 유물 그림, 아래에 이름·효과문·구입 버튼(값)
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); const { refreshShop } = await import("/src/shop.js"); game.time = 100; refreshShop(); });
     await page.waitForTimeout(300);
     s = await altarGo("relic");
-    check("유물 구입: 정비소 묶음의 유물을 한 줄에 하나씩 전부 진열(용의 비늘 조각 30초, 침식 내성 25초). 등반 중 묶음의 유물은 팔지 않음. 아래에 가진 유물 한 줄",
+    const relicLayout = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const boxes = Array.from(document.querySelectorAll("#store .stRelicBox"));
+      const mine = document.querySelector("#store .stMine");
+      return { boxes: boxes.map(function (el) {
+        const r = el.getBoundingClientRect(), pic = el.querySelector(".stRelicPic").getBoundingClientRect(), img = el.querySelector(".relicIcon img"), name = el.querySelector(".stRelicText > b").getBoundingClientRect(), buy = el.querySelector(".stBuy").getBoundingClientRect();
+        return { left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), picW: Math.round(pic.width), picH: Math.round(pic.height), picTop: pic.top < name.top && name.top < buy.top, inside: pic.left >= r.left && pic.right <= r.right && buy.bottom <= r.bottom + 1,
+          src: img.getAttribute("src"), loaded: img.complete && img.naturalWidth === CONFIG.relics.art.size && img.naturalHeight === CONFIG.relics.art.size, noPic: el.querySelector(".relicIcon").classList.contains("noPic") };
+      }), mineBelow: mine.getBoundingClientRect().top >= boxes[0].getBoundingClientRect().bottom, minePics: Array.from(mine.querySelectorAll("img")).map(function (i) { return i.getAttribute("src"); }) };
+    });
+    check("유물 구입: 정비소 묶음의 유물을 전부 진열(용의 비늘 조각 30초, 침식 내성 25초). 등반 중 묶음의 유물은 팔지 않음. 아래에 가진 유물 한 줄(작은 그림 + 이름)",
       s.shopRelics.join() === "dragonScale,erosionWard" && s.storeText.indexOf("용의 비늘 조각") !== -1 && s.storeText.indexOf("구입30초") !== -1 && s.storeText.indexOf("침식 내성") !== -1 && s.storeText.indexOf("구입25초") !== -1 &&
-      s.storeText.indexOf("가진 유물 1개: 금고 열쇠") !== -1, { stock: s.shopRelics, owned: s.relics });
-    // 유물 사기: 값만큼 시간이 빠지고 그 줄이 "샀습니다"로 남으며 유물 줄에 들어옵니다
+      s.storeText.indexOf("가진 유물 1개: 금고 열쇠") !== -1 && relicLayout.mineBelow && relicLayout.minePics.length === 1 && relicLayout.minePics[0].indexOf("ui/relics/vaultKey.webp") !== -1, { stock: s.shopRelics, owned: s.relics, mine: relicLayout.minePics });
+    check("유물의 박스: 정사각형이 가로로 나란히. 박스마다 위에 그 유물의 그림(256 × 256의 게임용 그림), 아래에 이름 · 효과문 · 구입 버튼",
+      relicLayout.boxes.length === 2 && relicLayout.boxes.every(function (b) { return Math.abs(b.w - b.h) <= 2 && b.picW === b.picH && b.picW > b.w * 0.4 && b.picTop && b.inside && b.loaded && !b.noPic; }) &&
+      relicLayout.boxes[0].top === relicLayout.boxes[1].top && relicLayout.boxes[1].left > relicLayout.boxes[0].left + relicLayout.boxes[0].w - 1 &&
+      relicLayout.boxes[0].src.indexOf("ui/relics/dragonScale.webp") !== -1 && relicLayout.boxes[1].src.indexOf("ui/relics/erosionWard.webp") !== -1, relicLayout.boxes);
+    // 유물 사기: 값만큼 시간이 빠지고 그 박스가 "샀습니다"로 어두워지며(그림은 남음) 유물 줄에 들어옵니다
     const stock = s.shopRelics.slice();
     const buyIndex = stock.findIndex(function (id) { return id !== null; });
     const bought = cfg.relics.find(function (r) { return r.id === stock[buyIndex]; });
@@ -2873,11 +2934,14 @@ async function main() {
     await page.locator("#stRelic" + buyIndex).click();
     await page.waitForTimeout(1900);
     s = await state();
-    check("유물 구입: 시간 -" + bought.price + "초, 산 줄은 '샀습니다'로 남고 유물 줄에 들어옴(창 위에서도 보임)", Math.abs(beforeBuy.time - s.time - bought.price) < 0.01 && s.relics.indexOf(bought.id) !== -1 && s.shopRelics[buyIndex] === null &&
-      s.relicSlots === beforeBuy.relicSlots + 1 && s.relicBar && s.spent.relic === bought.price && s.storeText.indexOf("샀습니다") !== -1, { relic: bought.id, time: beforeBuy.time - s.time, slots: s.relicSlots });
+    const goneBox = await page.evaluate(function () { const el = document.querySelector("#store .stRelicBox.gone"); return el ? { filter: getComputedStyle(el).filter, pic: !!el.querySelector(".relicIcon img"), button: !!el.querySelector("button") } : null; });
+    check("유물 구입: 시간 -" + bought.price + "초, 산 박스는 그림과 이름을 남긴 채 어둡게 + '샀습니다'(구입 버튼 없음), 유물 줄에 들어옴(창 위에서도 보임)", Math.abs(beforeBuy.time - s.time - bought.price) < 0.01 && s.relics.indexOf(bought.id) !== -1 && s.shopRelics[buyIndex] === null &&
+      s.relicSlots === beforeBuy.relicSlots + 1 && s.relicBar && s.spent.relic === bought.price && s.storeRelicBoxes[buyIndex].indexOf("[샀음] " + bought.name) === 0 && s.storeRelicBoxes[buyIndex].indexOf("샀습니다") !== -1 &&
+      !!goneBox && goneBox.pic && !goneBox.button && goneBox.filter.indexOf("brightness(0.5") === 0 && s.storeText.indexOf("가진 유물 2개: 금고 열쇠, " + bought.name) !== -1,
+      { relic: bought.id, time: beforeBuy.time - s.time, slots: s.relicSlots, boxes: s.storeRelicBoxes, gone: goneBox });
     await shoot("relicstore_bought");
 
-    // 시간이 모자랄 때: 살 수 없는 버튼은 꺼지고 이유가 꼬리표로 붙습니다
+    // 시간이 모자랄 때: 뽑기의 박스는 어둡고 눌러도 아무 일이 없고, 못 사는 유물의 버튼은 꺼지고 이유가 꼬리표로 붙습니다
     await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
       const { refreshShop } = await import("/src/shop.js");
@@ -2886,21 +2950,26 @@ async function main() {
     });
     await page.waitForTimeout(300);
     const shortRelic = await state();
-    const shortMenu = await altarGo("menu");
     const shortUp = await altarGo("up");
-    s = await altarGo("draw");
-    check("시간이 모자랄 때(남은 12초): 뽑기 " + cfg.prices.draw + "초와 남은 유물은 못 사고(이유가 꼬리표로), 승급 " + cfg.prices.upgrade + "초는 살 수 있음",
-      s.disabled.indexOf("stDraw") !== -1 && s.storeWhy.indexOf("시간이 모자랍니다") !== -1 &&
+    const shortMenu = await altarGo("menu");
+    const shortLook = await page.evaluate(function () { const b = document.querySelectorAll("#store .stBox"); return { off: Array.from(b).map(function (el) { return el.classList.contains("off"); }).join(), draw: parseFloat(getComputedStyle(b[0]).filter.replace("brightness(", "")), up: parseFloat(getComputedStyle(b[1]).filter.replace("brightness(", "")), cursor: getComputedStyle(b[0]).cursor }; });
+    check("시간이 모자랄 때(남은 12초): 남은 유물은 못 사고(이유가 꼬리표로), 승급 " + cfg.prices.upgrade + "초는 살 수 있음(카드가 어둡지 않음)",
       shortRelic.disabled.filter(function (id) { return id.indexOf("stRelic") === 0; }).length === stock.filter(function (id) { return id !== null; }).length - 1 && shortRelic.storeWhy.indexOf("시간이 모자랍니다") !== -1 &&
-      shortUp.storeRowText["sharpen:1"].indexOf("[꺼짐]") === -1, { draw: s.disabled, relic: shortRelic.disabled, why: s.storeWhy });
-    check("박스 셋의 이유 줄(남은 12초): 뽑기와 유물 구입의 박스에 흐린 '시간이 모자랍니다', 승급의 박스에는 없음. 그런 박스도 들어가짐(위에서 뽑기 화면으로 들어감)",
-      shortMenu.storeBoxes[0].indexOf("/ 시간이 모자랍니다") !== -1 && shortMenu.storeBoxes[1].indexOf("/") === -1 && shortMenu.storeBoxes[2].indexOf("남은 진열 1개 / 시간이 모자랍니다") !== -1 && s.storeHeads.join() === "퍼크 뽑기",
-      shortMenu.storeBoxes);
+      shortUp.storeRowText["sharpen:1"].indexOf("[꺼짐]") === -1, { relic: shortRelic.disabled, why: shortRelic.storeWhy, up: shortUp.storeRowText["sharpen:1"] });
+    check("박스 셋(남은 12초): 뽑기의 박스는 어둡고(다른 박스보다 어두움. 켜져 있어도) 이유 한 줄 '시간이 모자랍니다', 뽑을 수 있는 횟수는 붙지 않음. 유물 구입의 박스에도 이유, 승급의 박스에는 없음",
+      shortMenu.storeBoxes[0].indexOf("고릅니다 / 시간이 모자랍니다") !== -1 && shortMenu.storeBoxes[0].indexOf("뽑을 수 있음") === -1 && shortMenu.storeBoxes[1].indexOf("/") === -1 && shortMenu.storeBoxes[2].indexOf("남은 진열 1개 / 시간이 모자랍니다") !== -1 &&
+      shortLook.off === "true,false,false" && shortLook.draw < shortLook.up && shortLook.cursor === "default", { boxes: shortMenu.storeBoxes, look: shortLook });
     await shoot("store_short");
-    await page.locator("#stDraw").click({ force: true }).catch(function () {});
+    await page.locator('#store .stBox[data-page="draw"]').click();
+    await page.waitForTimeout(200);
+    await page.mouse.move(30, 30);
+    while ((await litAt()) !== 0) { await page.keyboard.press("ArrowDown"); await page.waitForTimeout(60); }
+    await page.keyboard.press("Enter");
     await page.waitForTimeout(200);
     s = await state();
-    check("못 사는 버튼은 눌러도 아무 일도 없음", s.store && !s.shop && Math.abs(s.time - 12) < 0.01, { store: s.store, time: s.time });
+    check("어두운 뽑기 박스는 눌러도(클릭, Enter) 아무 일도 없음: 창 그대로, 시간 그대로", s.store && !s.shop && Math.abs(s.time - 12) < 0.01 && s.storeBoxes.length === 3 && s.spent.draw === cfg.prices.draw * 2, { store: s.store, shop: s.shop, time: s.time });
+    s = await altarGo("relic");
+    check("그런 때에도 유물 구입의 박스는 들어가짐", s.storeHeads.join() === "유물 구입" && s.storeBack, s.storeHeads);
     await page.evaluate(async function () {
       const { game } = await import("/src/state.js");
       const { refreshShop } = await import("/src/shop.js");
@@ -2909,9 +2978,17 @@ async function main() {
     });
     await page.waitForTimeout(200);
     s = await altarGo("up");
-    check("사고 나서도 시간이 남아야 함(남은 10초로는 10초짜리 승급을 못 삼: 줄마다 버튼이 꺼짐)", s.storeRows.length >= 4 && Object.keys(s.storeRowText).every(function (key) { return s.storeRowText[key].indexOf("[꺼짐]") !== -1; }), s.storeRowText);
-    // 길어지면 구역들이 든 칸이 스크롤되고, 다시 그려도 스크롤한 자리는 그대로입니다
+    const spentUp = s.spent.upgrade;
+    await page.locator('#store .stUpCard[data-key="sharpen:1"]').click();
+    await page.waitForTimeout(200);
+    await page.mouse.move(30, 30);
+    const afterShort = await state();
+    check("사고 나서도 시간이 남아야 함(남은 10초로는 10초짜리 승급을 못 함): 카드가 전부 어둡고 띠에 '시간이 모자랍니다'(최고 등급은 '최고 등급'). 눌러도 아무 일이 없음",
+      s.storeRows.length >= 4 && Object.keys(s.storeRowText).every(function (key) { return s.storeRowText[key].indexOf("[꺼짐]") !== -1; }) && s.storeRowText["sharpen:1"] === "날 세우기 · 일반 · → 레어 · " + cfg.prices.upgrade + "초시간이 모자랍니다 [꺼짐]" &&
+      s.storeRowText["vitalSpot:0"].indexOf("최고 등급") !== -1 && Math.abs(afterShort.time - 10) < 0.01 && afterShort.spent.upgrade === spentUp, s.storeRowText);
+    // 카드가 많으면 여러 줄로 놓이고, 넘치면 항목의 내용 칸이 스크롤됩니다. 다시 그려도 스크롤한 자리는 그대로입니다
     const scrollInfo = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
       const { game } = await import("/src/state.js");
       const { perkById, takePerk } = await import("/src/perk.js");
       const { refreshShop } = await import("/src/shop.js");
@@ -2920,7 +2997,10 @@ async function main() {
       refreshShop();
       const store = document.getElementById("store");
       let scroll = store.querySelector(".stScroll");
-      const out = { rows: store.querySelectorAll(".stRow.stUp").length, scrolls: scroll.scrollHeight > scroll.clientHeight + 4 };
+      const cards = Array.from(store.querySelectorAll(".stUpCard"));
+      const tops = cards.map(function (el) { return Math.round(el.getBoundingClientRect().top); });
+      const out = { rows: cards.length, perRow: tops.filter(function (t) { return t === tops[0]; }).length, cols: CONFIG.workshop.altarMenu.cards, lines: Array.from(new Set(tops)).length, scrolls: scroll.scrollHeight > scroll.clientHeight + 4,
+        wide: cards.every(function (el) { const r = el.getBoundingClientRect(), p = scroll.getBoundingClientRect(); return r.left >= p.left - 1 && r.right <= p.right + 1; }) };
       const slab = store.querySelector(".winSlab").getBoundingClientRect();
       out.inside = slab.top >= 0 && slab.bottom <= innerHeight;
       out.closeVisible = document.getElementById("stClose").getBoundingClientRect().bottom <= innerHeight;
@@ -2932,13 +3012,13 @@ async function main() {
       refreshShop();
       return out;
     });
-    check("퍼크가 많아 길어지면 항목의 내용 칸만 스크롤됨(창은 화면 안, 머리와 닫기는 늘 보임). 다시 그려도 스크롤한 자리 그대로",
-      scrollInfo.rows >= 15 && scrollInfo.scrolls && scrollInfo.inside && scrollInfo.closeVisible && scrollInfo.headVisible && scrollInfo.kept === 180, scrollInfo);
+    check("카드가 많으면 여러 줄(한 줄에 " + cfg.altarCards + "장), 넘치면 항목의 내용 칸만 스크롤됨(창은 화면 안, 머리와 닫기는 늘 보임, 카드는 칸의 폭 안). 다시 그려도 스크롤한 자리 그대로",
+      scrollInfo.rows >= 15 && scrollInfo.perRow === scrollInfo.cols && scrollInfo.lines >= 3 && scrollInfo.scrolls && scrollInfo.wide && scrollInfo.inside && scrollInfo.closeVisible && scrollInfo.headVisible && scrollInfo.kept === 180, scrollInfo);
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); const { refreshShop } = await import("/src/shop.js"); game.time = 12; refreshShop(); });
     await page.locator("#stClose").click();
     await page.waitForTimeout(300);
     s = await state();
-    check("닫기를 누르면 창이 닫히고 다시 움직임. 진열은 다시 열어도 그대로(산 줄은 산 채)", !s.store && !s.shop && !s.paused && s.shopRelics[buyIndex] === null && s.shopRelics.length === stock.length, { stock: s.shopRelics });
+    check("닫기를 누르면 창이 닫히고 다시 움직임. 진열은 다시 열어도 그대로(산 박스는 산 채)", !s.store && !s.shop && !s.paused && s.shopRelics[buyIndex] === null && s.shopRelics.length === stock.length, { stock: s.shopRelics });
     check("오른쪽 아래의 남은 시간이 지금 값(12초)이고 그 위에 유물 줄", s.wallet === "남은 시간12초" && s.relicBar, { wallet: s.wallet, relicBar: s.relicBar });
     check("산 유물의 얻은 곳은 정비소", s.relicFrom[bought.id] === "shop", s.relicFrom);
     // 다시 열면 언제나 박스 셋 화면부터입니다(닫을 때 퍼크 승급 화면이었어도). 할 수 없는 항목도 박스는 보이고 이유가 붙습니다
@@ -2983,6 +3063,30 @@ async function main() {
     });
     check("설정: 상인 둘의 시설이 없고 시간의 제단(이름은 설정의 값, 모델 workshop_altar.glb)이 있음. 값(workshop.prices)은 그대로",
       !gone.merchant && gone.altar === "시간의 제단" && gone.model === "workshop_altar.glb" && gone.open === "function" && gone.menu === "draw,up,relic" && gone.prices === JSON.stringify({ draw: 15, upgrade: 10, swap: 5, reroll: 3, discard: 0 }), gone);
+    // 유물 그림(디렉터, 2026-12-10): 유물마다 게임용 그림이 있고(256 × 256 WebP), 유물 줄·설명 풍선·제단의 창이 같은 그림을 씁니다
+    const relicArt = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { relicImageUrl, relicIconHtml } = await import("/src/ui/icons.js");
+      const art = CONFIG.relics.art;
+      const sizes = await Promise.all(CONFIG.relics.list.map(function (relic) {
+        return new Promise(function (done) { const image = new Image(); image.onload = function () { done(image.naturalWidth + "x" + image.naturalHeight); }; image.onerror = function () { done("없음:" + relic.id); }; image.src = relicImageUrl(relic); });
+      }));
+      const slot = document.querySelector("#relicBar .relicSlot");
+      const img = slot ? slot.querySelector(".relicIcon img") : null;
+      // 그림이 없는 유물(파일이 없는 새 유물)은 그전의 임시 아이콘으로 돌아갑니다
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:fixed;left:0;top:0;font-size:40px";
+      probe.innerHTML = relicIconHtml({ id: "__none__", name: "없는 유물" });
+      document.body.appendChild(probe);
+      await new Promise(function (r) { setTimeout(r, 500); });
+      const icon = probe.querySelector(".relicIcon");
+      const fallback = { noPic: icon.classList.contains("noPic"), img: getComputedStyle(icon.querySelector("img")).display, svg: getComputedStyle(icon.querySelector("svg")).display, letter: getComputedStyle(icon, "::after").content };
+      probe.remove();
+      return { count: sizes.length, sizes: Array.from(new Set(sizes)).join(), size: art.size, folder: art.folder, bar: img ? { src: img.getAttribute("src"), ok: img.complete && img.naturalWidth > 0, w: Math.round(img.getBoundingClientRect().width), slot: Math.round(slot.getBoundingClientRect().width) } : null, fallback: fallback };
+    });
+    check("유물 그림: 유물 " + cfg.relics.length + "개마다 게임용 그림(256 × 256)이 있고 화면의 유물 줄도 그 그림. 그림이 없는 유물은 그전의 임시 아이콘(육각 틀 + 첫 글자)",
+      relicArt.count === cfg.relics.length && relicArt.sizes === "256x256" && relicArt.size === 256 && relicArt.folder === "ui/relics/" && !!relicArt.bar && relicArt.bar.ok && relicArt.bar.src.indexOf("ui/relics/") !== -1 &&
+      relicArt.fallback.noPic && relicArt.fallback.img === "none" && relicArt.fallback.svg === "block" && relicArt.fallback.letter.indexOf("없") !== -1, relicArt);
     // 아래 보스 방의 확인을 위해 시간을 맞추고, 산 유물(용의 비늘 조각: 용의 피격을 막음)을 내려놓습니다. 비늘 조각은 보스 방에서 따로 확인합니다
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.time = 60; delete game.relics.dragonScale; delete game.relics.erosionWard; });
     const t3 = 60;

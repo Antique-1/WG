@@ -31,7 +31,8 @@ const flying = [];    // 날아오는 중인 아이콘 { id, element, x0, y0, ag
 const point = new THREE.Vector3();
 
 function tipHtml(relic) {
-  return "<b>" + relic.name + "</b> <span class=\"tipTier\">유물</span>" + plainEffect(relic.text);
+  // 왼쪽에 그 유물의 그림, 오른쪽에 이름과 효과(디렉터, 2026-12-10)
+  return '<div class="tipRelic">' + relicIconHtml(relic) + '<div class="tipBody"><b>' + relic.name + "</b> <span class=\"tipTier\">유물</span>" + plainEffect(relic.text) + "</div></div>";
 }
 
 // 유물 하나의 칸을 줄에 더합니다. hidden: 아이콘이 날아와 도착할 때까지 비워 둡니다

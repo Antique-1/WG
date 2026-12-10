@@ -85,9 +85,12 @@
 #store .stSummary { width: 150vh; max-width: 100%; text-align: center; }
 #store .stClose { min-width: 18vh; }
 
-/* 진열 칸의 슬롯: 유물의 임시 아이콘(.relicIcon. 스타일은 index.html)이 칸의 크기를 글자 크기로 받습니다 */
+/* 진열 칸의 슬롯: 유물의 그림(.relicIcon. 스타일은 index.html)이 칸의 크기를 글자 크기로 받아 칸을 꽉 채웁니다(디렉터, 2026-12-10. 그전에는 임시 아이콘) */
 #store .uk-slot { flex: none; font-size: calc(var(--uk) * 5.2); color: var(--ui-ink); }
-#store .uk-slot .relicIcon svg { width: 76%; height: 76%; }   /* 키트의 슬롯 아이콘 크기(62%) 대신 유물 아이콘의 제 크기 */
+#store .uk-slot .relicIcon svg { width: 76%; height: 76%; }   /* 키트의 슬롯 아이콘 크기(62%) 대신 유물 아이콘의 제 크기(그림이 없는 유물의 임시 아이콘) */
+#store .uk-slot .relicIcon img { width: 100%; height: 100%; }
+/* 시작 유물의 창: 그림이 읽히게 칸을 키웁니다(슬롯의 한 변 = 그림의 한 변) */
+#store.start .uk-slot { width: 10vh; height: 10vh; font-size: 10vh; border-top: 0; outline-offset: 0; }
 
 /* ─────────────────────────────────────────────
    시간의 제단의 창(#store.altar. 디렉터, 2026-12-10): 위에서 아래로 한 줄. 퍼크 뽑기 / 퍼크 승급 / 유물 구입, 구역 사이는 구분선.
@@ -104,23 +107,47 @@
 #store .stSec h2 { border-bottom: 0; padding-bottom: 0; margin: 0; }
 #store .stRule { flex: none; width: 100%; height: 0; margin: 1.6vh 0 1.4vh; border: 0; border-top: 0.14vh solid var(--ui-line); }
 #store .stLine { display: flex; align-items: center; justify-content: space-between; gap: 2vh; }
-#store .stRows { display: flex; flex-direction: column; gap: 0.5vh; }
-/* 한 줄: 어두운 띠 위에 칸들. 승급 = 이름 · 등급 · 효과 · 버튼 / 유물 = 아이콘 · 이름과 효과문 · 버튼 */
-#store .stRow { display: grid; align-items: center; column-gap: 1.8vh; padding: 0.6vh 1vh 0.6vh 1.2vh; background: rgba(0, 0, 0, 0.24); min-height: 5vh; }
-#store .stRow.stUp { grid-template-columns: 20vh 14vh minmax(0, 1fr) auto; }
-#store .stRow.stRelic { grid-template-columns: auto minmax(0, 1fr) auto; flex: none; border-right: 0; padding-right: 1vh; grid-template-rows: auto; gap: 0 1.8vh; }
-#store .stRow.stRelic .stBuy { grid-column: auto; align-self: center; }
-#store .stRow .stBuy { justify-content: flex-end; flex-wrap: nowrap; }
-#store .stRow .stBuy .stWhy { order: -1; }   /* 이유의 꼬리표는 버튼의 왼쪽에(버튼들의 오른쪽 끝이 한 줄로 맞게) */
-#store .stRowName { display: flex; align-items: center; gap: 0.8vh; min-width: 0; font-size: 1.7vh; }
-#store .stRowName .famIcon { flex: none; width: 2vh; height: 2vh; }
-#store .stRowName b { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#store .stRowGrade { font-size: 1.55vh; font-weight: 800; white-space: nowrap; }
-#store .stRowText { font-size: 1.45vh; line-height: 1.4; color: var(--ui-dim); min-width: 0; }
-#store .stRow .uk-btn { min-width: 15vh; justify-content: center; }
-#store .stRow.lit { animation: stRowIgnite var(--igniteTime, 0.45s) linear both; }
-#store.altar .stMine { margin-top: 0.8vh; }
-#store.altar .uk-slot { font-size: calc(var(--uk) * 4.2); }
+/* 퍼크 승급(디렉터, 2026-12-10. 그전에는 한 줄에 하나씩의 목록): 가진 퍼크의 카드(3택과 같은 퍼크 카드)를 한 줄에 --stCardCols장씩. 카드 아래에 띠("→ 다음 등급 · 값").
+   카드를 누르면 바로 승급합니다: 올릴 수 있는 카드는 마우스를 올리면 밝아지고(카드의 호버 그대로), 올릴 수 없는 카드(.off: 최고 등급, 상한, 시간 부족)는 어둡고 띠에 이유.
+   카드의 석판은 아래로 두께와 그림자가 나와 있어서(카드 폭의 약 11%) 띠를 그만큼 띄웁니다 */
+#store .stCards { display: grid; grid-template-columns: repeat(var(--stCardCols, 5), var(--stCardW)); justify-content: center; gap: 2.4vh 1.9vh; padding: 1.2vh 0 0.6vh; --stCardW: 21vh; }
+#store .stUpCard { display: flex; flex-direction: column; width: var(--stCardW); cursor: pointer; user-select: none; }
+#store .stUpCard .pc { --pcW: var(--stCardW); }
+#store .stUpBand {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1vh; min-height: 4.8vh; margin-top: 2.5vh; padding: 0.3vh 0.6vh;
+  background: rgba(0, 0, 0, 0.3); border-top: 0.14vh solid var(--ui-line); font-size: 1.6vh; line-height: 1.3; text-align: center;
+}
+#store .stUpNext { font-weight: 700; white-space: nowrap; }
+#store .stUpNext b { font-weight: 800; font-variant-numeric: tabular-nums; }
+#store .stUpWhy { font-size: 1.35vh; color: var(--ui-dim); white-space: nowrap; }
+#store .stUpCard:not(.off):hover .pc { transform: translateY(calc(var(--u) * -6)); filter: brightness(1.2); }
+#store .stUpCard:not(.off):hover .stUpBand { filter: brightness(1.35); }
+#store .stUpCard:not(.off):active .pc { transform: none; }
+#store .stUpCard.off { cursor: default; }
+#store .stUpCard.off .pc, #store .stUpCard.off .pc:hover { transform: none; filter: brightness(0.42); cursor: default; }
+#store .stUpCard.off .stUpNext { opacity: 0.45; }
+/* 방금 승급한 카드가 더 올릴 수 없게 됐을 때(.fresh.off): 새 등급의 등장 연출을 밝은 채로 보여 주고 끝난 뒤(--dimAt)에 어두워집니다 */
+@keyframes stUpDim { from { filter: brightness(1); } to { filter: brightness(0.42); } }
+#store .stUpCard.off.fresh .pc, #store .stUpCard.off.fresh .pc:hover { animation: stUpDim 0.4s linear var(--dimAt, 0s) both; }
+
+/* 유물 구입(디렉터, 2026-12-10. 그전에는 한 줄에 하나씩): 진열된 유물을 정사각형 박스로 가로로. 박스 = 위에 유물 그림, 아래에 이름 · 효과문 · 구입 버튼(값).
+   산 박스(.gone)는 그림과 이름을 남긴 채 어둡게 + "샀습니다". 박스의 한 변은 --stRelicBox(글이 길면 아래로만 늘어납니다) */
+#store .stRelicBoxes { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 2.6vh; padding: 0.8vh 0 0.4vh; --stRelicBox: 38vh; }
+#store .stRelicBox {
+  display: flex; flex-direction: column; align-items: center; gap: 1.1vh; width: var(--stRelicBox); min-height: var(--stRelicBox); padding: 2vh 2.2vh 1.8vh;
+  background: rgba(0, 0, 0, 0.26); border: 0.14vh solid var(--ui-line); border-top-color: var(--ui-panel-top);
+}
+#store .stRelicPic { flex: none; font-size: 20vh; line-height: 0; border: 0.14vh solid var(--ui-line); background: var(--ui-hole); min-width: 1em; min-height: 1em; }
+#store .stRelicBox .stRelicText { align-items: center; text-align: center; gap: 0.5vh; }
+#store .stRelicBox .stRelicText > b { font-size: 2.1vh; }   /* 이름만(효과문의 수치도 b라서 자식으로 한정합니다) */
+#store .stRelicBox .stBuy { margin-top: auto; justify-content: center; }
+#store .stRelicBox .uk-btn { min-width: 17vh; justify-content: center; }
+#store .stRelicBox.gone { filter: brightness(0.5); }
+#store .stSold { margin: auto 0 0; min-height: 4.2vh; display: flex; align-items: center; font-size: 1.8vh; font-weight: 800; color: var(--ui-ink); }
+#store.altar .stMine { margin-top: 1vh; text-align: center; }
+/* 가진 유물 한 줄: 작은 그림 + 이름 */
+#store .stMineItem { display: inline-flex; align-items: center; gap: 0.6vh; vertical-align: middle; }
+#store .stMineItem .relicIcon { flex: none; font-size: 2.8vh; }
 
 /* 시간의 제단의 첫 화면(디렉터, 2026-12-10): 가로로 긴 박스 셋이 위에서 아래로. 켜진 박스(.on: 마우스를 올렸거나 키로 옮김)는 색을 바꾸지 않고 밝게만,
    누르는 동안은 버튼처럼 살짝 내려갑니다. 지금 할 수 없는 항목의 이유(.stBoxWhy)는 흐린 한 줄. 창 재질이 "석판"이면 박스도 석판입니다(ui/winlook.css) */
@@ -135,5 +162,9 @@
 #store .stBox .stBoxWhy { font-size: 1.5vh; }
 #store .stBox.on { filter: brightness(1.3); }
 #store .stBox:active { filter: brightness(1.1); transform: translateY(0.25vh); }
+/* 눌러도 아무 일이 없는 박스(퍼크 뽑기인데 시간이 모자랄 때): 어둡게. 키로 옮겨 온 것은 알 수 있게 조금만 밝아집니다 */
+#store .stBox.off { filter: brightness(0.5); cursor: default; }
+#store .stBox.off.on { filter: brightness(0.68); }
+#store .stBox.off:active { transform: none; }
 #store .stBackRow { display: flex; justify-content: flex-start; }
 #store .stBackRow .uk-btn { min-width: 12vh; justify-content: center; }

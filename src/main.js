@@ -9,6 +9,7 @@ import { refreshHudLayout } from "./hudlayout.js";
 import { updateClock } from "./clock.js";
 import { updateXpBar } from "./xpbar.js";
 import { updateRelicBar } from "./relicbar.js";
+import { preloadRelicImages } from "./ui/icons.js";
 import { updateEdgeArrows } from "./edgearrows.js";
 import { updatePlayerGlow } from "./playerglow.js";
 import { tickRunLog } from "./runlog.js";
@@ -263,5 +264,6 @@ loadFonts(function () {
 }).then(function () {
   newRun();   // 시작 로비에서 시작합니다. 위쪽의 대문으로 나가면 탑 1층입니다
   initDevMode();   // 개발자 모드(CONFIG.devMode가 켜져 있을 때만 버튼과 패널이 생깁니다)
+  preloadRelicImages();   // 유물 그림 15장(약 0.16MB)을 뒤에서 받아 둡니다(게임의 시작을 기다리게 하지 않습니다. ui/icons.js)
   frame();
 });

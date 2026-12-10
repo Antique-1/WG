@@ -97,6 +97,7 @@ function initialGame() {
     relics: {},         // 가진 유물 { 유물 id: true }. 얻은 차례대로 들어 있습니다
     relicPickups: [],   // 방금 얻은 유물들의 알림 { id, from 얻은 자리 }. perk.js의 takeRelic이 적고, relicbar.js가 읽어서 날아오는 연출을 만든 뒤 비웁니다
     shopRelics: null,   // 정비소의 상점에 진열된 유물 [id, id, null(산 칸), …]. 상점을 처음 열 때 정합니다(shop.js). 아직 열지 않았으면 null
+    shopShelf: null,    // 진열을 정했을 때의 유물 [id, id, …]. 산 칸도 지우지 않습니다: 산 박스가 "샀습니다"와 함께 그 유물의 그림으로 남습니다(2026-12-10. shop.js)
     // 유물의 규칙(디렉터, 2026-11-29. D-3단계)
     startRelic: null,   // 시작 로비에서 고른 시작 유물의 id(고르지 않았으면 null. perk.js의 setStartRelic)
     relicFrom: {},      // 유물마다 얻은 곳 { 유물 id: "start" / "elite" / "altar" / "shop" / "dev" }(결과 화면과 기록)

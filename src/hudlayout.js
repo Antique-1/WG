@@ -49,6 +49,8 @@ function applyVars() {
   set("--xpGain", vh(cfg.xpBar.gainSize));
   set("--xpText", vh(cfg.xpBar.textSize));
   set("--relicIcon", vh(cfg.relicBar.iconSize));
+  document.body.style.setProperty("--relicZoom", String(cfg.relicBar.zoom));   // 날아가는 아이콘(#xpFly)과 같이 쓰려고 body에 둡니다
+  document.body.style.setProperty("--relicLift", String(cfg.relicBar.lift));
   set("--relicGap", vh(cfg.relicBar.gap));
   // 시계의 색은 UI 토큰을 가리킵니다(CONFIG.hud.clock에 토큰의 이름이 적혀 있습니다. 예: "glow" → var(--ui-glow))
   set("--hudFill", "var(--ui-" + cfg.clock.fillColor + ")");

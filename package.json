@@ -16,7 +16,8 @@
     "palette": "node tools/make-palette.mjs",
     "inspect": "node tools/inspect-glb.mjs",
     "testrig": "node tools/make-test-rig.mjs",
-    "fonts": "node tools/subset-fonts.mjs"
+    "fonts": "node tools/subset-fonts.mjs",
+    "relics": "node tools/make-relics.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"

@@ -7,9 +7,8 @@ import {
 } from "./perk.js";
 import { getDamage, getAttackInterval, getRollCooldown } from "./progress.js";
 import { openPicker, refreshPicker, closePicker, resetPicker, pickerOpen } from "./perkpick.js";
-import { perkCardHtml, pipsHtml, bindKeywordTips, hideKeywordTip } from "./ui/perkcard.js";
+import { perkCardHtml, pipsHtml, bindKeywordTips, hideKeywordTip, revealTimes } from "./ui/perkcard.js";
 import { familyIconHtml, relicIconHtml } from "./ui/icons.js";
-import { igniteKeyframes } from "./ui/ignite.js";
 import "./ui/kit.css";
 import "./ui/store.css";
 
@@ -44,14 +43,12 @@ import "./ui/store.css";
 // (그전: 2026-11-24 ~ 26에는 돈으로 3택만 팔았고, B-1단계에서 돈이 시간 15초로 바뀌었습니다)
 // ─────────────────────────────────────────────
 const prices = CONFIG.workshop.prices;
-// 제단 창에서 승급한 줄의 점등(점등 문법의 곡선 그대로. 길이는 --igniteTime): 줄의 밝기와 등급 글자
-igniteKeyframes("stRowIgnite", function (value) { return "filter: brightness(" + (1 + value * 0.9).toFixed(3) + ")"; });
 const storeEl = document.getElementById("store");
 bindKeywordTips(storeEl);   // 효과문의 키워드에 마우스를 올리면 용어의 뜻이 뜹니다
 
 let mode = "perk";        // 지금 열린 창: "altar" 시간의 제단(정비소. 2026-12-10) / "start" 시작 유물 고르기(시작 로비) / "perk" 퍼크 상인 · "relic" 유물 상인(그전의 창 둘. 게임에서는 열지 않습니다)
-let justUp = "";          // 방금 승급한 줄("퍼크 id:몇 번째"). 다음에 그릴 때 그 줄이 한 번 점등합니다(제단 창)
-let altarPage = "menu";   // 제단 창의 화면: "menu" 박스 셋(열 때마다 여기서 시작) / "draw" 퍼크 뽑기 / "up" 퍼크 승급 / "relic" 유물 구입
+let justUp = "";          // 방금 승급한 카드("퍼크 id:몇 번째"). 다음에 그릴 때 그 카드가 새 등급으로 한 번 점등합니다(제단 창)
+let altarPage = "menu";   // 제단 창의 화면: "menu" 박스 셋(열 때마다 여기서 시작) / "up" 퍼크 승급 / "relic" 유물 구입 (퍼크 뽑기는 화면이 없습니다: 박스에서 바로 3택 창)
 let menuIndex = 0;        // 박스 셋 화면에서 밝게 켜진 박스(마우스를 올리거나 위·아래 키로 옮깁니다)
 let onDone = null;        // 창을 닫았을 때 부를 함수(lobby.js가 캐릭터를 다시 움직이게 합니다)
 let selected = null;      // 관리 칸에서 고른 것 { id 퍼크, index 그 퍼크의 몇 번째 것 }. 없으면 null
@@ -93,6 +90,7 @@ function noteReroll(kind, seconds) {
 function stockRelics() {
   if (game.shopRelics !== null) return;
   game.shopRelics = availableRelics("shop").slice(0, CONFIG.workshop.relicSlots).map(function (r) { return r.id; });
+  game.shopShelf = game.shopRelics.slice();   // 산 칸도 무엇이었는지 남깁니다(산 박스에 그 유물의 그림)
 }
 
 // 값이 적힌 버튼 하나. why: 살 수 없는 이유(있으면 버튼을 흐리게 하고 꼬리표로 붙입니다)
@@ -210,6 +208,7 @@ function startPanelHtml() {
   for (let i = 0; i < list.length; i++) {
     const relic = list[i];
     const on = mine === relic;
+    // 칸의 왼쪽은 그 유물의 그림(디렉터, 2026-12-10. 슬롯이 그림을 꽉 채운 큰 칸이 됩니다: ui/store.css의 #store.start .uk-slot)
     html += '<div class="stRelic' + (on ? " on" : "") + '"><span class="uk-slot' + (on ? " is-glow" : "") + '">' + relicIconHtml(relic) + '</span><span class="stRelicText"><b>' + relic.name +
       (on ? ' <span class="uk-tag">고름</span>' : "") + "</b><span>" + effectHtml(relic.text) + "</span></span>" +
       '<div class="stBuy"><button class="uk-btn" id="stStart' + i + '">' + (on ? "내려놓기" : "고르기") + "</button></div></div>";
@@ -220,67 +219,74 @@ function startPanelHtml() {
 }
 
 // ── 시간의 제단의 창(디렉터, 2026-12-10) ──
-// **같은 날 디렉터가 "첫 화면에 박스 셋"으로 바꿨습니다**: 열 때마다 박스 셋(퍼크 뽑기 / 퍼크 승급 / 유물 구입)의 화면이고, 박스를 고르면 그 항목의 화면만 보입니다
-// ("뒤로"나 Esc로 박스 셋으로. 박스 셋에서 Esc·닫기는 창을 닫습니다). 3택 창에서 돌아오면 퍼크 뽑기 화면 그대로입니다. 스크롤은 항목의 내용 칸만.
-// 아래의 설명은 처음의 "위에서 아래로 한 줄. 구역 사이는 구분선"일 때의 것이고 구역마다의 내용은 지금도 같습니다(구분선 .stRule은 이제 쓰지 않습니다)
-// 그전의 퍼크 상인 창(가로로 나란한 패널 둘: 뽑기 + 가진 퍼크 관리)과 유물 상인 창을 하나로 합쳤습니다.
-//   퍼크 뽑기   그전과 같습니다(누르는 순간 값을 내고 3택 창 → 고르면 이 창으로. 3택 창의 리롤도 그대로)
-//   퍼크 승급   가진 퍼크를 한 줄에 하나씩(계열 아이콘, 이름, 지금 등급 → 다음 등급과 그 효과, 값, 승급 버튼). 고르는 단계 없이 줄 끝의 버튼을 바로 누릅니다.
-//               최고 등급이면 버튼이 꺼지고 "최고 등급". **교체와 버리기는 없앴습니다**(디렉터. 아래의 swap·discard·managePanelHtml은 지우지 않고 쓰지 않게만 두었습니다)
-//   유물 구입   진열된 유물을 한 줄에 하나씩(아이콘, 이름과 효과문, 값, 구입 버튼). 산 줄은 "샀습니다"로 남습니다. 아래에 가진 유물 한 줄
-// 길어지면 구역들이 든 칸(.stScroll)이 스크롤됩니다(머리의 남은 시간과 아래의 닫기는 늘 보입니다). 다시 그려도 스크롤한 자리는 그대로 둡니다
-function upgradeRowsHtml() {
+// 그전의 퍼크 상인 창(뽑기 + 가진 퍼크 관리)과 유물 상인 창을 하나로 합쳤습니다. 같은 날 디렉터가 두 번 더 바꿨고 지금은 이렇습니다:
+//   첫 화면   열 때마다 가로로 긴 박스 셋(퍼크 뽑기 / 퍼크 승급 / 유물 구입). Esc·닫기 = 창을 닫음
+//   퍼크 뽑기 **화면이 없습니다.** 박스를 누르면(Enter도) 그 자리에서 값을 내고 3택 창(perkpick.js. 리롤도 그대로) → 고르면 박스 셋으로 돌아옵니다.
+//             시간이 모자라면 그 박스만 어둡고(.off) 눌러도 아무 일이 없습니다(이유가 한 줄)
+//   퍼크 승급 가진 퍼크를 퍼크 카드(3택과 같은 카드. 가진 것마다 한 장)로 늘어놓고, 카드 아래 띠에 "→ 다음 등급 · 값".
+//             **카드를 누르는 즉시** 값을 내고 승급하고, 그 카드가 그 자리에서 새 등급으로 다시 점등합니다(카드의 등장 연출 "full").
+//             최고 등급·합친 값이 상한·시간 부족인 카드는 어둡고(.off) 띠에 이유. 한 줄에 altarMenu.cards장, 넘치면 그 칸이 스크롤
+//   유물 구입 진열된 유물을 정사각형 박스로 가로로. 박스마다 위에 유물 그림, 아래에 이름·효과문·구입 버튼(값). 산 박스는 "샀습니다"로 어둡게(그림은 남습니다). 아래에 가진 유물 한 줄
+// 항목 화면: 위쪽에 "뒤로"(Esc도 같습니다). 머리(창 이름 + 남은 시간)와 닫기는 늘 보이고 스크롤은 항목의 내용 칸(.stScroll)만. 같은 화면을 다시 그릴 때는 스크롤한 자리를 지킵니다.
+// **교체와 버리기는 창에 없습니다**(디렉터. 아래의 swap·discard·managePanelHtml은 지우지 않고 쓰지 않게만 두었습니다)
+function upgradeCardsHtml() {
   const entries = ownedEntries();
   if (entries.length === 0) return '<p class="stText dim">가진 퍼크가 없습니다. 퍼크 뽑기에서 퍼크를 뽑으면 여기서 등급을 올릴 수 있습니다</p>';
+  const cfg = CONFIG.workshop.altarMenu;
   const cost = price("upgrade");
-  let html = '<div class="stRows">';
+  let html = '<div class="stCards" style="--stCardCols:' + cfg.cards + '">';
   entries.forEach(function (e, i) {
-    const grade = CONFIG.grades[e.rarity];
     const block = upgradeBlock(e.perk.id, e.index);
     const next = block === "max" ? null : CONFIG.grades[e.rarity + 1];
     const key = e.perk.id + ":" + e.index;
-    html += '<div class="stRow stUp' + (key === justUp ? " lit" : "") + '" data-key="' + key + '">';
-    html += '<span class="stRowName">' + familyIconHtml(e.perk.family) + "<b>" + e.perk.name + "</b></span>";
-    html += '<span class="stRowGrade"><span style="color:' + grade.css + '">' + grade.name + "</span>" + (next ? ' → <span style="color:' + next.css + '">' + next.name + "</span>" : "") + "</span>";
-    // 효과: 승급하면 되는 값(최고 등급이면 지금 값)
-    html += '<span class="stRowText">' + plainEffect(perkEffect(e.perk, e.perk.values[next ? e.rarity + 1 : e.rarity])) + "</span>";
-    if (block === "max") html += '<div class="stBuy"><button class="uk-btn" id="stUp' + i + '" disabled>최고 등급</button></div>';
-    else html += buttonHtml("stUp" + i, "승급", cost, block === "cap" ? "합친 값이 상한입니다" : timeWhy(cost));
-    html += "</div>";
+    const why = block === "max" ? cfg.why.max : block === "cap" ? cfg.why.cap : timeWhy(cost) ? cfg.why.time : "";
+    // 방금 승급한 카드(.fresh): 등장 연출을 다시 틀고, 더 올릴 수 없게 됐어도(최고 등급, 시간 부족) 연출이 끝난 뒤에 어두워집니다(--dimAt. 새 등급을 밝은 채로 보여 주려고)
+    const fresh = key === justUp;
+    const dimAt = fresh ? revealTimes(0, e.rarity, "full", e.perk.family ? 5 : 4).done + cfg.dimHold : 0;
+    html += '<div class="stUpCard' + (why ? " off" : "") + (fresh ? " fresh" : "") + '" id="stUp' + i + '" role="button" data-key="' + key + '" style="--dimAt:' + dimAt.toFixed(2) + 's">';
+    html += perkCardHtml({ perk: e.perk, rarity: e.rarity }, 0, fresh ? "full" : "none", "owned");
+    html += '<div class="stUpBand">';
+    if (next) html += '<span class="stUpNext">→ <b style="color:' + next.css + '">' + next.name + '</b> · <b class="stUpCost">' + cost + "초</b></span>";
+    if (why) html += '<span class="stUpWhy">' + why + "</span>";
+    html += "</div></div>";
   });
   return html + "</div>";
 }
 
-function relicRowsHtml() {
-  let html = '<div class="stRows">';
+function relicBoxesHtml() {
+  const cfg = CONFIG.workshop.altarMenu;
   const stock = game.shopRelics || [];
-  let rows = 0;
+  const shelf = game.shopShelf || [];
+  let html = '<div class="stRelicBoxes">';
+  let boxes = 0;
   for (let i = 0; i < CONFIG.workshop.relicSlots; i++) {
     if (stock[i] === undefined) continue;   // 진열할 것이 없던 칸
-    rows += 1;
-    const relic = stock[i] ? relicById(stock[i]) : null;
-    if (!relic) {
-      html += '<div class="stRow stRelic gone"><span class="uk-slot empty"></span><span class="stRelicText"><b class="dim">샀습니다</b></span></div>';
-      continue;
-    }
-    html += '<div class="stRow stRelic"><span class="uk-slot">' + relicIconHtml(relic) + '</span><span class="stRelicText"><b>' + relic.name + "</b><span>" + effectHtml(relic.text) + "</span></span>" +
-      buttonHtml("stRelic" + i, "구입", workshopPrice(relic.price), timeWhy(workshopPrice(relic.price))) + "</div>";
+    boxes += 1;
+    const sold = !stock[i];
+    const relic = relicById(stock[i] || shelf[i]) || null;   // 산 칸은 진열했을 때의 유물(없으면 글만)
+    html += '<div class="stRelicBox' + (sold ? " gone" : "") + '">';
+    html += '<div class="stRelicPic">' + (relic ? relicIconHtml(relic) : "") + "</div>";
+    if (relic) html += '<span class="stRelicText"><b>' + relic.name + "</b><span>" + effectHtml(relic.text) + "</span></span>";
+    if (sold) html += '<p class="stSold">' + cfg.sold + "</p>";
+    else html += buttonHtml("stRelic" + i, "구입", workshopPrice(relic.price), timeWhy(workshopPrice(relic.price)));
+    html += "</div>";
   }
-  if (rows === 0) html += '<p class="stText dim">진열할 유물이 없습니다</p>';
+  if (boxes === 0) html += '<p class="stText dim">진열할 유물이 없습니다</p>';
   html += "</div>";
   const mine = ownedRelics();
-  html += '<p class="stText dim stMine">가진 유물 ' + mine.length + "개" + (mine.length > 0 ? ": " + mine.map(function (r) { return r.name; }).join(", ") : "") + "</p>";
+  html += '<p class="stText dim stMine">가진 유물 ' + mine.length + "개" + (mine.length > 0 ? ": " + mine.map(function (r) { return '<span class="stMineItem">' + relicIconHtml(r) + r.name + "</span>"; }).join(", ") : "") + "</p>";
   return html;
 }
 
-// 박스 셋 화면의 박스마다: 설명(값과 수를 채운 것)과, 지금 할 수 없으면 그 이유(박스는 그래도 들어갈 수 있습니다)
+// 박스 셋 화면의 박스마다: 설명(값과 수를 채운 것)과, 지금 할 수 없으면 그 이유. off: 눌러도 아무 일이 없는 박스(퍼크 뽑기인데 시간이 모자랄 때. 나머지 둘은 할 수 없어도 들어갈 수 있습니다)
 function altarMenuItems() {
   const cfg = CONFIG.workshop.altarMenu;
   return cfg.items.map(function (item) {
-    let n = 0, count = 0, why = "";
+    let n = 0, count = 0, why = "", off = false;
     if (item.id === "draw") {
       n = price("draw");
-      if (timeWhy(n)) why = cfg.why.time;
+      count = Math.max(0, Math.ceil(game.time / n) - 1);   // 내고 나서도 시간이 남아야 하므로 딱 나누어떨어지면 한 번이 빠집니다
+      if (timeWhy(n)) { why = cfg.why.time; off = true; }
     } else if (item.id === "up") {
       const entries = ownedEntries();
       count = entries.filter(function (e) { return upgradeBlock(e.perk.id, e.index) === ""; }).length;
@@ -294,23 +300,17 @@ function altarMenuItems() {
       if (count === 0) why = cfg.why.soldOut;
       else if (left.every(function (relic) { return timeWhy(workshopPrice(relic.price)); })) why = cfg.why.time;
     }
-    return { id: item.id, name: item.name, text: item.text.replace("{n}", n) + (item.count ? " · " + item.count.replace("{n}", count) : ""), why: why };
+    // 뽑을 수 없을 때는 "0번 뽑을 수 있음"을 붙이지 않습니다(이유 줄이 말합니다)
+    return { id: item.id, name: item.name, text: item.text.replace("{n}", n) + (item.count && !off ? " · " + item.count.replace("{n}", count) : ""), why: why, off: off };
   });
 }
 
-// 한 항목의 화면에 들어가는 구역(그전의 한 줄 목록에서 그 구역 하나)
+// 한 항목의 화면에 들어가는 구역(퍼크 승급 / 유물 구입)
 function altarSectionHtml(page) {
-  if (page === "draw") {
-    const draw = price("draw");
-    const draws = Math.max(0, Math.ceil(game.time / draw) - 1);   // 내고 나서도 시간이 남아야 하므로 딱 나누어떨어지면 한 번이 빠집니다
-    return '<section class="stSec stSecDraw"><h2>퍼크 뽑기</h2><div class="stLine"><p class="stText">시간 ' + draw + "초를 내고 3장 가운데 하나를 고릅니다 (지금 시간으로 " + draws + "번 뽑을 수 있음)</p>" +
-      buttonHtml("stDraw", "퍼크 뽑기", draw, timeWhy(draw)) + "</div>" +
-      '<p class="stText dim">리롤 ' + price("reroll") + "초: 뽑기에서 나온 3장을 다시 뽑습니다" + (rerollNote() ? " · " + rerollNote() : "") + "</p></section>";
-  }
   if (page === "up") {
-    return '<section class="stSec stSecUp"><h2>퍼크 승급</h2><p class="stText dim">가진 퍼크 하나의 등급을 한 단계 올립니다 · ' + price("upgrade") + "초</p>" + upgradeRowsHtml() + "</section>";
+    return '<section class="stSec stSecUp"><h2>퍼크 승급</h2><p class="stText dim">카드를 누르면 그 퍼크의 등급이 한 단계 오릅니다 · ' + price("upgrade") + "초</p>" + upgradeCardsHtml() + "</section>";
   }
-  return '<section class="stSec stSecRelic"><h2>유물 구입</h2><p class="stText dim">판의 규칙을 바꾸는 패시브. 칸 제한이 없고 같은 유물은 하나만 가집니다</p>' + relicRowsHtml() + "</section>";
+  return '<section class="stSec stSecRelic"><h2>유물 구입</h2><p class="stText dim">판의 규칙을 바꾸는 패시브. 칸 제한이 없고 같은 유물은 하나만 가집니다</p>' + relicBoxesHtml() + "</section>";
 }
 
 // 박스 셋 화면에서 켜진 박스를 옮깁니다(다시 그리지 않고 표시만)
@@ -338,10 +338,10 @@ function renderAltar() {
   const cfg = CONFIG.workshop.altarMenu;
   let html = '<div class="stHead"><h1>' + CONFIG.lobby.facilities.timeAltar.name + '</h1><div class="stTime"><b>남은 시간 ' + Math.floor(game.time) + "초</b><span>여기서 쓰고 남은 시간이 보스전의 시간입니다</span></div></div>";
   if (altarPage === "menu") {
-    // 첫 화면: 가로로 긴 박스 셋. 버튼처럼 켜진 박스가 밝아지고 누르면 그 항목의 화면으로 들어갑니다
+    // 첫 화면: 가로로 긴 박스 셋. 버튼처럼 켜진 박스가 밝아지고 누르면 그 항목의 화면으로 들어갑니다(퍼크 뽑기는 바로 3택 창으로: enterBox)
     html += '<div class="stMenu">';
     altarMenuItems().forEach(function (item, i) {
-      html += '<div class="stBox uk-panel' + (i === menuIndex ? " on" : "") + '" role="button" data-page="' + item.id + '"><h2>' + item.name + '</h2><p class="stText">' + item.text + "</p>" +
+      html += '<div class="stBox uk-panel' + (i === menuIndex ? " on" : "") + (item.off ? " off" : "") + '" role="button" data-page="' + item.id + '"><h2>' + item.name + '</h2><p class="stText">' + item.text + "</p>" +
         (item.why ? '<p class="stText dim stBoxWhy">' + item.why + "</p>" : "") + "</div>";
     });
     html += "</div>";
@@ -363,10 +363,9 @@ function renderAltar() {
   };
   storeEl.querySelectorAll(".stBox").forEach(function (el, i) {
     el.addEventListener("mouseenter", function () { menuIndex = i; markMenu(); });
-    el.addEventListener("click", function () { openAltarPage(el.dataset.page); });
+    el.addEventListener("click", function () { enterBox(el.dataset.page); });
   });
   on("stBack", function () { openAltarPage("menu"); });
-  on("stDraw", drawPerks);
   on("stClose", finish);
   if (altarPage === "up") ownedEntries().forEach(function (e, i) { on("stUp" + i, function () { upgradeAt(e.perk.id, e.index); }); });
   if (altarPage === "relic") for (let i = 0; i < CONFIG.workshop.relicSlots; i++) on("stRelic" + i, function (event) { buyRelic(i, event.currentTarget); });
@@ -392,11 +391,17 @@ window.addEventListener("keydown", function (e) {
     markMenu();
   } else if (e.code === "Enter" || e.code === "NumpadEnter") {
     e.preventDefault();
-    openAltarPage(CONFIG.workshop.altarMenu.items[menuIndex].id);
+    enterBox(CONFIG.workshop.altarMenu.items[menuIndex].id);
   }
 });
 
-// 제단 창의 승급: 그 줄의 퍼크 하나의 등급을 한 단계 올립니다. 그 줄이 한 번 점등합니다(점등 문법: 얻었다)
+// 박스 하나를 골랐을 때(클릭이나 Enter). 퍼크 뽑기는 화면이 없습니다: 그 자리에서 값을 내고 3택 창으로(시간이 모자라면 아무 일도 없습니다). 나머지는 그 항목의 화면으로
+function enterBox(id) {
+  if (id === "draw") drawPerks();
+  else openAltarPage(id);
+}
+
+// 제단 창의 승급: 누른 카드의 퍼크 하나의 등급을 한 단계 올립니다. 그 카드가 그 자리에서 새 등급으로 다시 점등합니다(점등 문법: 얻었다. 퍼크 카드의 등장 연출 그대로)
 function upgradeAt(id, index) {
   if (upgradeBlock(id, index) !== "" || !pay("upgrade", price("upgrade"))) return;
   upgradeEntry(id, index);
@@ -476,8 +481,10 @@ function hide() {
 // ── 사는 일 ──
 
 // 퍼크 뽑기: **누르는 순간 draw초를 내고** 3택 창으로 넘어갑니다. 반드시 하나를 고르고, 고르면 이 창으로 돌아옵니다
+// (제단의 창: 박스 셋 화면에서 바로 부르고 박스 셋 화면으로 돌아옵니다. 디렉터, 2026-12-10)
 function drawPerks() {
   if (timeWhy(price("draw")) || !pay("draw", price("draw"))) return;
+  altarPage = "menu";
   // (효과음 자리) 퍼크를 뽑았을 때
   hide();
   if (!openDraw(show)) show();   // 내놓을 것이 없으면 그냥 돌아옵니다(퍼크는 언제나 다시 고를 수 있어서 오지 않는 길입니다)
@@ -545,7 +552,7 @@ function buyRelic(index, button) {
   const relic = id ? relicById(id) : null;
   if (!relic || !pay("relic", workshopPrice(relic.price))) return;
   // 날아가는 연출의 출발점: 그 칸의 아이콘 자리(화면 좌표)
-  const slot = button.closest(".stRelic").querySelector(".uk-slot").getBoundingClientRect();
+  const slot = button.closest(".stRelicBox, .stRelic").querySelector(".relicIcon").getBoundingClientRect();
   takeRelic(id, { sx: (slot.left + slot.right) / 2, sy: (slot.top + slot.bottom) / 2 }, "shop");
   game.shopRelics[index] = null;
   // (효과음 자리) 유물을 샀을 때
@@ -576,7 +583,7 @@ export function openTimeAltar(done) {
   mode = "altar";
   onDone = done;
   justUp = "";
-  altarPage = "menu";   // 열 때마다 박스 셋 화면에서 시작합니다(3택 창에서 돌아올 때는 show()만 불러서 있던 화면 그대로: 퍼크 뽑기)
+  altarPage = "menu";   // 열 때마다 박스 셋 화면에서 시작합니다(3택 창에서 돌아올 때도 박스 셋입니다: 퍼크 뽑기의 박스가 켜진 채)
   menuIndex = 0;
   stockRelics();
   show();

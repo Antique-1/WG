@@ -23,6 +23,7 @@ import roomEliteSvg from "./icons/room_elite.svg?raw";
 import roomGoldSvg from "./icons/room_gold.svg?raw";
 import roomAltarSvg from "./icons/room_altar.svg?raw";
 import roomReturnSvg from "./icons/room_return.svg?raw";
+import { CONFIG } from "../config.js";
 
 // 계열의 키(CONFIG.base.families의 키) → SVG 글. 파일 맨 위의 설명 주석은 떼어 냅니다
 const FAMILY_SVG = {
@@ -81,9 +82,29 @@ export function roomIconPaths(kind) {
   return roomPaths[kind];
 }
 
-// 유물의 임시 아이콘(2026-11-27. B-2단계): 육각 틀 + 이름의 첫 글자. 유물마다의 그림은 D단계에서 진짜 목록과 같이 정합니다.
-// 색은 놓인 자리의 글자색을 따라갑니다(계열 아이콘과 같은 방식). HUD의 유물 줄(relicbar.js)과 상점 창(shop.js)이 씁니다
+// 유물의 그림(디렉터, 2026-12-10): 디렉터의 손그림을 줄인 것(public/ui/relics/<유물 id>.webp. npm run relics. 값은 CONFIG.relics.art).
+// 쓰는 곳은 전부 이 함수 하나를 거칩니다: 제단의 유물 화면과 시작 로비의 유물 진열대의 창(shop.js), 유물의 설명 풍선과 화면의 유물 줄(relicbar.js).
+// 크기는 놓인 자리의 글자 크기(1em = 칸의 한 변)이고 그림이 칸을 꽉 채웁니다(스타일은 index.html의 .relicIcon).
+// 그림을 받지 못하면(파일이 없는 새 유물) 그전의 임시 아이콘(육각 틀 + 이름의 첫 글자. 2026-11-27)이 대신 나옵니다: .noPic
+const relicArt = CONFIG.relics.art;
+export function relicImageUrl(relic) {
+  return import.meta.env.BASE_URL + relicArt.folder + relic.id + relicArt.ext;
+}
 export function relicIconHtml(relic) {
-  return '<span class="relicIcon"><svg viewBox="0 0 24 24"><polygon points="12,1.5 21,6.75 21,17.25 12,22.5 3,17.25 3,6.75" fill="none" stroke="currentColor" stroke-width="1.6"/>' +
-    '<polygon points="12,5 18,8.5 18,15.5 12,19 6,15.5 6,8.5" fill="currentColor" fill-opacity="0.16"/></svg><i>' + relic.name.charAt(0) + "</i></span>";
+  return '<span class="relicIcon" data-letter="' + relic.name.charAt(0) + '"><svg viewBox="0 0 24 24"><polygon points="12,1.5 21,6.75 21,17.25 12,22.5 3,17.25 3,6.75" fill="none" stroke="currentColor" stroke-width="1.6"/>' +
+    '<polygon points="12,5 18,8.5 18,15.5 12,19 6,15.5 6,8.5" fill="currentColor" fill-opacity="0.16"/></svg>' +
+    '<img src="' + relicImageUrl(relic) + '" alt="" draggable="false" onerror="this.parentNode.classList.add(\'noPic\')"></span>';
+}
+
+// 유물 그림을 미리 받아 둡니다(main.js가 게임을 시작한 뒤에 부릅니다): 처음 불러오기를 막지 않고 뒤에서 받습니다.
+// 받아 두지 않으면 유물을 얻은 순간(날아가는 아이콘)과 창을 연 순간에 그림이 비어 있다가 늦게 나옵니다
+const warmed = [];
+export function preloadRelicImages() {
+  if (warmed.length > 0) return;
+  for (const relic of CONFIG.relics.list) {
+    const image = new Image();
+    image.decoding = "async";
+    image.src = relicImageUrl(relic);
+    warmed.push(image);   // 들고 있어야 브라우저가 풀어 둔 그림을 버리지 않습니다
+  }
 }
