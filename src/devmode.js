@@ -9,8 +9,8 @@ import { setEnvNeon, envNeonOn, setBossLook, bossLookName } from "./neon.js";
 import { addXp } from "./progress.js";
 import { availableRelics, takeRelic, perkById, startRelics, setStartRelic, relicById } from "./perk.js";
 import { showToast } from "./toast.js";
-import { nextUiStyle, uiStyleName } from "./ui/uistyle.js";
-import { statuesOn, setStatues, statueHeight, nextStatueHeight } from "./statues.js";
+import { nextUiStyle, uiStyleName, nextCardLook, cardLookName } from "./ui/uistyle.js";
+import { statuesOn, setStatues, statueHeight, nextStatueHeight, statueLightName, nextStatueLight } from "./statues.js";
 import { player, setPlayerModel, playerModelOn, setCharacterModel, characterModelOn, playerModelName } from "./player.js";
 import { spawnMob, spawnElite } from "./enemy.js";
 import { pickCells, warnCells, releaseOwner } from "./erosion.js";
@@ -91,9 +91,11 @@ const neonEl = document.getElementById("devNeon");
 const bossLookEl = document.getElementById("devBossLook");
 const envLookEl = document.getElementById("devEnvLook");
 const uiStyleEl = document.getElementById("devUiStyle");
+const cardLookEl = document.getElementById("devCardLook");
 const workshopLookEl = document.getElementById("devWorkshopLook");
 const statueEl = document.getElementById("devStatue");
 const statueHeightEl = document.getElementById("devStatueHeight");
+const statueLightEl = document.getElementById("devStatueLight");
 const vfxEl = document.getElementById("devVfx");
 const vfxHitEl = document.getElementById("devVfxHit");
 const mobKindEl = document.getElementById("devMobKind");
@@ -157,10 +159,12 @@ function sync() {
   neonEl.textContent = "환경 네온(탑의 벽 윗선): " + (envNeonOn() ? "켜짐" : "꺼짐");
   bossLookEl.textContent = "보스 방 후보: " + bossLookName() + " (눌러서 다음)";
   envLookEl.textContent = "환경 재질: " + (CONFIG.env.materials.on ? "새 것" : "예전 것") + " (바닥·벽·기둥)";
-  uiStyleEl.textContent = "UI 스타일: " + uiStyleName() + " (시스템 / 석판)";
+  uiStyleEl.textContent = "UI 스타일: " + uiStyleName() + " (먹 / 시스템 / 석판)";
+  cardLookEl.textContent = "카드: " + cardLookName() + " (지금 모양 / 먹)";
   workshopLookEl.textContent = "정비소 색: " + workshopLookName() + " (로비와 같음 / 상아)";
   statueEl.textContent = "석상: " + (statuesOn() ? "켜짐" : "꺼짐");
   statueHeightEl.textContent = "석상 높이: " + statueHeight() + "배 (2배 / 2.5배 / 3배)";
+  statueLightEl.textContent = "석상 불빛: " + statueLightName() + " (꺼짐 / 약하게 / 강하게)";
   mobEl.disabled = !inTower;
   eliteEl.disabled = !inTower;
   erosionEl.textContent = erosionOn ? "칸 침식 끄기" : "칸 침식 켜기";
@@ -417,6 +421,13 @@ export function initDevMode() {
     statueEl.blur();
     sync();
   });
+  // 석상 불빛(디렉터, 2026-12-10): 발밑에서 위로 비추는 불빛을 꺼짐 → 약하게 → 강하게
+  statueLightEl.addEventListener("click", function () {
+    nextStatueLight();
+    showToast("개발자 모드: 석상 불빛 " + statueLightName());
+    statueLightEl.blur();
+    sync();
+  });
   statueHeightEl.addEventListener("click", function () {
     nextStatueHeight();
     showToast("개발자 모드: 석상 높이 " + statueHeight() + "배");
@@ -438,6 +449,13 @@ export function initDevMode() {
 
   // 환경 재질(G-4단계. 2026-12-02): 새 것 / 예전 것. CONFIG의 값만 바꿉니다: 방의 겉모습은 room.js의 updateEnvLook이 다음 프레임에 맞춥니다
   // UI 스타일(디렉터, 2026-12-10): 시스템 ↔ 석판. 그전의 "시계 모양"·"창 재질" 버튼 둘을 합쳤습니다(ui/uistyle.js). 창, HUD, 퍼크 카드에 바로 듣습니다
+  // 카드(디렉터, 2026-12-10): UI 스타일 "먹"에서 퍼크 카드의 모양 둘을 견줍니다(지금 모양 = 깎은 모서리 + 네온 선 / 먹 = 번진 먹 바탕 + 등급색 붓 자국)
+  cardLookEl.addEventListener("click", function () {
+    nextCardLook();
+    showToast("개발자 모드: 카드 " + cardLookName());
+    cardLookEl.blur();
+    sync();
+  });
   uiStyleEl.addEventListener("click", function () {
     nextUiStyle();
     showToast("개발자 모드: UI 스타일 " + uiStyleName());

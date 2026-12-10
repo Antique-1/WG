@@ -20,6 +20,8 @@ const OUT_DIR = path.join(ROOT, "docs", "style", "compare");
 const TAG = process.argv[2] || "v2";
 const PORT = 5197;
 const W = 1280, H = 720;
+// ink를 붙이면(2026-12-10): 전 = 시스템 / 후 = 먹(카드 "먹"). 3택은 카드 "지금 모양"도 한 줄 더. 꼬리표는 v3으로: node tools/capture-uistyle.mjs v3 ink
+const INK = process.argv.includes("ink");
 const DUMP = (process.argv.slice(3).find(function (a) { return a.indexOf("dump=") === 0; }) || "").slice(5);   // 주면 "후"의 화면을 제 크기로 그 폴더에(눈으로 볼 때)
 if (DUMP) mkdirSync(DUMP, { recursive: true });
 mkdirSync(OUT_DIR, { recursive: true });
@@ -34,6 +36,7 @@ try {
   page.on("pageerror", function (error) { errors.push(String(error)); });
   page.on("console", function (m) { if (m.type() === "error") errors.push(m.text()); });
   await page.goto("http://localhost:" + PORT + "/?dev=0", { waitUntil: "networkidle" });
+  if (INK) await page.evaluate(function () { document.documentElement.dataset.ink = "1"; });
   await page.waitForTimeout(1500);
 
   // 페이지에 심는 도구
@@ -49,7 +52,10 @@ try {
       wait: wait,
       until: async function (test, max) { const t0 = performance.now(); while (!test() && performance.now() - t0 < (max || 10000)) await wait(100); },
       // 전 = 그전의 기본(석판 창 + 지금 시계 + 석판 카드) / 후 = 시스템
+      ink: document.documentElement.dataset.ink === "1",
+      cardLook: function (id) { ui.setCardLook(id); },
       style: function (which) {
+        if (window.__u.ink) { ui.setUiStyle(which === "after" ? "ink" : "system"); return; }
         if (which === "after") { ui.setUiStyle("system"); return; }
         document.body.classList.remove("ui-system");
         clock.setClockLook("now");
@@ -109,7 +115,8 @@ try {
         const text = document.querySelector(item.text);
         const panel = document.querySelector(item.panel || item.text);
         if (!text || !panel) { out.push({ name: item.name, missing: true }); continue; }
-        const r = panel.getBoundingClientRect();
+        let r = panel.getBoundingClientRect();
+        if (item.strip) r = { left: r.left + 6, top: r.top + r.height / 2 - 8, width: 24, height: 16 };   // 붓 자국의 가장 진한 곳(왼쪽 끝. 글자가 없는 자리)
         if (r.width < 2 || r.height < 2) { out.push({ name: item.name, missing: true }); continue; }
         const data = ctx.getImageData(Math.max(0, Math.round(r.left)), Math.max(0, Math.round(r.top)), Math.round(r.width), Math.round(r.height)).data;
         const values = [];
@@ -131,7 +138,7 @@ try {
     await page.evaluate(function () { window.__u.style("after"); });
     await page.waitForTimeout(500);
     const after = await shoot();
-    pairs.push({ name: name, before: before, after: after });
+    pairs.push({ name: name, before: before, after: after, labels: INK ? ["시스템", "먹"] : ["전", "후"] });
     if (DUMP) writeFileSync(path.join(DUMP, "after_" + pairs.length + ".png"), Buffer.from(after, "base64"));
     if (items) await contrast(name, after, items);
     console.log("찍음: " + name);
@@ -188,6 +195,16 @@ try {
         { name: "카드의 효과문", text: "#shop .pc .pcDesc", panel: "#shop .pc .pcBody" },
         { name: "3택 창의 제목", text: "#shop h1", panel: "#shop h1" },
       ]);
+      if (INK) {
+        // 카드 두 가지: 먹(방금 찍은 "후") / 지금 모양
+        await page.evaluate(function () { window.__u.cardLook("now"); });
+        await page.waitForTimeout(500);
+        const nowShot = await shoot();
+        pairs.push({ name: "퍼크 3택의 카드 두 가지(먹 스타일)", before: pairs[pairs.length - 1].after, after: nowShot, labels: ["카드: 먹", "카드: 지금 모양"] });
+        if (DUMP) writeFileSync(path.join(DUMP, "after_cardnow.png"), Buffer.from(nowShot, "base64"));
+        await contrast("퍼크 3택(카드: 지금 모양)", nowShot, [{ name: "카드의 효과문", text: "#shop .pc .pcDesc", panel: "#shop .pc .pcBody" }]);
+        await page.evaluate(function () { window.__u.cardLook("ink"); });
+      }
       await page.evaluate(async function () { const { resetPicker } = await import("/src/perkpick.js"); const { game } = await import("/src/state.js"); resetPicker(); document.getElementById("shop").classList.remove("show"); game.picking = false; });
     }
   }
@@ -231,7 +248,12 @@ try {
   await pair("시간의 제단: 박스 셋", [
     { name: "박스의 설명 글", text: "#store .stBox .stText", panel: "#store .stBox:nth-child(2)" },
     { name: "머리의 남은 시간", text: "#store .stTime b", panel: "#store .stTime b" },
-  ]);
+  ].concat(INK ? [
+    { name: "하늘색 붓 자국(가장 진한 곳) 위의 흰 글(항목의 이름)", text: "#store .stBox.on h2", panel: "#store .stBox.on", strip: true },
+    { name: "하늘색 붓 자국(가장 진한 곳) 위의 설명 글", text: "#store .stBox.on .stText", panel: "#store .stBox.on", strip: true },
+    { name: "남은 시간의 큰 숫자", text: "#store .stTime .stNum", panel: "#store .stTime .stNum" },
+    { name: "창의 이름", text: "#store h1", panel: "#store h1" },
+  ] : []));
   await page.locator('#store .stBox[data-page="up"]').click();
   await page.mouse.move(4, 4);
   await page.waitForTimeout(500);
@@ -269,11 +291,11 @@ try {
   const cellW = 800;
   await sheet.setViewportSize({ width: cellW * 2 + 60, height: 900 });
   let html = '<body style="margin:0;background:#0c0d10;color:#dfe3e6;font-family:Pretendard,\'Malgun Gothic\',sans-serif;padding:16px 20px 20px">' +
-    '<h1 style="font-size:22px;margin:0 0 4px">UI 스타일: 전(석판) / 후(시스템 창) · 1280 × 720</h1>' +
+    '<h1 style="font-size:22px;margin:0 0 4px">' + (INK ? "UI 스타일: 시스템 / 먹과 붓 · 1280 × 720" : "UI 스타일: 전(석판) / 후(시스템 창) · 1280 × 720") + "</h1>" +
     '<p style="margin:0 0 14px;font-size:14px;color:#9aa3aa">같은 장면을 스타일만 바꿔 찍었습니다. 글 · 배치 · 기능은 같습니다</p>';
   for (const p of pairs) {
     html += '<div style="display:flex;gap:20px;margin-bottom:14px">';
-    for (const side of [["before", "전"], ["after", "후"]]) {
+    for (const side of [["before", p.labels[0]], ["after", p.labels[1]]]) {
       html += '<figure style="margin:0"><img src="data:image/png;base64,' + p[side[0]] + '" width="' + cellW + '" style="display:block"><figcaption style="font-size:14px;padding:5px 0 0">' + side[1] + " · " + p.name + "</figcaption></figure>";
     }
     html += "</div>";
@@ -287,7 +309,7 @@ try {
   await sheet.close();
 
   // ── 측정 ──
-  console.log("\n글자의 대비(시스템 스타일. 글자색 ÷ 그 자리의 화소: 중앙값 / 밝은 쪽 10%를 바탕으로 봤을 때)");
+  console.log("\n글자의 대비(" + (INK ? "먹" : "시스템") + " 스타일. 글자색 ÷ 그 자리의 화소: 중앙값 / 밝은 쪽 10%를 바탕으로 봤을 때)");
   for (const m of measures) {
     if (m.missing) { console.log("  " + m.scene + " · " + m.name + ": 요소 없음"); continue; }
     console.log("  " + m.scene + " · " + m.name + ": " + m.ratio.toFixed(1) + " : 1 / " + m.worst.toFixed(1) + " : 1  (" + m.color + ")");

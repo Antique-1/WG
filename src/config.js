@@ -1545,8 +1545,18 @@ export const CONFIG = {
     // UI 스타일(디렉터, 2026-12-10): "system" = 웹소설의 시스템 창(반투명한 짙은 남색 판 + 얇은 하늘색 선. 기본) / "stone" = 그전의 석판 재질.
     //   스타일 하나 = 시계 모양(hud.clock.looks) + 창 재질(stoneUi.windows) + body의 클래스의 묶음입니다(ui/uistyle.js). 개발자 모드의 "UI 스타일" 버튼이 바꿉니다.
     //   **시스템의 색·선·빛 번짐의 값은 여기가 아니라 src/ui/system.css 맨 위의 CSS 변수(--sys-…)에 모여 있습니다**(CSS만으로 그리는 스타일이라). 전부 임시값입니다
-    style: "system",
+    //   **"먹"(디렉터, 2026-12-10. 시안 docs/style/ui_mock/ink_mock.html): 새 기본 스타일. 테두리 없이 번진 먹 바탕 + 붓 선 + 고른 항목 뒤의 하늘색 붓 자국.**
+    //   겉모습은 src/ui/ink.css(색·크기의 값은 그 파일 맨 위의 --ink-… 변수), 번진 그림은 tools/bake-ink.mjs가 구운 public/ui/ink/*.webp(실시간 필터를 쓰지 않습니다).
+    //   ink.panel · halo · chip = 구워 넣는 먹 판의 색(9-슬라이스라 색을 굽습니다. 고치면 node tools/bake-ink.mjs로 다시 굽습니다. ink.css의 --ink-panel과 같은 값으로)
+    //   ink.card = 퍼크 카드의 모양("now" 깎은 모서리와 등급색 네온 선은 그대로, 바탕만 먹색 / "ink" 번진 먹 바탕에 등급색 붓 자국의 테두리. 기본 "ink"는 임시값)
+    style: "ink",
+    ink: {
+      panel: "rgba(4,7,14,0.96)", halo: "rgba(4,7,14,0.45)", chip: "rgba(4,7,14,0.92)",
+      card: "ink",
+      cards: { now: { name: "지금 모양" }, ink: { name: "먹" } },
+    },
     styles: {
+      ink: { name: "먹", clock: "now", window: "now" },
       system: { name: "시스템", clock: "now", window: "now" },
       stone: { name: "석판", clock: "stone", window: "stone" },
     },
@@ -2628,15 +2638,24 @@ export const CONFIG = {
         monk: { file: "statue_monk.glb" },             // 손을 내민 수도자(2,000)
         dragon: { file: "statue_dragon.glb" },         // 앉은 용(3,200)
       },
-      tower: ["hourglass", "monk"],   // 탑의 방: [왼쪽 바깥, 오른쪽 바깥]
-      boss: ["dragon", "dragon"],     // 보스 방
+      // **같은 날 디렉터가 고침("너무 안 보인다"): 방마다 4개(좌우에 2개씩), 벽에서 3 → 1.5칸, 바탕 × 0.5 → 0.8, 발밑에서 위로 비추는 불빛(가짜 조명: statues.js)**
+      tower: ["hourglass", "monk", "monk", "hourglass"],   // 탑의 방: [왼쪽 뒤, 왼쪽 앞, 오른쪽 뒤, 오른쪽 앞](대각선으로 같은 종류. 임시값). 둘만 적으면 [왼쪽, 오른쪽]을 방의 가운데(z)에: 그전의 배치
+      boss: ["dragon", "dragon", "dragon", "dragon"],     // 보스 방: 용 넷
+      zSpots: [1 / 3, 2 / 3],  // 앞뒤 자리: 뒤쪽 벽에서 방 길이의 이 비율 지점(뒤, 앞). 임시값
       pillarHeight: 3.02,      // 화로 기둥의 높이(칸. env.pillar의 모델과 같은 값): 석상의 높이의 기준
       height: 2.5,             // 석상의 높이 = 화로 기둥의 높이 × 이 값. 임시값(개발자 모드의 "석상 높이"로 2 / 2.5 / 3배를 견줍니다)
       heights: [2, 2.5, 3],    // 견주는 높이들
-      gap: 3,                  // 좌우 벽의 바깥 면에서 석상의 가운데까지(칸). 임시값
+      gap: 1.5,                // 좌우 벽의 바깥 면에서 석상의 가운데까지(칸). 임시값(그전 3: 화면 끝에서 잘렸습니다)
       z: 0,                    // 앞뒤의 자리(방의 가운데 = 0. 칸). 임시값
       baseY: 0,                // 석상의 밑면의 높이(바닥 = 0)
-      brightness: 0.5,         // 돌의 밝기: 그 장소의 벽색 × 이 값(방보다 훨씬 어둡게). 임시값
+      brightness: 0.8,         // 돌의 밝기: 그 장소의 벽색 × 이 값. 임시값(그전 0.5)
+      // 발밑의 불빛(가짜 조명. 개발자 모드의 "석상 불빛"): up = 발밑의 꼭짓점이 그 층의 조명색 쪽으로 섞이는 정도(위로 갈수록 0으로), plate = 발밑의 빛나는 판의 밝기(조명색 × 이 값. 빛 번짐에 들어갑니다)
+      light: "weak",
+      lights: { off: { name: "꺼짐", up: 0, plate: 0 }, weak: { name: "약하게", up: 0.55, plate: 0.4 }, strong: { name: "강하게", up: 0.95, plate: 0.8 } },
+      upFalloff: 1.6,          // 불빛이 위로 갈수록 어두워지는 빠르기(클수록 발밑에만). 임시값
+      upFacing: 0.55,          // 아래를 향하지 않은 면이 받는 비율(1 = 면의 방향과 관계없이 높이만으로). 임시값
+      plateSize: 0.42,         // 발밑의 판의 반지름: 석상의 높이 × 이 값. 임시값
+      plateY: 0.06,            // 판의 높이(바닥에서. 칸)
       tint: 0.3,               // 방 쪽을 향한 면이 그 층의 조명색 쪽으로 물드는 정도(0 = 물들지 않음, 1 = 조명색). 임시값
       tintFocus: 1.5,          // 물드는 면이 방 쪽으로 몰리는 정도(클수록 정면만). 임시값
     },

@@ -337,7 +337,7 @@ function renderAltar() {
   const before = storeEl.querySelector(".stScroll");
   const scrolled = before && before.dataset.page === altarPage ? before.scrollTop : 0;   // 같은 화면을 다시 그릴 때만 스크롤한 자리를 지킵니다
   const cfg = CONFIG.workshop.altarMenu;
-  let html = '<div class="stHead"><h1>' + CONFIG.lobby.facilities.timeAltar.name + '</h1><div class="stTime"><b>남은 시간 ' + Math.floor(game.time) + "초</b><span>여기서 쓰고 남은 시간이 보스전의 시간입니다</span></div></div>";
+  let html = '<div class="stHead"><h1>' + CONFIG.lobby.facilities.timeAltar.name + '</h1><div class="stTime"><b>남은 시간 <span class="stNum">' + Math.floor(game.time) + "</span>초</b><span>여기서 쓰고 남은 시간이 보스전의 시간입니다</span></div></div>";
   if (altarPage === "menu") {
     // 첫 화면: 가로로 긴 박스 셋. 버튼처럼 켜진 박스가 밝아지고 누르면 그 항목의 화면으로 들어갑니다(퍼크 뽑기는 바로 3택 창으로: enterBox)
     html += '<div class="stMenu">';

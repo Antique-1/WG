@@ -70,7 +70,7 @@ try {
           await wait(1200);
         }
         game.time = 300;
-        await until(function () { return st.statueInfo().count === 2; }, 8000);
+        await until(function () { return st.statueInfo().count >= 2; }, 8000);
       },
       // 캐릭터를 세우고 카메라가 따라올 때까지 기다린 뒤 세워 둡니다
       stand: async function (xRatio) {
@@ -96,47 +96,106 @@ try {
     };
   });
 
-  const PLACES = [[3, "탑 3층(청록)"], [13, "탑 13층(초록)"], ["boss", "보스 방"]];
+  // v2(2026-12-10): 전(그전의 배치: 좌우 하나씩 · 3칸 · 바탕 0.5 · 불빛 없음) / 후(넷 · 1.5칸 · 바탕 0.8 · 불빛 세 단계). 청록 = 넓은 방, 초록 = 좁은 방을 찾아 씁니다
+  await page.evaluate(async function () {
+    const { CONFIG } = await import("/src/config.js");
+    const { game, room } = await import("/src/state.js");
+    const run = await import("/src/run.js");
+    const st = window.__s.st;
+    const cfg = CONFIG.env.statue;
+    const now = { tower: cfg.tower.slice(), boss: cfg.boss.slice(), gap: cfg.gap, brightness: cfg.brightness, light: cfg.light };
+    window.__s.look = async function (which) {
+      if (which === "before") { cfg.tower = ["hourglass", "monk"]; cfg.boss = ["dragon", "dragon"]; cfg.gap = 3; cfg.brightness = 0.5; cfg.light = "off"; }
+      else { cfg.tower = now.tower.slice(); cfg.boss = now.boss.slice(); cfg.gap = now.gap; cfg.brightness = now.brightness; cfg.light = which; }
+      await window.__s.wait(300);
+    };
+    // 그 구간(층 from ~ to)에서 가장 넓은(wide) 또는 가장 좁은 방의 층
+    window.__s.pick = async function (from, to, wide) {
+      if (game.phase !== "farming") { run.newRun(); await window.__s.wait(400); run.startRun("sword"); await window.__s.until(function () { return game.phase === "farming" && !game.paused; }); }
+      let best = from, bestW = wide ? -1 : 1e9;
+      for (let f = from; f <= to; f++) {
+        run.jumpToFloor(f);
+        await window.__s.until(function () { return game.floor === f && !game.paused; });
+        await window.__s.wait(150);
+        if (wide ? room.halfW > bestW : room.halfW < bestW) { bestW = room.halfW; best = f; }
+      }
+      return best;
+    };
+    window.__s.share = function () { return st.statueOnScreen().map(function (s) { return (s.side < 0 ? "왼쪽" : "오른쪽") + (s.z < 0 ? " 뒤 " : " 앞 ") + Math.round(s.share * 100) + "%"; }).join(" · "); };
+    window.__s.count = function () { return st.statueInfo().count; };
+  });
+  // 불빛이 화면에 더한 밝기: 같은 장면을 불빛 없이 / 있이 찍어 달라진 화소의 상대 휘도
+  const lightStat = async function (offShot, onShot) {
+    return await page.evaluate(async function (arg) {
+      const load = async function (b64) { const image = new Image(); await new Promise(function (r) { image.onload = r; image.src = "data:image/png;base64," + b64; });
+        const canvas = document.createElement("canvas"); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight; const ctx = canvas.getContext("2d"); ctx.drawImage(image, 0, 0); return ctx.getImageData(0, 0, canvas.width, canvas.height).data; };
+      const p = await load(arg.off), q = await load(arg.on);
+      const lin = function (v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      const lum = function (d, i) { return 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]); };
+      const values = [];
+      for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) > 18) values.push(lum(q, i));
+      values.sort(function (x, y) { return x - y; });
+      if (!values.length) return "달라진 화소 없음";
+      const avg = values.reduce(function (x, y) { return x + y; }, 0) / values.length;
+      return "달라진 화소 " + (values.length / (p.length / 4) * 100).toFixed(1) + "% · 휘도 평균 " + avg.toFixed(3) + " · 밝은 쪽 5% " + values[Math.floor(values.length * 0.95)].toFixed(3) + " · 최대 " + values[values.length - 1].toFixed(3);
+    }, { off: offShot, on: onShot });
+  };
+  const png = async function () { return (await page.screenshot({ type: "png" })).toString("base64"); };
+
+  const tealFloor = await page.evaluate(async function () { return await window.__s.pick(2, 10, true); });
+  const greenFloor = await page.evaluate(async function () { return await window.__s.pick(11, 20, false); });
+  const PLACES = [[tealFloor, "탑 " + tealFloor + "층(청록 · 넓은 방)"], [greenFloor, "탑 " + greenFloor + "층(초록 · 좁은 방)"], ["boss", "보스 방"]];
   const cells = [];
   for (const place of PLACES) {
-    await page.evaluate(async function (p) { await window.__s.go(p); await window.__s.stand(-0.8); }, place[0]);
+    await page.evaluate(async function (p) { await window.__s.look("weak"); await window.__s.go(p); }, place[0]);
     const row = { name: place[1], shots: [] };
-    for (const h of [0, 2, 2.5, 3]) {
-      await page.evaluate(async function (h) { await window.__s.height(h); }, h);
+    const shots = {};
+    for (const which of ["before", "off", "weak", "strong"]) {
+      await page.evaluate(async function (w) { await window.__s.look(w); await window.__s.stand(-0.8); }, which);
       const perf = await page.evaluate(async function () { return await window.__s.perf(); });
-      const shot = (await page.screenshot({ type: "jpeg", quality: 92 })).toString("base64");
-      row.shots.push({ label: h === 0 ? "끔" : "높이 " + h + "배(화로 기둥의 " + h + "배)", shot: shot });
-      if (h === 0) row.off = perf;
-      if (h === 2.5) row.on = perf;
-      if (DUMP) writeFileSync(path.join(DUMP, "statue_" + place[0] + "_" + String(h).replace(".", "") + ".jpg"), Buffer.from(shot, "base64"));
+      shots[which] = await png();
+      row.shots.push({ label: which === "before" ? "전(둘 · 3칸 · 바탕 0.5)" : "후 · 불빛 " + { off: "꺼짐", weak: "약하게(기본)", strong: "강하게" }[which], shot: shots[which] });
+      row[which] = perf;
+      if (which === "before" || which === "weak") row["share_" + which] = await page.evaluate(function () { return window.__s.share(); });
+      if (DUMP) writeFileSync(path.join(DUMP, "statue2_" + place[0] + "_" + which + ".png"), Buffer.from(shots[which], "base64"));
     }
+    row.weakStat = await lightStat(shots.off, shots.weak);
+    row.strongStat = await lightStat(shots.off, shots.strong);
+    // 가운데에 섰을 때(기본 불빛)와 석상을 끈 모습
+    await page.evaluate(async function () { await window.__s.look("weak"); await window.__s.stand(0); });
+    row.shareCenter = await page.evaluate(function () { return window.__s.share(); });
+    const center = await png();
+    row.shots.push({ label: "후 · 방의 가운데에 섰을 때(약하게)", shot: center });
+    if (DUMP) writeFileSync(path.join(DUMP, "statue2_" + place[0] + "_center.png"), Buffer.from(center, "base64"));
+    await page.evaluate(async function () { await window.__s.height(0); });
+    row.none = await page.evaluate(async function () { return await window.__s.perf(); });
     await page.evaluate(async function () { await window.__s.height(2.5); await window.__s.roomView(true); });
-    const whole = (await page.screenshot({ type: "jpeg", quality: 92 })).toString("base64");
-    row.shots.push({ label: "방 전체(방에 맞춘 카메라) · 2.5배", shot: whole });
-    if (DUMP) writeFileSync(path.join(DUMP, "statue_" + place[0] + "_room.jpg"), Buffer.from(whole, "base64"));
+    const whole = await png();
+    row.shots.push({ label: "후 · 방 전체(방에 맞춘 카메라)", shot: whole });
+    if (DUMP) writeFileSync(path.join(DUMP, "statue2_" + place[0] + "_room.png"), Buffer.from(whole, "base64"));
     row.info = await page.evaluate(function () { return window.__s.info(); });
-    // 오른쪽 가장자리에 갔을 때(시트에는 넣지 않고 dump에만)
-    await page.evaluate(async function () { await window.__s.roomView(false); await window.__s.stand(0.8); });
-    if (DUMP) await page.screenshot({ path: path.join(DUMP, "statue_" + place[0] + "_right.jpg"), type: "jpeg", quality: 92 });
+    await page.evaluate(async function () { await window.__s.roomView(false); });
     cells.push(row);
     const i = row.info;
-    console.log(place[1] + ": 방의 반폭 " + i.halfW + " · 석상 " + i.count + "개(삼각형 " + i.triangles + ") · 자리 x " + i.spots.map(function (s) { return s.x.toFixed(1); }).join(" / ") +
-      " · z " + i.spots[0].z + " · 배율 " + i.spots[0].scale.toFixed(2) + "(높이 " + i.spots[0].scale.toFixed(2) + "칸) · 그림자를 드리움 " + i.spots.some(function (s) { return s.castShadow; }));
-    console.log("  한 프레임: 끔 = 그리기 호출 " + row.off.calls + " · 삼각형 " + row.off.triangles + " / 켬(2.5배) = " + row.on.calls + " · " + row.on.triangles +
-      "  (+" + (row.on.calls - row.off.calls) + "번 · +" + (row.on.triangles - row.off.triangles) + ")");
+    console.log(place[1] + ": 방의 반폭 " + i.halfW + " · 반길이 " + i.halfH + " · 석상 " + i.count + "개(삼각형 " + i.triangles + ") · x ±" + Math.abs(i.spots[0].x).toFixed(1) + " · z " + Array.from(new Set(i.spots.map(function (s) { return s.z.toFixed(1); }))).join(" / ") + " · 그리는 물체 " + i.objects);
+    console.log("  화면 안에 들어온 비율(왼쪽 벽 가까이): 전 = " + row.share_before);
+    console.log("                                     후 = " + row.share_weak);
+    console.log("  화면 안에 들어온 비율(방의 가운데):   후 = " + row.shareCenter);
+    console.log("  한 프레임: 석상 없음 = 그리기 호출 " + row.none.calls + " · 삼각형 " + row.none.triangles + " / 전(둘) = " + row.before.calls + " · " + row.before.triangles + " / 후(넷 · 약하게) = " + row.weak.calls + " · " + row.weak.triangles + " / 후(강하게) = " + row.strong.calls + " · " + row.strong.triangles);
+    console.log("  불빛이 더한 밝기(꺼짐과 견줌): 약하게 = " + row.weakStat + " / 강하게 = " + row.strongStat);
   }
   console.log("석상 모델의 요청: " + statueRequests.join(", "));
 
   // ── 한 장으로 ──
   const sheet = await context.newPage();
-  const cw = 640;
-  await sheet.setViewportSize({ width: cw * 5 + 16 * 4 + 40, height: 900 });
+  const cw = 560;
+  await sheet.setViewportSize({ width: cw * 6 + 16 * 5 + 40, height: 900 });
   let html = '<body style="margin:0;background:#0c0d10;color:#dfe3e6;font-family:Pretendard,\'Malgun Gothic\',sans-serif;padding:16px 20px 20px">' +
-    '<h1 style="font-size:22px;margin:0 0 4px">방 바깥의 배경 석상: 끔 / 높이 2 · 2.5 · 3배 / 방 전체</h1>' +
-    '<p style="margin:0 0 14px;font-size:14px;color:#9aa3aa">앞의 네 칸은 게임의 확대(캐릭터가 왼쪽 벽 가까이에 있을 때). 탑 = 왼쪽 모래시계 인물상 · 오른쪽 수도자 / 보스 방 = 좌우에 용. 값은 임시값</p>';
+    '<h1 style="font-size:22px;margin:0 0 4px">방 바깥의 배경 석상 v2: 전 / 후(불빛 꺼짐 · 약하게 · 강하게) / 가운데에 섰을 때 / 방 전체</h1>' +
+    '<p style="margin:0 0 14px;font-size:14px;color:#9aa3aa">앞의 네 칸은 캐릭터가 왼쪽 벽 가까이에 있을 때(게임의 확대). 후 = 방마다 넷 · 벽에서 1.5칸 · 바탕 벽색 × 0.8 · 발밑의 불빛. 값은 임시값</p>';
   for (const row of cells) {
     html += '<div style="display:flex;gap:16px;margin-bottom:14px">';
-    for (const s of row.shots) html += '<figure style="margin:0"><img src="data:image/jpeg;base64,' + s.shot + '" width="' + cw + '" style="display:block"><figcaption style="font-size:14px;padding:5px 0 0">' + row.name + " · " + s.label + "</figcaption></figure>";
+    for (const s of row.shots) html += '<figure style="margin:0"><img src="data:image/png;base64,' + s.shot + '" width="' + cw + '" style="display:block"><figcaption style="font-size:14px;padding:5px 0 0">' + row.name + " · " + s.label + "</figcaption></figure>";
     html += "</div>";
   }
   html += "</body>";

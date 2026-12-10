@@ -2731,9 +2731,9 @@ async function main() {
       const box = store.querySelector(".stBox");
       return { boxes: boxes, timeRight: time.left > h1.right, scroll: !!store.querySelector(".stScroll"),
         titleFont: getComputedStyle(store.querySelector("h1")).fontFamily.split(",")[0].replace(/"/g, ""), boxFont: getComputedStyle(box.querySelector("h2")).fontFamily.split(",")[0].replace(/"/g, ""),
-        stone: document.body.classList.contains("ui-system") && getComputedStyle(store.querySelector(".winSlab")).borderImageSource === "none" && getComputedStyle(store.querySelector(".winSlab")).borderTopStyle === "solid", boxStone: getComputedStyle(box).borderImageSource === "none" && getComputedStyle(box).borderTopStyle === "solid", cursor: getComputedStyle(box).cursor };
+        stone: document.body.classList.contains("ui-ink") && getComputedStyle(store.querySelector(".winSlab")).borderImageSource.includes("ink_panel"), boxStone: getComputedStyle(box).borderImageSource === "none" && getComputedStyle(box, "::after").maskImage.includes("ink_dry"), cursor: getComputedStyle(box).cursor };
     });
-    check("제단과 상호작용하면 첫 화면: 머리(창 이름 = 제목 글꼴, 오른쪽에 남은 시간)와 가로로 긴 박스 셋이 위에서 아래로(퍼크 뽑기 / 퍼크 승급 / 유물 구입. 이름은 제목 글꼴). 항목의 내용은 아직 없음. UI 스타일(시스템: 석판 그림 없이 선으로 된 판)을 따름",
+    check("제단과 상호작용하면 첫 화면: 머리(창 이름 = 제목 글꼴, 오른쪽에 남은 시간)와 가로로 긴 박스 셋이 위에서 아래로(퍼크 뽑기 / 퍼크 승급 / 유물 구입. 이름은 제목 글꼴). 항목의 내용은 아직 없음. UI 스타일(먹: 창은 번진 먹 판, 박스는 상자 없이 마른 붓 선)을 따름",
       s.store && s.paused && s.storeText.indexOf("시간의 제단") === 0 && s.storeText.indexOf("남은 시간 200초") !== -1 && s.storeText.indexOf("쓰고 남은 시간이 보스전의 시간") !== -1 &&
       s.storeHeads.join(",") === "퍼크 뽑기,퍼크 승급,유물 구입" && altarLayout.boxes.length === 3 && altarLayout.boxes.every(function (b) { return b.w > b.h * 4 && b.left === altarLayout.boxes[0].left; }) &&
       altarLayout.boxes[0].top < altarLayout.boxes[1].top && altarLayout.boxes[1].top < altarLayout.boxes[2].top && !altarLayout.scroll && !s.storeBack && s.storeRows.length === 0 && s.disabled.indexOf("stDraw") === -1 &&
@@ -2747,11 +2747,11 @@ async function main() {
     await page.mouse.move(boxAt.x, boxAt.y);
     await page.waitForTimeout(150);
     const hoverLit = (await state()).storeBoxes.findIndex(function (b) { return b.indexOf("[켜짐]") === 0; });
-    const hoverLook = await page.evaluate(function () { const b = document.querySelectorAll("#store .stBox"); return [getComputedStyle(b[0]).filter, getComputedStyle(b[2]).filter, getComputedStyle(b[0].querySelector("h2")).color === getComputedStyle(b[2].querySelector("h2")).color]; });
+    const hoverLook = await page.evaluate(function () { const b = document.querySelectorAll("#store .stBox"); return [getComputedStyle(b[0], "::before").maskImage || "none", getComputedStyle(b[2], "::before").maskImage || "none", getComputedStyle(b[2].querySelector("h2")).color]; });   // 먹 스타일: 켜진 박스에만 글 뒤의 붓 자국(::before)
     await page.mouse.move(30, 30);
     await page.keyboard.press("ArrowUp"); await page.keyboard.press("ArrowUp");   // 셋째 → 첫째로 되돌립니다
     await page.waitForTimeout(100);
-    check("마우스를 올리면 그 박스가 켜짐: 색은 그대로이고 밝기만(켜진 박스가 더 밝음)", hoverLit === 2 && hoverLook[2] && parseFloat(hoverLook[1].replace("brightness(", "")) > parseFloat(hoverLook[0].replace("brightness(", "")), { lit: hoverLit, look: hoverLook });
+    check("마우스를 올리면 그 박스가 켜짐(먹 스타일): 켜진 박스에만 글 뒤에 하늘색 붓 자국이 깔리고 이름이 흰색, 나머지는 바탕 없이 글만", hoverLit === 2 && hoverLook[1].indexOf("ink_swash") !== -1 && hoverLook[0].indexOf("ink_swash") === -1 && hoverLook[2] === "rgb(255, 255, 255)", { lit: hoverLit, look: hoverLook });
     // 키보드: 위·아래(화살표, W·S)로 켜진 박스를 옮기고 Enter로 들어갑니다
     const litAt = async function () { return (await state()).storeBoxes.findIndex(function (b) { return b.indexOf("[켜짐]") === 0; }); };
     const litPath = [];
@@ -2982,7 +2982,7 @@ async function main() {
     const shortRelic = await state();
     const shortUp = await altarGo("up");
     const shortMenu = await altarGo("menu");
-    const shortLook = await page.evaluate(function () { const b = document.querySelectorAll("#store .stBox"); return { off: Array.from(b).map(function (el) { return el.classList.contains("off"); }).join(), draw: parseFloat(getComputedStyle(b[0]).filter.replace("brightness(", "")), up: parseFloat(getComputedStyle(b[1]).filter.replace("brightness(", "")), cursor: getComputedStyle(b[0]).cursor }; });
+    const shortLook = await page.evaluate(function () { const b = document.querySelectorAll("#store .stBox"); return { off: Array.from(b).map(function (el) { return el.classList.contains("off"); }).join(), draw: parseFloat(getComputedStyle(b[0]).opacity), up: parseFloat(getComputedStyle(b[1]).opacity), cursor: getComputedStyle(b[0]).cursor }; });
     check("시간이 모자랄 때(남은 12초): 남은 유물은 못 사고(이유가 꼬리표로), 승급 " + cfg.prices.upgrade + "초는 살 수 있음(카드가 어둡지 않음)",
       shortRelic.disabled.filter(function (id) { return id.indexOf("stRelic") === 0; }).length === stock.filter(function (id) { return id !== null; }).length - 1 && shortRelic.storeWhy.indexOf("시간이 모자랍니다") !== -1 &&
       shortUp.storeRowText["sharpen:1"].indexOf("[꺼짐]") === -1, { relic: shortRelic.disabled, why: shortRelic.storeWhy, up: shortUp.storeRowText["sharpen:1"] });
@@ -4273,7 +4273,9 @@ async function main() {
         }
         uis.setUiStyle(CONFIG.ui.style);
         // UI 스타일(2026-12-10): 시스템(기본) / 석판. 그전의 "시계 모양"·"창 재질" 버튼 둘은 "UI 스타일" 하나가 됐습니다
-        out.style = { id: uis.uiStyleId(), config: CONFIG.ui.style, ids: Object.keys(CONFIG.ui.styles).join(","), body: document.body.classList.contains("ui-system"), stoneBody: document.body.classList.contains("win-stone"),
+        out.style = { id: uis.uiStyleId(), config: CONFIG.ui.style, ids: Object.keys(CONFIG.ui.styles).join(","), body: document.body.classList.contains("ui-ink"), stoneBody: document.body.classList.contains("win-stone"),
+          card: uis.cardLookId(), cardBody: document.body.classList.contains("card-ink"), cardButton: !!document.getElementById("devCardLook"), cardIds: Object.keys(CONFIG.ui.ink.cards).join(","),
+          inkToken: getComputedStyle(document.documentElement).getPropertyValue("--ink-panel").trim(),
           clock: clock.clockLookId(), win: win.windowLookId(), button: !!document.getElementById("devUiStyle"), oldButtons: !!document.getElementById("devClockLook") || !!document.getElementById("devWinLook"),
           lineToken: getComputedStyle(document.documentElement).getPropertyValue("--sys-line-rgb").trim(), panelToken: getComputedStyle(document.documentElement).getPropertyValue("--sys-panel").trim() };
         out.win = {};
@@ -4282,14 +4284,17 @@ async function main() {
         await wait(200);
         const slab = document.querySelector("#select .winSlab");
         // 시스템: 창의 틀이 선으로 된 판(그림 없음) / 석판: 같은 틀이 석판 그림, 시계는 석판 틀
-        out.win.system = slab ? getComputedStyle(slab).display + " " + getComputedStyle(slab).borderImageSource + " " + getComputedStyle(slab).borderTopStyle : "틀 없음";
+        out.win.ink = slab ? getComputedStyle(slab).display + " " + (getComputedStyle(slab).borderImageSource.includes("ink_panel") ? "먹" : "그림 없음") : "틀 없음";
+        uis.setUiStyle("system");
+        await wait(120);
+        out.win.system = getComputedStyle(slab).display + " " + getComputedStyle(slab).borderImageSource + " " + getComputedStyle(slab).borderTopStyle + " " + document.body.classList.contains("ui-system") + " " + document.body.classList.contains("ui-ink");
         uis.setUiStyle("stone");
         await wait(120);
         out.win.stone = getComputedStyle(slab).display + " " + (getComputedStyle(slab).borderImageSource.includes("stone_panel") ? "석판" : "그림 없음");
-        out.win.stoneState = { body: document.body.classList.contains("ui-system"), stoneBody: document.body.classList.contains("win-stone"), clock: clock.clockLookId(), clockStone: !!document.querySelector("#clock .clockStone") };
+        out.win.stoneState = { body: document.body.classList.contains("ui-system") || document.body.classList.contains("ui-ink"), stoneBody: document.body.classList.contains("win-stone"), clock: clock.clockLookId(), clockStone: !!document.querySelector("#clock .clockStone") };
         uis.setUiStyle(CONFIG.ui.style);
         await wait(120);
-        out.win.back = { body: document.body.classList.contains("ui-system"), clock: clock.clockLookId(), clockStone: !!document.querySelector("#clock .clockStone") };
+        out.win.back = { body: document.body.classList.contains("ui-ink"), clock: clock.clockLookId(), clockStone: !!document.querySelector("#clock .clockStone") };
         closeCharacterSelect();
         out.win.slabs = ["#result .winSlab"].filter(function (s) { return !document.querySelector(s); });
         run.newRun();
@@ -4302,14 +4307,15 @@ async function main() {
         ui.toggled === true && ui.off.enabled === false && !ui.off.rect && ui.off.button === true && ui.off.saved === false && ui.on.enabled === true && ui.on.rect && ui.on.saved === true, { off: ui.off, on: ui.on });
       check("조작 안내: 창이 열려 있는 동안과 탑에서는 뜨지 않고 끄고 켜지지도 않음",
         ui.paused.toggled === false && ui.paused.button === false && ui.tower.phase === "farming" && !ui.tower.rect && !ui.tower.button && ui.tower.toggled === false, { paused: ui.paused, tower: ui.tower });
-      check("시계 모양: 시스템 스타일의 시계는 \"지금\" 모양(석판 틀 없음). 모양 셋(now, stone, neon)의 코드는 남아 있고 석판 틀과 네온은 그 모양에서만 그려짐. 숫자는 글 그대로",
+      check("시계 모양: 기본 스타일(먹)의 시계는 \"지금\" 모양(석판 틀 없음). 모양 셋(now, stone, neon)의 코드는 남아 있고 석판 틀과 네온은 그 모양에서만 그려짐. 숫자는 글 그대로",
         ui.clock.look === "now" && ui.clock.config === "now" && ui.clock.ids === "now,stone,neon" && !ui.clock.button &&
         ui.clock.each[0].stone === false && ui.clock.each[1].stone === true && ui.clock.each[1].neon === false && ui.clock.each[2].stone === true && ui.clock.each[2].neon === true, ui.clock);
-      check("UI 스타일: 기본은 \"시스템\"(body.ui-system, 시계 = 지금, 창 = 석판 그림 없음)이고 개발자 모드의 버튼은 \"UI 스타일\" 하나(그전의 \"시계 모양\"·\"창 재질\" 버튼은 없음). 색·선의 토큰이 한곳(:root의 --sys-…)에 있음",
-        ui.style.id === "system" && ui.style.config === "system" && ui.style.ids === "system,stone" && ui.style.body && !ui.style.stoneBody && ui.style.clock === "now" && ui.style.win === "now" &&
+      check("UI 스타일: 기본은 \"먹\"(body.ui-ink, 시계 = 지금, 창 = 석판 그림 없음)이고 스타일은 셋(먹 / 시스템 / 석판). 개발자 모드의 버튼은 \"UI 스타일\"과 \"카드\"(기본 = 먹. 지금 모양 / 먹). 시스템의 토큰(--sys-…)과 먹의 토큰(--ink-…)이 남아 있음",
+        ui.style.id === "ink" && ui.style.config === "ink" && ui.style.ids === "ink,system,stone" && ui.style.body && !ui.style.stoneBody && ui.style.clock === "now" && ui.style.win === "now" &&
+        ui.style.card === "ink" && ui.style.cardBody && ui.style.cardButton && ui.style.cardIds === "now,ink" && ui.style.inkToken.indexOf("4, 7, 14") !== -1 &&
         ui.style.button && !ui.style.oldButtons && ui.style.lineToken === "127, 212, 255" && ui.style.panelToken.indexOf("8, 14, 28") !== -1, ui.style);
-      check("UI 스타일: 시스템이면 창의 틀이 그림 없이 선으로 된 판이고, 석판으로 바꾸면 같은 틀이 석판 그림 + 시계의 석판 틀, 되돌리면 다시 시스템(석판의 그림과 코드는 남아 있음)",
-        ui.win.system === "flex none solid" && ui.win.stone === "flex 석판" && ui.win.stoneState.body === false && ui.win.stoneState.stoneBody === true && ui.win.stoneState.clock === "stone" && ui.win.stoneState.clockStone === true &&
+      check("UI 스타일: 먹이면 창의 틀이 구운 먹 판, 시스템으로 바꾸면 그림 없이 선으로 된 판, 석판으로 바꾸면 석판 그림 + 시계의 석판 틀, 되돌리면 다시 먹(시스템과 석판의 그림과 코드는 남아 있음)",
+        ui.win.ink === "flex 먹" && ui.win.system === "flex none solid true false" && ui.win.stone === "flex 석판" && ui.win.stoneState.body === false && ui.win.stoneState.stoneBody === true && ui.win.stoneState.clock === "stone" && ui.win.stoneState.clockStone === true &&
         ui.win.back.body === true && ui.win.back.clock === "now" && ui.win.back.clockStone === false && ui.win.slabs.length === 0, ui.win);
 
       // 방 바깥의 배경 석상(2026-12-10. statues.js): 탑 = 왼쪽 모래시계 인물상 · 오른쪽 수도자, 보스 방 = 좌우에 용, 로비와 정비소 = 없음. 겉모습뿐(그림자 없음)
@@ -4321,20 +4327,25 @@ async function main() {
         const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
         const until = async function (test, max) { const t0 = performance.now(); while (!test() && performance.now() - t0 < max) await wait(100); };
         const cfg = CONFIG.env.statue;
-        const out = { cfg: { on: cfg.on, height: cfg.height, heights: cfg.heights.join(","), gap: cfg.gap, z: cfg.z, tower: cfg.tower.join(","), boss: cfg.boss.join(",") },
+        const layoutOf = function (spots) { return spots.map(function (s) { return (s.x < 0 ? "L" : "R") + (s.z < 0 ? "뒤" : "앞") + ":" + s.name; }).sort().join(","); };
+        const out = { cfg: { on: cfg.on, height: cfg.height, heights: cfg.heights.join(","), gap: cfg.gap, z: cfg.z, tower: cfg.tower.join(","), boss: cfg.boss.join(","), brightness: cfg.brightness, light: cfg.light, zSpots: cfg.zSpots.map(function (v) { return v.toFixed(3); }).join(",") },
           registered: Object.keys(CONFIG.models).filter(function (k) { return String(CONFIG.models[k].file).indexOf("statue_") === 0; }).length,
-          buttons: [document.getElementById("devStatue"), document.getElementById("devStatueHeight")].map(function (b) { return b ? b.textContent : null; }) };
+          buttons: [document.getElementById("devStatue"), document.getElementById("devStatueHeight"), document.getElementById("devStatueLight")].map(function (b) { return b ? b.textContent : null; }) };
         run.newRun();
         game.paused = false;
         await wait(500);
         out.lobby = st.statueInfo().count;
         run.startRun("sword");
-        await until(function () { return game.phase === "farming" && !game.paused && st.statueInfo().count === 2; }, 10000);
+        await until(function () { return game.phase === "farming" && !game.paused && st.statueInfo().count === 4; }, 10000);
         const want = room.halfW + CONFIG.env.wall.thickness + cfg.gap;
         const t = st.statueInfo();
         out.tower = { count: t.count, triangles: t.triangles, x: t.spots.map(function (s) { return s.x; }), wantX: want, z: t.spots.map(function (s) { return s.z; }), scale: t.spots.map(function (s) { return s.scale; }),
-          faceIn: t.spots.length === 2 && Math.abs(t.spots[0].rotationY - Math.PI / 2) < 1e-6 && Math.abs(t.spots[1].rotationY + Math.PI / 2) < 1e-6, shadow: t.spots.some(function (s) { return s.castShadow; }),
+          layout: layoutOf(t.spots), zOk: t.spots.every(function (s) { return Math.abs(Math.abs(s.z) - room.halfH / 3) < 1e-6; }), plate: t.plate, objects: t.objects,
+          faceIn: t.spots.length === 4 && t.spots.every(function (s) { return Math.abs(s.rotationY - (s.x < 0 ? Math.PI / 2 : -Math.PI / 2)) < 1e-6; }), shadow: t.spots.some(function (s) { return s.castShadow; }),
           pillars: room.pillars.length, states: t.states };
+        st.setStatueLight("off"); await wait(150);
+        out.lightOff = { plate: st.statueInfo().plate, objects: st.statueInfo().objects };
+        st.setStatueLight("weak"); await wait(150);
         st.setStatues(false); await wait(150);
         out.off = st.statueInfo().count;
         st.setStatues(true); st.setStatueHeight(3); await wait(150);
@@ -4345,24 +4356,26 @@ async function main() {
         await wait(300);
         out.workshop = st.statueInfo().count;
         run.startBoss();
-        await until(function () { return game.phase === "boss" && !game.paused && enemies.length > 0 && st.statueInfo().count === 2; }, 12000);
+        await until(function () { return game.phase === "boss" && !game.paused && enemies.length > 0 && st.statueInfo().count === 4; }, 12000);
         const b = st.statueInfo();
-        out.boss = { count: b.count, triangles: b.triangles, x: b.spots.map(function (s) { return s.x; }), wantX: room.halfW + CONFIG.env.wall.thickness + cfg.gap, shadow: b.spots.some(function (s) { return s.castShadow; }) };
+        out.boss = { count: b.count, triangles: b.triangles, objects: b.objects, layout: layoutOf(b.spots), x: b.spots.map(function (s) { return s.x; }), wantX: room.halfW + CONFIG.env.wall.thickness + cfg.gap, shadow: b.spots.some(function (s) { return s.castShadow; }) };
         run.newRun();
         game.paused = false;
         await wait(400);
         out.back = st.statueInfo().count;
         return out;
       });
-      check("석상: 탑의 방의 좌우 바깥에 하나씩(왼쪽 모래시계 인물상 · 오른쪽 수도자: 삼각형 4,000). 자리 = 벽의 바깥 면에서 3칸 · 방의 가운데, 방 안쪽을 봄, 높이 = 화로 기둥의 2.5배. 그림자를 드리우지 않고 충돌 목록(기둥)에 없음",
-        statue.cfg.on === true && statue.cfg.height === 2.5 && statue.cfg.heights === "2,2.5,3" && statue.cfg.gap === 3 && statue.cfg.z === 0 && statue.cfg.tower === "hourglass,monk" &&
-        statue.tower.count === 2 && statue.tower.triangles === 4000 && Math.abs(statue.tower.x[0] + statue.tower.wantX) < 1e-6 && Math.abs(statue.tower.x[1] - statue.tower.wantX) < 1e-6 &&
-        statue.tower.z.every(function (z) { return z === 0; }) && statue.tower.scale.every(function (v) { return Math.abs(v - 3.02 * 2.5) < 1e-6; }) && statue.tower.faceIn && statue.tower.shadow === false, statue.tower);
-      check("석상: 보스 방에는 좌우에 용(삼각형 6,400), 시작 로비와 정비소에는 없음. 모델은 CONFIG.models에 등록하지 않음(처음 불러오기에 받지 않고 탑에 들어설 때 받음)",
-        statue.cfg.boss === "dragon,dragon" && statue.boss.count === 2 && statue.boss.triangles === 6400 && Math.abs(statue.boss.x[1] - statue.boss.wantX) < 1e-6 && statue.boss.shadow === false &&
+      check("석상: 탑의 방의 좌우 바깥에 둘씩 넷(왼쪽 = 모래시계 인물상(뒤) · 수도자(앞), 오른쪽 = 수도자(뒤) · 모래시계 인물상(앞): 삼각형 8,000). 자리 = 벽의 바깥 면에서 1.5칸 · 방 길이의 1/3과 2/3, 방 안쪽을 봄, 높이 = 화로 기둥의 2.5배, 바탕 = 벽색 × 0.8. 그림자를 드리우지 않음",
+        statue.cfg.on === true && statue.cfg.height === 2.5 && statue.cfg.heights === "2,2.5,3" && statue.cfg.gap === 1.5 && statue.cfg.brightness === 0.8 && statue.cfg.zSpots === "0.333,0.667" && statue.cfg.tower === "hourglass,monk,monk,hourglass" &&
+        statue.tower.count === 4 && statue.tower.triangles === 8000 && statue.tower.layout === "L뒤:hourglass,L앞:monk,R뒤:monk,R앞:hourglass" && statue.tower.x.every(function (x) { return Math.abs(Math.abs(x) - statue.tower.wantX) < 1e-6; }) &&
+        statue.tower.zOk && statue.tower.scale.every(function (v) { return Math.abs(v - 3.02 * 2.5) < 1e-6; }) && statue.tower.faceIn && statue.tower.shadow === false, statue.tower);
+      check("석상의 불빛: 기본은 약하게. 발밑의 빛나는 판은 석상 넷의 것이 도형 하나이고 같은 모델은 인스턴싱(탑 = 그리는 물체 셋: 모델 둘 + 판). 끄면 판이 없음(물체 둘). 진짜 광원은 늘지 않음",
+        statue.cfg.light === "weak" && statue.tower.plate === true && statue.tower.objects === 3 && statue.lightOff.plate === false && statue.lightOff.objects === 2, { light: statue.cfg.light, tower: { plate: statue.tower.plate, objects: statue.tower.objects }, off: statue.lightOff });
+      check("석상: 보스 방에는 좌우에 용 둘씩 넷(삼각형 12,800. 그리는 물체 둘: 용 + 판), 시작 로비와 정비소에는 없음. 모델은 CONFIG.models에 등록하지 않음(처음 불러오기에 받지 않고 탑에 들어설 때 받음)",
+        statue.cfg.boss === "dragon,dragon,dragon,dragon" && statue.boss.count === 4 && statue.boss.triangles === 12800 && statue.boss.objects === 2 && statue.boss.x.every(function (x) { return Math.abs(Math.abs(x) - statue.boss.wantX) < 1e-6; }) && statue.boss.shadow === false &&
         statue.lobby === 0 && statue.workshop === 0 && statue.back === 0 && statue.registered === 0, { boss: statue.boss, lobby: statue.lobby, workshop: statue.workshop, back: statue.back, registered: statue.registered });
-      check("석상: 개발자 모드의 \"석상: 켜짐 / 꺼짐\"과 \"석상 높이: 2배 / 2.5배 / 3배\" 버튼. 끄면 사라지고 3배로 바꾸면 그 높이",
-        statue.buttons[0] === "석상: 켜짐" && statue.buttons[1] === "석상 높이: 2.5배 (2배 / 2.5배 / 3배)" && statue.off === 0 && statue.tall.length === 2 && statue.tall.every(function (v) { return Math.abs(v - 3.02 * 3) < 1e-6; }), { buttons: statue.buttons, off: statue.off, tall: statue.tall });
+      check("석상: 개발자 모드의 \"석상: 켜짐 / 꺼짐\", \"석상 높이: 2배 / 2.5배 / 3배\", \"석상 불빛: 꺼짐 / 약하게 / 강하게\" 버튼. 끄면 사라지고 3배로 바꾸면 그 높이",
+        statue.buttons[0] === "석상: 켜짐" && statue.buttons[1] === "석상 높이: 2.5배 (2배 / 2.5배 / 3배)" && statue.buttons[2] === "석상 불빛: 약하게 (꺼짐 / 약하게 / 강하게)" && statue.off === 0 && statue.tall.length === 4 && statue.tall.every(function (v) { return Math.abs(v - 3.02 * 3) < 1e-6; }), { buttons: statue.buttons, off: statue.off, tall: statue.tall });
 
       // 게임의 글자가 글꼴 서브셋에 다 들어 있는지(새 글을 넣고 npm run fonts를 돌리지 않으면 그 글자만 시스템 글꼴로 나옵니다)
       const sub = spawnSync(process.execPath, [path.join(ROOT, "tools", "subset-fonts.mjs"), "check"], { cwd: ROOT, encoding: "utf8" });

@@ -1,0 +1,235 @@
+/* ─────────────────────────────────────────────
+   UI 스타일 "먹과 붓"(디렉터, 2026-12-10. 시안 docs/style/ui_mock/ink_mock.html의 .vG). 새 기본 스타일입니다.
+   바꾸는 것은 겉모습뿐입니다: 글, 배치, 기능, 키 조작은 그대로입니다. body에 ui-ink가 붙어 있을 때만 듣습니다(ui/uistyle.js. 개발자 모드의 "UI 스타일").
+
+   규칙: 판에 테두리 선이 없습니다(가장자리가 번진 먹 바탕 + 바깥의 옅은 번짐 한 겹) / 제목 아래에 하늘색 붓 선 하나(왼쪽이 진하고 오른쪽으로 사라짐) /
+         항목 사이는 상자 대신 마른 붓 선 / 고른 항목은 글 뒤에 하늘색 붓 자국 / 버튼 = 글자 + 아래의 붓 밑줄 / 창의 오른쪽 아래에 도장.
+   색 규칙은 그대로입니다(흰색 = 타격, 보라 = 위험·침식, 금 = 보상, 등급색 넷): 그것을 나타내던 곳은 붓 자국의 색만 그 색으로 바꿉니다.
+
+   **번진 가장자리는 실시간 필터가 아니라 구워 둔 그림입니다**(tools/bake-ink.mjs → public/ui/ink/*.webp. HUD가 다시 그려질 때마다 필터를 돌리지 않게).
+     · 먹 판(ink_panel 큰 판, ink_chip 작은 조각) = border-image의 9-슬라이스. 색이 구워져 있습니다(CONFIG.ui.ink의 값 = 아래 --ink-panel과 같은 값)
+     · 붓 선·붓 자국·마른 선·고리·도장·카드의 테두리 = 흰색 알파 마스크. 색은 여기서 입힙니다(mask-image + background)
+   **디자인 토큰은 아래 :root의 --ink-…**: 전부 임시값입니다. 치수는 시안(높이 717픽셀)의 값을 vh로 옮긴 것입니다(1px = 0.14vh)
+   ───────────────────────────────────────────── */
+:root {
+  --ink-line-rgb: 127, 212, 255;                     /* 강조색: 하늘색 #7FD4FF 그대로 */
+  --ink-line: rgb(var(--ink-line-rgb));
+  --ink-panel: rgba(4, 7, 14, 0.96);                 /* 먹 바탕(구운 판과 같은 값) */
+  --ink-solid: rgb(5, 8, 15);                        /* 시계의 판, 카드의 먹 바탕 */
+  --ink-gap: rgba(4, 7, 14, 0.9);                    /* 막대의 빈 자리 */
+  --ink-dry: rgba(207, 220, 234, 0.2);               /* 마른 붓 선(항목 사이) */
+  --ink-text: #d7e2ee;                               /* 항목의 이름 */
+  --ink-sub: #8fa1b6;                                /* 설명 글 */
+  --ink-veil: rgba(3, 5, 10, 0.5);                   /* 창 뒤의 화면을 덮는 막 */
+  --ink-title: 5vh;                                  /* 창의 이름과 핵심 숫자(설명 글 1.8vh의 약 3배) */
+  --ink-open: 0.15s;
+  --ink-m-stroke: url("/ui/ink/ink_stroke.webp");
+  --ink-m-bar: url("/ui/ink/ink_bar.webp");
+  --ink-m-swash: url("/ui/ink/ink_swash.webp");
+  --ink-m-dry: url("/ui/ink/ink_dry.webp");
+  --ink-m-disc: url("/ui/ink/ink_disc.webp");
+  --ink-m-seal: url("/ui/ink/ink_seal.webp");
+  --ink-m-card: url("/ui/ink/ink_card.webp");
+  --ink-m-cardedge: url("/ui/ink/ink_cardedge.webp");
+}
+
+/* (1) UI 토큰 덮어쓰기: 따로 손대지 않은 곳도 먹색을 쓰게 합니다 */
+body.ui-ink > * {
+  --ui-panel: var(--ink-panel);
+  --ui-panel-solid: var(--ink-panel);
+  --ui-panel-top: transparent;
+  --ui-line: rgba(207, 220, 234, 0.28);
+  --ui-face: transparent;
+  --ui-gap: var(--ink-gap);
+}
+
+/* (2) 큰 판(창): 테두리 없음. 번진 먹 바탕 + 바깥의 옅은 번짐(구운 그림의 9-슬라이스. 한 변 80칸 = 11.2vh, 판의 가장자리는 그 한가운데) */
+body.ui-ink #select .winSlab,
+body.ui-ink #altar .winSlab,
+body.ui-ink #result .winSlab,
+body.ui-ink #store:not(.start) .winSlab,
+body.ui-ink #store .uk-panel.big:not(.stScroll) {
+  background: none; box-shadow: none;
+  border: 1px solid transparent;
+  border-image: url("/ui/ink/ink_panel.webp") 160 fill / 11.2vh / 6.1vh stretch;
+}
+body.ui-ink #select .winSlab,
+body.ui-ink #altar .winSlab,
+body.ui-ink #result .winSlab,
+body.ui-ink #store:not(.start) .winSlab {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  box-sizing: border-box; max-width: 100%;
+  padding: 4.6vh 6.6vh 5.2vh;
+}
+body.ui-ink #store:not(.start) .winSlab { gap: 1.4vh; padding: 4.2vh 5.2vh 4.6vh; }
+body.ui-ink #store.altar .winSlab { max-height: 100%; min-height: 0; }
+body.ui-ink #store .uk-panel.big:not(.stScroll) { padding: calc(var(--uk) * 4.4) calc(var(--uk) * 5); }
+/* 창의 오른쪽 아래의 도장(글자 없음. 장식) */
+body.ui-ink #select .winSlab::after,
+body.ui-ink #altar .winSlab::after,
+body.ui-ink #result .winSlab::after,
+body.ui-ink #store:not(.start) .winSlab::after {
+  content: ""; position: absolute; right: 3.4vh; bottom: 2.6vh; width: 6.4vh; height: 6.4vh; pointer-events: none; opacity: 0.85;
+  background: var(--ink-line);
+  -webkit-mask: var(--ink-m-seal) center / 100% 100% no-repeat; mask: var(--ink-m-seal) center / 100% 100% no-repeat;
+}
+body.ui-ink #result .winSlab::after { right: 1.4vh; bottom: 1.1vh; width: 3.8vh; height: 3.8vh; }   /* 결과 화면은 창이 작아서 도장을 작게, 구석으로(아래의 안내 글에 닿지 않게) */
+/* 제단의 항목 화면: 스크롤되는 칸은 제 판을 갖지 않습니다(창이 바탕). 위아래는 마른 붓 선 대신 가는 선 */
+body.ui-ink #store.altar .stScroll {
+  border: 0; border-image: none; background: none; padding: 1.4vh 1.2vh 1.4vh 0;
+  border-top: 1px solid var(--ink-dry); border-bottom: 1px solid var(--ink-dry);
+  scrollbar-color: rgba(207, 220, 234, 0.3) transparent;
+}
+
+/* (3) 작은 조각: 번짐 없이 먹 조각만(9-슬라이스. 한 변 24칸 = 3.4vh, 조각의 가장자리는 그 한가운데) */
+body.ui-ink .toastLine,
+body.ui-ink .perkRow,
+body.ui-ink #lobbyGoal,
+body.ui-ink #guide,
+body.ui-ink #guideShow,
+body.ui-ink #perkTip,
+body.ui-ink #kwTip,
+body.ui-ink #soundPanel,
+body.ui-ink #soundBtn,
+body.ui-ink #status,
+body.ui-ink #lobbyWallet,
+body.ui-ink #store .stRelicBox {
+  background: none; box-shadow: none;
+  border-color: transparent; border-style: solid;
+  border-image: url("/ui/ink/ink_chip.webp") 48 fill / 3.4vh / 1.9vh stretch;
+}
+body.ui-ink .relicSlot {
+  background: none; outline: none; border-color: transparent;
+  border-image: url("/ui/ink/ink_chip.webp") 48 fill / 42% / 16% stretch;
+}
+
+/* 창 뒤의 막, 창이 열릴 때(시스템과 같은 펼침: 키프레임 sysOpen은 system.css) */
+body.ui-ink .overlay, body.ui-ink #shop, body.ui-ink #store { background-color: var(--ink-veil); }
+body.ui-ink .overlay.show { animation: sysOpen var(--ink-open) ease-out; }
+
+/* (4) 제목: 함렛 굵게, 크게. 아래에 하늘색 붓 선 하나(왼쪽이 진하고 오른쪽으로 사라짐) */
+body.ui-ink .overlay h1 { position: relative; letter-spacing: 0.04em; }
+body.ui-ink .overlay h1::after {
+  content: ""; position: absolute; left: 50%; bottom: -1.5vh; width: max(118%, 36vh); height: 1.9vh; transform: translateX(-50%); pointer-events: none;
+  background: linear-gradient(90deg, var(--ink-line), rgba(var(--ink-line-rgb), 0.7) 50%, rgba(var(--ink-line-rgb), 0));
+  -webkit-mask: var(--ink-m-stroke) center / 100% 100% no-repeat; mask: var(--ink-m-stroke) center / 100% 100% no-repeat;
+}
+body.ui-ink #shop h1 { margin-bottom: 0.9vh; }   /* 3택 창은 제목 바로 아래에 안내 글이 있어서 붓 선이 들어갈 틈을 냅니다 */
+body.ui-ink #shop h1::after { bottom: -1.3vh; height: 1.5vh; }
+body.ui-ink #store h1 { font-size: var(--ink-title); font-weight: 700; }
+body.ui-ink #store h1::after { content: none; }
+body.ui-ink #store .stHead { position: relative; margin-bottom: 1.6vh; }
+body.ui-ink #store .stHead::after {
+  content: ""; position: absolute; left: -1vh; bottom: -2.4vh; width: 64%; height: 2.2vh; pointer-events: none;
+  background: linear-gradient(90deg, var(--ink-line), rgba(var(--ink-line-rgb), 0.7) 50%, rgba(var(--ink-line-rgb), 0));
+  -webkit-mask: var(--ink-m-stroke) center / 100% 100% no-repeat; mask: var(--ink-m-stroke) center / 100% 100% no-repeat;
+}
+/* 위계: 남은 시간의 숫자는 설명 글의 약 3배(함렛). 앞뒤의 글은 작게 */
+body.ui-ink #store .stTime b { font-family: var(--font-title); font-size: 1.9vh; font-weight: 400; color: #aab9ca; }
+body.ui-ink #store .stTime b .stNum { font-size: var(--ink-title); font-weight: 700; color: #fff; margin: 0 0.5vh 0 0.9vh; line-height: 1; }
+body.ui-ink #store .stTime span { color: #7f93aa; }
+body.ui-ink #lobbyWallet b { font-family: var(--font-title); font-size: 3.4vh; font-weight: 700; }
+body.ui-ink #store h2, body.ui-ink #store .stRule, body.ui-ink #store .stDetail, body.ui-ink .shopWhy { border-color: var(--ink-dry); }
+
+/* (5) 항목(제단의 박스 셋): 상자 대신 마른 붓 선으로 구분. 고른 항목·마우스를 올린 항목은 글 뒤에 하늘색 붓 자국(살짝 기울임). 나머지는 바탕 없이 글만 */
+body.ui-ink #store .stBox {
+  position: relative; isolation: isolate; background: none; border: 0; border-image: none; box-shadow: none; filter: none; min-height: 11.2vh; padding: 1.2vh 3vh 1.2vh 3.6vh;
+}
+body.ui-ink #store .stBox::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -0.5vh; height: 1vh; pointer-events: none;
+  background: var(--ink-dry);
+  -webkit-mask: var(--ink-m-dry) center / 100% 100% no-repeat; mask: var(--ink-m-dry) center / 100% 100% no-repeat;
+}
+body.ui-ink #store .stBox h2 { font-size: 3.1vh; font-weight: 700; color: var(--ink-text); }
+body.ui-ink #store .stBox .stText { font-size: 1.8vh; color: var(--ink-sub); }
+body.ui-ink #store .stBox.on::before {
+  content: ""; position: absolute; inset: 0.2vh -3.4vh 0.2vh -3.8vh; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, rgba(var(--ink-line-rgb), 0.62), rgba(var(--ink-line-rgb), 0.3) 65%, rgba(var(--ink-line-rgb), 0));
+  -webkit-mask: var(--ink-m-swash) center / 100% 100% no-repeat; mask: var(--ink-m-swash) center / 100% 100% no-repeat;
+}
+body.ui-ink #store .stBox.on h2 { color: #fff; }
+body.ui-ink #store .stBox.on .stText { color: #e2eefb; }
+body.ui-ink #store .stBox.off { filter: none; opacity: 0.45; }
+body.ui-ink #store .stBox.off.on { filter: none; opacity: 0.62; }
+body.ui-ink #store .stUpBand { background: rgba(var(--ink-line-rgb), 0.08); }
+/* 캐릭터 카드: 고른 카드의 뒤에 하늘색을 옅게 */
+body.ui-ink .shopbox .card.character.selected { background-color: rgba(var(--ink-line-rgb), 0.16); }
+
+/* (6) 버튼: 글자 + 아래의 붓 밑줄. 올리면 밑줄이 굵어지고(밝아지는 것은 그대로), 꺼진 것은 흐리게(그전의 규칙 그대로) */
+body.ui-ink .uk-btn,
+body.ui-ink #shop button,
+body.ui-ink .shopbox button:not(.card),
+body.ui-ink #soundMute,
+body.ui-ink #guideHide {
+  background: linear-gradient(90deg, transparent, rgba(var(--ink-line-rgb), 0.9), transparent) bottom / 100% 0.36vh no-repeat;
+  border-color: transparent; border-image: none; border-radius: 0; box-shadow: none; font-family: var(--font-title); font-weight: 700;
+}
+body.ui-ink .uk-btn:hover:not(:disabled),
+body.ui-ink .uk-btn.is-hover,
+body.ui-ink #shop button:hover:not(:disabled),
+body.ui-ink .shopbox button:not(.card):hover:not(:disabled),
+body.ui-ink #soundMute:hover,
+body.ui-ink #guideHide:hover { background-size: 100% 0.7vh; }
+body.ui-ink .shopbox button.card { background-color: rgba(var(--ink-line-rgb), 0.04); }
+body.ui-ink .uk-btn:active:not(:disabled), body.ui-ink .uk-btn.is-pressed { background-size: 100% 0.7vh; }
+body.ui-ink #soundBtn { color: var(--ink-line); }
+
+/* ── HUD ── */
+/* 알림: 먹 조각 + 하늘색 밑줄 */
+body.ui-ink .toastLine { position: relative; font-family: var(--font-title); font-size: 1.9vh; padding: 1vh 3.2vh 1.5vh; }
+body.ui-ink .toastLine::after {
+  content: ""; position: absolute; left: 1.6vh; right: 2.4vh; bottom: 0.25vh; height: 1.2vh; pointer-events: none;
+  background: var(--ink-line);
+  -webkit-mask: var(--ink-m-stroke) center / 100% 100% no-repeat; mask: var(--ink-m-stroke) center / 100% 100% no-repeat;
+}
+/* 위쪽의 장소 문구: 먹 조각(글은 그대로) */
+body.ui-ink #lobbyGoal { padding: 1vh 3.2vh; }
+/* 퍼크 목록: 먹 조각 + 둥근 점. 세트 단계를 연 줄(금색 테두리)은 금색 붓 밑줄로 */
+body.ui-ink .perkRow .pcPips i { border-radius: 50%; }
+body.ui-ink .perkRow.done::after, body.ui-ink .perkRow.ignite::after {
+  content: ""; position: absolute; left: 0.6vh; right: 0.6vh; bottom: -0.45vh; height: 1vh; pointer-events: none;
+  background: var(--gold);
+  -webkit-mask: var(--ink-m-stroke) center / 100% 100% no-repeat; mask: var(--ink-m-stroke) center / 100% 100% no-repeat;
+}
+/* 시계: 번진 고리(고리를 번진 원의 모양으로 자릅니다. 숫자는 그 위의 글자라 또렷합니다). 평소의 고리는 흰색, 위기·침식·정지의 색과 맥동은 index.html의 규칙 그대로 */
+body.ui-ink #clockSvg { -webkit-mask: var(--ink-m-disc) center / 100% 100% no-repeat; mask: var(--ink-m-disc) center / 100% 100% no-repeat; }
+body.ui-ink #clock .clockFace { fill: var(--ink-solid); }
+body.ui-ink #clock:not(.danger):not(.eroding):not(.frozen) .clockFill { stroke: #f2f7fc; }
+body.ui-ink #clock:not(.danger):not(.eroding):not(.frozen) .clockBorder { stroke-opacity: 0; }
+body.ui-ink #clockNumber, body.ui-ink #clockFloor { font-family: var(--font-title); }
+/* 경험치 막대: 붓 선(막대를 붓 선의 모양으로 자릅니다. 채움은 강조색) */
+body.ui-ink #xpBar {
+  border-color: transparent; box-shadow: none; background: rgba(150, 170, 195, 0.34);   /* 빈 자리: 어두운 바닥 위에서도 붓 선이 보이게 옅은 회색(임시값) */
+  -webkit-mask: var(--ink-m-stroke) center / 104% 280% no-repeat; mask: var(--ink-m-stroke) center / 104% 280% no-repeat;
+}
+body.ui-ink #xpFill { background: var(--ink-line); }
+/* 보스 체력 막대: 굵은 붓 선(빈 자리와 채움을 따로 자릅니다: 50% 표시는 그대로 보입니다). 채움의 색은 그대로 */
+body.ui-ink #bossTrack { background: none; border-color: transparent; box-shadow: none; isolation: isolate; }
+body.ui-ink #bossTrack::before {
+  content: ""; position: absolute; inset: -0.3vh -0.6vh; z-index: -1; pointer-events: none; background: var(--ink-gap);
+  -webkit-mask: var(--ink-m-bar) center / 102% 167% no-repeat; mask: var(--ink-m-bar) center / 102% 167% no-repeat;
+}
+body.ui-ink #bossFill { -webkit-mask: var(--ink-m-bar) center / 102% 167% no-repeat; mask: var(--ink-m-bar) center / 102% 167% no-repeat; }
+
+/* ── 퍼크 카드 ── 등급색·아이콘·배치·등장 연출은 그대로입니다. 모양은 둘(개발자 모드의 "카드". body.card-ink)
+   "지금 모양": 깎은 모서리와 등급색 네온 선은 그대로이고 석판 틀의 자리만 먹색 판으로 */
+body.ui-ink:not(.card-ink) .pcFrame {
+  border: 0; border-image: none; background: var(--ink-solid);
+  clip-path: polygon(calc(var(--u) * 16) 0, calc(100% - var(--u) * 16) 0, 100% calc(var(--u) * 16), 100% calc(100% - var(--u) * 16), calc(100% - var(--u) * 16) 100%, calc(var(--u) * 16) 100%, 0 calc(100% - var(--u) * 16), 0 calc(var(--u) * 16));
+}
+/* "먹": 번진 먹 바탕(.pcInner::before) 위에 등급색 붓 자국으로 테두리(.pcFrame = 등급색 --c를 붓 테두리의 모양으로 자른 것)를 그립니다.
+   홈 속의 네온관(꺼진 관과 켜진 관)은 그리지 않고, 붓 테두리가 네온과 같은 곡선(pcIgnite)·같은 때(--igniteAt)에 깜빡이며 켜집니다.
+   전설의 뇌문 반짝임과 스윕, 신화의 균열과 도는 빛은 그대로 남습니다 */
+body.ui-ink.card-ink .pcInner::before {
+  content: ""; position: absolute; inset: calc(var(--u) * -20); pointer-events: none; background: var(--ink-solid);
+  -webkit-mask: var(--ink-m-card) center / 100% 100% no-repeat; mask: var(--ink-m-card) center / 100% 100% no-repeat;
+}
+body.ui-ink.card-ink .pcFrame {
+  inset: calc(var(--u) * -20); border: 0; border-image: none; background: var(--c);
+  -webkit-mask: var(--ink-m-cardedge) center / 100% 100% no-repeat; mask: var(--ink-m-cardedge) center / 100% 100% no-repeat;
+}
+body.ui-ink.card-ink .pc:has(.pcIgnite) .pcFrame { animation: pcIgnite var(--igniteTime, 1.1s) steps(1, end) var(--igniteAt, 0s) both; }
+body.ui-ink.card-ink .pc.pcSkip .pcFrame { animation: none; opacity: 1; }
+body.ui-ink.card-ink .pcNeon > path:not(.pcChase), body.ui-ink.card-ink .pcNeon > .pcIgnite { display: none; }
+body.ui-ink.card-ink .pcBody { background: none; box-shadow: none; clip-path: none; }

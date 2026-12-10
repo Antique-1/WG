@@ -2,6 +2,7 @@ import { CONFIG } from "../config.js";
 import { setClockLook } from "../clock.js";
 import { setWindowLook } from "./winlook.js";
 import "./system.css";
+import "./ink.css";
 
 // ─────────────────────────────────────────────
 // UI 스타일(디렉터, 2026-12-10): "시스템"(웹소설의 시스템 창: 반투명한 짙은 남색 판 + 얇은 하늘색 선. 기본) / "석판"(그전의 석판 재질)
@@ -16,10 +17,15 @@ import "./system.css";
 
 const styles = CONFIG.ui.styles;
 let styleId = styles[CONFIG.ui.style] ? CONFIG.ui.style : "system";
+// 퍼크 카드의 모양(스타일 "먹"에서만 듣습니다): "now" 깎은 모서리 + 등급색 네온 선(바탕만 먹색) / "ink" 번진 먹 바탕 + 등급색 붓 자국의 테두리
+const cards = CONFIG.ui.ink.cards;
+let cardId = cards[CONFIG.ui.ink.card] ? CONFIG.ui.ink.card : "now";
 
 export function applyUiStyle() {
   const style = styles[styleId];
   document.body.classList.toggle("ui-system", styleId === "system");
+  document.body.classList.toggle("ui-ink", styleId === "ink");          // 먹과 붓(ui/ink.css)
+  document.body.classList.toggle("card-ink", cardId === "ink");
   setClockLook(style.clock);
   setWindowLook(style.window);
 }
@@ -32,6 +38,20 @@ export function setUiStyle(id) {
   styleId = id;
   applyUiStyle();
   return true;
+}
+
+export function cardLookId() { return cardId; }
+export function cardLookName() { return cards[cardId].name; }
+export function setCardLook(id) {
+  if (!cards[id]) return false;
+  cardId = id;
+  applyUiStyle();
+  return true;
+}
+export function nextCardLook() {
+  const ids = Object.keys(cards);
+  setCardLook(ids[(ids.indexOf(cardId) + 1) % ids.length]);
+  return cardId;
 }
 
 export function nextUiStyle() {
