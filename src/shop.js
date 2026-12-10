@@ -51,6 +51,8 @@ bindKeywordTips(storeEl);   // 효과문의 키워드에 마우스를 올리면 
 
 let mode = "perk";        // 지금 열린 창: "altar" 시간의 제단(정비소. 2026-12-10) / "start" 시작 유물 고르기(시작 로비) / "perk" 퍼크 상인 · "relic" 유물 상인(그전의 창 둘. 게임에서는 열지 않습니다)
 let justUp = "";          // 방금 승급한 줄("퍼크 id:몇 번째"). 다음에 그릴 때 그 줄이 한 번 점등합니다(제단 창)
+let altarPage = "menu";   // 제단 창의 화면: "menu" 박스 셋(열 때마다 여기서 시작) / "draw" 퍼크 뽑기 / "up" 퍼크 승급 / "relic" 유물 구입
+let menuIndex = 0;        // 박스 셋 화면에서 밝게 켜진 박스(마우스를 올리거나 위·아래 키로 옮깁니다)
 let onDone = null;        // 창을 닫았을 때 부를 함수(lobby.js가 캐릭터를 다시 움직이게 합니다)
 let selected = null;      // 관리 칸에서 고른 것 { id 퍼크, index 그 퍼크의 몇 번째 것 }. 없으면 null
 let cardMode = "none";    // 고른 퍼크의 카드를 다음에 그릴 때의 등장 연출("full" = 방금 등급이 올라 점등 / "none")
@@ -217,7 +219,10 @@ function startPanelHtml() {
   return html + "</section>";
 }
 
-// ── 시간의 제단의 창(디렉터, 2026-12-10): 위에서 아래로 한 줄. 퍼크 뽑기 / 퍼크 승급 / 유물 구입. 구역 사이는 구분선 ──
+// ── 시간의 제단의 창(디렉터, 2026-12-10) ──
+// **같은 날 디렉터가 "첫 화면에 박스 셋"으로 바꿨습니다**: 열 때마다 박스 셋(퍼크 뽑기 / 퍼크 승급 / 유물 구입)의 화면이고, 박스를 고르면 그 항목의 화면만 보입니다
+// ("뒤로"나 Esc로 박스 셋으로. 박스 셋에서 Esc·닫기는 창을 닫습니다). 3택 창에서 돌아오면 퍼크 뽑기 화면 그대로입니다. 스크롤은 항목의 내용 칸만.
+// 아래의 설명은 처음의 "위에서 아래로 한 줄. 구역 사이는 구분선"일 때의 것이고 구역마다의 내용은 지금도 같습니다(구분선 .stRule은 이제 쓰지 않습니다)
 // 그전의 퍼크 상인 창(가로로 나란한 패널 둘: 뽑기 + 가진 퍼크 관리)과 유물 상인 창을 하나로 합쳤습니다.
 //   퍼크 뽑기   그전과 같습니다(누르는 순간 값을 내고 3택 창 → 고르면 이 창으로. 3택 창의 리롤도 그대로)
 //   퍼크 승급   가진 퍼크를 한 줄에 하나씩(계열 아이콘, 이름, 지금 등급 → 다음 등급과 그 효과, 값, 승급 버튼). 고르는 단계 없이 줄 끝의 버튼을 바로 누릅니다.
@@ -226,7 +231,7 @@ function startPanelHtml() {
 // 길어지면 구역들이 든 칸(.stScroll)이 스크롤됩니다(머리의 남은 시간과 아래의 닫기는 늘 보입니다). 다시 그려도 스크롤한 자리는 그대로 둡니다
 function upgradeRowsHtml() {
   const entries = ownedEntries();
-  if (entries.length === 0) return '<p class="stText dim">가진 퍼크가 없습니다. 위에서 퍼크를 뽑으면 여기서 등급을 올릴 수 있습니다</p>';
+  if (entries.length === 0) return '<p class="stText dim">가진 퍼크가 없습니다. 퍼크 뽑기에서 퍼크를 뽑으면 여기서 등급을 올릴 수 있습니다</p>';
   const cost = price("upgrade");
   let html = '<div class="stRows">';
   entries.forEach(function (e, i) {
@@ -268,41 +273,128 @@ function relicRowsHtml() {
   return html;
 }
 
+// 박스 셋 화면의 박스마다: 설명(값과 수를 채운 것)과, 지금 할 수 없으면 그 이유(박스는 그래도 들어갈 수 있습니다)
+function altarMenuItems() {
+  const cfg = CONFIG.workshop.altarMenu;
+  return cfg.items.map(function (item) {
+    let n = 0, count = 0, why = "";
+    if (item.id === "draw") {
+      n = price("draw");
+      if (timeWhy(n)) why = cfg.why.time;
+    } else if (item.id === "up") {
+      const entries = ownedEntries();
+      count = entries.filter(function (e) { return upgradeBlock(e.perk.id, e.index) === ""; }).length;
+      n = price("upgrade");
+      if (entries.length === 0) why = cfg.why.noPerk;
+      else if (count === 0) why = cfg.why.maxed;
+      else if (timeWhy(n)) why = cfg.why.time;
+    } else {
+      const left = (game.shopRelics || []).filter(Boolean).map(relicById);
+      count = left.length;
+      if (count === 0) why = cfg.why.soldOut;
+      else if (left.every(function (relic) { return timeWhy(workshopPrice(relic.price)); })) why = cfg.why.time;
+    }
+    return { id: item.id, name: item.name, text: item.text.replace("{n}", n) + (item.count ? " · " + item.count.replace("{n}", count) : ""), why: why };
+  });
+}
+
+// 한 항목의 화면에 들어가는 구역(그전의 한 줄 목록에서 그 구역 하나)
+function altarSectionHtml(page) {
+  if (page === "draw") {
+    const draw = price("draw");
+    const draws = Math.max(0, Math.ceil(game.time / draw) - 1);   // 내고 나서도 시간이 남아야 하므로 딱 나누어떨어지면 한 번이 빠집니다
+    return '<section class="stSec stSecDraw"><h2>퍼크 뽑기</h2><div class="stLine"><p class="stText">시간 ' + draw + "초를 내고 3장 가운데 하나를 고릅니다 (지금 시간으로 " + draws + "번 뽑을 수 있음)</p>" +
+      buttonHtml("stDraw", "퍼크 뽑기", draw, timeWhy(draw)) + "</div>" +
+      '<p class="stText dim">리롤 ' + price("reroll") + "초: 뽑기에서 나온 3장을 다시 뽑습니다" + (rerollNote() ? " · " + rerollNote() : "") + "</p></section>";
+  }
+  if (page === "up") {
+    return '<section class="stSec stSecUp"><h2>퍼크 승급</h2><p class="stText dim">가진 퍼크 하나의 등급을 한 단계 올립니다 · ' + price("upgrade") + "초</p>" + upgradeRowsHtml() + "</section>";
+  }
+  return '<section class="stSec stSecRelic"><h2>유물 구입</h2><p class="stText dim">판의 규칙을 바꾸는 패시브. 칸 제한이 없고 같은 유물은 하나만 가집니다</p>' + relicRowsHtml() + "</section>";
+}
+
+// 박스 셋 화면에서 켜진 박스를 옮깁니다(다시 그리지 않고 표시만)
+function markMenu() {
+  storeEl.querySelectorAll(".stBox").forEach(function (el, i) { el.classList.toggle("on", i === menuIndex); });
+}
+
+// 제단 창의 화면을 바꿉니다(박스 셋 ↔ 항목). 항목에서 돌아오면 그 항목의 박스가 켜져 있습니다
+function openAltarPage(page) {
+  const items = CONFIG.workshop.altarMenu.items;
+  const at = items.findIndex(function (item) { return item.id === (page === "menu" ? altarPage : page); });
+  if (at !== -1) menuIndex = at;
+  altarPage = page;
+  justUp = "";
+  // (효과음 자리) 제단 창의 화면이 바뀔 때
+  render();
+}
+
 function renderAltar() {
   storeEl.classList.remove("start");
   storeEl.classList.remove("relics");
   storeEl.classList.add("altar");
   const before = storeEl.querySelector(".stScroll");
-  const scrolled = before ? before.scrollTop : 0;
-  const draw = price("draw");
-  const draws = Math.max(0, Math.ceil(game.time / draw) - 1);   // 내고 나서도 시간이 남아야 하므로 딱 나누어떨어지면 한 번이 빠집니다
+  const scrolled = before && before.dataset.page === altarPage ? before.scrollTop : 0;   // 같은 화면을 다시 그릴 때만 스크롤한 자리를 지킵니다
+  const cfg = CONFIG.workshop.altarMenu;
   let html = '<div class="stHead"><h1>' + CONFIG.lobby.facilities.timeAltar.name + '</h1><div class="stTime"><b>남은 시간 ' + Math.floor(game.time) + "초</b><span>여기서 쓰고 남은 시간이 보스전의 시간입니다</span></div></div>";
-  html += '<div class="stScroll uk-panel big">';
-  html += '<section class="stSec stSecDraw"><h2>퍼크 뽑기</h2><div class="stLine"><p class="stText">시간 ' + draw + "초를 내고 3장 가운데 하나를 고릅니다 (지금 시간으로 " + draws + "번 뽑을 수 있음)</p>" +
-    buttonHtml("stDraw", "퍼크 뽑기", draw, timeWhy(draw)) + "</div>";
-  html += '<p class="stText dim">리롤 ' + price("reroll") + "초: 뽑기에서 나온 3장을 다시 뽑습니다" + (rerollNote() ? " · " + rerollNote() : "") + "</p></section>";
-  html += '<hr class="stRule">';
-  html += '<section class="stSec stSecUp"><h2>퍼크 승급</h2><p class="stText dim">가진 퍼크 하나의 등급을 한 단계 올립니다 · ' + price("upgrade") + "초</p>" + upgradeRowsHtml() + "</section>";
-  html += '<hr class="stRule">';
-  html += '<section class="stSec stSecRelic"><h2>유물 구입</h2><p class="stText dim">판의 규칙을 바꾸는 패시브. 칸 제한이 없고 같은 유물은 하나만 가집니다</p>' + relicRowsHtml() + "</section>";
-  html += "</div>";
+  if (altarPage === "menu") {
+    // 첫 화면: 가로로 긴 박스 셋. 버튼처럼 켜진 박스가 밝아지고 누르면 그 항목의 화면으로 들어갑니다
+    html += '<div class="stMenu">';
+    altarMenuItems().forEach(function (item, i) {
+      html += '<div class="stBox uk-panel' + (i === menuIndex ? " on" : "") + '" role="button" data-page="' + item.id + '"><h2>' + item.name + '</h2><p class="stText">' + item.text + "</p>" +
+        (item.why ? '<p class="stText dim stBoxWhy">' + item.why + "</p>" : "") + "</div>";
+    });
+    html += "</div>";
+  } else {
+    html += '<div class="stBackRow"><button class="uk-btn" id="stBack">' + cfg.back + "</button></div>";
+    html += '<div class="stScroll uk-panel big" data-page="' + altarPage + '">' + altarSectionHtml(altarPage) + "</div>";
+  }
   html += '<p class="stText dim stSummary">보스전: 공격력 ' + getDamage() + " · 공격 간격 " + getAttackInterval().toFixed(2) + "초 · 구르기 쿨타임 " + getRollCooldown().toFixed(2) + "초 · 맞으면 -" +
     CONFIG.boss.hitPenalty + "초 · 보스 체력 " + CONFIG.boss.hp + " · 보스 도전은 정비소의 대문에서 합니다</p>";
   html += '<button class="uk-btn stClose" id="stClose">닫기</button>';
   storeEl.innerHTML = '<div class="winSlab">' + html + "</div>";   // 창의 석판(ui/winlook.css)
   justUp = "";
   const scroll = storeEl.querySelector(".stScroll");
-  scroll.scrollTop = scrolled;
+  if (scroll) scroll.scrollTop = scrolled;
 
   const on = function (id, handler) {
     const el = document.getElementById(id);
     if (el) el.addEventListener("click", handler);
   };
+  storeEl.querySelectorAll(".stBox").forEach(function (el, i) {
+    el.addEventListener("mouseenter", function () { menuIndex = i; markMenu(); });
+    el.addEventListener("click", function () { openAltarPage(el.dataset.page); });
+  });
+  on("stBack", function () { openAltarPage("menu"); });
   on("stDraw", drawPerks);
   on("stClose", finish);
-  ownedEntries().forEach(function (e, i) { on("stUp" + i, function () { upgradeAt(e.perk.id, e.index); }); });
-  for (let i = 0; i < CONFIG.workshop.relicSlots; i++) on("stRelic" + i, function (event) { buyRelic(i, event.currentTarget); });
+  if (altarPage === "up") ownedEntries().forEach(function (e, i) { on("stUp" + i, function () { upgradeAt(e.perk.id, e.index); }); });
+  if (altarPage === "relic") for (let i = 0; i < CONFIG.workshop.relicSlots; i++) on("stRelic" + i, function (event) { buyRelic(i, event.currentTarget); });
 }
+
+// 제단 창의 키(디렉터, 2026-12-10). 박스 셋 화면: 위·아래(화살표, W·S)로 박스를 옮기고 Enter로 들어가고 Esc로 창을 닫습니다. 항목 화면: Esc = 뒤로.
+// 3택 창이 떠 있는 동안에는 이 창이 숨어 있어서 듣지 않습니다. e.code를 씁니다(한글 입력 상태에서도 듣게)
+window.addEventListener("keydown", function (e) {
+  if (mode !== "altar" || !storeEl.classList.contains("show") || e.repeat) return;
+  if (e.code === "Escape") {
+    e.preventDefault();
+    if (altarPage === "menu") finish();
+    else openAltarPage("menu");
+    return;
+  }
+  if (altarPage !== "menu") return;
+  const count = CONFIG.workshop.altarMenu.items.length;
+  if (e.code === "ArrowUp" || e.code === "KeyW") {
+    menuIndex = (menuIndex + count - 1) % count;
+    markMenu();
+  } else if (e.code === "ArrowDown" || e.code === "KeyS") {
+    menuIndex = (menuIndex + 1) % count;
+    markMenu();
+  } else if (e.code === "Enter" || e.code === "NumpadEnter") {
+    e.preventDefault();
+    openAltarPage(CONFIG.workshop.altarMenu.items[menuIndex].id);
+  }
+});
 
 // 제단 창의 승급: 그 줄의 퍼크 하나의 등급을 한 단계 올립니다. 그 줄이 한 번 점등합니다(점등 문법: 얻었다)
 function upgradeAt(id, index) {
@@ -484,10 +576,10 @@ export function openTimeAltar(done) {
   mode = "altar";
   onDone = done;
   justUp = "";
+  altarPage = "menu";   // 열 때마다 박스 셋 화면에서 시작합니다(3택 창에서 돌아올 때는 show()만 불러서 있던 화면 그대로: 퍼크 뽑기)
+  menuIndex = 0;
   stockRelics();
   show();
-  const scroll = storeEl.querySelector(".stScroll");
-  if (scroll) scroll.scrollTop = 0;
 }
 
 // (그전의 창. 2026-12-10부터 게임에서는 열지 않습니다: 정비소의 상인 둘을 제단 하나로 합쳤습니다. 되살릴 수 있게 지우지 않았습니다)

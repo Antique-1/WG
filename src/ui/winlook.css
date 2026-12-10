@@ -35,3 +35,10 @@ body.win-stone #store.altar .winSlab { max-height: 100%; min-height: 0; }
 body.win-stone #store.altar .stScroll { border: 0; border-image: none; background: none; padding: 0 1.2vh 0 0; }
 /* 머리와 구역들 사이, 구역들과 아래 줄 사이의 가는 선: 스크롤되는 칸이 어디서 어디까지인지 보이게 */
 body.win-stone #store.altar .stScroll { border-top: 0.14vh solid var(--ui-line); border-bottom: 0.14vh solid var(--ui-line); padding-top: 1.4vh; padding-bottom: 1.4vh; }
+/* 제단의 첫 화면의 박스 셋: 창의 석판 위에 놓인 조금 밝은 석판(같은 그림의 9-슬라이스. 테두리는 창보다 가늘게) */
+body.win-stone #store .stBox {
+  border-style: solid; border-width: 1.3vh; border-image: url("/ui/stone_panel.webp") 40 fill / 1.3vh stretch; background: none; outline: 0;
+  padding: 1vh 2.4vh; filter: brightness(1.15);
+}
+body.win-stone #store .stBox.on { filter: brightness(1.7); }
+body.win-stone #store .stBox:active { filter: brightness(1.4); }
