@@ -47,6 +47,7 @@ import { perfFrameStart, perfFrameEnd } from "./perf.js";
 import { updateIgnite } from "./ui/ignite.js";
 import { initSound, updateSound } from "./sound.js";
 import { initSoundUi } from "./soundui.js";
+import { updateVfx } from "./vfx.js";
 
 // ─────────────────────────────────────────────
 // 시작점: 각 기능 파일을 불러와서 매 프레임 순서대로 실행합니다.
@@ -229,6 +230,7 @@ function frame() {
   updateSwingEffect(rawDt);
   updateChest(rawDt);
   updateAreaFx(rawDt);
+  updateVfx(rawDt, player.position);   // VFX: 베기 궤적, 타격 섬광, 잔상, 파편, 빛 기둥(히트 스톱 중에도 흐르게 실제 시간으로)
   updateAllyFx(rawDt);   // 플레이어 편 마법의 사라지는 빛(번개의 줄, 터진 균열, 궤적)
   updateDebugView();   // 디버그용 물체는 방이 바뀌면 치웁니다
   updateHitView(rawDt);   // 개발자 모드의 "판정 보기": 몸 반지름과 공격 범위를 선으로(꺼져 있으면 아무것도 하지 않습니다)

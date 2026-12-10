@@ -16,6 +16,7 @@ import { ringFx } from "./allyfx.js";
 import { getRollCooldown, getRollCharges, getMoveSpeed, getRollSpeed, getInvulnTime } from "./progress.js";
 import { addHitLoss } from "./runlog.js";
 import { playSound } from "./sound.js";
+import { vfxOn, slashFx, hurtFx, hurtLevel, ghostFx } from "./vfx.js";
 
 // ─────────────────────────────────────────────
 // 플레이어: 겉모습, 이동, 조준, 구르기, 맞았을 때의 처리
@@ -251,6 +252,7 @@ export function playerBodyParts() {
 // 공격 궤적 (부채꼴). 공격하면 잠깐 나타났다가 사라집니다.
 // 공격 거리와 각도는 기지 선택지에 따라 달라지므로, 도형은 공격할 때 그때의 크기로 만듭니다(showSwing)
 const SWING_TIME = 0.14;
+let ghostClock = 0;   // 다음 구르기 잔상까지 남은 시간(vfx.js)
 const swingMat = new THREE.MeshBasicMaterial({
   color: CONFIG.colors.impact, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false,
 });
@@ -271,6 +273,7 @@ export function showSwing(range, arc) {
     swingArc = arc;
   }
   game.swing = SWING_TIME;
+  slashFx(player, range, arc);   // 베기 궤적(vfx.js): 판정이 난 이 프레임에 흰 초승달(VFX가 꺼져 있으면 아래의 흰 부채꼴이 그대로 나옵니다)
   // 휘두른 순간에 공격 동작을 처음부터(판정은 이미 났습니다: 검사의 공격은 누르는 즉시 판정).
   // 번갈아 베기: 모델에 attack2가 있으면 attack → attack2 → attack … (마지막 공격에서 anim.comboReset초 넘게 쉬었으면 다시 attack부터). 겉모습만 바뀝니다
   if (actor) {
@@ -393,7 +396,22 @@ export function updatePlayer(dt) {
     buffGlow = 0.3 + 0.25 * Math.sin(game.buffs.invuln * (fast ? 24 : 7));
     playerMat.emissive.set(CONFIG.colors.impact);
   }
+  // 피격의 붉은 번쩍임(vfx.js. 2026-12-10): 맞은 순간 몸이 짧게 붉게(무적 버프 중에는 맞지 않으므로 둘이 겹치지 않습니다)
+  const hurt = hurtLevel();
+  const glowColor = hurt > 0 ? CONFIG.vfx.hurt.color : CONFIG.colors.impact;
+  if (hurt > 0) buffGlow = hurt * CONFIG.vfx.hurt.glow;
+  playerMat.emissive.set(glowColor);
   playerMat.emissiveIntensity = buffGlow;
+  // 구르기 잔상(vfx.js): 구르는 동안 그 순간의 모습을 ghost.every초마다 남깁니다
+  if (rolling) {
+    ghostClock -= dt;
+    if (ghostClock <= 0) {
+      ghostClock += CONFIG.vfx.ghost.every;
+      ghostFx(actor ? actor.meshes : [playerBody]);
+    }
+  } else {
+    ghostClock = CONFIG.vfx.ghost.first;
+  }
 
   // 구르는 동안 몸을 낮게 눌러서 표시 (임시 도형용 연출, 나중에 애니메이션으로 교체)
   playerBody.scale.y = rolling ? 0.6 : 1;
@@ -404,7 +422,7 @@ export function updatePlayer(dt) {
     actor.setVisible(blink);
     // 침식 제단의 무적 버프의 몸빛을 모델의 재질에도(도형과 같은 흰색 맥동)
     for (const material of actor.materials) {
-      material.emissive.set(CONFIG.colors.impact);
+      material.emissive.set(glowColor);
       material.emissiveIntensity = buffGlow;
     }
     const anim = CONFIG.anim;
@@ -457,7 +475,7 @@ export function wantsAttack() {
 // 공격 궤적을 서서히 지웁니다. 히트 스톱 중에도 사라지도록 실제 시간(rawDt)을 받습니다
 export function updateSwingEffect(rawDt) {
   game.swing = Math.max(0, game.swing - rawDt);
-  swingMat.opacity = (game.swing / SWING_TIME) * 0.55;
+  swingMat.opacity = vfxOn() ? 0 : (game.swing / SWING_TIME) * 0.55;   // VFX가 켜져 있으면 초승달(vfx.js의 slashFx)이 대신합니다
 }
 
 // 플레이어가 맞았을 때. 체력이 없으므로 침식 타이머가 timeLoss초만큼 깎입니다
@@ -511,6 +529,7 @@ export function hitPlayer(timeLoss, source) {
   game.shake = Math.max(game.shake, 0.45);
   onHurt();   // 기지 선택지에 "맞았다"를 알림
   playSound("hurt");
+  hurtFx();   // 몸의 붉은 번쩍임과 화면 가장자리의 비네트(vfx.js)
 
   // 집념 계열 보너스: 보스전에서 처음 맞는 한 대는 시간을 잃지 않습니다
   if (useFreeHit()) return;

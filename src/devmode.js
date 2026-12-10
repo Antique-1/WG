@@ -16,6 +16,7 @@ import { spawnMob, spawnElite } from "./enemy.js";
 import { pickCells, warnCells, releaseOwner } from "./erosion.js";
 import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
 import { playSound, previewBgm, soundInfo } from "./sound.js";
+import { vfxOn, setVfx } from "./vfx.js";
 
 // ─────────────────────────────────────────────
 // 개발자 모드(디렉터, 2026-11-23): 정비소와 보스전, 탑의 뒤쪽 층을 빨리 시험하려고 넣은 확인용 패널
@@ -91,6 +92,7 @@ const bossLookEl = document.getElementById("devBossLook");
 const envLookEl = document.getElementById("devEnvLook");
 const clockLookEl = document.getElementById("devClockLook");
 const winLookEl = document.getElementById("devWinLook");
+const vfxEl = document.getElementById("devVfx");
 const mobKindEl = document.getElementById("devMobKind");
 const mobEl = document.getElementById("devMob");
 const eliteEl = document.getElementById("devElite");
@@ -143,6 +145,7 @@ function sync() {
   allyEl.textContent = "플레이어 편 색: " + CONFIG.colors.allyVariants[CONFIG.colors.allyVariant].name + " (눌러서 다음)";
   petsEl.textContent = "펫 수 바꾸기 (지금 " + devPetCount() + "마리)";
   hitViewEl.textContent = "판정 보기: " + (hitViewOn() ? "켜짐" : "꺼짐");
+  vfxEl.textContent = "VFX: " + (vfxOn() ? "켜짐" : "꺼짐");
   perfEl.textContent = "성능 표시: " + (perfViewOn() ? "켜짐" : "꺼짐");
   modelEl.textContent = "시험 모델(막대 인형): " + (playerModelOn() ? "켜짐" : "꺼짐");
   charModelEl.textContent = "캐릭터 모델: " + (characterModelOn() ? "켜짐" : "꺼짐(도형)");
@@ -443,6 +446,14 @@ export function initDevMode() {
     const added = fillBossErosion();
     showToast("개발자 모드: 침식 칸 " + added + "칸 더함(바닥의 " + Math.round(CONFIG.boss.erosion.maxRatio * 100) + "%까지)");
     bossErosionEl.blur();
+  });
+
+  // VFX 켜고 끄기(2026-12-10): 전과 후를 견줄 때. 끄면 베기 궤적은 그전의 흰 부채꼴로 돌아갑니다
+  vfxEl.addEventListener("click", function () {
+    setVfx(!vfxOn());
+    showToast("개발자 모드: VFX " + (vfxOn() ? "켜짐" : "꺼짐"));
+    vfxEl.blur();
+    sync();
   });
 
   // 소리 확인(2026-12-10): 효과음 27개와 배경음 3곡을 버튼으로 하나씩 들어 봅니다.

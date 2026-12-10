@@ -13,6 +13,7 @@ import { spawnDrops, spawnRelicDrop } from "./drop.js";
 import { spawnDamageText } from "./damagetext.js";
 import { getChestTarget, hitChest } from "./chest.js";
 import { playSound, playSwing } from "./sound.js";
+import { hitFx, debrisFx } from "./vfx.js";
 
 // ─────────────────────────────────────────────
 // 전투: 플레이어의 공격이 무엇에 맞는지 판정하고 결과를 적용합니다
@@ -114,6 +115,8 @@ export function damageEnemy(e, damage, crit, light) {
     // 엘리트는 낮은 확률로 유물 하나를 떨어뜨립니다(확률은 drop.js가 CONFIG.rooms.eliteRelicChance로 굴립니다. 2026-11-27)
     if (e.kind === "elite") spawnRelicDrop(e.group.position);
     playSound("enemy_die");
+    // 처치 파편(vfx.js): 그 적의 몸 색의 조각
+    debrisFx(e.group.position.x, e.group.position.z, e.type.color, e.kind === "boss" ? CONFIG.vfx.debris.bossCount : e.kind === "elite" ? CONFIG.vfx.debris.eliteCount : CONFIG.vfx.debris.count, e.radius, e.type.size[1]);
     removeEnemy(e);
   }
 }
@@ -279,6 +282,7 @@ export function attack() {
   const chest = getChestTarget();
   if (chest && swingDistance(chest.x, chest.z, chest.radius) >= 0) {
     hitAny = true;
+    hitFx(chest.x, chest.z, player.position.x, player.position.z, chest.radius, false);
     hitChest(player.position);   // 플레이어의 자리를 넘겨, 상자가 맞은 반대쪽으로 흔들리게 합니다
   }
 
@@ -295,6 +299,8 @@ export function attack() {
     game.shake = Math.max(game.shake, crit ? 0.5 : 0.25);
     // 맞은 소리: 보스를 맞혔거나 치명타면 무거운 소리(상자만 맞혔으면 chest.js가 상자의 소리를 냅니다)
     if (hitFoe) playSound(hitBoss || crit ? "hit_heavy" : "hit");
+    // 타격 섬광(vfx.js): 맞은 적마다 그 몸의 플레이어 쪽에
+    for (const h of hits) hitFx(h.x, h.z, player.position.x, player.position.z, h.enemy.radius, crit);
   }
 
   // 시간 연소(2026-11-28): 타고 있는 동안에는 휘두를 때마다(맞았는지와 관계없이) 시간을 씁니다. 피해 증가는 위의 damageTo가 이미 넣었습니다(getStat의 burning 조건).

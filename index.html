@@ -41,6 +41,8 @@
 
     /* HUD는 3D 화면 위에 겹쳐 있고, 마우스 클릭은 통과시킵니다(쇼핑 화면만 클릭을 받음) */
     #hud { position: fixed; inset: 0; pointer-events: none; }
+    /* 피격의 비네트(vfx.js. 2026-12-10): 맞은 순간 화면 가장자리가 아주 약하게 붉어집니다. 색과 불투명도는 vfx.js가 넣습니다(CONFIG.vfx.hurt) */
+    #hurtVignette { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
 
     /* ── HUD 배치(2026-11-20) ──
        모든 요소는 화면의 모서리나 가운데에 붙이고(앵커), 크기는 화면 높이에 대한 비율(vh)로 적습니다. 창 크기가 달라져도 비율이 같습니다.
@@ -536,6 +538,7 @@
 </head>
 <body>
   <div id="hud">
+    <div id="hurtVignette"></div>
     <!-- 왼쪽 위: 침식 제단에서 받은 버프의 남은 시간(있을 때만 판이 나타납니다).
          2026-12-04(디렉터): 같이 있던 "남은 적 N"(디버그)과 캐릭터 줄("검사 · 공격력 12")을 없앴습니다 -->
     <div id="topLeft">
@@ -650,6 +653,7 @@
       <button id="devEnvLook">환경 재질</button>
       <button id="devClockLook">시계 모양</button>
       <button id="devWinLook">창 재질</button>
+      <button id="devVfx">VFX</button>
       <label>층 이동 <input id="devFloor" type="number" min="1" step="1"></label>
       <button id="devJump">그 층으로 이동</button>
       <button id="devSkip">탑 건너뛰기</button>

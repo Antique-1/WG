@@ -1579,6 +1579,28 @@ export const CONFIG = {
   devMode: DEV_ON,
   // debugHudBounds: 켜면 HUD 요소마다의 영역, 화살표 금지 구역, 경험치 막대의 가림 감지 영역을 선으로 그립니다(확인용)
   debugHudBounds: false,
+  // ── VFX(2026-12-10. src/vfx.js): 타격감과 보상의 연출. 전부 겉모습이고 숫자는 전부 임시값입니다 ──
+  //   색 규칙(디렉터): 흰색 = 타격 / 보라 = 위험·침식 / 금색 = 보상. 어떤 VFX도 적의 공격 예고보다 밝거나 눈에 띄면 안 됩니다(빛 번짐 없음, 짧게, 낮은 밝기)
+  vfx: {
+    on: true,                  // 끄면 새로 만들지 않고 베기 궤적은 그전의 흰 부채꼴로 돌아갑니다(개발자 모드의 "VFX" 버튼)
+    maxSparks: 160,            // 빛나는 알갱이(섬광, 불티, 반짝임)가 동시에 떠 있는 수의 상한. 넘으면 새로 만들지 않습니다
+    maxDebris: 96,             // 파편의 상한
+    // 베기 궤적: 휘두른(판정이 난) 프레임에 흰 초승달이 휘두른 쪽으로 번지며 사라집니다
+    slash: { time: 0.12, opacity: 0.5, width: 0.42, innerFade: 0.15, sweep: 0.35, tail: 1.3, y: 0.16, comboReset: 0.6 },
+    // 타격 섬광: 맞은 자리의 작은 흰 섬광과 불티
+    hit: { height: 1.0, flashSize: 1.5, flashTime: 0.09, flashLevel: 0.55, sparks: 4, sparkSpeed: [5, 10], sparkSize: 0.3, sparkTime: 0.18, sparkLevel: 0.6, critScale: 1.45 },
+    // 피격: 몸의 붉은 번쩍임(색, 시간, 세기)과 화면 가장자리의 붉은 비네트(가장 진할 때의 불투명도, 시간).
+    //   "빨강은 신화 등급 전용"·"피격은 흰색"과 부딪히는 값입니다: 디렉터의 지시(2026-12-10)로 넣었습니다
+    hurt: { color: 0xff4433, time: 0.18, glow: 0.9, vignette: 0.14, vignetteTime: 0.4 },
+    // 구르기 잔상: 개수, 첫 잔상까지의 시간, 간격, 사라지는 시간, 불투명도, 색
+    ghost: { count: 3, first: 0.04, every: 0.08, life: 0.22, opacity: 0.3, color: 0xdfe6ee },
+    // 처치 파편: 조각 수(몹 / 엘리트 / 용), 크기, 옆으로 튀는 속도, 위로 튀는 속도, 중력, 떠 있는 시간, 끝에 작아지는 시간, 몸 색에 곱하는 밝기
+    debris: { count: 8, eliteCount: 16, bossCount: 30, size: [0.16, 0.3], speed: [2, 5.5], up: [3, 6.5], gravity: 20, life: 0.9, fade: 0.3, tint: 2.2 },
+    // 레벨업의 빛 기둥: 시간, 반지름, 높이, 가장 진할 때의 불투명도, 올라가는 알갱이의 수와 밝기
+    levelUp: { time: 0.6, radius: 0.75, height: 5, opacity: 0.3, motes: 10, moteLevel: 0.6 },
+    // 퍼크 획득의 반짝임: 개수, 가장 긴 시간, 캐릭터에서의 거리, 올라가는 속도, 크기, 밝기(색은 그 등급의 색)
+    perk: { count: 16, time: 0.8, radius: 1.1, rise: 2.4, size: 0.34, level: 0.65 },
+  },
   // ── 소리(2026-12-10. src/sound.js). 숫자는 전부 임시값입니다 ──
   //   파일: public/sounds/bgm/<이름>.mp3, public/sounds/sfx/<이름>.mp3 (원본은 art/sound/. 디렉터가 만든 것: 고치지 않습니다)
   //   처음 불러오기에는 받지 않습니다: 효과음은 첫 키 입력·클릭 뒤에, 배경음은 그 장소에 처음 들어갈 때 받습니다
