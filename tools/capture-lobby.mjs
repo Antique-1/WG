@@ -4365,8 +4365,8 @@ async function main() {
         out.back = st.statueInfo().count;
         return out;
       });
-      check("석상: 탑의 방의 좌우 바깥에 둘씩 넷(왼쪽 = 모래시계 인물상(뒤) · 수도자(앞), 오른쪽 = 수도자(뒤) · 모래시계 인물상(앞): 삼각형 8,000). 자리 = 벽의 바깥 면에서 1.5칸 · 방 길이의 1/3과 2/3, 방 안쪽을 봄, 높이 = 화로 기둥의 2.5배, 바탕 = 벽색 × 0.8. 그림자를 드리우지 않음",
-        statue.cfg.on === true && statue.cfg.height === 2.5 && statue.cfg.heights === "2,2.5,3" && statue.cfg.gap === 1.5 && statue.cfg.brightness === 0.8 && statue.cfg.zSpots === "0.333,0.667" && statue.cfg.tower === "hourglass,monk,monk,hourglass" &&
+      check("석상: 탑의 방의 좌우 바깥에 둘씩 넷(왼쪽 = 모래시계 인물상(뒤) · 수도자(앞), 오른쪽 = 수도자(뒤) · 모래시계 인물상(앞): 삼각형 8,000). 자리 = 벽의 바깥 면에서 2.2칸 · 방 길이의 1/3과 2/3, 방 안쪽을 봄, 높이 = 화로 기둥의 2.5배, 바탕 = 벽색 × 0.8. 그림자를 드리우지 않음",
+        statue.cfg.on === true && statue.cfg.height === 2.5 && statue.cfg.heights === "2,2.5,3" && statue.cfg.gap === 2.2 && statue.cfg.brightness === 0.8 && statue.cfg.zSpots === "0.333,0.667" && statue.cfg.tower === "hourglass,monk,monk,hourglass" &&
         statue.tower.count === 4 && statue.tower.triangles === 8000 && statue.tower.layout === "L뒤:hourglass,L앞:monk,R뒤:monk,R앞:hourglass" && statue.tower.x.every(function (x) { return Math.abs(Math.abs(x) - statue.tower.wantX) < 1e-6; }) &&
         statue.tower.zOk && statue.tower.scale.every(function (v) { return Math.abs(v - 3.02 * 2.5) < 1e-6; }) && statue.tower.faceIn && statue.tower.shadow === false, statue.tower);
       check("석상의 불빛: 기본은 약하게. 발밑의 빛나는 판은 석상 넷의 것이 도형 하나이고 같은 모델은 인스턴싱(탑 = 그리는 물체 셋: 모델 둘 + 판). 끄면 판이 없음(물체 둘). 진짜 광원은 늘지 않음",
