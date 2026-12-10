@@ -10,7 +10,7 @@
 //       유물 구입의 박스(사기 전 / 하나를 산 뒤)
 //   (4) 같은 유물 그림을 쓰는 곳: 시작 로비의 유물 진열대의 창, 화면의 유물 줄(유물 15개. 1080p와 720p), 유물의 설명 풍선
 //       v2는 "박스 → 항목 화면 셋(한 줄 목록)", v1은 박스 셋을 넣기 전의 기록입니다(둘 다 다시 찍을 수 없습니다)
-// 터미널에 찍는 것: 제단의 자리와 구획 띠·시작 자리·대문과의 거리, 몸이 막히는지와 돌아서 지나가지는지, 창의 크기와 스크롤, 뽑기·승급·구입의 시간 변화, 그림을 받았는지, 그리기 호출
+// 터미널에 찍는 것: 제단의 자리와 시작 자리·대문과의 거리(구획 띠는 2026-12-10에 없앴습니다), 몸이 막히는지와 돌아서 지나가지는지, 창의 크기와 스크롤, 뽑기·승급·구입의 시간 변화, 그림을 받았는지, 그리기 호출
 // **제단의 자리(lobby.facilities.timeAltar)나 모델, 창의 배치(ui/store.css의 #store.altar), 유물 그림을 고치면 다시 돌립니다**
 // ─────────────────────────────────────────────
 import { createServer } from "vite";
@@ -59,14 +59,13 @@ try {
     const a = CONFIG.lobby.facilities.timeAltar;
     const lobby = CONFIG.lobby;
     return {
-      altar: a, spawn: lobby.spawn.after, band: lobby.divider.z, bandWidth: CONFIG.env.edgeGlow.width, hall: lobby.size,
+      altar: a, spawn: lobby.spawn.after, hall: lobby.size,
       spot: lobbySpots().timeAltar, model: modelInfo(a.model), owned: Object.keys(game.perks).length, perks: JSON.stringify(game.perks),
     };
   });
   await page.waitForTimeout(600);
   const a = info.altar;
   console.log("제단: 홀의 좌표 (" + a.x + ", " + a.z + ") · 몸이 막히는 범위 " + a.w + " × " + a.d + "칸(z " + (a.z - a.d / 2) + " ~ " + (a.z + a.d / 2) + ") · 꼬리표의 높이 " + a.labelHeight + "칸");
-  console.log("  구획 띠 z " + (info.band - info.bandWidth / 2) + " ~ " + (info.band + info.bandWidth / 2) + " → 제단의 아래 변과의 틈 " + (info.band - info.bandWidth / 2 - (a.z + a.d / 2)).toFixed(1) + "칸");
   console.log("  정비소의 시작 자리 (" + info.spawn.x + ", " + info.spawn.z + ") → 제단의 앞까지 " + (info.spawn.z - (a.z + a.d / 2)).toFixed(1) + "칸 · 홀의 위쪽 벽(z " + (-info.hall.h / 2) + ")까지 제단의 뒤에서 " + (a.z - a.d / 2 + info.hall.h / 2).toFixed(1) + "칸");
   console.log("  모델: " + (info.model ? "삼각형 " + info.model.triangles + " · 재질 " + info.model.materials + " · 그림 " + info.model.textures : "못 불렀습니다(임시 모습)"));
 

@@ -1,7 +1,6 @@
 import { CONFIG } from "./config.js";
 import { game } from "./state.js";
 import { hudShown } from "./hudlayout.js";
-import { relicById } from "./perk.js";
 
 // ─────────────────────────────────────────────
 // 화면 정보 (HTML): index.html의 요소를 찾아서 글자와 표시 여부만 바꿉니다.
@@ -22,7 +21,6 @@ const el = {
   result: document.getElementById("result"),
   resultTitle: document.getElementById("resultTitle"),
   resultBody: document.getElementById("resultBody"),
-  resultRecords: document.getElementById("resultRecords"),
 };
 
 // 글자가 실제로 바뀔 때만 화면에 씁니다. 매 프레임 같은 글자를 다시 쓰는 낭비를 막습니다
@@ -109,68 +107,29 @@ export function updateHud(rawDt) {
   setText(el.bossName, CONFIG.enemy.types.boss.name + (game.bossPhase >= 2 ? " · 2페이즈" : ""));
 }
 
-// 결과 화면. result는 run.js의 showOutcome이 만든 요약(win 클리어 여부, failedIn 실패한 곳 "tower" / "boss", floor 도달한 층, timeLeft 끝났을 때 남은 시간 …),
-// saved는 record.js의 saveRun이 돌려준 것({ records 전체 기록, unlockedNow 이번에 해금된 캐릭터들 })입니다.
-// 보여 주는 것(디렉터, 2026-11-24): 클리어 여부, 도달한 층, 끝났을 때 남은 시간. 실패한 판은 사유 "침식됨"(탑에서든 보스 방에서든 같습니다)
-export function showResult(result, saved) {
-  const character = CONFIG.characters[result.character];
-  const maxFloor = CONFIG.run.maxFloor;
-  setText(el.resultTitle, result.win ? "보스 처치!" : "실패");
-  el.resultTitle.classList.toggle("win", result.win);
-
-  const lines = [];
+// 결과 화면. result는 run.js의 showOutcome이 만든 요약(win 클리어 여부, failedIn 실패한 곳 "tower" / "boss", floor 도달한 층, timeLeft 끝났을 때 남은 시간, bossDamagePct …)입니다.
+// 기록(record.js의 saveRun)은 run.js가 그전처럼 저장합니다: 이 화면에는 적지 않습니다
+export function showResult(result) {
+  // 필수 정보만(디렉터, 2026-12-10: "너무 난잡하다"). 제목 한 줄 + 글 한 줄까지입니다.
+  //   실패: 쓰러진 곳("N층에서 쓰러짐" / "보스전에서 쓰러짐") + 보스전까지 갔을 때만 보스에게 준 피해
+  //   승리: "클리어" + 남은 시간
+  // 뺀 것(화면에서만. 기록은 record.js가 그대로 저장합니다): 레벨, 고른 퍼크 수, 유물과 얻은 곳, 시작 유물, 정비소에서 쓴 시간, 보스의 페이즈와 침식 손실,
+  //   시간 퍼크로 쓴 시간, 피한 횟수, 캐릭터별 기록(최고 기록), 실패 사유 "침식됨", 새 캐릭터 해금의 알림(지금은 캐릭터가 전부 열려 있어 뜰 일이 없습니다:
+  //   해금 조건을 되살리면 알릴 곳을 다시 정합니다)
+  let title;
+  let line = "";
   if (result.win) {
-    lines.push("클리어 · 탑 " + maxFloor + "층과 보스 · 남은 시간 " + result.timeLeft.toFixed(1) + "초");
+    title = "클리어";
+    line = "남은 시간 " + Math.floor(result.timeLeft) + "초";
   } else if (result.failedIn === "boss") {
-    // 보스 방에서 시계가 0
-    lines.push('<span class="reason">침식됨</span> · 보스 방에서 시간이 다 됐습니다 (탑 ' + result.floor + " / " + maxFloor + "층 완료)");
-    // 탑을 끝냈을 때의 시간과 보스전을 시작한 시간은 다릅니다(그 사이에 정비소에서 씁니다. 2026-11-27). 보스전을 시작한 시간은 아래의 "정비소에서 쓴 시간" 줄에 있습니다
-    lines.push("보스 체력을 " + result.bossDamagePct + "% 깎았습니다 · 탑을 끝냈을 때 남은 시간 " + result.towerTimeLeft + "초");
+    title = "보스전에서 쓰러짐";
+    line = CONFIG.enemy.types.boss.name + "의 체력 " + result.bossDamagePct + "% 깎음";
   } else {
-    // 탑에서 시계가 0
-    lines.push('<span class="reason">침식됨</span> · 탑 ' + result.floor + " / " + maxFloor + "층에서 시간이 다 됐습니다");
-    lines.push("보스: 도전 못 함");
+    title = result.floor + "층에서 쓰러짐";
   }
-  lines.push(character.name + " · 도달한 층 " + result.floor + " / " + maxFloor + " · 남은 시간 " + Math.floor(result.timeLeft) + "초 · 공격력 " + result.damage);
-  // 레벨과 고른 퍼크(2026-11-27): 레벨은 탑에서 모은 경험치로 오른 것이고, 퍼크는 레벨업 3택, 엘리트 3택, 정비소의 상인(시간)에게서 고른 것입니다
-  lines.push("레벨 " + result.level + " · 고른 퍼크 " + result.perkPicks + "번(레벨업 " + result.levelPicks + " · 엘리트 " + result.elitePicks + " · 상인 " + result.shopPicks + ") · 가진 퍼크 " + result.perkCount + "종");
-  // 유물과 정비소에서 쓴 시간(2026-11-27. B-2단계): 화폐가 시간이라 무엇에 얼마를 썼는지와 보스전을 시작한 시간을 같이 적습니다
-  // 유물마다 얻은 곳을 괄호로 적고, 시작 유물을 따로 적습니다(2026-11-29. D-3단계)
-  const relicNames = result.relics.map(function (id) {
-    const from = CONFIG.relics.sources[result.relicFrom[id]];
-    return (relicById(id) ? relicById(id).name : id) + (from ? "(" + from + ")" : "");
-  });
-  const startRelic = result.startRelic ? relicById(result.startRelic) : null;
-  lines.push("시작 유물: " + (startRelic ? startRelic.name : "고르지 않음") + " · 유물 " + relicNames.length + "개" + (relicNames.length > 0 ? ": " + relicNames.join(", ") : ""));
-  const spent = result.spent;
-  const spentTotal = spent.draw + spent.upgrade + spent.swap + spent.reroll + spent.relic;
-  lines.push("정비소에서 쓴 시간 " + spentTotal + "초(뽑기 " + spent.draw + " · 등급 " + spent.upgrade + " · 교체 " + spent.swap + " · 리롤 " + spent.reroll + " · 유물 " + spent.relic + ")" +
-    (result.bossStartTime !== null ? " · 보스전을 시작한 시간 " + result.bossStartTime + "초" : ""));
-  // 보스전(2026-11-27. C-2단계): 도달한 페이즈, 보스에게 준 피해 비율, 침식 칸에서 잃은 시간
-  if (result.bossTried) {
-    lines.push("보스: " + result.bossPhase + "페이즈 도달 · 준 피해 " + result.bossDamagePct + "% · 침식 칸에서 잃은 시간 " + result.bossErosionLoss + "초");
-  }
-  // 시간 퍼크(2026-11-28): 시간 연소로 쓴 시간은 따로 적습니다(정비소에서 쓴 시간과 섞이지 않게). 그 퍼크를 쓴 판에만 나옵니다
-  if (result.burnSpent > 0 || result.frozenTime > 0) {
-    const parts = [];
-    if (result.burnSpent > 0) parts.push("시간 연소로 쓴 시간 " + result.burnSpent + "초");
-    if (result.frozenTime > 0) parts.push("시간 동결로 시계가 멈춘 시간 " + result.frozenTime + "초");
-    lines.push(parts.join(" · "));
-  }
-  lines.push("무적 구르기로 피한 횟수 " + result.dodges + "번" + (result.petBlocks > 0 ? " · 펫이 대신 맞은 횟수 " + result.petBlocks + "번" : ""));
-  // 이번 판으로 새로 해금된 캐릭터가 있으면 알려 줍니다
-  for (const id of saved.unlockedNow) {
-    lines.push('<span class="unlock">새 캐릭터 해금: ' + CONFIG.characters[id].name + "</span>");
-    // (효과음 자리) 캐릭터 해금
-  }
-  el.resultBody.innerHTML = lines.map(function (line) { return "<p>" + line + "</p>"; }).join("");
-
-  // 기록은 캐릭터별로 따로 남습니다
-  const record = saved.records.characters[result.character];
-  setText(
-    el.resultRecords,
-    character.name + " 기록: " + record.runs + "판 중 " + record.clears + "번 클리어 · 침식 탑 " + record.eroded + "번 / 보스 방 " + record.bossFails + "번 · 최고 " + record.bestFloor + "층 · 최고 레벨 " + record.bestLevel + " · 보스에게 준 최대 피해 " + record.bestBossDamagePct + "%"
-  );
+  setText(el.resultTitle, title);
+  el.resultTitle.classList.toggle("win", result.win);
+  el.resultBody.innerHTML = line ? "<p>" + line + "</p>" : "";
   el.result.classList.add("show");
 }
 

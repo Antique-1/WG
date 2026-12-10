@@ -134,6 +134,8 @@ async function main() {
           confirm: document.getElementById("lobbyConfirm").classList.contains("show"),
           result: document.getElementById("result").classList.contains("show"),
           resultText: document.getElementById("resultTitle").textContent + " | " + document.getElementById("resultBody").textContent,
+          // 결과 화면에 보이는 줄들(제목, 글, 아래의 R 키 안내)
+          resultLines: Array.from(document.querySelectorAll("#result h1, #result p")).filter(function (el) { return el.textContent.trim() !== "" && getComputedStyle(el).display !== "none"; }).map(function (el) { return el.textContent.trim(); }),
           title: document.getElementById("stageTitle").textContent,
           fade: Number(document.getElementById("fade").style.opacity || 0),
         };
@@ -2566,11 +2568,30 @@ async function main() {
       ws0.tower === false && ws0.pattern === "meander" && ws0.flameSat === 0.2 && ws0.edgeSat === 0.2 && ws0.lights === "brazier" && ws0.glow !== "" && ws0.glow !== lobbyPal.glow, { ws0, lobbyGlow: lobbyPal.glow });
     check("정비소 색의 후보 목록과 개발자 모드의 '정비소 색' 버튼은 없음(고른 뒤 정리)", ws0.looks === "undefined" && !ws0.button, { looks: ws0.looks, button: ws0.button });
 
+    // 정비소에는 캐릭터 교체(잠긴 거치대)와 안내판이 없습니다(디렉터, 2026-12-10). 남는 것: 시간의 제단, 허수아비, 대문
+    const cleanInfo = await page.evaluate(async function () {
+      const { CONFIG } = await import("/src/config.js");
+      const { game } = await import("/src/state.js");
+      game.toasts.length = 0;
+      return { divider: typeof CONFIG.lobby.divider, dummies: (await import("/src/state.js")).enemies.length };
+    });
+    await page.waitForTimeout(400);
     await standAt(spots.character.x, spots.character.z);
     await pressE();
+    const atRack = await state();
+    // 거치대가 서 있던 자리를 걸어서 지나가 봅니다(몸 판정이 없어야 합니다): 자리의 아래에서 위로 2칸
+    const rackSpot = await page.evaluate(async function () { const { CONFIG } = await import("/src/config.js"); return CONFIG.lobby.facilities.character.d; });
+    await page.keyboard.down("KeyW");
+    await page.waitForTimeout(450);
+    await page.keyboard.up("KeyW");
+    const walked = await page.evaluate(async function () { const { player } = await import("/src/player.js"); return player.position.z; });
+    await standAt(spots.guide.x, spots.guide.z);
+    await pressE();
     s = await state();
-    check("정비소: 캐릭터 교체는 잠김(E를 누르면 이유의 알림. 꼬리표는 '(잠김)' 없이 '캐릭터 교체')", !s.select && s.toast.indexOf("캐릭터 교체는") === 0 && s.toastLines.length === 1 &&
-      s.labels.indexOf("캐릭터 교체") !== -1 && !s.labels.some(function (l) { return l.indexOf("잠김") !== -1; }), { toast: s.toast, lines: s.toastLines, labels: s.labels });
+    check("정비소: 캐릭터 교체(잠긴 거치대)와 안내판이 없음: 꼬리표는 시간의 제단과 대문뿐, 그 자리에서 E를 눌러도 창·알림이 없고 몸이 막히지 않음(걸어서 지나감)",
+      s.labels.join("|") === "시간의 제단|대문 · 보스" && !atRack.select && !atRack.paused && atRack.toastLines.length === 0 && !s.confirm && !s.paused && s.toastLines.length === 0 &&
+      walked < spots.character.z - 0.9 - rackSpot && cleanInfo.dummies === 1, { labels: s.labels, toast: atRack.toastLines, confirm: s.confirm, walkedTo: walked, from: spots.character.z, dummies: cleanInfo.dummies });
+    check("홀을 가로지르던 구획 띠의 설정이 없음(lobby.divider)", cleanInfo.divider === "undefined", cleanInfo);
     // 알림 글이 두 줄까지 쌓이는지(2026-12-04): 새 글은 아래에, 셋째 글은 가장 오래된 글을 밀어내고, 글마다 제 시간만큼 떠 있음
     const toastStack = await page.evaluate(async function () {
       const { CONFIG } = await import("/src/config.js");
@@ -3966,17 +3987,13 @@ async function main() {
     check("보스 방에서 0초: 감속 연출(바로 결과 화면이 아님)", s.phase === "ending" && !s.result, { phase: s.phase, result: s.result });
     await page.waitForTimeout(1400);
     s = await state();
-    check("보스 방에서 0초 → 결과 화면: 실패, 사유 '침식됨', 도달한 층 20, 레벨과 고른 퍼크",
-      s.phase === "result" && s.result && s.resultText.indexOf("실패") === 0 && s.resultText.indexOf("침식됨") !== -1 && s.resultText.indexOf("도달한 층 20 / 20") !== -1 &&
-      s.resultText.indexOf("레벨 " + s.level + " · 고른 퍼크 " + s.perkPicks + "번(레벨업 " + s.levelPicks + " · 엘리트 " + s.elitePicks + " · 상인 " + s.shopPicks + ")") !== -1, s.resultText);
-    const spentSum = s.spent.draw + s.spent.upgrade + s.spent.swap + s.spent.reroll + s.spent.relic;
-    check("결과 화면: 시작 유물(고르지 않음), 가진 유물, 정비소에서 쓴 시간(종류별), 보스전을 시작한 시간", s.resultText.indexOf("시작 유물: 고르지 않음 · 유물 " + s.relics.length + "개: ") !== -1 &&
-      s.resultText.indexOf("정비소에서 쓴 시간 " + spentSum + "초(뽑기 " + s.spent.draw + " · 등급 " + s.spent.upgrade + " · 교체 " + s.spent.swap + " · 리롤 " + s.spent.reroll + " · 유물 " + s.spent.relic + ")") !== -1 &&
-      s.resultText.indexOf("보스전을 시작한 시간 " + t3 + "초") !== -1 && !s.relicBar, { spent: s.spent, text: s.resultText.slice(-170) });
-    check("결과 화면: 시간 연소로 쓴 시간과 시간 동결로 멈춘 시간을 따로 적음", s.resultText.indexOf("시간 연소로 쓴 시간 12.4초 · 시간 동결로 시계가 멈춘 시간 3.2초") !== -1, s.resultText.slice(-120));
+    // 결과 화면은 필수 정보만(디렉터, 2026-12-10): 쓰러진 곳 + (보스전까지 갔으면) 보스에게 준 피해. 통계 줄은 화면에서 뺐고 기록은 그대로 저장합니다
+    check("보스 방에서 0초 → 결과 화면: '보스전에서 쓰러짐' + '용의 체력 N% 깎음'(이 둘과 R 키 안내뿐)",
+      s.phase === "result" && s.result && /^보스전에서 쓰러짐 \| 용의 체력 5\d% 깎음$/.test(s.resultText) && s.resultLines.length === 3 && s.resultLines[2].indexOf("R 키") === 0 && !s.relicBar, s.resultLines);
+    check("결과 화면에서 뺀 것: 레벨, 고른 퍼크 수, 유물, 정비소에서 쓴 시간, 시작 유물, 기록, 실패 사유의 글, 그 밖의 통계 줄",
+      !/레벨|퍼크|유물|정비소|기록|침식|페이즈|구르기|공격력|도달한 층|상인|교체/.test(s.resultLines.join(" ")) && !(await page.locator("#resultRecords").count()), s.resultLines);
     await shoot("result_eroded_boss");
     let record = await page.evaluate(async function () { const { loadRecords } = await import("/src/record.js"); return loadRecords().characters.sword; });
-    check("결과 화면: 보스의 도달한 페이즈, 준 피해, 침식 칸에서 잃은 시간", /보스: 2페이즈 도달 · 준 피해 5\d% · 침식 칸에서 잃은 시간 \d/.test(s.resultText), s.resultText.slice(-160));
     check("기록: 클리어 여부, 도달한 층, 남은 시간, 레벨, 고른 퍼크 수", record.runs === 1 && record.clears === 0 && record.bossFails === 1 && record.lastRun.win === false && record.lastRun.floor === 20 && record.lastRun.timeLeft === 0 &&
       record.lastRun.failedIn === "boss" && record.lastRun.level === s.level && record.lastRun.perkPicks === s.perkPicks && record.bestLevel === s.level, record);
     check("기록: 보스의 페이즈, 준 피해, 침식 칸에서 잃은 시간", record.lastRun.bossPhase === 2 && record.lastRun.bossDamagePct >= 50 && record.lastRun.bossErosionLoss > 1, { phase: record.lastRun.bossPhase, dmg: record.lastRun.bossDamagePct, loss: record.lastRun.bossErosionLoss });
@@ -4008,13 +4025,13 @@ async function main() {
     await page.evaluate(async function () { const { game } = await import("/src/state.js"); game.time = 0.4; });
     await page.waitForTimeout(2000);
     s = await state();
-    check("탑에서 0초 → 정비소 없이 결과 화면: 실패, 사유 '침식됨', 도달한 층 7, 레벨 2", s.phase === "result" && s.result && s.resultText.indexOf("침식됨") !== -1 && s.resultText.indexOf("탑 7 / 20층에서") !== -1 && s.resultText.indexOf("도전 못 함") !== -1 &&
-      s.resultText.indexOf("레벨 2 · 고른 퍼크 0번") !== -1 && s.resultText.indexOf("재화") === -1, s.resultText);
+    check("탑에서 0초 → 정비소 없이 결과 화면: '7층에서 쓰러짐' 한 줄(보스에게 준 피해의 줄 없음)과 R 키 안내뿐", s.phase === "result" && s.result && s.resultText === "7층에서 쓰러짐 | " &&
+      s.resultLines.length === 2 && s.resultLines[1].indexOf("R 키") === 0, s.resultLines);
     await shoot("result_eroded_tower");
     record = await page.evaluate(async function () { const { loadRecords } = await import("/src/record.js"); return loadRecords().characters.sword; });
     check("기록: 탑에서 침식된 판", record.runs === 2 && record.eroded === 1 && record.lastRun.floor === 7 && record.lastRun.failedIn === "tower" && record.lastRun.level === 2, record);
-    check("결과 화면과 기록: 고른 시작 유물, 유물마다 얻은 곳", s.resultText.indexOf("시작 유물: 짧은 모래시계 · 유물 1개: 짧은 모래시계(시작)") !== -1 && record.lastRun.startRelic === "shortGlass" &&
-      record.lastRun.relicFrom.shortGlass === "start" && record.lastRun.relics.join() === "shortGlass", { text: s.resultText.slice(-200), last: record.lastRun });
+    check("기록(화면에는 없고 저장만): 고른 시작 유물, 유물마다 얻은 곳", record.lastRun.startRelic === "shortGlass" &&
+      record.lastRun.relicFrom.shortGlass === "start" && record.lastRun.relics.join() === "shortGlass", { last: record.lastRun });
 
     // ── 9) 새 판: 개발자 모드로 탑을 건너뛰고 보스 처치 ──
     console.log("9) 보스 처치");
@@ -4053,7 +4070,7 @@ async function main() {
     await killAll("boss");
     await page.waitForTimeout(900);
     s = await state();
-    check("보스 처치 → 결과 화면: 클리어와 남은 시간", s.phase === "result" && s.resultText.indexOf("보스 처치!") === 0 && s.resultText.indexOf("클리어") !== -1, s.resultText);
+    check("보스 처치 → 결과 화면: '클리어' + 남은 시간 한 줄(과 R 키 안내뿐)", s.phase === "result" && /^클리어 \| 남은 시간 \d+초$/.test(s.resultText) && s.resultLines.length === 3, s.resultLines);
     const cellsAfterKill = await page.evaluate(async function () { const { erosionCells } = await import("/src/erosion.js"); return erosionCells().length; });
     check("보스 처치: 용의 침식 칸이 꺼짐(결과 화면 뒤에 남지 않음)", cellsBeforeKill > 0 && cellsAfterKill === 0, { before: cellsBeforeKill, after: cellsAfterKill });
     await shoot("result_win");

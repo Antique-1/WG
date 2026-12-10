@@ -293,7 +293,8 @@ function showOutcome(win) {
     frozenTime: Math.round(game.frozenTime * 10) / 10,   // 퍼크 "시간 동결"로 시계가 멈춰 있던 시간(초)
     petBlocks: game.petBlocks,                           // 퍼크 "대신 맞기"로 펫이 대신 맞은 횟수(2026-11-28. D-2단계)
   };
-  showResult(result, saveRun(result));
+  saveRun(result);       // 기록은 그전처럼 전부 저장합니다(결과 화면에는 적지 않습니다. 2026-12-10)
+  showResult(result);
 }
 
 // 시계가 0이 됐을 때: 탑에서든 보스 방에서든 판 실패(침식됨)

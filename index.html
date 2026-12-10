@@ -421,7 +421,8 @@
     .overlay h1 { margin: 0; font-size: 44px; font-weight: 800; }
     .overlay p { margin: 0; font-size: 17px; color: var(--dim); }
     #resultTitle.win { color: var(--gold); }
-    #resultRecords { margin-top: 10px; font-size: 14px; }
+    #resultBody p { font-size: 22px; color: inherit; margin-top: 10px; }
+    #result .winSlab > p { margin-top: 18px; }   /* 아래의 R 키 안내 */   /* 결과 화면의 글은 한 줄뿐입니다(2026-12-10): 보스에게 준 피해 / 남은 시간 */
 
     /* 상점 창 두 가지(판이 끝난 뒤의 쇼핑, 탑 안의 침식 상점)가 같은 모양을 씁니다 */
     .shopbox { pointer-events: auto; }   /* 버튼을 눌러야 하므로 클릭을 받습니다 */
@@ -499,8 +500,6 @@
     .shopbox .card.character.locked { filter: brightness(0.45); cursor: not-allowed; }
     .shopbox .card.character.locked .own.lock { color: var(--ink); }
     .shopbox .card .lockIcon { width: 0.9em; height: 0.9em; margin-left: 0.4em; vertical-align: -0.08em; }
-    #resultBody .unlock { color: var(--gold); font-weight: 800; }
-    #resultBody .reason { color: var(--ui-danger); font-weight: 800; }   /* 실패 사유 "침식됨"(신호색 보라 = 침식) */
   </style>
 </head>
 <body>
@@ -559,7 +558,6 @@
       <div class="winSlab">   <!-- 창의 석판(ui/winlook.css. 창 재질이 "지금"이면 없는 것처럼 지나갑니다) -->
         <h1 id="resultTitle">결과</h1>
         <div id="resultBody"></div>
-        <p id="resultRecords"></p>
         <p>R 키를 누르면 시작 로비에서 새 판을 시작합니다</p>
       </div>
     </div>

@@ -3,7 +3,6 @@ import { CONFIG } from "./config.js";
 import { disposeObject } from "./utils.js";
 import { scene, frameRoom } from "./scene.js";
 import { game, room } from "./state.js";
-import { showToast } from "./toast.js";
 import { markGlow } from "./postfx.js";
 import { addOutline } from "./outline.js";
 import { applyInk, inkSide, inkContact } from "./ink.js";
@@ -107,7 +106,7 @@ function mixHex(a, b, t) {
 }
 
 // 꼬리표(와 자물쇠)의 색: 그 장소의 팔레트에서 계산합니다(디렉터, 2026-12-04. 그전에는 호박색 로비에 맞춘 고정색 셋이었습니다. 비율은 CONFIG.lobby.colors).
-//   kind: "label" 평소 / "active" 가까이 가서 "[E]"가 붙었을 때 / "locked" 지금은 쓸 수 없는 시설. CSS 색 문자열을 돌려줍니다(room.js의 makeLabel이 받는 꼴)
+//   kind: "label" 평소 / "active" 가까이 가서 "[E]"가 붙었을 때 / "locked" 잠긴 것(지금은 아래쪽의 닫힌 계단의 자물쇠만). CSS 색 문자열을 돌려줍니다(room.js의 makeLabel이 받는 꼴)
 function labelColor(kind) {
   const p = tokens();
   const c = cfg.colors;
@@ -195,7 +194,7 @@ function footprint(f) {
   return { x0: f.x - f.w / 2, x1: f.x + f.w / 2, z0: z - f.d / 2, z1: z + f.d / 2 };
 }
 
-// 시설이 바닥에 비추는 빛의 자리(타일별 조명의 광원). 정비소: 상인의 등 둘 / 시작 로비: 캐릭터 거치대(그 시설이 있을 때만 빛도 있습니다)
+// 시설이 바닥에 비추는 빛의 자리(타일별 조명의 광원). 정비소: 시간의 제단의 수정 / 시작 로비: 캐릭터 거치대와 유물 진열대의 등(그 시설이 있을 때만 빛도 있습니다)
 function facilityLights() {
   const power = cfg.art.lights;
   const lights = [];
@@ -334,7 +333,6 @@ function spaceArt(L) {
     neck: { halfW: L.neckHalf, depth: cfg.corridor.d },            // 홀 위쪽 가운데의 통로(양옆은 벽 덩어리)
     door: mainDoor(),                                              // 대문의 크기
     frontGap: { x0: -gate.w / 2, x1: gate.w / 2 },                 // 앞쪽 턱의 트인 곳(아래쪽 계단)
-    bandLines: [{ z: L.hallZ + cfg.divider.z }],                   // 홀을 가로지르는 구획 띠
   };
 }
 
@@ -499,8 +497,8 @@ function makeLockIcon(cssColor) {
   return sprite;
 }
 
-// 캐릭터 교체: 무기 거치대. 캐릭터마다 한 칸(검 / 창 / 쌍검 / 대검). 해금하지 않은 칸은 비어 있고 어둡습니다.
-// 지금 캐릭터의 칸 앞에는 빛나는 선이 있고, 파밍 후에는 전체가 어두워지고 자물쇠가 뜹니다(잠김).
+// 캐릭터 교체: 무기 거치대(시작 로비에만 놓입니다. 2026-12-10: 정비소의 잠긴 거치대는 없앴습니다). 캐릭터마다 한 칸(검 / 창 / 쌍검 / 대검).
+// 쓸 수 없는 칸(해금하지 않았거나 배포판에서 잠긴 캐릭터)은 비어 있고 어둡습니다. 지금 캐릭터의 칸 앞에는 빛나는 선이 있습니다.
 // 캐릭터를 바꾸면 이 함수만 다시 불러 거치대를 새로 그립니다
 function buildRack() {
   if (rackGroup) {
@@ -514,30 +512,23 @@ function buildRack() {
   const rect = footprint(ch);
   const z = (rect.z0 + rect.z1) / 2;
   const t = tokens();
-  const locked = game.lobbyStage === "after";
-  const dim = locked ? art.lockedShade : 1;
   const records = loadRecords();
   const ids = Object.keys(CONFIG.characters);
   const slot = ch.w / ids.length;
   const boardFront = rect.z0 + 0.24;
 
   addContact(rackGroup, rect);
-  addBlock(rackGroup, ch.x, z, ch.w, ch.h, ch.d, 0, dim);                         // 낮은 단
-  addBlock(rackGroup, ch.x, rect.z0 + 0.12, ch.w, 1.6, 0.24, ch.h, dim);          // 뒤에 세운 판
+  addBlock(rackGroup, ch.x, z, ch.w, ch.h, ch.d);                                 // 낮은 단
+  addBlock(rackGroup, ch.x, rect.z0 + 0.12, ch.w, 1.6, 0.24, ch.h);               // 뒤에 세운 판
   ids.forEach(function (id, index) {
     const x = ch.x - ch.w / 2 + slot * (index + 0.5);
     const open = usable(records, id);   // 해금됐고 배포판에서 잠기지 않은 캐릭터(2026-12-10)
     // 칸: 판에 파인 면. 해금하지 않은 칸은 더 어둡습니다
-    addFlat(rackGroup, x, ch.h + 0.78, boardFront + 0.011, slot - 0.14, 1.4, 0.02, shade(t.wall, art.blockSide * art.insetShade * dim * (open ? 1 : art.lockedShade)));
-    if (open) addWeapon(rackGroup, id, x, ch.h, boardFront + 0.16, shade(t.trim, 1.3 * dim));
-    // 지금 캐릭터의 칸: 단 앞쪽의 빛나는 선(잠겼을 때는 끕니다)
-    if (!locked && id === game.character) addFlat(rackGroup, x, ch.h + 0.03, rect.z1 - 0.14, slot - 0.2, 0.06, 0.1, glowColor(), true);
+    addFlat(rackGroup, x, ch.h + 0.78, boardFront + 0.011, slot - 0.14, 1.4, 0.02, shade(t.wall, art.blockSide * art.insetShade * (open ? 1 : art.lockedShade)));
+    if (open) addWeapon(rackGroup, id, x, ch.h, boardFront + 0.16, shade(t.trim, 1.3));
+    // 지금 캐릭터의 칸: 단 앞쪽의 빛나는 선
+    if (id === game.character) addFlat(rackGroup, x, ch.h + 0.03, rect.z1 - 0.14, slot - 0.2, 0.06, 0.1, glowColor(), true);
   });
-  if (locked) {
-    const icon = makeLockIcon(labelColor("locked"));
-    icon.position.set(ch.x, ch.h + 1.0, rect.z1 + 0.1);
-    rackGroup.add(icon);
-  }
   return { rect: rect, z: z };
 }
 
@@ -564,15 +555,16 @@ function buildGuide() {
 function buildFacilities() {
   const L = layout();
   if (game.lobbyStage === "after") {
-    // 시간의 제단은 정비소에만 있습니다(디렉터, 2026-12-10. 그전에는 퍼크 상인과 유물 상인 둘)
+    // 정비소의 시설은 시간의 제단 하나입니다(디렉터, 2026-12-10. 그전에는 퍼크 상인과 유물 상인 둘, 그리고 잠긴 캐릭터 거치대와 안내판도 있었습니다).
+    // 허수아비는 시설이 아니라 적 목록의 표적입니다(openLobby가 놓습니다)
     buildTimeAltar();
   } else {
-    // 유물 진열대는 시작 로비에만 있습니다(퍼크 상인의 자리. 디렉터, 2026-11-29)
+    // 시작 로비: 유물 진열대(퍼크 상인의 자리. 디렉터, 2026-11-29), 안내판, 캐릭터 거치대
     buildRelicStand();
+    buildGuide();
+    const rack = buildRack();
+    addFacility("character", rack.rect, { x: cfg.facilities.character.x, y: cfg.labelHeight, z: rack.z });
   }
-  buildGuide();
-  const rack = buildRack();
-  addFacility("character", rack.rect, { x: cfg.facilities.character.x, y: cfg.labelHeight, z: rack.z });
   // 대문(겉모습은 buildSpace가 만들었습니다). 쓸 수 있는 범위는 문이 난 벽의 그 자리입니다. 아래쪽의 계단은 장식이라 시설이 아닙니다
   const door = mainDoor();
   const t = CONFIG.env.wall.thickness;
@@ -581,35 +573,32 @@ function buildFacilities() {
 
 // ── 시설의 상태와 꼬리표 ──
 
-// 시설을 지금 쓸 수 있는지와 꼬리표에 적을 글. { ok 쓸 수 있는지, text 평소의 글, why 쓸 수 없을 때 E를 누르면 띄울 안내 }
+// 시설의 꼬리표에 적을 글. { text }
+// (놓인 시설은 전부 쓸 수 있습니다. "지금은 쓸 수 없는 시설"(정비소의 잠긴 캐릭터 거치대)과 그 이유의 알림은 2026-12-10에 거치대와 같이 없앴습니다)
 function facilityState(id) {
   const after = game.lobbyStage === "after";
   // 대문: 꼬리표에 문 너머의 장소를 같이 적습니다(시작 로비 "대문 · 탑 1층" / 정비소 "대문 · 보스")
   if (id === "mainGate") {
     const gate = cfg.gates.main;
-    return { ok: true, text: gate.name + " · " + gate.labels[after ? "after" : "start"] };
+    return { text: gate.name + " · " + gate.labels[after ? "after" : "start"] };
   }
   const name = cfg.facilities[id].name;
-  if (id === "timeAltar") return { ok: true, text: name };   // 시간의 제단은 정비소에만 놓입니다
-  if (id === "guide") return { ok: true, text: name };      // 안내판은 언제나 읽을 수 있습니다
+  // 시간의 제단(정비소에만), 안내판과 캐릭터 교체(시작 로비에만)는 이름 그대로
   // 유물 진열대(시작 로비에만 놓입니다): 꼬리표에 고른 시작 유물의 이름을 붙입니다
   if (id === "relicStand") {
     const mine = game.startRelic ? relicById(game.startRelic) : null;
-    return { ok: true, text: name + " · " + (mine ? mine.name : "고르지 않음") };
+    return { text: name + " · " + (mine ? mine.name : "고르지 않음") };
   }
-  // 캐릭터 교체: 시작 로비에서만
-  // 정비소에서는 잠겨 있습니다. 꼬리표의 글은 이름 그대로이고(2026-12-04: "(잠김)"을 뺐습니다. 디렉터) 잠긴 것은 어두운 꼬리표, 자물쇠, 어두워진 거치대가 알립니다
-  if (after) return { ok: false, text: name, why: "캐릭터 교체는 탑에 들어가기 전에만 할 수 있습니다" };
-  return { ok: true, text: name };
+  return { text: name };
 }
 
 // 꼬리표를 지금 상태에 맞춥니다(글이나 색이 바뀔 때만 새로 만듭니다). 문 팻말과 같은 스타일입니다(room.js의 makeLabel)
 function refreshLabels() {
   for (const f of facilities) {
     const state = facilityState(f.id);
-    const near = f.id === nearId && state.ok;
+    const near = f.id === nearId;
     const text = near ? "[E] " + state.text : state.text;
-    const color = labelColor(!state.ok ? "locked" : near ? "active" : "label");
+    const color = labelColor(near ? "active" : "label");
     const key = text + "|" + color;
     if (key === f.labelKey) continue;
     if (f.label) {
@@ -719,11 +708,6 @@ function leave() {
 // E 키를 눌렀을 때(메인 루프가 로비에서만 부릅니다): 가까이 있는 시설을 엽니다. 쓸 수 없는 시설이면 이유를 알려 줍니다
 export function interactLobby() {
   if (!built || game.paused || !nearId) return;
-  const state = facilityState(nearId);
-  if (!state.ok) {
-    showToast(state.why);
-    return;
-  }
   // (효과음 자리) 시설을 열었을 때
   if (nearId === "timeAltar") useTimeAltar();
   else if (nearId === "relicStand") useRelicStand();

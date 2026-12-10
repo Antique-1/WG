@@ -58,10 +58,7 @@ text((half_w + neck_w / 2) / 2, (-half_h + hall_top) / 2, "벽", f=F, fill=DIM)
 # 바깥 테두리
 d.line([px(-half_w, hall_top), px(-half_w, half_h), px(half_w, half_h), px(half_w, hall_top)], fill=LINE, width=3)
 d.line([px(-neck_w / 2, hall_top), px(-neck_w / 2, -half_h), px(neck_w / 2, -half_h), px(neck_w / 2, hall_top)], fill=LINE, width=3)
-# 구획 띠
-dz = hall_z + lobby["divider"]["z"]
-d.line([px(-half_w + 0.6, dz), px(half_w - 0.6, dz)], fill=LINE, width=5)
-text(half_w - 4.2, dz - 0.6, "구획 띠", f=FS, fill=DIM)
+# (홀을 가로지르던 구획 띠는 2026-12-10에 없앴습니다)
 # 보스 문
 rect(-boss["width"] / 2, -half_h - 0.6, boss["width"] / 2, -half_h, fill=(229, 72, 77))
 text(0, -half_h - 1.5, "대문 (폭 %g칸, 높이 %g칸. 시작 로비: 탑 1층으로 / 정비소: 보스로)" % (boss["width"], boss["frameHeight"]), f=FB)

@@ -933,10 +933,6 @@ function addEdgeGlow(halfW, halfH) {
       cornerSpots.push({ ox: sx * na, oz: hc, ix: sx * nb, iz: hd });     // 통로 입구의 꺾인 귀퉁이
     }
   }
-  // 방을 가로지르는 구획 띠(로비): 외곽 띠와 같은 폭과 무늬의 곧은 띠. 좌우 띠의 안쪽 가장자리 사이에 놓입니다
-  for (const line of floorInfo ? floorInfo.bandLines : []) {
-    sides.push({ along: "x", outer: line.z - size / 2, inner: line.z + size / 2, from: -b, to: b });
-  }
   const point = function (side, t, across) { return side.along === "x" ? [t, across] : [across, t]; };
   // 변 위의 네모 한 장. 그림의 세로(v)는 띠의 폭 방향입니다: 0이 바깥 가장자리, 1이 안쪽 가장자리. s0, s1은 양 끝의 밝기
   const sideQuad = function (side, t0, t1, u0, u1, s0, s1) {
@@ -1606,7 +1602,6 @@ export function clearRoomArt() {
 //               그 양옆은 벽 덩어리로 막힙니다(충돌은 방을 만드는 쪽이 따로 막습니다). 문과 화로는 통로의 끝에 놓이고 외곽 띠가 벽을 따라 돕니다
 //   frontGap    앞쪽 턱의 트인 곳 { x0, x1 }
 //   lamps       바닥등의 자리를 직접 정한 목록 [{ x, z, fx, fz 방 안쪽을 향한 방향 }]. 주면 lampCounts 대신 이것을 씁니다
-//   bandLines   방을 가로지르는 구획 띠 [{ z }]. 외곽 띠와 같은 폭과 무늬
 //   door        문의 크기를 따로 줄 때 { width, frameWidth, frameHeight }(적지 않은 값은 env.door). 문틀과 화로의 자리가 이 크기를 따릅니다
 //   baseLight   방 전체에 고르게 깔리는 기본 밝기(받은 빛에 더하는 값. env.floorLight.floorAt과 같으면 빛이 안 닿는 곳이 기본 바닥색). 적지 않으면 0
 export function buildRoomArt(options) {
@@ -1623,7 +1618,7 @@ export function buildRoomArt(options) {
     halfW: halfW, halfH: halfH, doorXs: options.doorXs || [], pillars: options.pillars || [],
     kind: options.kind, seed: options.seed, nx: nx, nz: nz,
     extraLights: options.lights || [], lampCounts: options.lampCounts || null, baseLight: options.baseLight || 0,
-    neck: options.neck || null, frontGap: options.frontGap || null, lampList: options.lamps || null, bandLines: options.bandLines || [],
+    neck: options.neck || null, frontGap: options.frontGap || null, lampList: options.lamps || null,
     door: options.door ? Object.assign({}, CONFIG.env.door, options.door) : null,
   };
   floorEdgeMesh = null;   // 그전 방의 것은 clearRoomArt가 이미 치웠습니다
