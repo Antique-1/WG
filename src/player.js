@@ -16,7 +16,7 @@ import { ringFx } from "./allyfx.js";
 import { getRollCooldown, getRollCharges, getMoveSpeed, getRollSpeed, getInvulnTime } from "./progress.js";
 import { addHitLoss } from "./runlog.js";
 import { playSound } from "./sound.js";
-import { vfxOn, slashFx, hurtFx, hurtLevel, ghostFx } from "./vfx.js";
+import { vfxOn, slashFx, hurtFx, hurtLevel, hurtColor, hurtGlow, hurtTint, ghostFx } from "./vfx.js";
 
 // ─────────────────────────────────────────────
 // 플레이어: 겉모습, 이동, 조준, 구르기, 맞았을 때의 처리
@@ -253,6 +253,18 @@ export function playerBodyParts() {
 // 공격 거리와 각도는 기지 선택지에 따라 달라지므로, 도형은 공격할 때 그때의 크기로 만듭니다(showSwing)
 const SWING_TIME = 0.14;
 let ghostClock = 0;   // 다음 구르기 잔상까지 남은 시간(vfx.js)
+
+// 피격의 물들이기(vfx.js의 형광 스타일. 2026-12-10): 재질의 바탕색을 level만큼 그 색 쪽으로 섞고, 끝나면 원래 색으로 되돌립니다
+const tintColor = new THREE.Color();
+function tintBody(material, level, color) {
+  if (level > 0) {
+    if (!material.userData.hurtBase) material.userData.hurtBase = material.color.clone();
+    material.color.copy(material.userData.hurtBase).lerp(tintColor.set(color), Math.min(1, level));
+  } else if (material.userData.hurtBase) {
+    material.color.copy(material.userData.hurtBase);
+    material.userData.hurtBase = null;
+  }
+}
 const swingMat = new THREE.MeshBasicMaterial({
   color: CONFIG.colors.impact, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false,
 });
@@ -398,10 +410,12 @@ export function updatePlayer(dt) {
   }
   // 피격의 붉은 번쩍임(vfx.js. 2026-12-10): 맞은 순간 몸이 짧게 붉게(무적 버프 중에는 맞지 않으므로 둘이 겹치지 않습니다)
   const hurt = hurtLevel();
-  const glowColor = hurt > 0 ? CONFIG.vfx.hurt.color : CONFIG.colors.impact;
-  if (hurt > 0) buffGlow = hurt * CONFIG.vfx.hurt.glow;
+  const glowColor = hurt > 0 ? hurtColor() : CONFIG.colors.impact;   // 색과 세기는 VFX의 스타일에 따라(지금 / 형광)
+  if (hurt > 0) buffGlow = hurt * hurtGlow();
   playerMat.emissive.set(glowColor);
   playerMat.emissiveIntensity = buffGlow;
+  const tintLevel = hurt > 0 ? hurt * hurtTint() : 0;   // 형광 스타일: 몸의 바탕색도 피격의 색 쪽으로
+  tintBody(playerMat, tintLevel, glowColor);
   // 구르기 잔상(vfx.js): 구르는 동안 그 순간의 모습을 ghost.every초마다 남깁니다
   if (rolling) {
     ghostClock -= dt;
@@ -424,6 +438,7 @@ export function updatePlayer(dt) {
     for (const material of actor.materials) {
       material.emissive.set(glowColor);
       material.emissiveIntensity = buffGlow;
+      tintBody(material, tintLevel, glowColor);
     }
     const anim = CONFIG.anim;
     // 맞아서 시간을 잃은 순간: 맞음 동작은 서 있거나 달릴 때만 틉니다(디렉터, 2026-11-29). 공격 동작이 도는 중(끝난 뒤 머무는 시간까지)이거나 구르는 중이면 틀지 않습니다

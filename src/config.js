@@ -1581,6 +1581,7 @@ export const CONFIG = {
   debugHudBounds: false,
   // ── VFX(2026-12-10. src/vfx.js): 타격감과 보상의 연출. 전부 겉모습이고 숫자는 전부 임시값입니다 ──
   //   색 규칙(디렉터): 흰색 = 타격 / 보라 = 위험·침식 / 금색 = 보상. 어떤 VFX도 적의 공격 예고보다 밝거나 눈에 띄면 안 됩니다(빛 번짐 없음, 짧게, 낮은 밝기)
+  //   **이 두 규칙("흰색 = 타격", "예고보다 밝지 않게")은 스타일 "지금"의 것입니다. 형광 스타일(아래 style, neon)에서는 쓰지 않습니다(디렉터, 2026-12-10)**
   vfx: {
     on: true,                  // 끄면 새로 만들지 않고 베기 궤적은 그전의 흰 부채꼴로 돌아갑니다(개발자 모드의 "VFX" 버튼)
     maxSparks: 160,            // 빛나는 알갱이(섬광, 불티, 반짝임)가 동시에 떠 있는 수의 상한. 넘으면 새로 만들지 않습니다
@@ -1600,6 +1601,34 @@ export const CONFIG = {
     levelUp: { time: 0.6, radius: 0.75, height: 5, opacity: 0.3, motes: 10, moteLevel: 0.6 },
     // 퍼크 획득의 반짝임: 개수, 가장 긴 시간, 캐릭터에서의 거리, 올라가는 속도, 크기, 밝기(색은 그 등급의 색)
     perk: { count: 16, time: 0.8, radius: 1.1, rise: 2.4, size: 0.34, level: 0.65 },
+
+    // ── 스타일(디렉터, 2026-12-10): "now" = 위의 값 그대로(흰색 = 타격, 빛 번짐 없음, 예고보다 밝지 않게) / "neon" = 형광 ──
+    //   개발자 모드의 "VFX: 꺼짐 / 지금 / 형광"으로 바꿉니다(고른 값은 기억합니다: record.js의 settings.vfxStyle). **기본값 "neon"은 임시입니다(비교 중)**
+    //   형광에서는 두 규칙을 쓰지 않습니다(디렉터의 결정): "흰색 = 타격"(타격도 형광색으로), "VFX는 적의 예고보다 밝지 않게"(형광 VFX는 예고보다 밝아도 됩니다).
+    //   "보라 = 위험·침식"과 "금 = 보상"은 그대로입니다
+    style: "neon",
+    // 형광 스타일의 값(전부 임시값). 여기에 적지 않은 값(시간, 크기, 개수, 속도)은 위의 것을 그대로 씁니다: 겉모습만 다릅니다.
+    //   색은 채도를 최대에 가깝게(회색이 섞인 색을 쓰지 않음), 겹치면 더 밝아지게 색을 더하는 방식(가산 블렌딩), 빛 번짐(블룸)에 넣습니다
+    neon: {
+      // 타격색의 후보 셋(개발자 모드의 "타격색". 고른 값은 settings.vfxHitColor). 베기 궤적, 타격 섬광·불티, 구르기 잔상이 이 색입니다
+      hitColor: "cyan",
+      hitColors: {
+        cyan: { name: "시안", color: 0x00f0ff },
+        lime: { name: "라임", color: 0xb6ff00 },
+        pink: { name: "핑크", color: 0xff2bd6 },
+      },
+      bloom: true,             // 형광 VFX를 빛 번짐에 넣을지(끄면 형광색·가산 블렌딩만)
+      slash: { opacity: 0.95, innerFade: 0.4 },                        // 베기 궤적: 더 진하게, 안쪽까지
+      hit: { flashLevel: 1.1, sparkLevel: 1.2, flashSize: 1.8, sparkSize: 0.36 },   // 타격 섬광·불티
+      // 피격: 형광 빨강(임시값). tint = 맞은 순간 몸의 바탕색을 이 색 쪽으로 물들이는 정도(흰 몸에 빨간 빛만 더하면 분홍으로 흐려져서). 몸은 빛 번짐에 넣지 않습니다(몸 전체가 번져서)
+      hurt: { color: 0xff0033, glow: 1.2, tint: 0.85, vignette: 0.26 },
+      ghost: { opacity: 0.5 },                                          // 구르기 잔상: 타격색으로 물든 실루엣
+      debris: { saturation: 1, lightness: 0.6 },                        // 처치 파편: 적의 몸 색의 색상(H)은 그대로, 채도와 밝기(HSL)를 이 값으로
+      levelUp: { color: 0xffe600, opacity: 0.6, moteLevel: 1.2 },       // 레벨업: 형광 노랑에 가까운 금색
+      // 퍼크 획득: 등급색의 색상은 그대로, 채도를 올리고 밝기는 minLightness 이상으로.
+      //   원래 색의 채도가 grayBelow보다 낮으면(일반 등급의 회색) 색상이 뜻이 없어서 채도를 올리지 않고 grayLightness까지 밝히기만 합니다
+      perk: { saturation: 1, minLightness: 0.6, level: 1.2, grayBelow: 0.2, grayLightness: 0.85 },
+    },
   },
   // ── 소리(2026-12-10. src/sound.js). 숫자는 전부 임시값입니다 ──
   //   파일: public/sounds/bgm/<이름>.mp3, public/sounds/sfx/<이름>.mp3 (원본은 art/sound/. 디렉터가 만든 것: 고치지 않습니다)

@@ -32,6 +32,11 @@ bloomLayers.set(BLOOM_LAYER);
 export function markGlow(obj) {
   obj.layers.enable(BLOOM_LAYER);
 }
+// 켜고 끌 수 있게(2026-12-10. vfx.js: 형광 스타일일 때만 VFX를 빛 번짐에 넣습니다)
+export function setGlow(obj, on) {
+  if (on) obj.layers.enable(BLOOM_LAYER);
+  else obj.layers.disable(BLOOM_LAYER);
+}
 
 const size = renderer.getSize(new THREE.Vector2());
 const pixelRatio = renderer.getPixelRatio();

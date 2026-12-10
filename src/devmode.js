@@ -16,7 +16,7 @@ import { spawnMob, spawnElite } from "./enemy.js";
 import { pickCells, warnCells, releaseOwner } from "./erosion.js";
 import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
 import { playSound, previewBgm, soundInfo } from "./sound.js";
-import { vfxOn, setVfx } from "./vfx.js";
+import { vfxStyle, vfxStyleName, nextVfxStyle, vfxHitColorName, nextVfxHitColor } from "./vfx.js";
 
 // ─────────────────────────────────────────────
 // 개발자 모드(디렉터, 2026-11-23): 정비소와 보스전, 탑의 뒤쪽 층을 빨리 시험하려고 넣은 확인용 패널
@@ -93,6 +93,7 @@ const envLookEl = document.getElementById("devEnvLook");
 const clockLookEl = document.getElementById("devClockLook");
 const winLookEl = document.getElementById("devWinLook");
 const vfxEl = document.getElementById("devVfx");
+const vfxHitEl = document.getElementById("devVfxHit");
 const mobKindEl = document.getElementById("devMobKind");
 const mobEl = document.getElementById("devMob");
 const eliteEl = document.getElementById("devElite");
@@ -145,7 +146,9 @@ function sync() {
   allyEl.textContent = "플레이어 편 색: " + CONFIG.colors.allyVariants[CONFIG.colors.allyVariant].name + " (눌러서 다음)";
   petsEl.textContent = "펫 수 바꾸기 (지금 " + devPetCount() + "마리)";
   hitViewEl.textContent = "판정 보기: " + (hitViewOn() ? "켜짐" : "꺼짐");
-  vfxEl.textContent = "VFX: " + (vfxOn() ? "켜짐" : "꺼짐");
+  vfxEl.textContent = "VFX: " + vfxStyleName() + " (꺼짐 / 지금 / 형광)";
+  vfxHitEl.disabled = vfxStyle() !== "neon";   // 타격색은 형광일 때만 듣습니다
+  vfxHitEl.textContent = "타격색: " + vfxHitColorName() + (vfxStyle() === "neon" ? " (시안 / 라임 / 핑크)" : " (형광일 때만)");
   perfEl.textContent = "성능 표시: " + (perfViewOn() ? "켜짐" : "꺼짐");
   modelEl.textContent = "시험 모델(막대 인형): " + (playerModelOn() ? "켜짐" : "꺼짐");
   charModelEl.textContent = "캐릭터 모델: " + (characterModelOn() ? "켜짐" : "꺼짐(도형)");
@@ -450,9 +453,14 @@ export function initDevMode() {
 
   // VFX 켜고 끄기(2026-12-10): 전과 후를 견줄 때. 끄면 베기 궤적은 그전의 흰 부채꼴로 돌아갑니다
   vfxEl.addEventListener("click", function () {
-    setVfx(!vfxOn());
-    showToast("개발자 모드: VFX " + (vfxOn() ? "켜짐" : "꺼짐"));
+    showToast("개발자 모드: VFX " + nextVfxStyle());   // 꺼짐 → 지금 → 형광 → 꺼짐(고른 값은 기억합니다)
     vfxEl.blur();
+    sync();
+  });
+  // 형광 스타일의 타격색 후보(시안 → 라임 → 핑크. 2026-12-10. 비교 중): 베기 궤적, 타격 섬광·불티, 구르기 잔상의 색
+  vfxHitEl.addEventListener("click", function () {
+    showToast("개발자 모드: 타격색 " + nextVfxHitColor());
+    vfxHitEl.blur();
     sync();
   });
 
