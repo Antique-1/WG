@@ -1534,6 +1534,14 @@ export const CONFIG = {
     //   그림은 tools/bake-stone.mjs ui가 굽습니다(붓 자국은 perkCard.stone.brush 그대로 "강하게 ±22%"). 색이나 치수를 고치면 다시 굽습니다.
     //   **창 재질은 비교 중입니다**: 개발자 모드의 "창 재질" 버튼(지금 / 석판). 기본값 "stone"은 임시입니다(ui/winlook.js가 body에 win-stone을 붙입니다)
     //   창 = 석판의 띠(테두리) + 한 단 들어간 어두운 석판 면(바탕). 카드(면 #63666a)가 창 안에 놓여도 묻히지 않게 카드보다 어둡고, 두께·홈·금은 없습니다
+    // UI 스타일(디렉터, 2026-12-10): "system" = 웹소설의 시스템 창(반투명한 짙은 남색 판 + 얇은 하늘색 선. 기본) / "stone" = 그전의 석판 재질.
+    //   스타일 하나 = 시계 모양(hud.clock.looks) + 창 재질(stoneUi.windows) + body의 클래스의 묶음입니다(ui/uistyle.js). 개발자 모드의 "UI 스타일" 버튼이 바꿉니다.
+    //   **시스템의 색·선·빛 번짐의 값은 여기가 아니라 src/ui/system.css 맨 위의 CSS 변수(--sys-…)에 모여 있습니다**(CSS만으로 그리는 스타일이라). 전부 임시값입니다
+    style: "system",
+    styles: {
+      system: { name: "시스템", clock: "now", window: "now" },
+      stone: { name: "석판", clock: "stone", window: "stone" },
+    },
     stoneUi: {
       window: "stone",
       windows: { now: { name: "지금" }, stone: { name: "석판" } },
@@ -1642,13 +1650,17 @@ export const CONFIG = {
     resultDuck: 0.5,           // 판이 끝나는 연출과 결과 화면에서 배경음을 줄이는 배수. 임시값
     maxSame: 4,                // 같은 효과음이 동시에 나는 수의 상한(넘으면 내지 않습니다: 볼륨이 튀지 않게). 임시값
     pitch: 0.05,               // 자주 나는 소리의 음높이를 틀 때마다 흔드는 폭(±5%)
-    jitter: ["swing1", "swing2", "hit", "roll", "pet_attack", "shooter_fire"],   // 음높이를 흔드는 소리
+    jitter: ["swing1", "swing2", "hit", "hit_a", "roll", "pet_attack", "shooter_fire"],   // 음높이를 흔드는 소리
+    // 적을 맞혔을 때의 소리(디렉터가 후보 A를 확정, 2026-12-10. 그전의 hit은 파일과 목록에 남겨 두었습니다: 개발자 모드의 "소리 확인"에서 견줘 들을 수 있습니다).
+    //   보스를 맞혔거나 치명타면 hit_heavy 그대로입니다. 휘두르는 소리와 거의 같이 나서 뭉개지지 않게 음량을 조금 낮춥니다
+    hitSound: "hit_a",
+    hitVolume: 0.8,            // 타격 소리의 음량 배수(hit_heavy에는 곱하지 않습니다). 임시값
     warnTime: 60,              // 남은 시간이 처음 이 값 아래로 내려갈 때 time_warning을 한 번. 임시값
     // 장소마다의 배경음(시작 로비와 정비소는 같은 곡이라 끊기지 않습니다)
     bgm: { lobby: "lobby", tower: "tower", boss: "boss" },
-    // 효과음 27개(파일 이름). 어느 소리가 언제 나는지는 docs/DEVLOG.md의 2026-12-10 "사운드 연결" 항목의 표
+    // 효과음 28개(파일 이름). 어느 소리가 언제 나는지는 docs/DEVLOG.md의 2026-12-10 "사운드 연결" 항목의 표
     sfx: [
-      "swing1", "swing2", "hit", "hit_heavy", "hurt", "roll", "enemy_die",
+      "swing1", "swing2", "hit", "hit_a", "hit_heavy", "hurt", "roll", "enemy_die",
       "shooter_fire", "eroder_cast", "erosion_tile", "pet_attack", "magic_blade",
       "boss_roar", "boss_breath", "boss_charge", "boss_claw",
       "levelup", "perk_pick", "time_warning", "chest_hit", "chest_open",

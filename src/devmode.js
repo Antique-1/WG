@@ -9,8 +9,7 @@ import { setEnvNeon, envNeonOn, setBossLook, bossLookName } from "./neon.js";
 import { addXp } from "./progress.js";
 import { availableRelics, takeRelic, perkById, startRelics, setStartRelic, relicById } from "./perk.js";
 import { showToast } from "./toast.js";
-import { nextClockLook, clockLookName } from "./clock.js";
-import { nextWindowLook, windowLookName } from "./ui/winlook.js";
+import { nextUiStyle, uiStyleName } from "./ui/uistyle.js";
 import { player, setPlayerModel, playerModelOn, setCharacterModel, characterModelOn, playerModelName } from "./player.js";
 import { spawnMob, spawnElite } from "./enemy.js";
 import { pickCells, warnCells, releaseOwner } from "./erosion.js";
@@ -90,8 +89,7 @@ const charModelEl = document.getElementById("devCharModel");
 const neonEl = document.getElementById("devNeon");
 const bossLookEl = document.getElementById("devBossLook");
 const envLookEl = document.getElementById("devEnvLook");
-const clockLookEl = document.getElementById("devClockLook");
-const winLookEl = document.getElementById("devWinLook");
+const uiStyleEl = document.getElementById("devUiStyle");
 const vfxEl = document.getElementById("devVfx");
 const vfxHitEl = document.getElementById("devVfxHit");
 const mobKindEl = document.getElementById("devMobKind");
@@ -155,8 +153,7 @@ function sync() {
   neonEl.textContent = "환경 네온(탑의 벽 윗선): " + (envNeonOn() ? "켜짐" : "꺼짐");
   bossLookEl.textContent = "보스 방 후보: " + bossLookName() + " (눌러서 다음)";
   envLookEl.textContent = "환경 재질: " + (CONFIG.env.materials.on ? "새 것" : "예전 것") + " (바닥·벽·기둥)";
-  clockLookEl.textContent = "시계 모양: " + clockLookName() + " (눌러서 다음)";
-  winLookEl.textContent = "창 재질: " + windowLookName() + " (눌러서 다음)";
+  uiStyleEl.textContent = "UI 스타일: " + uiStyleName() + " (시스템 / 석판)";
   mobEl.disabled = !inTower;
   eliteEl.disabled = !inTower;
   erosionEl.textContent = erosionOn ? "칸 침식 끄기" : "칸 침식 켜기";
@@ -413,18 +410,11 @@ export function initDevMode() {
   });
 
   // 환경 재질(G-4단계. 2026-12-02): 새 것 / 예전 것. CONFIG의 값만 바꿉니다: 방의 겉모습은 room.js의 updateEnvLook이 다음 프레임에 맞춥니다
-  // 시계 모양(2026-12-10. 남은 일 7번. 비교 중): 지금 → 석판 틀 → 석판 틀 + 네온 선 → …  탑이나 보스 방에서 봅니다(로비 맵에는 시계가 없습니다)
-  clockLookEl.addEventListener("click", function () {
-    nextClockLook();
-    showToast("개발자 모드: 시계 모양 " + clockLookName());
-    clockLookEl.blur();
-    sync();
-  });
-  // 창 재질(2026-12-10. 비교 중): 석판 ↔ 지금. 퍼크 상인, 유물 상인, 캐릭터 교체, 침식 제단, 결과 화면의 바탕과 테두리. 열려 있는 창에도 바로 듣습니다
-  winLookEl.addEventListener("click", function () {
-    nextWindowLook();
-    showToast("개발자 모드: 창 재질 " + windowLookName());
-    winLookEl.blur();
+  // UI 스타일(디렉터, 2026-12-10): 시스템 ↔ 석판. 그전의 "시계 모양"·"창 재질" 버튼 둘을 합쳤습니다(ui/uistyle.js). 창, HUD, 퍼크 카드에 바로 듣습니다
+  uiStyleEl.addEventListener("click", function () {
+    nextUiStyle();
+    showToast("개발자 모드: UI 스타일 " + uiStyleName());
+    uiStyleEl.blur();
     sync();
   });
   envLookEl.addEventListener("click", function () {

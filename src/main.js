@@ -20,7 +20,7 @@ import { updateLights } from "./lighting.js";
 import { game } from "./state.js";
 import { CONFIG } from "./config.js";
 import { applyFonts, loadFonts } from "./ui/fonts.js";
-import { applyWindowLook } from "./ui/winlook.js";
+import { applyUiStyle } from "./ui/uistyle.js";
 import { updateHud } from "./hud.js";
 import { updateTimer } from "./timer.js";
 import { updatePerks } from "./perk.js";
@@ -263,7 +263,7 @@ function frame() {
 //   기다리는 이유는 캔버스에 그리는 꼬리표입니다(그린 뒤에는 글꼴이 바뀌지 않습니다). 그 시간 안에 못 받으면 그대로 시작하고,
 //   나중에 글꼴이 왔을 때 아직 로비 맵이면 로비의 겉모습을 한 번 다시 그립니다(꼬리표가 새 글꼴로)
 applyFonts();
-applyWindowLook();   // 창 재질(석판 / 지금)을 body의 클래스로
+applyUiStyle();   // UI 스타일(시스템 / 석판): body의 클래스, 시계 모양, 창 재질을 한꺼번에(ui/uistyle.js)
 loadFonts(function () {
   if (game.phase === "lobby" && !game.paused) repaintLobby();
 }).then(function () {

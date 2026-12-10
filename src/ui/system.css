@@ -1,0 +1,181 @@
+/* ─────────────────────────────────────────────
+   UI 스타일 "시스템"(디렉터, 2026-12-10): 웹소설의 시스템 창(상태창) 느낌. 석판 재질 대신 반투명한 짙은 남색 판 + 얇은 하늘색 선.
+   바꾸는 것은 겉모습뿐입니다: 글, 배치, 기능, 키 조작은 그대로입니다. body에 ui-system이 붙어 있을 때만 듣습니다(ui/uistyle.js. 개발자 모드의 "UI 스타일").
+
+   **디자인 토큰(아래 :root의 --sys-…)**: 색·테두리·빛 번짐 값은 전부 여기 한곳에 있습니다. 값을 바꾸면 창, HUD, 카드가 한꺼번에 바뀝니다. 전부 임시값입니다.
+   색 규칙은 그대로입니다(흰색 = 타격, 보라 = 위험·침식, 금 = 보상, 등급색 넷): 하늘색은 "판의 테두리와 장식"에만 씁니다.
+   방법: (1) 맵의 색에서 계산한 UI 토큰(--ui-panel 등. ui/tokens.js가 body에 넣습니다)을 body의 자식들에서 시스템 값으로 덮어써서 기존 규칙이 그대로 새 색을 쓰게 하고,
+         (2) 판마다 얇은 선 + 바깥의 옅은 빛 번짐 + 네 모서리의 꺽쇠(배경 그림 여덟 조각: 가상 요소를 쓰지 않습니다)를 더합니다.
+   필터(filter, backdrop-filter)는 쓰지 않습니다: 3D 화면 위의 요소에 필터를 걸면 처음 그릴 때 멈칫합니다(index.html의 키캡 주석)
+   ───────────────────────────────────────────── */
+:root {
+  --sys-line-rgb: 127, 212, 255;                         /* 하늘색 #7FD4FF(임시값). 선과 꺽쇠와 빛 번짐의 색 */
+  --sys-line: rgb(var(--sys-line-rgb));                  /* 꺽쇠, 머리줄의 구분선 */
+  --sys-line-soft: rgba(var(--sys-line-rgb), 0.62);      /* 판의 테두리 한 줄 */
+  --sys-line-dim: rgba(var(--sys-line-rgb), 0.34);       /* 판 안의 구분선, 버튼과 칸의 테두리 */
+  --sys-panel: rgba(8, 14, 28, 0.84);                    /* 판: 반투명한 짙은 남색(뒤 화면이 살짝 비칩니다). 임시값 */
+  --sys-panel-solid: rgba(8, 14, 28, 0.96);              /* 글이 많은 작은 판(설명 풍선)과 퍼크 카드의 안쪽 면 */
+  --sys-card: rgb(9, 15, 29);                            /* 퍼크 카드의 판(석판 틀의 자리) */
+  --sys-gap: rgba(3, 7, 16, 0.85);                       /* 막대의 빈 자리 */
+  --sys-face: rgba(var(--sys-line-rgb), 0.05);           /* 버튼과 칸의 면: 거의 비어 있습니다(테두리만 있는 납작한 모양) */
+  --sys-fill: rgba(var(--sys-line-rgb), 0.16);           /* 마우스를 올렸을 때 옅게 채워지는 색 */
+  --sys-veil: rgba(4, 8, 18, 0.6);                       /* 창 뒤의 화면을 덮는 막 */
+  --sys-line-w: max(1px, 0.14vh);                        /* 선의 굵기 */
+  --sys-glow: 0 0 1.5vh rgba(var(--sys-line-rgb), 0.26); /* 판 바깥의 옅은 빛 번짐 */
+  --sys-glow-small: 0 0 0.8vh rgba(var(--sys-line-rgb), 0.22);
+  --sys-corner: 1.3vh;                                   /* 꺽쇠 한 변의 길이 */
+  --sys-corner-w: max(2px, 0.32vh);                      /* 꺽쇠의 굵기 */
+  --sys-open: 0.15s;                                     /* 창이 열릴 때 세로로 펼쳐지는 시간. 임시값 */
+}
+
+/* (1) UI 토큰 덮어쓰기: body의 자식들에서 다시 정하면 그 아래가 전부 이 값을 물려받습니다(body의 인라인 값은 body 자신에게만 남습니다) */
+body.ui-system > * {
+  --ui-panel: var(--sys-panel);
+  --ui-panel-solid: var(--sys-panel-solid);
+  --ui-panel-top: var(--sys-line-dim);
+  --ui-line: var(--sys-line-dim);
+  --ui-face: var(--sys-face);
+  --ui-gap: var(--sys-gap);
+}
+
+/* (2) 판: 얇은 하늘색 선 한 줄 + 바깥의 옅은 빛 번짐 + 네 모서리의 꺽쇠 */
+body.ui-system #select .winSlab,
+body.ui-system #altar .winSlab,
+body.ui-system #result .winSlab,
+body.ui-system #store:not(.start) .winSlab,
+body.ui-system #store .uk-panel.big:not(.stScroll),
+body.ui-system #store .stBox,
+body.ui-system #store .stRelicBox,
+body.ui-system #lobbyGoal,
+body.ui-system #guide,
+body.ui-system #guideShow,
+body.ui-system .toastLine,
+body.ui-system #perkTip,
+body.ui-system #kwTip,
+body.ui-system #soundPanel,
+body.ui-system #status,
+body.ui-system #lobbyWallet {
+  background-color: var(--sys-panel);
+  background-image:
+    linear-gradient(var(--sys-line), var(--sys-line)), linear-gradient(var(--sys-line), var(--sys-line)),
+    linear-gradient(var(--sys-line), var(--sys-line)), linear-gradient(var(--sys-line), var(--sys-line)),
+    linear-gradient(var(--sys-line), var(--sys-line)), linear-gradient(var(--sys-line), var(--sys-line)),
+    linear-gradient(var(--sys-line), var(--sys-line)), linear-gradient(var(--sys-line), var(--sys-line));
+  background-repeat: no-repeat;
+  background-origin: border-box;
+  background-size:
+    var(--sys-corner) var(--sys-corner-w), var(--sys-corner-w) var(--sys-corner),
+    var(--sys-corner) var(--sys-corner-w), var(--sys-corner-w) var(--sys-corner),
+    var(--sys-corner) var(--sys-corner-w), var(--sys-corner-w) var(--sys-corner),
+    var(--sys-corner) var(--sys-corner-w), var(--sys-corner-w) var(--sys-corner);
+  background-position: left top, left top, right top, right top, left bottom, left bottom, right bottom, right bottom;
+  border-style: solid;
+  border-color: var(--sys-line-soft);
+  border-image: none;
+  box-shadow: var(--sys-glow);
+}
+body.ui-system #perkTip, body.ui-system #kwTip { background-color: var(--sys-panel-solid); }
+/* 작은 판은 꺽쇠와 빛 번짐도 작게 */
+body.ui-system .toastLine, body.ui-system #perkTip, body.ui-system #kwTip, body.ui-system #status, body.ui-system #lobbyWallet,
+body.ui-system #guideShow, body.ui-system #soundPanel, body.ui-system #store .stRelicBox {
+  --sys-corner: 0.8vh; --sys-corner-w: max(2px, 0.24vh);
+  box-shadow: var(--sys-glow-small);
+}
+
+/* 창의 판(.winSlab): 석판일 때와 같은 자리·같은 크기(석판의 띠 2.2vh가 있던 만큼 안쪽 여백으로) */
+body.ui-system #select .winSlab,
+body.ui-system #altar .winSlab,
+body.ui-system #result .winSlab,
+body.ui-system #store:not(.start) .winSlab {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  box-sizing: border-box; max-width: 100%;
+  border-width: var(--sys-line-w);
+  padding: calc(4.6vh - var(--sys-line-w)) calc(6.6vh - var(--sys-line-w)) calc(5.2vh - var(--sys-line-w));
+}
+body.ui-system #store:not(.start) .winSlab { gap: 1.4vh; padding: calc(4.2vh - var(--sys-line-w)) calc(5.2vh - var(--sys-line-w)) calc(4.6vh - var(--sys-line-w)); }
+body.ui-system #store.altar .winSlab { max-height: 100%; min-height: 0; }
+/* 제단의 항목 화면: 스크롤되는 칸은 제 판을 갖지 않고(창이 바탕입니다) 위아래의 가는 선만 */
+body.ui-system #store.altar .stScroll {
+  border: 0; border-image: none; background: none; padding: 1.4vh 1.2vh 1.4vh 0;
+  border-top: var(--sys-line-w) solid var(--sys-line-dim); border-bottom: var(--sys-line-w) solid var(--sys-line-dim);
+  scrollbar-color: var(--sys-line-dim) transparent;
+}
+/* UI 키트의 큰 패널(시작 유물의 창)과 작은 판: 9-슬라이스의 테두리 폭만큼을 안쪽 여백으로 */
+body.ui-system #store .uk-panel.big:not(.stScroll) { border-width: var(--sys-line-w); padding: calc(var(--uk) * 4.4 - var(--sys-line-w)) calc(var(--uk) * 5 - var(--sys-line-w)); }
+body.ui-system #status { border-width: var(--sys-line-w); padding: calc(1.1vh - var(--sys-line-w)) calc(1.5vh - var(--sys-line-w)); }
+body.ui-system #lobbyWallet { border-width: var(--sys-line-w); padding: calc(1.2vh - var(--sys-line-w)) calc(1.8vh - var(--sys-line-w)); }
+
+/* 창 뒤의 막: 짙은 남색 */
+body.ui-system .overlay, body.ui-system #shop, body.ui-system #store { background-color: var(--sys-veil); }
+/* 창이 열릴 때: 가운데에서 위아래로 펼쳐집니다(자리와 크기는 그대로이고 보이는 범위만 넓어집니다) */
+@keyframes sysOpen { from { clip-path: inset(46% 0 46% 0); opacity: 0.5; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
+body.ui-system .overlay.show { animation: sysOpen var(--sys-open) ease-out; }
+
+/* 머리줄: 창 이름 아래의 얇은 하늘색 구분선(자리를 차지하지 않게 띄워 그립니다) */
+body.ui-system .overlay h1 { position: relative; }
+body.ui-system .overlay h1::after {
+  content: ""; position: absolute; left: 50%; bottom: -0.55vh; width: max(100%, 34vh); height: var(--sys-line-w); transform: translateX(-50%);
+  background: linear-gradient(90deg, transparent, var(--sys-line) 16%, var(--sys-line) 84%, transparent); pointer-events: none;
+}
+body.ui-system #shop h1::after { bottom: 0; }   /* 3택 창은 제목 바로 아래에 안내 글이 있어서 선을 제목 쪽으로 붙입니다 */
+body.ui-system #store h1::after { content: none; }
+body.ui-system #store .stHead { position: relative; }
+body.ui-system #store .stHead::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -0.75vh; height: var(--sys-line-w);
+  background: linear-gradient(90deg, var(--sys-line), var(--sys-line-dim) 70%, transparent); pointer-events: none;
+}
+body.ui-system #store.altar .stHead:has(+ .stBackRow)::after, body.ui-system #store.altar .stHead:has(+ .stScroll)::after { content: none; }   /* 항목 화면은 스크롤 칸의 윗선이 구분선입니다 */
+
+/* 버튼·박스: 테두리만 있는 납작한 모양. 올리면 옅게 채워지고(밝아지는 것은 그대로), 꺼진 것은 흐리게(그전의 규칙 그대로) */
+body.ui-system .uk-btn,
+body.ui-system #shop button,
+body.ui-system .shopbox button,
+body.ui-system #soundMute,
+body.ui-system #soundBtn,
+body.ui-system #guideHide {
+  background-color: var(--sys-face); background-image: none; border-radius: 0; border-color: var(--sys-line-soft);
+}
+body.ui-system .uk-btn { border-top-color: var(--sys-line-soft); }
+body.ui-system .uk-btn:hover:not(:disabled),
+body.ui-system .uk-btn.is-hover,
+body.ui-system #shop button:hover:not(:disabled),
+body.ui-system .shopbox button:hover:not(:disabled),
+body.ui-system #soundMute:hover,
+body.ui-system #soundBtn:hover, body.ui-system #soundBox.open #soundBtn,
+body.ui-system #guideHide:hover, body.ui-system #guideShow:hover { background-color: var(--sys-fill); }
+body.ui-system .uk-btn:active:not(:disabled), body.ui-system .uk-btn.is-pressed { background: var(--sys-fill); }
+body.ui-system #soundBtn { box-shadow: var(--sys-glow-small); color: var(--sys-line); }
+body.ui-system .shopbox .card.character.selected { background-color: var(--sys-fill); }
+/* 제단의 박스 셋과 유물 박스: 켜진 박스는 옅게 채워집니다(밝기의 규칙은 store.css 그대로) */
+body.ui-system #store .stBox { border-width: var(--sys-line-w); padding: calc(2.3vh - var(--sys-line-w)) calc(3.7vh - var(--sys-line-w)); }
+body.ui-system #store .stBox.on:not(.off) { background-color: rgba(18, 34, 58, 0.9); border-color: var(--sys-line); }
+body.ui-system #store .stRelicBox { background-color: rgba(var(--sys-line-rgb), 0.04); }
+body.ui-system #store .stUpBand { background: rgba(var(--sys-line-rgb), 0.06); }
+body.ui-system #store h2, body.ui-system #store .stRule, body.ui-system #store .stDetail { border-color: var(--sys-line-dim); }
+body.ui-system .shopWhy { border-color: var(--sys-line-dim); }
+
+/* ── HUD ── */
+/* 시계: 석판 틀 없이 같은 스타일의 둥근 판(짙은 남색 + 하늘색 선 + 옅은 빛 번짐). 위기·침식·정지의 색과 맥동은 index.html의 규칙 그대로입니다 */
+body.ui-system #clock::before {
+  content: ""; position: absolute; inset: 2%; border-radius: 50%; box-shadow: var(--sys-glow); pointer-events: none;
+}
+body.ui-system #clock:not(.danger):not(.eroding):not(.frozen) .clockBorder { stroke: var(--sys-line); stroke-opacity: 0.8; stroke-width: 1.4; }
+body.ui-system #clock .clockFace { fill: var(--sys-panel); }
+/* 퍼크 목록의 줄: 얇은 선(세트 단계를 연 줄의 금색 테두리와 점등은 그대로) */
+body.ui-system .perkRow:not(.done):not(.ignite) { border-color: var(--sys-line-dim); }
+/* 유물 줄의 칸: 선만(칸의 크기를 바꾸지 않게 바깥선으로) */
+body.ui-system .relicSlot { outline: var(--sys-line-w) solid var(--sys-line-dim); outline-offset: calc(var(--sys-line-w) * -1); background: var(--sys-panel); border-top-color: transparent; }
+/* 경험치 막대와 보스 체력 막대: 빈 자리는 짙은 남색, 테두리는 하늘색 선(채움의 색은 그대로) */
+body.ui-system #xpBar, body.ui-system #bossTrack { border-color: var(--sys-line-soft); box-shadow: var(--sys-glow-small); }
+/* 키캡: 선 테두리(누른 모습의 발광 띠는 그대로) */
+body.ui-system .keycap:not(.mouse):not(.pressed) { border-color: var(--sys-line-soft); }
+
+/* ── 퍼크 카드 ── 모양(깎은 모서리)·등급의 네온 선·아이콘·배치는 그대로이고, 석판 틀의 그림만 같은 어두운 판으로 바꿉니다(얇은 하늘색 선 한 줄) */
+body.ui-system .pcFrame {
+  border: 0; border-image: none; background: var(--sys-line-dim);
+  clip-path: polygon(calc(var(--u) * 16) 0, calc(100% - var(--u) * 16) 0, 100% calc(var(--u) * 16), 100% calc(100% - var(--u) * 16), calc(100% - var(--u) * 16) 100%, calc(var(--u) * 16) 100%, 0 calc(100% - var(--u) * 16), 0 calc(var(--u) * 16));
+}
+body.ui-system .pcFrame::before {
+  content: ""; position: absolute; inset: var(--sys-line-w); background: var(--sys-card);
+  clip-path: polygon(calc(var(--u) * 16) 0, calc(100% - var(--u) * 16) 0, 100% calc(var(--u) * 16), 100% calc(100% - var(--u) * 16), calc(100% - var(--u) * 16) 100%, calc(var(--u) * 16) 100%, 0 calc(100% - var(--u) * 16), 0 calc(var(--u) * 16));
+}

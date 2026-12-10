@@ -64,7 +64,7 @@ export function initSoundUi() {
   bgmEl.addEventListener("change", function () { bgmEl.blur(); });
   sfxEl.addEventListener("change", function () {
     sfxEl.blur();
-    playSound("hit");   // 바꾼 크기를 바로 들어 봅니다
+    playSound(CONFIG.sound.hitSound);   // 바꾼 크기를 바로 들어 봅니다(타격 소리)
   });
   muteEl.addEventListener("click", function () {
     toggleMuted();

@@ -298,7 +298,11 @@ export function attack() {
     // 치명타는 화면이 더 크게 흔들립니다
     game.shake = Math.max(game.shake, crit ? 0.5 : 0.25);
     // 맞은 소리: 보스를 맞혔거나 치명타면 무거운 소리(상자만 맞혔으면 chest.js가 상자의 소리를 냅니다)
-    if (hitFoe) playSound(hitBoss || crit ? "hit_heavy" : "hit");
+    //   보통의 타격 소리는 CONFIG.sound.hitSound(디렉터가 고른 후보 A)를 hitVolume배로: 휘두르는 소리와 같이 나서 조금 낮춥니다(2026-12-10)
+    if (hitFoe) {
+      if (hitBoss || crit) playSound("hit_heavy");
+      else playSound(CONFIG.sound.hitSound, { volume: CONFIG.sound.hitVolume });
+    }
     // 타격 섬광(vfx.js): 맞은 적마다 그 몸의 플레이어 쪽에
     for (const h of hits) hitFx(h.x, h.z, player.position.x, player.position.z, h.enemy.radius, crit);
   }

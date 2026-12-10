@@ -4,7 +4,7 @@
 //   node tools/check-sound.mjs [꼬리표]
 //
 // 개발 서버를 띄우고 실제 페이지에서 본다(소리가 "들리는지"는 사람이 듣는다: 이 도구는 받는 때, 틀라고 한 횟수, 음량 값을 본다):
-//   - 처음 불러오기에 소리 파일을 하나도 받지 않는지 → 첫 키 입력 뒤에 효과음 27개와 로비의 배경음을 받는지
+//   - 처음 불러오기에 소리 파일을 하나도 받지 않는지 → 첫 키 입력 뒤에 효과음 28개와 로비의 배경음을 받는지
 //   - 장소마다의 배경음(시작 로비 · 정비소 = lobby / 탑 = tower / 보스전 = boss), 곡이 바뀔 때 겹쳐서 바뀌는지, 같은 곡이면 끊기지 않는지
 //   - 이벤트마다 소리를 틀라고 했는지(휘두르기의 번갈아, 맞음, 구르기, 처치, 문, 층 입장, 레벨업, 퍼크 고르기, 상자, 용, 죽음 …)
 //   - 같은 소리의 동시 재생 상한, 시간 경고는 한 번, 음소거 키 M, 음량 판, 설정의 저장, 개발자 모드의 소리 확인 버튼
@@ -50,19 +50,19 @@ try {
   const files = await page.evaluate(async function () { const { CONFIG } = await import("/src/config.js"); return { sfx: CONFIG.sound.sfx, bgm: CONFIG.sound.bgm, bgmVolume: CONFIG.sound.bgmVolume, sfxVolume: CONFIG.sound.sfxVolume, maxSame: CONFIG.sound.maxSame }; });
   const onDisk = readdirSync(path.join(ROOT, "public", "sounds", "sfx")).map(function (f) { return f.replace(/\.mp3$/, ""); }).sort();
   const original = readdirSync(path.join(ROOT, "art", "sound", "sfx")).map(function (f) { return f.replace(/\.mp3$/, ""); }).sort();
-  check(files.sfx.length === 27 && JSON.stringify(files.sfx.slice().sort()) === JSON.stringify(onDisk) && JSON.stringify(onDisk) === JSON.stringify(original), "효과음 27개: 설정의 목록 = public/sounds/sfx의 파일 = 원본 art/sound/sfx의 파일", files.sfx.length);
+  check(files.sfx.length === 28 && files.sfx.indexOf("hit_a") !== -1 && files.sfx.indexOf("hit") !== -1 && JSON.stringify(files.sfx.slice().sort()) === JSON.stringify(onDisk) && onDisk.every(function (n) { return original.indexOf(n) !== -1; }), "효과음 28개(타격 소리 hit_a 포함. 그전의 hit도 남아 있음): 설정의 목록 = public/sounds/sfx의 파일, 전부 원본 art/sound/sfx에 있는 파일(원본의 고르지 않은 후보 hit_b · hit_c는 쓰지 않음)", files.sfx.length);
   check(JSON.stringify(files.bgm) === JSON.stringify({ lobby: "lobby", tower: "tower", boss: "boss" }) && files.bgmVolume === 0.35 && files.sfxVolume === 0.7 && files.maxSame === 4, "배경음 셋(lobby / tower / boss), 기본 음량 0.35 · 0.7, 같은 소리의 상한 4");
 
   console.log("── 처음 불러오기와 켜기 ──");
   let i = await info();
   check(soundRequests.length === 0 && i.unlocked === false && i.loaded === 0, "처음 불러오기: 소리 파일을 하나도 받지 않음(입력 전에는 꺼져 있음)", { requests: soundRequests.length, unlocked: i.unlocked });
   await page.keyboard.press("KeyD");
-  await until(async function () { return (await info()).loaded === 27; }, 8000);
+  await until(async function () { return (await info()).loaded === 28; }, 8000);
   await page.waitForTimeout(1400);
   i = await info();
   const sfxAsked = soundRequests.filter(function (u) { return u.indexOf("sfx/") === 0; }).length;
   const bgmAsked = soundRequests.filter(function (u) { return u.indexOf("bgm/") === 0; });
-  check(i.unlocked && i.context === "running" && i.loaded === 27 && sfxAsked === 27, "첫 키 입력 뒤: 소리가 켜지고 효과음 27개를 받아 풀어 둠", { context: i.context, loaded: i.loaded, requests: sfxAsked });
+  check(i.unlocked && i.context === "running" && i.loaded === 28 && sfxAsked === 28, "첫 키 입력 뒤: 소리가 켜지고 효과음 28개를 받아 풀어 둠", { context: i.context, loaded: i.loaded, requests: sfxAsked });
   check(i.track === "lobby" && bgmAsked.length >= 1 && bgmAsked.every(function (u) { return u === "bgm/lobby.mp3"; }), "배경음: 시작 로비 = lobby만 받음(탑과 보스의 곡은 아직 받지 않음)", bgmAsked);
   const lobbyTrack = i.tracks.find(function (t) { return t.name === "lobby"; });
   check(lobbyTrack && lobbyTrack.level === 1 && Math.abs(lobbyTrack.volume - 0.35) < 0.01 && !lobbyTrack.paused, "로비의 곡이 약 1초에 걸쳐 커져 음량 0.35로 재생 중", lobbyTrack);
@@ -95,14 +95,14 @@ try {
     // 빈 휘두르기 두 번
     for (const e of enemies) e.group.position.set(player.position.x + 30, 0, player.position.z);
     combat.attack(); combat.attack();
-    const empty = { swing1: d("swing1"), swing2: d("swing2"), hit: d("hit") };
+    const empty = { swing1: d("swing1"), swing2: d("swing2"), hit: d("hit") + d("hit_a") };
     // 몹 하나를 바로 앞에 놓고 때려서 잡기
     const e = enemies[0];
     e.group.position.set(player.position.x + Math.sin(player.rotation.y) * 1.2, 0, player.position.z + Math.cos(player.rotation.y) * 1.2);
     const count = enemies.length;
     let swings = 0;
     while (enemies.length === count && swings < 12) { combat.attack(); swings += 1; }
-    const kill = { swings: swings, hits: d("hit") + d("hit_heavy"), die: d("enemy_die") };
+    const kill = { swings: swings, hits: d("hit_a") + d("hit_heavy"), oldHit: d("hit"), die: d("enemy_die") };
     // 같은 소리를 한 프레임에 10번: 상한
     const p0 = s.soundLog.played.hit || 0, k0 = s.soundLog.skipped.hit || 0;
     for (let n = 0; n < 10; n++) s.playSound("hit");
@@ -294,7 +294,7 @@ try {
     const back = s.soundInfo();
     return { sfx: sfx.length, bgm: bgm.length, victory: (s.soundLog.asked.victory || 0) - a0, preview: on.track, back: back.track };
   });
-  check(dev.sfx === 27 && dev.bgm === 3 && dev.victory === 1 && dev.preview === "boss" && dev.back === "lobby", "효과음 버튼 27개와 배경음 버튼 3개: 누르면 그 소리, 배경음은 그 곡으로 바뀌고 다시 누르면 장소의 곡으로", dev);
+  check(dev.sfx === 28 && dev.bgm === 3 && dev.victory === 1 && dev.preview === "boss" && dev.back === "lobby", "효과음 버튼 28개와 배경음 버튼 3개: 누르면 그 소리, 배경음은 그 곡으로 바뀌고 다시 누르면 장소의 곡으로", dev);
 } finally {
   await browser.close();
   await server.close();

@@ -2722,9 +2722,9 @@ async function main() {
       const box = store.querySelector(".stBox");
       return { boxes: boxes, timeRight: time.left > h1.right, scroll: !!store.querySelector(".stScroll"),
         titleFont: getComputedStyle(store.querySelector("h1")).fontFamily.split(",")[0].replace(/"/g, ""), boxFont: getComputedStyle(box.querySelector("h2")).fontFamily.split(",")[0].replace(/"/g, ""),
-        stone: getComputedStyle(store.querySelector(".winSlab")).borderImageSource.indexOf("stone_panel") !== -1, boxStone: getComputedStyle(box).borderImageSource.indexOf("stone_panel") !== -1, cursor: getComputedStyle(box).cursor };
+        stone: document.body.classList.contains("ui-system") && getComputedStyle(store.querySelector(".winSlab")).borderImageSource === "none" && getComputedStyle(store.querySelector(".winSlab")).borderTopStyle === "solid", boxStone: getComputedStyle(box).borderImageSource === "none" && getComputedStyle(box).borderTopStyle === "solid", cursor: getComputedStyle(box).cursor };
     });
-    check("제단과 상호작용하면 첫 화면: 머리(창 이름 = 제목 글꼴, 오른쪽에 남은 시간)와 가로로 긴 박스 셋이 위에서 아래로(퍼크 뽑기 / 퍼크 승급 / 유물 구입. 이름은 제목 글꼴). 항목의 내용은 아직 없음. 창 재질(석판)을 따름",
+    check("제단과 상호작용하면 첫 화면: 머리(창 이름 = 제목 글꼴, 오른쪽에 남은 시간)와 가로로 긴 박스 셋이 위에서 아래로(퍼크 뽑기 / 퍼크 승급 / 유물 구입. 이름은 제목 글꼴). 항목의 내용은 아직 없음. UI 스타일(시스템: 석판 그림 없이 선으로 된 판)을 따름",
       s.store && s.paused && s.storeText.indexOf("시간의 제단") === 0 && s.storeText.indexOf("남은 시간 200초") !== -1 && s.storeText.indexOf("쓰고 남은 시간이 보스전의 시간") !== -1 &&
       s.storeHeads.join(",") === "퍼크 뽑기,퍼크 승급,유물 구입" && altarLayout.boxes.length === 3 && altarLayout.boxes.every(function (b) { return b.w > b.h * 4 && b.left === altarLayout.boxes[0].left; }) &&
       altarLayout.boxes[0].top < altarLayout.boxes[1].top && altarLayout.boxes[1].top < altarLayout.boxes[2].top && !altarLayout.scroll && !s.storeBack && s.storeRows.length === 0 && s.disabled.indexOf("stDraw") === -1 &&
@@ -4225,6 +4225,7 @@ async function main() {
         const g = await import("/src/guide.js");
         const clock = await import("/src/clock.js");
         const win = await import("/src/ui/winlook.js");
+        const uis = await import("/src/ui/uistyle.js");
         const { loadSettings } = await import("/src/record.js");
         const { openCharacterSelect, closeCharacterSelect } = await import("/src/character.js");
         const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
@@ -4261,17 +4262,25 @@ async function main() {
           const svg = document.getElementById("clockSvg") || document.querySelector("#clock svg");
           out.clock.each.push({ id: id, stone: !!svg.querySelector(".clockStone"), neon: !!svg.querySelector(".neonTube"), number: document.getElementById("clockTime") ? document.getElementById("clockTime").textContent : document.querySelector("#clock").textContent.trim() });
         }
-        clock.setClockLook(CONFIG.hud.clock.look);
-        // 창 재질
-        out.win = { look: win.windowLookId(), config: CONFIG.ui.stoneUi.window, body: document.body.classList.contains("win-stone"), button: !!document.getElementById("devWinLook") };
+        uis.setUiStyle(CONFIG.ui.style);
+        // UI 스타일(2026-12-10): 시스템(기본) / 석판. 그전의 "시계 모양"·"창 재질" 버튼 둘은 "UI 스타일" 하나가 됐습니다
+        out.style = { id: uis.uiStyleId(), config: CONFIG.ui.style, ids: Object.keys(CONFIG.ui.styles).join(","), body: document.body.classList.contains("ui-system"), stoneBody: document.body.classList.contains("win-stone"),
+          clock: clock.clockLookId(), win: win.windowLookId(), button: !!document.getElementById("devUiStyle"), oldButtons: !!document.getElementById("devClockLook") || !!document.getElementById("devWinLook"),
+          lineToken: getComputedStyle(document.documentElement).getPropertyValue("--sys-line-rgb").trim(), panelToken: getComputedStyle(document.documentElement).getPropertyValue("--sys-panel").trim() };
+        out.win = {};
         game.paused = true;
         openCharacterSelect(function () {}, {});
         await wait(200);
         const slab = document.querySelector("#select .winSlab");
-        out.win.stone = slab ? getComputedStyle(slab).display + " " + (getComputedStyle(slab).borderImageSource.includes("stone_panel") ? "석판" : "그림 없음") : "틀 없음";
-        win.setWindowLook("now");
-        out.win.now = getComputedStyle(slab).display;
-        win.setWindowLook(CONFIG.ui.stoneUi.window);
+        // 시스템: 창의 틀이 선으로 된 판(그림 없음) / 석판: 같은 틀이 석판 그림, 시계는 석판 틀
+        out.win.system = slab ? getComputedStyle(slab).display + " " + getComputedStyle(slab).borderImageSource + " " + getComputedStyle(slab).borderTopStyle : "틀 없음";
+        uis.setUiStyle("stone");
+        await wait(120);
+        out.win.stone = getComputedStyle(slab).display + " " + (getComputedStyle(slab).borderImageSource.includes("stone_panel") ? "석판" : "그림 없음");
+        out.win.stoneState = { body: document.body.classList.contains("ui-system"), stoneBody: document.body.classList.contains("win-stone"), clock: clock.clockLookId(), clockStone: !!document.querySelector("#clock .clockStone") };
+        uis.setUiStyle(CONFIG.ui.style);
+        await wait(120);
+        out.win.back = { body: document.body.classList.contains("ui-system"), clock: clock.clockLookId(), clockStone: !!document.querySelector("#clock .clockStone") };
         closeCharacterSelect();
         out.win.slabs = ["#result .winSlab"].filter(function (s) { return !document.querySelector(s); });
         run.newRun();
@@ -4284,11 +4293,15 @@ async function main() {
         ui.toggled === true && ui.off.enabled === false && !ui.off.rect && ui.off.button === true && ui.off.saved === false && ui.on.enabled === true && ui.on.rect && ui.on.saved === true, { off: ui.off, on: ui.on });
       check("조작 안내: 창이 열려 있는 동안과 탑에서는 뜨지 않고 끄고 켜지지도 않음",
         ui.paused.toggled === false && ui.paused.button === false && ui.tower.phase === "farming" && !ui.tower.rect && !ui.tower.button && ui.tower.toggled === false, { paused: ui.paused, tower: ui.tower });
-      check("시계 모양: 기본은 \"지금\"(비교 중)이고 후보 셋(now, stone, neon)과 개발자 모드의 버튼이 있음. 석판 틀과 네온은 그 모양에서만 그려지고 숫자는 글 그대로",
-        ui.clock.look === "now" && ui.clock.config === "now" && ui.clock.ids === "now,stone,neon" && ui.clock.button &&
+      check("시계 모양: 시스템 스타일의 시계는 \"지금\" 모양(석판 틀 없음). 모양 셋(now, stone, neon)의 코드는 남아 있고 석판 틀과 네온은 그 모양에서만 그려짐. 숫자는 글 그대로",
+        ui.clock.look === "now" && ui.clock.config === "now" && ui.clock.ids === "now,stone,neon" && !ui.clock.button &&
         ui.clock.each[0].stone === false && ui.clock.each[1].stone === true && ui.clock.each[1].neon === false && ui.clock.each[2].stone === true && ui.clock.each[2].neon === true, ui.clock);
-      check("창 재질: 기본은 \"석판\"(비교 중)이고 개발자 모드의 버튼이 있음. 석판이면 창의 틀이 석판 그림을 쓰고, \"지금\"이면 틀이 없는 것처럼 지나감(display: contents)",
-        ui.win.look === "stone" && ui.win.config === "stone" && ui.win.body && ui.win.button && ui.win.stone === "flex 석판" && ui.win.now === "contents" && ui.win.slabs.length === 0, ui.win);
+      check("UI 스타일: 기본은 \"시스템\"(body.ui-system, 시계 = 지금, 창 = 석판 그림 없음)이고 개발자 모드의 버튼은 \"UI 스타일\" 하나(그전의 \"시계 모양\"·\"창 재질\" 버튼은 없음). 색·선의 토큰이 한곳(:root의 --sys-…)에 있음",
+        ui.style.id === "system" && ui.style.config === "system" && ui.style.ids === "system,stone" && ui.style.body && !ui.style.stoneBody && ui.style.clock === "now" && ui.style.win === "now" &&
+        ui.style.button && !ui.style.oldButtons && ui.style.lineToken === "127, 212, 255" && ui.style.panelToken.indexOf("8, 14, 28") !== -1, ui.style);
+      check("UI 스타일: 시스템이면 창의 틀이 그림 없이 선으로 된 판이고, 석판으로 바꾸면 같은 틀이 석판 그림 + 시계의 석판 틀, 되돌리면 다시 시스템(석판의 그림과 코드는 남아 있음)",
+        ui.win.system === "flex none solid" && ui.win.stone === "flex 석판" && ui.win.stoneState.body === false && ui.win.stoneState.stoneBody === true && ui.win.stoneState.clock === "stone" && ui.win.stoneState.clockStone === true &&
+        ui.win.back.body === true && ui.win.back.clock === "now" && ui.win.back.clockStone === false && ui.win.slabs.length === 0, ui.win);
 
       // 게임의 글자가 글꼴 서브셋에 다 들어 있는지(새 글을 넣고 npm run fonts를 돌리지 않으면 그 글자만 시스템 글꼴로 나옵니다)
       const sub = spawnSync(process.execPath, [path.join(ROOT, "tools", "subset-fonts.mjs"), "check"], { cwd: ROOT, encoding: "utf8" });

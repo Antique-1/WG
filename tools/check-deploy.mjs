@@ -303,7 +303,7 @@ async function main() {
     const relicLost = CONFIG.relics.list.map(function (r) { return art.folder + r.id + art.ext; }).filter(function (tail) { return !got(tail); });
     check("유물 그림 " + CONFIG.relics.list.length + "장이 전부 200으로 왔는가", relicLost.length === 0, relicLost.length ? "못 받은 것: " + relicLost.join(", ") : CONFIG.relics.list.length + "장");
     // 소리(2026-12-10): 효과음은 첫 입력 뒤에 한꺼번에 받고, 배경음은 그 장소에 들어갈 때 받습니다(<audio>라 206으로 올 수도 있습니다).
-    //   플레이하는 동안 받은 것을 보고, 전부(효과음 27개 + 배경음 3곡)를 그 주소에서 직접 받아 봅니다
+    //   플레이하는 동안 받은 것을 보고, 전부(효과음 28개 + 배경음 3곡)를 그 주소에서 직접 받아 봅니다
     const snd = CONFIG.sound;
     const sfxLost = snd.sfx.filter(function (name) { return !got(snd.folder + "sfx/" + name + ".mp3"); });
     check("소리: 플레이하는 동안 효과음 " + snd.sfx.length + "개를 전부 200으로 받았는가", sfxLost.length === 0, sfxLost.length ? "못 받은 것: " + sfxLost.join(", ") : snd.sfx.length + "개");
