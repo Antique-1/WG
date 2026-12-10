@@ -29,3 +29,9 @@ body.win-stone #select .winSlab button,
 body.win-stone #altar .winSlab button {
   border-radius: 0; background: rgba(8, 10, 13, 0.6);
 }
+
+/* 시간의 제단의 창(#store.altar. 2026-12-10): 석판 한 장이 화면 높이 안에 들어가고, 구역들이 든 칸이 그 안에서 스크롤됩니다. 그 칸의 패널 선은 뺍니다(석판이 바탕입니다) */
+body.win-stone #store.altar .winSlab { max-height: 100%; min-height: 0; }
+body.win-stone #store.altar .stScroll { border: 0; border-image: none; background: none; padding: 0 1.2vh 0 0; }
+/* 머리와 구역들 사이, 구역들과 아래 줄 사이의 가는 선: 스크롤되는 칸이 어디서 어디까지인지 보이게 */
+body.win-stone #store.altar .stScroll { border-top: 0.14vh solid var(--ui-line); border-bottom: 0.14vh solid var(--ui-line); padding-top: 1.4vh; padding-bottom: 1.4vh; }

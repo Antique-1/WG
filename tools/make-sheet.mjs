@@ -297,7 +297,7 @@ add();
 // ── 8. 정비소의 시간 상점과 유물(2026-11-27. B-2단계) ──
 add("## 8. 정비소의 시간 상점과 유물");
 add();
-add("**화폐는 시간 하나다.** 상점은 둘이다: 퍼크 상인(퍼크 뽑기, 리롤, 등급 올리기, 교체, 버리기)과 유물 상인(유물). 정비소에서는 시계에 남은 시간으로 사고, 쓰고 남은 시간이 보스전의 시간이다. 사고 나서도 시간이 남아야 살 수 있다. 판의 전체 시간: " + CONFIG.run.totalTime + "초(`run.totalTime`. 임시값). 고칠 곳: `src/config.js`의 `workshop`, `relics`");
+add("**화폐는 시간 하나다.** 정비소의 \"시간의 제단\" 하나에서 산다(2026-12-10. 그전에는 상인 둘): 퍼크 뽑기와 리롤, 퍼크 승급(등급 올리기), 유물 구입. 교체와 버리기는 창에서 뺐다(값은 설정에 남아 있다). 정비소에서는 시계에 남은 시간으로 사고, 쓰고 남은 시간이 보스전의 시간이다. 사고 나서도 시간이 남아야 살 수 있다. 판의 전체 시간: " + CONFIG.run.totalTime + "초(`run.totalTime`. 임시값). 고칠 곳: `src/config.js`의 `workshop`, `relics`");
 add();
 const shopPrices = CONFIG.workshop.prices;
 table(["사는 것", "값", "규칙", "config.js의 이름"], [
@@ -327,7 +327,7 @@ table(["얻는 곳", "확률 / 값", "config.js의 이름"], [
   ["시작 로비의 유물 진열대", "무료. 시작 묶음(" + relicsOf("start").length + "개) 가운데 하나", "`relics.list`의 `group`에 `\"start\"`"],
   ["엘리트를 잡았을 때", num(CONFIG.rooms.eliteRelicChance * 100, 0) + "%(등반 중 묶음 " + relicsOf("climb").length + "개에서 가지지 않은 것 가운데 무작위. 바닥에 떨어지고 다가가면 얻는다. 줍지 않고 방을 나가면 놓친다)", "`rooms.eliteRelicChance`"],
   ["침식 제단", num(altarRelicChance * 100, 0) + "%(5번의 표. 등반 중 묶음에서)", "`altar.outcomes`의 `kind: \"relic\"`"],
-  ["정비소의 유물 상인", "유물마다의 값(시간). 정비소 묶음 " + relicsOf("shop").length + "개", "`relics.list`의 `price`"],
+  ["정비소의 시간의 제단", "유물마다의 값(시간). 정비소 묶음 " + relicsOf("shop").length + "개", "`relics.list`의 `price`"],
 ]);
 add();
 add("### 유물이 바꾸는 3택의 등급 확률");

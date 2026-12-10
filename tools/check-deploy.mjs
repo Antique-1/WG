@@ -232,6 +232,19 @@ async function main() {
         check("?dev: 탑 건너뛰기 → 정비소", inShop, await text("#lobbyGoal"));
         await page.waitForTimeout(2600);
         await shot("5_workshop");
+        // 시간의 제단(2026-12-10)이 시작 자리와 대문 사이의 길 한가운데에 서 있어서 돌아갑니다:
+        // 곧장 올라가 제단 앞에서 E → 창이 열리는지 보고 닫은 뒤, 오른쪽으로 비껴 제단을 지나 다시 가운데로 와서 대문으로 갑니다
+        const atAltar = await walkUntil("KeyW", async function () { return (await visible("#store")) && String(await text("#store h1")).indexOf("시간의 제단") !== -1; }, { max: 30 });
+        check("?dev: 정비소의 제단(W로 걸어가 E) → 제단의 창(퍼크 뽑기 / 퍼크 승급 / 유물 구입)", atAltar &&
+          (await page.evaluate(function () { return Array.from(document.querySelectorAll("#store h2")).map(function (el) { return el.textContent; }).join(" / "); })) === "퍼크 뽑기 / 퍼크 승급 / 유물 구입", await text("#store h1"));
+        await page.waitForTimeout(500);
+        await shot("5_altar");
+        await page.click("#stClose");
+        await page.waitForTimeout(300);
+        const hold = async function (code, ms) { await page.keyboard.down(code); await page.waitForTimeout(ms); await page.keyboard.up(code); await page.waitForTimeout(80); };
+        await hold("KeyD", 500);    // 오른쪽으로 약 4칸(제단의 반폭 1.6칸 + 몸)
+        await hold("KeyW", 900);    // 제단을 지나 위로 약 7칸
+        await hold("KeyA", 500);    // 다시 가운데로(대문으로 가는 통로는 가운데의 10칸)
         const inBoss = await walkUntil("KeyW", async function () { return (await visible("#bossBar")) && (await text("#clockFloor")) === "보스"; }, { max: 70 });
         check("?dev: 정비소의 대문 → 보스 방", inBoss, "층 표시 " + (await text("#clockFloor")));
         await page.waitForTimeout(3200);

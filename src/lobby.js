@@ -17,7 +17,9 @@ import { getAttackInterval } from "./progress.js";
 import { player, applyCharacterLook } from "./player.js";
 import { spawnDummy, flashEnemy, removeEnemy, makeGapMark } from "./enemy.js";
 import { relicById, startRelics } from "./perk.js";
-import { openShop, openRelicShop, openStartRelics, closeShop } from "./shop.js";
+import { openTimeAltar, openStartRelics, closeShop } from "./shop.js";
+import { getModel, releaseModel } from "./models.js";
+import { matchGain, pillarKit } from "./envlook.js";
 import { openCharacterSelect, closeCharacterSelect } from "./character.js";
 
 // ─────────────────────────────────────────────
@@ -30,17 +32,17 @@ import { openCharacterSelect, closeCharacterSelect } from "./character.js";
 // 판의 흐름(디렉터, 2026-11-24. 11단계): 시작 로비 → 대문 → 탑 1 ~ 20층 → 정비소 → 대문 → 보스 → 결과. 어느 쪽인지는 game.lobbyStage에 있습니다
 //   "start"  시작 로비: 캐릭터 교체와 안내판만 있습니다(상인과 허수아비는 숨깁니다). 대문은 열려 있고 들어가면 탑 1층입니다
 //   "after"  정비소(임시: 지금은 그전의 "파밍 후 로비"를 그대로 씁니다. 새 기능은 다음 단계):
-//            상인(시계에 남은 시간으로 퍼크를 삽니다. 디렉터, 2026-11-27: 화폐는 시간 하나)과 허수아비가 있고, 캐릭터 교체는 잠깁니다.
+//            시간의 제단(시계에 남은 시간으로 퍼크와 유물을 삽니다. 디렉터, 2026-12-10: 그전의 상인 둘을 제단 하나로)과 허수아비가 있고, 캐릭터 교체는 잠깁니다.
 //            대문은 들어서고 조금 뒤에 봉인이 풀리고(점등), 들어가면 보스 방입니다. 남은 시간은 오른쪽 아래에 적혀 있습니다(hud.js)
 //            (그전에는 들어서는 순간 가방의 재화가 돈이 되는 결산 연출이 있었습니다. 재화와 돈은 2026-11-27에 없앴습니다)
 //
 // 배치(디렉터, 2026-11-22 세로 축): 위 = 대문(홀 위쪽 가운데의 좁은 통로 끝), 아래 = 닫힌 계단(장식).
-//   시설은 2 × 2: 아래 줄 = 캐릭터 교체(왼쪽), 안내판(오른쪽) / 위 줄 = 상인(왼쪽), 허수아비(오른쪽. 위 줄은 정비소에서만).
+//   시설: 아래 줄 = 캐릭터 교체(왼쪽), 안내판(오른쪽) / 위 줄 = 유물 진열대(왼쪽. 시작 로비에만), 허수아비(오른쪽. 정비소에만) / 홀 가운데 = 시간의 제단(정비소에만).
 //   좌표: 방 전체(홀 + 통로)의 한가운데가 (0, 0), -z가 위(대문), +z가 아래(계단). CONFIG의 자리는 홀의 좌표라 layout().hallZ를 더합니다
 //
 // 시설(자리와 크기는 CONFIG.lobby.facilities)과 대문(gates.main). interactRadius 안에 서면 꼬리표가 "[E] 이름"으로 바뀌고 E로 엽니다
-//   퍼크 상인(merchant)     시간으로 퍼크를 뽑고, 가진 퍼크의 등급을 올리거나 바꾸거나 버리는 창을 엽니다(shop.js의 openShop). 정비소에만 있습니다
-//   유물 상인(relicMerchant) 시간으로 유물을 사는 창을 엽니다(shop.js의 openRelicShop. 2026-11-27에 상인에서 갈라 냈습니다). 정비소에만 있습니다
+//   시간의 제단(timeAltar)  시간으로 퍼크를 뽑고, 가진 퍼크의 등급을 올리고, 유물을 사는 창 하나를 엽니다(shop.js의 openTimeAltar. 디렉터, 2026-12-10). 정비소에만 있습니다.
+//                           그전에는 퍼크 상인(merchant)과 유물 상인(relicMerchant) 둘이었습니다(겉모습을 만들던 buildMerchant는 커밋 0c36cc9에 있습니다)
 //   캐릭터 교체(character)  캐릭터를 고르는 창을 엽니다(character.js). 시작 로비에서만 쓸 수 있습니다
 //   유물 진열대(relicStand) 시작 유물 하나를 고르는 창을 엽니다(shop.js의 openStartRelics. 디렉터, 2026-11-29. D-3단계). 시작 로비에만 있습니다(퍼크 상인의 자리).
 //                           꼬리표에 고른 유물의 이름이 붙고, 진열대 위에서 고른 유물의 물건이 빛납니다. 대문에 들어가기 전까지 바꿀 수 있습니다
@@ -198,12 +200,10 @@ function facilityLights() {
   const power = cfg.art.lights;
   const lights = [];
   if (game.lobbyStage === "after") {
-    // 상인 둘(퍼크 상인, 유물 상인)의 등
-    for (const id of ["merchant", "relicMerchant"]) {
-      const me = cfg.facilities[id];
-      const meRect = footprint(me);
-      for (const x of lanternXs(me)) lights.push({ x: x, z: meRect.z1 - 0.45, power: power.merchant.power, range: power.merchant.range });
-    }
+    // 시간의 제단의 수정(둘레의 바닥을 비춥니다)
+    const altar = cfg.facilities.timeAltar;
+    const altarRect = footprint(altar);
+    lights.push({ x: altar.x, z: (altarRect.z0 + altarRect.z1) / 2, power: power.altar.power, range: power.altar.range });
   } else {
     const ch = cfg.facilities.character;
     const chRect = footprint(ch);
@@ -361,41 +361,65 @@ function addFacility(id, rect, labelAt, gate = false) {
   facilities.push({ id: id, rect: rect, labelAt: labelAt, gate: gate, label: null, labelKey: "" });
 }
 
-// 상인: 상인의 자리(캐릭터는 임시 도형) + 낮고 굵은 진열대 + 진열대 양 끝의 등 둘.
-// id: 시설의 이름("merchant" 퍼크 상인 / "relicMerchant" 유물 상인). 둘은 진열대 위의 물건으로 구분합니다(임시 도형):
-// 퍼크 상인 = 작은 물건 셋(3택), 유물 상인 = 받침 위의 큰 물건 하나
-function buildMerchant(id) {
-  const me = cfg.facilities[id];
-  const rect = footprint(me);
+// 시간의 제단(정비소. 디렉터, 2026-12-10): 홀 가운데의 큰 제단 하나. 모델(models.workshopAltar)은 화로 기둥과 같은 재질 둘이라 같은 방식으로 입힙니다:
+//   돌(pillar_stone)  = 조명을 받는 툰 재질 + 모델의 그림 + 먹 그림자. 색은 이 장소의 벽색 × 기둥의 밝기(env.pillar.brightness), 그림의 평균 밝기로 나눠 맞춥니다
+//   발광(pillar_glow) = 조명을 받지 않는 재질. 이 장소(정비소 팔레트)의 빛의 색(꼭대기의 수정과 홈). 빛 번짐이 걸립니다
+// 모델을 못 불렀으면 화로 기둥 모델을 fallbackScale배로 키워 세우고, 그것도 없으면 돌 블록과 빛나는 상자로 대신합니다.
+// **모델의 그림은 원본과 같이 쓰는 것이라 lobbyGroup에 넣지 않습니다**(disposeObject가 그림까지 지웁니다): 따로 든 altarGroup을 clearAltar가 도형과 재질만 지웁니다
+let altarGroup = null;
+function clearAltar() {
+  if (!altarGroup) return;
+  scene.remove(altarGroup);
+  altarGroup.traverse(function (child) {
+    if (!child.isMesh) return;
+    child.geometry.dispose();
+    child.material.dispose();
+  });
+  altarGroup = null;
+}
+
+function buildTimeAltar() {
+  const a = cfg.facilities.timeAltar;
+  const rect = footprint(a);
   const z = (rect.z0 + rect.z1) / 2;
-  const t = tokens();
-  const standZ = rect.z1 - 0.45;
+  const pillar = CONFIG.env.pillar;
+  clearAltar();
   addContact(lobbyGroup, rect);
-  // 상인(임시 도형): 캐릭터이므로 조명을 받는 재질과 외곽선을 씁니다
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.8, 6, 14), new THREE.MeshStandardMaterial({ color: mixHex(tokens().trim, tokens().flameCore, cfg.art.merchantMix), roughness: 0.6 }));   // 몸 색도 장소의 팔레트에서(2026-12-04)
-  body.position.set(me.x, 0.82, rect.z0 + 0.42);
-  body.castShadow = true;
-  applyInk(body.material, "ally");   // 먹 그림자(2026-11-30. G-3단계): 상인은 우리 편 캐릭터라 캐릭터의 진하기
-  addOutline(body, "round");
-  lobbyGroup.add(body);
-  // 진열대: 낮고 굵은 블록 + 앞면의 장식 선 + 위에 놓인 물건 셋(임시 도형)
-  addBlock(lobbyGroup, me.x, standZ, me.w, me.h, 0.9);
-  addFlat(lobbyGroup, me.x, me.h - 0.15, rect.z1 + 0.011, me.w - 0.6, 0.06, 0.02, shade(t.trim, cfg.art.lineBright));
-  if (id === "relicMerchant") {
-    addFlat(lobbyGroup, me.x, me.h + 0.08, standZ, 0.7, 0.16, 0.5, shade(t.trim, 0.6));    // 받침
-    addFlat(lobbyGroup, me.x, me.h + 0.42, standZ, 0.42, 0.52, 0.42, shade(t.trim, 0.9));  // 큰 물건 하나
+  let copy = getModel(a.model);
+  let scale = 1;
+  if (!copy) {
+    copy = getModel(pillar.model);   // 임시: 화로 기둥을 키워서
+    scale = a.fallbackScale;
+  }
+  if (copy) {
+    copy.updateMatrixWorld(true);
+    const kit = pillarKit();         // 같은 그림(pillar_atlas)의 평균 밝기를 화로 기둥에서 잰 값으로
+    const stoneColor = new THREE.Color(shade(tokens().wall, pillar.brightness)).multiplyScalar(matchGain(kit ? kit.mean : pillar.textureMean));
+    altarGroup = new THREE.Group();
+    copy.traverse(function (child) {
+      if (!child.isMesh) return;
+      const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld);
+      let mesh;
+      if (child.material.name === pillar.glowMaterial) {
+        mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: glowColor(), side: child.material.side }));
+        markGlow(mesh);
+      } else {
+        const material = new THREE.MeshToonMaterial({ map: child.material.map || null, color: stoneColor, side: child.material.side });
+        applyInk(material, "env");
+        mesh = new THREE.Mesh(geometry, material);
+        mesh.receiveShadow = true;
+      }
+      altarGroup.add(mesh);
+    });
+    releaseModel(copy);   // 복사본의 재질만 지웁니다(도형과 그림은 원본의 것)
+    altarGroup.scale.setScalar(scale);
+    altarGroup.position.set(a.x, 0, z);
+    scene.add(altarGroup);
   } else {
-    for (const dx of [-0.6, 0, 0.6]) addFlat(lobbyGroup, me.x + dx, me.h + 0.13, standZ, 0.3, 0.26, 0.3, shade(t.trim, 0.8));
+    addBlock(lobbyGroup, a.x, z, a.w, a.h, a.d);
+    addFlat(lobbyGroup, a.x, a.h + 0.9, z, 1.0, 1.8, 1.0, glowColor(), true);
   }
-  // 등: 가는 기둥 위의 빛나는 상자(빛은 점으로) + 덮개
-  for (const x of lanternXs(me)) {
-    addBlock(lobbyGroup, x, standZ, 0.2, 1.05, 0.2, me.h);
-    addFlat(lobbyGroup, x, me.h + 1.05 + 0.2, standZ, 0.4, 0.4, 0.4, glowColor(), true);
-    addFlat(lobbyGroup, x, me.h + 1.05 + 0.2, standZ + 0.201, 0.18, 0.18, 0.01, t.flameCore, true);   // 등 속의 가장 밝은 점(앞면)
-    addFlat(lobbyGroup, x, me.h + 1.05 + 0.401, standZ, 0.18, 0.01, 0.18, t.flameCore, true);         // 윗면
-    addBlock(lobbyGroup, x, standZ, 0.52, 0.08, 0.52, me.h + 1.47);
-  }
-  addFacility(id, rect, { x: me.x, y: cfg.labelHeight, z: z });
+  addFacility("timeAltar", rect, { x: a.x, y: a.labelHeight, z: z });
 }
 
 // 유물 진열대(시작 로비. 임시 도형): 상인이 없는 낮은 진열대 + 양 끝의 등 둘 + 진열대 위에 시작 유물마다 받침과 물건 하나.
@@ -540,9 +564,8 @@ function buildGuide() {
 function buildFacilities() {
   const L = layout();
   if (game.lobbyStage === "after") {
-    // 상인 둘은 정비소에만 있습니다(시작 로비에서는 숨깁니다. 디렉터, 2026-11-24. 둘로 나눈 것은 2026-11-27)
-    buildMerchant("merchant");
-    buildMerchant("relicMerchant");
+    // 시간의 제단은 정비소에만 있습니다(디렉터, 2026-12-10. 그전에는 퍼크 상인과 유물 상인 둘)
+    buildTimeAltar();
   } else {
     // 유물 진열대는 시작 로비에만 있습니다(퍼크 상인의 자리. 디렉터, 2026-11-29)
     buildRelicStand();
@@ -567,7 +590,7 @@ function facilityState(id) {
     return { ok: true, text: gate.name + " · " + gate.labels[after ? "after" : "start"] };
   }
   const name = cfg.facilities[id].name;
-  if (id === "merchant" || id === "relicMerchant") return { ok: true, text: name };   // 상인 둘은 정비소에만 놓입니다
+  if (id === "timeAltar") return { ok: true, text: name };   // 시간의 제단은 정비소에만 놓입니다
   if (id === "guide") return { ok: true, text: name };      // 안내판은 언제나 읽을 수 있습니다
   // 유물 진열대(시작 로비에만 놓입니다): 꼬리표에 고른 시작 유물의 이름을 붙입니다
   if (id === "relicStand") {
@@ -643,14 +666,10 @@ function resume() {
   refreshLabels();
 }
 
-function useMerchant() {
+// 시간의 제단: 퍼크 뽑기 / 퍼크 승급 / 유물 구입의 창 하나(shop.js)
+function useTimeAltar() {
   game.paused = true;
-  openShop(resume);
-}
-
-function useRelicMerchant() {
-  game.paused = true;
-  openRelicShop(resume);
+  openTimeAltar(resume);
 }
 
 // 유물 진열대: 시작 유물을 고르는 창. 닫으면 진열대 위의 물건과 꼬리표를 고른 것에 맞춥니다
@@ -706,8 +725,7 @@ export function interactLobby() {
     return;
   }
   // (효과음 자리) 시설을 열었을 때
-  if (nearId === "merchant") useMerchant();
-  else if (nearId === "relicMerchant") useRelicMerchant();
+  if (nearId === "timeAltar") useTimeAltar();
   else if (nearId === "relicStand") useRelicStand();
   else if (nearId === "character") useCharacter();
   else if (nearId === "guide") useGuide();
@@ -928,6 +946,7 @@ export function repaintLobby() {
   if (!built) return;
   disposeObject(lobbyGroup);
   lobbyGroup.clear();
+  clearAltar();
   rackGroup = null;
   standGroup = null;
   gapMark = null;
@@ -963,6 +982,7 @@ export function closeLobby() {
   dummyLabel = null;
   disposeObject(lobbyGroup);
   lobbyGroup.clear();
+  clearAltar();
   rackGroup = null;
   standGroup = null;
   gapMark = null;
