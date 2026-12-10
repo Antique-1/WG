@@ -389,10 +389,10 @@ function buildTimeAltar() {
   clearAltar();
   addContact(lobbyGroup, rect);
   let copy = getModel(a.model);
-  let scale = 1;
+  let scale = a.scale || 1;          // 모델을 게임에서 키우는 배율(디렉터, 2026-12-10: 1.4. 모델 파일은 고치지 않습니다)
   if (!copy) {
     copy = getModel(pillar.model);   // 임시: 화로 기둥을 키워서
-    scale = a.fallbackScale;
+    scale = a.fallbackScale * (a.scale || 1);
   }
   if (copy) {
     copy.updateMatrixWorld(true);
