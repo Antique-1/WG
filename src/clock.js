@@ -30,9 +30,17 @@ const flashEl = document.getElementById("clockFlash");
 const lossEl = document.getElementById("clockLoss");
 const frozenEl = document.getElementById("clockFrozen");
 
+// 시계 모양(디렉터, 2026-12-10. 남은 일 7번. 비교 중): CONFIG.hud.clock.looks의 하나. 개발자 모드의 "시계 모양" 버튼이 setClockLook으로 바꿉니다.
+//   지금            코드로 그린 판 + 굵은 고리 + 테두리의 선(그전 그대로)
+//   석판 틀         테두리의 선 대신 석판의 고리(구운 그림. 퍼크 카드의 석판 질감). 판, 눈금, 굵은 고리는 그대로
+//   석판 틀 + 네온  석판 틀이 넓어지고 그 홈 안에 남은 시간 고리가 가는 네온관(번짐 + 관 + 심지)으로 들어갑니다
+// 숫자는 어느 모양에서나 글꼴 그대로이고, 위기·피격·침식·정지의 변화는 같은 스타일(색과 빛)이 맡습니다: 모양은 "어디에 무엇을 그리는지"만 바꿉니다
+let lookId = cfg.looks[cfg.look] ? cfg.look : "now";
+let look = cfg.looks[lookId];
+
 // SVG 안의 좌표는 0 ~ 100(가운데 50)입니다
-const RING_R = 37;        // 고리의 반지름(선의 가운데)
-const RING_W = 11;        // 고리의 굵기
+let RING_R = 37;          // 고리의 반지름(선의 가운데). 모양마다 다릅니다(build가 맞춥니다)
+let RING_W = 11;          // 고리의 굵기
 // 부채꼴 마스크: 반지름 25의 원을 굵기 50의 선으로 그리면 원판 전체(반지름 0 ~ 50)를 덮습니다.
 // 그 선을 점선(dash)으로 일부만 그리면 부채꼴이 됩니다. 선은 3시에서 시작하므로 -90도 돌려 12시에서 시작하게 합니다
 const WEDGE_R = 25;
@@ -44,23 +52,32 @@ function wedgeMask(id) {
     '<circle cx="50" cy="50" r="' + WEDGE_R + '" fill="none" stroke="#fff" stroke-width="' + (WEDGE_R * 2) + '" transform="rotate(-90 50 50)"/></mask>';
 }
 
-// 가득 찬 고리 하나. 그림 파일이 있으면 그 그림, 없으면 임시 도형(굵은 원)
+// 가득 찬 고리 하나. 그림 파일이 있으면 그 그림, 네온 모양이면 네온관 세 겹(번짐 → 관 → 심지), 그 밖에는 굵은 원
 function fullRing() {
   if (cfg.fillImage) return '<image href="' + cfg.fillImage + '" x="0" y="0" width="100" height="100"/>';
-  return '<circle cx="50" cy="50" r="' + RING_R + '" stroke-width="' + RING_W + '"/>';
+  const ring = function (name, width, more) {
+    return '<circle' + (name ? ' class="' + name + '"' : "") + ' cx="50" cy="50" r="' + RING_R + '" stroke-width="' + width + '"' + (more || "") + "/>";
+  };
+  if (look.neon) return ring("neonGlow", RING_W * 2.6, ' filter="url(#clockNeonBlur)"') + ring("neonTube", RING_W) + ring("neonCore", RING_W * 0.38);
+  return ring("", RING_W);
 }
 
 function build() {
+  RING_R = look.ringR || 37;
+  RING_W = look.ringW || 11;
+  const stone = !!look.image;                       // 석판 틀이 있는 모양
+  const rim = stone ? look.bezel.inner : 48;        // 판의 가장자리 = 테두리의 선의 자리(석판 틀이 있으면 그 안쪽 가장자리)
   let html = "<defs>" + wedgeMask("clockWedge");
   for (let i = 0; i < CHIP_COUNT; i++) html += wedgeMask("clockChipMask" + i);
+  html += '<filter id="clockNeonBlur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.5"/></filter>';
   html += "</defs>";
   // 판: 그림이 있으면 그 그림, 없으면 어두운 원판
   html += cfg.faceImage
     ? '<image href="' + cfg.faceImage + '" x="0" y="0" width="100" height="100"/>'
-    : '<circle class="clockFace" cx="50" cy="50" r="48"/>';
+    : '<circle class="clockFace" cx="50" cy="50" r="' + rim + '"/>';
   if (!cfg.faceImage) {
     // 판의 무늬(UI 키트의 시계 판. 맵의 가운데 문양과 같은 문법): 안쪽의 가는 고리와 12등분 눈금. 3, 6, 9, 12시의 눈금은 조금 깁니다
-    const inner = RING_R - RING_W / 2;   // 굵은 고리의 안쪽 가장자리
+    const inner = look.neon ? rim - 1.5 : RING_R - RING_W / 2;   // 눈금의 바깥 끝: 굵은 고리의 안쪽 가장자리(네온 모양은 고리가 틀 안에 있어서 판의 가장자리)
     html += '<circle class="clockInner" cx="50" cy="50" r="' + (inner - 6.5) + '"/>';
     for (let i = 0; i < 12; i++) {
       const a = i / 12 * Math.PI * 2;
@@ -70,18 +87,45 @@ function build() {
         '" x2="' + (50 + Math.sin(a) * r1).toFixed(2) + '" y2="' + (50 - Math.cos(a) * r1).toFixed(2) + '"/>';
     }
   }
+  // 석판 틀(구운 그림. tools/bake-stone.mjs ui): 판 위, 고리 아래. 네온은 이 그림의 홈 위에 그려집니다
+  if (stone) html += '<image class="clockStone" href="' + import.meta.env.BASE_URL + look.image + '" x="0" y="0" width="100" height="100"/>';
   html += '<circle class="clockTrack" cx="50" cy="50" r="' + RING_R + '" stroke-width="' + RING_W + '"/>';
   html += '<g class="clockFill" mask="url(#clockWedge)">' + fullRing() + "</g>";
   for (let i = 0; i < CHIP_COUNT; i++) html += '<g class="clockChip" mask="url(#clockChipMask' + i + ')">' + fullRing() + "</g>";
-  html += '<circle class="clockBorder" cx="50" cy="50" r="48"/>';
+  html += '<circle class="clockBorder" cx="50" cy="50" r="' + rim + '"/>';
   svg.innerHTML = html;
+  for (const id of Object.keys(cfg.looks)) clockEl.classList.toggle("look-" + id, id === lookId);
 }
 build();
 
-const wedgeArc = svg.querySelector("#clockWedge circle");
+let wedgeArc = null;
 const chips = [];   // { group, arc, age(-1이면 쉬는 중), dirX, dirY }
-for (let i = 0; i < CHIP_COUNT; i++) {
-  chips.push({ group: svg.querySelectorAll(".clockChip")[i], arc: svg.querySelector("#clockChipMask" + i + " circle"), age: -1, dirX: 0, dirY: 0 });
+// build가 SVG를 새로 채운 뒤에 그 안의 요소들을 다시 잡습니다
+function grab() {
+  wedgeArc = svg.querySelector("#clockWedge circle");
+  chips.length = 0;
+  for (let i = 0; i < CHIP_COUNT; i++) {
+    chips.push({ group: svg.querySelectorAll(".clockChip")[i], arc: svg.querySelector("#clockChipMask" + i + " circle"), age: -1, dirX: 0, dirY: 0 });
+  }
+}
+grab();
+
+export function clockLookId() { return lookId; }
+export function clockLookName() { return look.name; }
+// 시계 모양을 바꿉니다(개발자 모드, 도구). 남은 시간과 상태는 다음 프레임에 그대로 다시 그려집니다
+export function setClockLook(id) {
+  if (!cfg.looks[id]) return false;
+  lookId = id;
+  look = cfg.looks[id];
+  build();
+  grab();
+  shownRatio = -1;
+  return true;
+}
+export function nextClockLook() {
+  const ids = Object.keys(cfg.looks);
+  setClockLook(ids[(ids.indexOf(lookId) + 1) % ids.length]);
+  return lookId;
 }
 
 // 부채꼴 마스크를 "12시에서 시계 방향으로 from ~ to 구간"(0 ~ 1)만 보이게 맞춥니다

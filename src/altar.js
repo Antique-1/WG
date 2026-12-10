@@ -103,7 +103,7 @@ function render() {
   html += "</div>";
   html += '<p class="summary">' + (lastResult || "&nbsp;") + "</p>";
   html += '<button class="primary" id="altarClose">' + (offered ? "나가기" : "바치지 않고 나가기") + "</button>";
-  altarEl.innerHTML = html;
+  altarEl.innerHTML = '<div class="winSlab">' + html + "</div>";   // 창의 석판(ui/winlook.css)
   document.getElementById("altarOffer").addEventListener("click", offer);
   document.getElementById("altarClose").addEventListener("click", close);
 }

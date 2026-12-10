@@ -1,0 +1,31 @@
+/* ─────────────────────────────────────────────
+   창의 석판(디렉터, 2026-12-10. 남은 일 7번. winlook.js가 body에 win-stone을 붙였을 때만)
+
+   대상: 퍼크 상인 · 유물 상인(#store. 유물 진열대의 창 .start는 빼고), 캐릭터 교체(#select), 침식 제단(#altar), 결과 화면(#result).
+   창의 내용을 싼 .winSlab이 석판 한 장이 됩니다: 테두리 = 석판의 띠, 바탕 = 한 단 들어간 어두운 석판 면(구운 그림 /ui/stone_panel.webp를 9-슬라이스로).
+   퍼크 카드의 석판과 같은 질감이지만 카드보다 어둡고 두께·홈·네온이 없습니다(카드가 창 안에 놓여도 묻히지 않게).
+   등급색, 보상의 금색, 위험의 보라 같은 색 규칙은 건드리지 않습니다. 석판 위의 단추와 칸은 직각의 어두운 면으로 맞춥니다.
+   잘라 쓰는 폭 40(구운 그림의 픽셀)은 CONFIG.ui.stoneUi.panel.slice와 같은 값입니다(같이 고칩니다)
+   ───────────────────────────────────────────── */
+
+/* 창 재질이 "지금"일 때: 틀이 없는 것처럼(그전의 배치 그대로) */
+.winSlab { display: contents; }
+
+body.win-stone #select .winSlab,
+body.win-stone #altar .winSlab,
+body.win-stone #result .winSlab,
+body.win-stone #store:not(.start) .winSlab {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  box-sizing: border-box; max-width: 100%;
+  border-style: solid; border-width: 2.2vh;
+  border-image: url("/ui/stone_panel.webp") 40 fill / 2.2vh stretch;
+  padding: 2.4vh 4.4vh 3vh;
+}
+/* 상점 창: 그 창의 틈(1.4vh)과 폭(150vh) 그대로 */
+body.win-stone #store:not(.start) .winSlab { gap: 1.4vh; padding: 2vh 3vh 2.4vh; }
+
+/* 석판 위의 단추와 칸(옛 스타일의 반투명한 흰 면 + 둥근 모서리)을 직각의 어두운 면으로: 석판의 결이 글 뒤로 비치지 않게 */
+body.win-stone #select .winSlab button,
+body.win-stone #altar .winSlab button {
+  border-radius: 0; background: rgba(8, 10, 13, 0.6);
+}

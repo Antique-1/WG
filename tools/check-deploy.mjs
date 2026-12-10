@@ -268,6 +268,14 @@ async function main() {
       else licenses.push(name + " " + res.status);
     }
     check("글꼴: 라이선스 파일 둘과 README가 글꼴 옆에 있는가", licenses.length === 0, licenses.length ? licenses.join(", ") : "3개");
+    // 시계 모양의 석판 틀(2026-12-10): 기본 모양 "지금"은 그림을 쓰지 않아서 플레이로는 불리지 않습니다. 개발자 모드에서 바꿨을 때 404가 아닌지 직접 받아 봅니다
+    const clockLost = [];
+    for (const name of ["ui/stone_clock.webp", "ui/stone_clock_neon.webp"]) {
+      const res = await fetch(new URL(name, baseUrl));
+      if (res.status === 200) seen[new URL(name, baseUrl).pathname] = 200;
+      else clockLost.push(name + " " + res.status);
+    }
+    check("시계 모양의 석판 틀 그림 둘이 올라가 있는가", clockLost.length === 0, clockLost.length ? clockLost.join(", ") : "2개");
     const cssPath = paths.find(function (p) { return p.endsWith(".css"); });
     const css = await (await fetch(new URL(cssPath, baseUrl))).text();
     const urls = Array.from(css.matchAll(/url\(([^)]+)\)/g)).map(function (m) { return m[1].replace(/["']/g, ""); }).filter(function (u) { return !u.startsWith("data:") && !u.startsWith("#"); });

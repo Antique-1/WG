@@ -87,6 +87,49 @@
       font-size: 2.4vh; font-weight: 800; white-space: nowrap; text-shadow: var(--outline);
     }
     #lobbyGoal.show { display: block; }
+    /* 시작 로비의 조작 안내(guide.js. 2026-12-10): 시작 자리 옆에 떠 있는 작은 판. 한 줄 = 키캡 + 동사. 자리는 guide.js가 transform으로 옮깁니다(맵의 한 점).
+       겉모습은 위쪽의 장소 문구(#lobbyGoal)와 같은 판 + 가는 선. 본문 글꼴. 판은 클릭을 통과시키고 "숨기기" 버튼만 받습니다 */
+    #guide {
+      position: absolute; left: 0; top: 0; display: none; flex-direction: row; align-items: flex-start; gap: 2.4vh; opacity: 0;
+      background: var(--ui-panel); border: 0.14vh solid var(--ui-line); border-top-color: var(--ui-panel-top); padding: 1.1vh 1.3vh;
+      font-size: var(--guideText); font-weight: 600; line-height: 1; white-space: nowrap;
+    }
+    .guideRows { display: grid; grid-template-columns: auto auto; column-gap: 1.2vh; row-gap: var(--guideGap); align-items: center; justify-items: start; }
+    .guideCaps { display: flex; gap: 0.4vh; }
+    .keycap {
+      box-sizing: border-box; min-width: var(--guideCap); height: var(--guideCap); padding: 0 0.7vh;
+      display: flex; align-items: center; justify-content: center;
+      font-size: calc(var(--guideText) * 0.72); font-weight: 800; line-height: 1; text-shadow: none;
+      /* UI 키트의 키캡: 직각 + 선 테두리 + 위쪽 변의 굵은 선 */
+      border: 0.14vh solid var(--ui-trim); border-top: 0.28vh solid var(--ui-trim);
+      background: var(--ui-face);
+    }
+    /* 눌린 모습: 테두리가 밝아지고 아래에 발광선이 켜집니다. **필터(filter)와 변형(transform)은 쓰지 않습니다**: 3D 화면 위의 요소에 필터를 걸면
+       처음 눌렀을 때 화면이 0.15초쯤 멈칫했습니다(2026-12-10에 잼: 첫 걸음이 그만큼 짧아졌습니다) */
+    .keycap.pressed {
+      border-color: var(--ui-ink);
+      background: linear-gradient(90deg, var(--ui-glow), var(--ui-glow-core) 50%, var(--ui-glow)) center bottom 0.25vh / 70% 0.24vh no-repeat, var(--ui-face);
+    }
+    .keycap.mouse { border: none; background: none; padding: 0; height: calc(var(--guideCap) * 1.25); }
+    .keycap.mouse svg { display: block; height: 100%; width: auto; }
+    .keycap.mouse.pressed { background: none; }
+    .keycap.mouse.pressed .mouseButton { fill-opacity: 1; }
+    /* 버튼 둘("숨기기", "조작 안내 보기"): 작은 키캡 + 글. 호버는 색을 바꾸지 않고 밝게만 */
+    #guideHide, #guideShow {
+      display: flex; align-items: center; gap: 0.7vh; cursor: pointer; white-space: nowrap;
+      font: inherit; font-size: calc(var(--guideText) * 0.78); font-weight: 600; line-height: 1; color: var(--ui-dim);
+      background: none; border: 0.14vh solid var(--ui-line); border-radius: 0; padding: 0.45vh 0.8vh;
+    }
+    #guideHide .keycap, #guideShow .keycap { min-width: 0; height: calc(var(--guideCap) * 0.74); padding: 0 0.5vh; font-size: calc(var(--guideText) * 0.6); border-top-width: 0.14vh; color: var(--ink); }
+    #guideHide { grid-column: 1 / -1; justify-self: end; margin-top: 0.3vh; pointer-events: none; }
+    #guide.live #guideHide { pointer-events: auto; }
+    #guideHide:hover, #guideShow:hover { filter: brightness(1.35); }
+    #guideShow {
+      position: absolute; left: var(--safe); top: var(--safe); display: none; pointer-events: auto;
+      font-family: var(--font-body, "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif);
+      font-size: calc(var(--guideText) * 0.82); background: var(--ui-panel); padding: 0.6vh 1vh;
+    }
+    #guideShow.show { display: flex; }
     #clock { position: relative; width: var(--clock); height: var(--clock); }
     #clockSvg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
     /* 시계의 판(UI 키트): 가는 고리 + 굵은 고리 + 12등분 눈금. 선은 바이옴의 trim 색 */
@@ -98,6 +141,13 @@
     .clockChip { display: none; }
     .clockChip circle { fill: none; stroke: var(--hudHit); }
     .clockBorder { fill: none; stroke: var(--ui-trim); stroke-opacity: 0.75; stroke-width: 2; }
+    /* 시계 모양(clock.js. 2026-12-10. 비교 중): 석판 틀이 있는 모양은 테두리의 선이 평소에 보이지 않고(틀이 그 자리를 맡습니다) 위기·침식·정지일 때만 아래의 규칙으로 켜집니다 */
+    #clock.look-stone .clockBorder, #clock.look-neon .clockBorder { stroke-opacity: 0; }
+    /* 네온 모양: 남은 시간 고리 = 홈 속의 네온관(번짐 → 관 → 심지). 색은 고리의 색(--hudFill, 위기 = 보라, 정지 = 무채색)을 그대로 물려받습니다. 꺼진 구간은 어두운 관 */
+    .neonGlow { stroke-opacity: 0.55; }
+    .neonCore { stroke: #fff; stroke-opacity: 0.6; }
+    #clock.look-neon .clockTrack { stroke: var(--ui-trim); stroke-opacity: 0.22; }
+    .clockChip .neonGlow { display: none; }
     #clockNumber {
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
       font-size: var(--clockNumber); font-weight: 800; font-variant-numeric: tabular-nums; text-shadow: var(--outline);
@@ -465,6 +515,9 @@
     </div>
     <!-- 로비 맵(시작 로비, 정비소): 장소의 이름과 다음 목적지(시계가 숨는 자리. hud.js) -->
     <div id="lobbyGoal"></div>
+    <!-- 시작 로비의 조작 안내(guide.js): 시작 자리 옆에 떠 있는 판과, 숨긴 뒤 왼쪽 위에 남는 버튼 -->
+    <div id="guide"></div>
+    <button id="guideShow" type="button"></button>
     <div id="damageText"></div>
     <div id="edgeArrows"></div>
     <div id="debugInfo"></div>
@@ -493,10 +546,12 @@
 
     <!-- 결과 화면: 내용은 hud.js의 showResult가 채웁니다 -->
     <div id="result" class="overlay">
-      <h1 id="resultTitle">결과</h1>
-      <div id="resultBody"></div>
-      <p id="resultRecords"></p>
-      <p>R 키를 누르면 시작 로비에서 새 판을 시작합니다</p>
+      <div class="winSlab">   <!-- 창의 석판(ui/winlook.css. 창 재질이 "지금"이면 없는 것처럼 지나갑니다) -->
+        <h1 id="resultTitle">결과</h1>
+        <div id="resultBody"></div>
+        <p id="resultRecords"></p>
+        <p>R 키를 누르면 시작 로비에서 새 판을 시작합니다</p>
+      </div>
     </div>
 
     <!-- 왼쪽 아래: 퍼크 목록(perklist.js. 로비, 탑, 보스전 어디서나).
@@ -544,6 +599,8 @@
       <button id="devNeon">환경 네온</button>
       <button id="devBossLook">보스 방 후보</button>
       <button id="devEnvLook">환경 재질</button>
+      <button id="devClockLook">시계 모양</button>
+      <button id="devWinLook">창 재질</button>
       <label>층 이동 <input id="devFloor" type="number" min="1" step="1"></label>
       <button id="devJump">그 층으로 이동</button>
       <button id="devSkip">탑 건너뛰기</button>

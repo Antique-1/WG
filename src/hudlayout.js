@@ -30,6 +30,9 @@ function vh(ratio) { return ratio * 100 + "vh"; }
 function applyVars() {
   const set = function (name, value) { hudEl.style.setProperty(name, value); };
   set("--safe", cfg.safeMargin * 100 + "vmin");
+  set("--guideText", vh(cfg.guide.textSize));
+  set("--guideCap", vh(cfg.guide.capSize));
+  set("--guideGap", vh(cfg.guide.rowGap));
   set("--clock", vh(cfg.clock.size));
   set("--clockNumber", vh(cfg.clock.numberSize));
   set("--clockFloor", vh(cfg.clock.floorSize));
@@ -74,6 +77,8 @@ const SHOWN_IN = {
   relics: function () { return Object.keys(game.relics).length > 0 && game.phase !== "result"; },
   clock: function () { return game.phase === "farming" || game.phase === "ending" || game.phase === "boss"; },
   goal: function () { return game.phase === "lobby"; },
+  // 조작 안내(guide.js. 2026-12-10): 시작 로비에서만. 정비소(lobbyStage "after")와 탑에서는 뜨지 않습니다
+  guide: function () { return game.phase === "lobby" && game.lobbyStage === "start"; },
 };
 export function hudShown(name) {
   return SHOWN_IN[name]();

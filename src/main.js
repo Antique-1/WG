@@ -19,6 +19,7 @@ import { updateLights } from "./lighting.js";
 import { game } from "./state.js";
 import { CONFIG } from "./config.js";
 import { applyFonts, loadFonts } from "./ui/fonts.js";
+import { applyWindowLook } from "./ui/winlook.js";
 import { updateHud } from "./hud.js";
 import { updateTimer } from "./timer.js";
 import { updatePerks } from "./perk.js";
@@ -36,6 +37,7 @@ import { updateFloor } from "./floor.js";
 import { updateLobby, interactLobby, repaintLobby } from "./lobby.js";
 import { newRun, updateRun, updateTransition } from "./run.js";
 import { initDevMode } from "./devmode.js";
+import { updateGuide, toggleGuide } from "./guide.js";
 import { updateHitView } from "./hitview.js";
 import { updateNeon } from "./neon.js";
 import { updateRim } from "./rim.js";
@@ -109,6 +111,11 @@ function isPlaying() {
 // 한 번 누를 때 한 번만 실행되는 동작 (누르고 있는 동안 계속되는 이동은 input.js가 처리)
 window.addEventListener("keydown", function (e) {
   if (e.code === "KeyR" && game.phase === "result") newRun();
+  // 조작 안내 끄고 켜기(시작 로비에서만. guide.js). F1은 브라우저의 도움말 키라서 기본 동작을 언제나 막습니다(게임 도중에 도움말 탭이 뜨지 않게)
+  if (e.code === CONFIG.hud.guide.key) {
+    e.preventDefault();
+    if (!e.repeat) toggleGuide();
+  }
   // 로비: E 키로 가까이 있는 시설을 엽니다(창이 열려 있는 동안에는 받지 않습니다)
   if (e.code === "KeyE" && !e.repeat && game.phase === "lobby" && !game.paused) interactLobby();
   // ── 아래의 디버그 키(T, B, C, P, F, [ ], H, G)는 개발 스위치(CONFIG.dev)가 켜져 있을 때만 듣습니다(디렉터, 2026-12-10. 첫 배포):
@@ -240,6 +247,7 @@ function frame() {
   updateXpBar(rawDt, player.position);     // 오른쪽 아래의 경험치 막대: 주운 구슬이 날아가는 연출, 레벨업 점등, 캐릭터나 몹이 뒤에 오면 흐리게
   updateRelicBar(rawDt);                   // 오른쪽 아래의 유물 줄: 가진 유물의 아이콘, 얻었을 때 날아와 점등
   updatePerkList(rawDt, player.position);  // 왼쪽 아래: 퍼크 목록(로비, 탑, 보스전 어디서나)
+  updateGuide(rawDt, player.position);     // 시작 로비의 조작 안내(시작 자리 옆에 떠 있는 판. 캐릭터가 뒤에 오면 흐려짐)
   perfFrameStart();   // 이 프레임의 그리기 호출 수와 삼각형 수를 0부터 셉니다(perf.js)
   renderFrame();   // 장면을 그리고 블룸·비네트를 입혀 화면에 내보냅니다(postfx.js)
   perfFrameEnd();
@@ -249,6 +257,7 @@ function frame() {
 //   기다리는 이유는 캔버스에 그리는 꼬리표입니다(그린 뒤에는 글꼴이 바뀌지 않습니다). 그 시간 안에 못 받으면 그대로 시작하고,
 //   나중에 글꼴이 왔을 때 아직 로비 맵이면 로비의 겉모습을 한 번 다시 그립니다(꼬리표가 새 글꼴로)
 applyFonts();
+applyWindowLook();   // 창 재질(석판 / 지금)을 body의 클래스로
 loadFonts(function () {
   if (game.phase === "lobby" && !game.paused) repaintLobby();
 }).then(function () {

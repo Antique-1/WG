@@ -241,7 +241,7 @@ function render() {
   html += '<p class="stText dim stSummary">보스전: 공격력 ' + getDamage() + " · 공격 간격 " + getAttackInterval().toFixed(2) + "초 · 구르기 쿨타임 " + getRollCooldown().toFixed(2) + "초 · 맞으면 -" +
     CONFIG.boss.hitPenalty + "초 · 보스 체력 " + CONFIG.boss.hp + " · 보스 도전은 정비소의 대문에서 합니다</p>";
   html += '<button class="uk-btn stClose" id="stClose">닫기</button>';
-  storeEl.innerHTML = html;
+  storeEl.innerHTML = '<div class="winSlab">' + html + "</div>";   // 창의 석판(ui/winlook.css. 퍼크 상인과 유물 상인. 유물 진열대의 창은 감싸지 않습니다)
   cardMode = "none";   // 점등은 한 번만(다음에 다시 그릴 때는 켜진 상태로)
 
   const on = function (id, handler) {

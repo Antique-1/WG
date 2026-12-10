@@ -41,7 +41,7 @@ export function loadRecords() {
   const savedChars = (saved && saved.characters) || {};
   const savedUnlocked = (saved && saved.unlocked) || {};
 
-  const records = { characters: {}, unlocked: {}, locked: {}, selected: null };
+  const records = { characters: {}, unlocked: {}, locked: {}, selected: null, settings: Object.assign({}, saved && saved.settings) };
   for (const id in CONFIG.characters) {
     records.characters[id] = Object.assign(emptyCharacterRecord(), savedChars[id]);
     // CONFIG.unlockAllCharacters가 켜져 있으면 조건 없이 전부 쓸 수 있습니다(디렉터, 2026-11-24). 아래의 해금 조건 코드는 그대로 두었습니다(끄면 다시 조건대로).
@@ -66,10 +66,20 @@ export function usable(records, id) {
 function store(records) {
   try {
     // locked는 저장하지 않습니다(설정과 개발 스위치로 그때그때 정해지는 값)
-    localStorage.setItem(KEY, JSON.stringify({ characters: records.characters, unlocked: records.unlocked, selected: records.selected }));
+    localStorage.setItem(KEY, JSON.stringify({ characters: records.characters, unlocked: records.unlocked, selected: records.selected, settings: records.settings }));
   } catch (err) {
     // 저장에 실패해도 게임은 계속되게 합니다
   }
+}
+
+// 설정(2026-12-10): 기록과 같은 저장 항목 안의 settings에 둡니다. 지금은 하나: showGuide = 스위치 "조작 및 팁 표시"(guide.js. 저장된 값이 없으면 켜짐)
+export function loadSettings() {
+  return loadRecords().settings;
+}
+export function saveSetting(name, value) {
+  const records = loadRecords();
+  records.settings[name] = value;
+  store(records);
 }
 
 // 고른 캐릭터를 기억해 둡니다

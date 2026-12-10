@@ -830,6 +830,11 @@ function updateDummy(dt) {
   }
 }
 
+// 시작 로비에서 캐릭터가 나타나는 자리(방의 좌표). 조작 안내(guide.js)가 이 옆에 뜹니다
+export function lobbyStartSpot() {
+  return { x: cfg.spawn.start.x, z: layout().hallZ + cfg.spawn.start.z };
+}
+
 // 도구(tools/capture-lobby.mjs)용: 시설과 대문 앞에서 E가 닿는 자리, 허수아비를 때리는 자리(방의 좌표).
 // 자리만 알려 줍니다(상인과 허수아비는 정비소에만 놓이고, stairs는 장식인 아래쪽 계단의 앞입니다)
 export function lobbySpots() {

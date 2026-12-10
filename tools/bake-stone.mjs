@@ -1,7 +1,9 @@
 // ─────────────────────────────────────────────
 // 퍼크 카드의 석판 틀을 한 번 구워 그림 파일로 만듭니다 (게임 코드가 아닙니다)
 //
-//   node tools/bake-stone.mjs   → public/ui/stone_frame.png
+//   node tools/bake-stone.mjs      → public/ui/stone_frame.png(퍼크 카드의 틀)
+//   node tools/bake-stone.mjs ui   → 시계의 석판 틀 둘(public/ui/stone_clock.webp, stone_clock_neon.webp)과 창의 석판(stone_panel.webp).
+//                                    디렉터, 2026-12-10(남은 일 7번): 같은 질감(같은 SVG 필터와 붓 자국)을 시계와 창에도 씁니다. 맨 아래의 "석판 UI"
 //
 // 석판의 질감(노이즈, 왼쪽 위에서 오는 빛의 엠보스, 넓은 얼룩, 금, 모서리의 깨진 자국)은 SVG 필터로 만드는데,
 // 그 필터를 게임에서 매번 돌리면 느립니다. 그래서 기준 시안(docs/style/perk_final_mock.html)과 같은 필터로 여기서 한 번만 그려
@@ -26,6 +28,7 @@ import { CONFIG } from "../src/config.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PLAIN = process.argv[2] === "plain";   // 붓 자국 없이 굽기(견줄 때)
+const UI = process.argv[2] === "ui";         // 시계의 틀과 창의 석판을 굽기(카드의 틀은 건드리지 않습니다)
 const OUT = PLAIN && process.argv[3] ? path.resolve(process.argv[3]) : path.join(ROOT, "public", "ui", "stone_frame.png");
 // PNG를 화소로 풀고 다시 묶는 도구: playwright-core 안에 들어 있는 것(pngjs)을 빌려 씁니다(따로 설치하지 않으려고. playwright-core의 판이 바뀌어 못 찾으면 여기서 알립니다)
 let PNG = null;
@@ -227,27 +230,156 @@ function brushStone(buffer, brush) {
   return { buffer: PNG.sync.write(png), face: face, total: count };
 }
 
-mkdirSync(path.dirname(OUT), { recursive: true });
-const browser = await chromium.launch({ channel: "chrome", headless: true });
-let shot = null;
-try {
-  const page = await (await browser.newContext({ viewport: { width: W + PAD.left + PAD.right, height: H + PAD.top + PAD.bottom }, deviceScaleFactor: SCALE })).newPage();
-  await page.setContent("<body style='margin:0;background:transparent'>" + svg + "</body>");
+// ── 석판 UI(시계의 틀, 창의 석판. 2026-12-10) ──
+// 카드와 같은 필터(고운 노이즈 + 큰 얼룩을 높이로 삼아 왼쪽 위에서 빛을 비춘 엠보스)를 쓰고, 구운 뒤 같은 붓 자국을 넣습니다.
+// 카드와 다른 점: 두께(옆면)·바닥의 그림자·금이 없고 색이 어둡습니다. 알갱이 덧칠(grain)은 붓 자국이 어차피 녹이므로 넣지 않습니다
+function stoneDefs(light) {
+  return `<filter id="stone" x="-5%" y="-5%" width="110%" height="110%">
+   <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="4" seed="7" result="n"/>
+   <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="2" result="big"/>
+   <feGaussianBlur in="SourceAlpha" stdDeviation="2.2" result="edge"/>
+   <feComposite in="edge" in2="n" operator="arithmetic" k2="1" k3="0.55" result="b1"/>
+   <feComposite in="b1" in2="big" operator="arithmetic" k2="1" k3="0.45" result="bump"/>
+   <feDiffuseLighting in="bump" surfaceScale="4.5" lighting-color="${light}" diffuseConstant="1.15" result="lit"><feDistantLight azimuth="235" elevation="52"/></feDiffuseLighting>
+   <feComposite in="lit" in2="SourceAlpha" operator="in" result="litc"/>
+   <feBlend in="SourceGraphic" in2="litc" mode="multiply"/>
+  </filter>
+  <filter id="stoneFlat" x="0" y="0" width="100%" height="100%">
+   <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="4" seed="17" result="n"/>
+   <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="5" result="big"/>
+   <feComposite in="n" in2="big" operator="arithmetic" k2="0.5" k3="0.5" result="bump"/>
+   <feDiffuseLighting in="bump" surfaceScale="3" lighting-color="${light}" diffuseConstant="1.15" result="lit"><feDistantLight azimuth="235" elevation="52"/></feDiffuseLighting>
+   <feComposite in="lit" in2="SourceAlpha" operator="in" result="litc"/>
+   <feBlend in="SourceGraphic" in2="litc" mode="multiply"/>
+  </filter>
+  <filter id="blot" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="3" seed="31"/><feColorMatrix type="matrix" values="0 0 0 0 0.04  0 0 0 0 0.03  0 0 0 0 0.03  0 0 0 -2.4 1.15"/></filter>
+  <linearGradient id="bvO" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${light}" stop-opacity=".5"/><stop offset=".5" stop-color="${light}" stop-opacity="0"/><stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".7"/></linearGradient>
+  <linearGradient id="bvI" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".75"/><stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset=".5" stop-color="${light}" stop-opacity="0"/><stop offset="1" stop-color="${light}" stop-opacity=".3"/></linearGradient>`;
+}
+
+// 시계의 석판 틀: 고리 모양의 석판(가운데는 비어 있습니다: 판과 눈금, 숫자, 남은 시간 고리는 게임이 그립니다). 홈이 있으면 그 안에 네온이 들어갑니다.
+// 그림의 한 변은 150칸(카드의 칸과 같은 크기쯤)이고 시계의 좌표(지름 100)에 1.5를 곱해 옮깁니다
+const CLOCK_SIZE = 150;
+function clockSvg(look, face) {
+  const S = CLOCK_SIZE, k = S / 100, c = S / 2;
+  const ro = look.bezel.outer * k - 0.75, ri = look.bezel.inner * k;
+  const circle = function (r) { return "M" + (c - r) + " " + c + " a" + r + " " + r + " 0 1 0 " + (2 * r) + " 0 a" + r + " " + r + " 0 1 0 " + (-2 * r) + " 0 Z"; };
+  const ring = circle(ro) + " " + circle(ri);
+  let groove = "";
+  if (look.groove) {
+    const gr = look.groove.r * k, gw = look.groove.w * k;
+    groove = `<circle cx="${c}" cy="${c}" r="${gr}" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="${gw + 1.8}" transform="translate(0 -1)"/>
+  <circle cx="${c}" cy="${c}" r="${gr}" fill="none" stroke="${dark}" stroke-width="${gw}"/>`;
+  }
+  // 깨진 자국 둘(틀의 바깥 가장자리. 작게)
+  const chip = function (deg, size) {
+    const a = deg * Math.PI / 180, x = c + Math.cos(a) * ro, y = c + Math.sin(a) * ro;
+    const b = a + size / ro, x2 = c + Math.cos(b) * ro, y2 = c + Math.sin(b) * ro;
+    const m = a + size / ro / 2, x3 = c + Math.cos(m) * (ro - size * 0.5), y3 = c + Math.sin(m) * (ro - size * 0.5);
+    return "M" + x.toFixed(2) + " " + y.toFixed(2) + " L" + x3.toFixed(2) + " " + y3.toFixed(2) + " L" + x2.toFixed(2) + " " + y2.toFixed(2) + " Z";
+  };
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}">
+ <defs>${stoneDefs(lightTint)}<clipPath id="rc"><path d="${ring}" clip-rule="evenodd"/></clipPath></defs>
+ <path d="${ring}" fill-rule="evenodd" fill="${face}" filter="url(#stone)"/>
+ <g clip-path="url(#rc)">
+  <rect width="${S}" height="${S}" filter="url(#blot)" opacity=".7"/>
+  <path d="${chip(-152, 5)} ${chip(38, 4)} ${chip(118, 3.4)}" fill="${dark}" opacity=".9"/>
+  ${groove}
+ </g>
+ <circle cx="${c}" cy="${c}" r="${ro - 0.8}" fill="none" stroke="url(#bvO)" stroke-width="1.6"/>
+ <circle cx="${c}" cy="${c}" r="${ri + 0.8}" fill="none" stroke="url(#bvI)" stroke-width="1.6"/>
+ <circle cx="${c}" cy="${c}" r="${ri}" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="1.4"/>
+</svg>`;
+}
+
+// 창의 석판: 테두리의 띠(도드라진 석판) + 안쪽의 한 단 들어간 어두운 면. 완전 직각이고 불투명합니다(그림자와 두께 없음).
+// 게임은 9-슬라이스로 씁니다: 귀퉁이의 깨진 자국은 잘리는 폭(slice) 안에만 둡니다(변과 가운데는 늘어나므로 금을 넣지 않습니다)
+function panelSvg(p) {
+  const PW = p.size[0], PH = p.size[1], B = p.bandWidth;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${PW}" height="${PH}" viewBox="0 0 ${PW} ${PH}">
+ <defs>${stoneDefs(lightTint)}</defs>
+ <rect width="${PW}" height="${PH}" fill="${p.band}" filter="url(#stone)"/>
+ <rect x="${B}" y="${B}" width="${PW - B * 2}" height="${PH - B * 2}" fill="${p.field}" filter="url(#stoneFlat)"/>
+ <rect width="${PW}" height="${PH}" filter="url(#blot)" opacity=".55"/>
+ <path d="M0 9 L5 5 L0 0 Z M${PW} ${PH - 11} L${PW - 6} ${PH - 5} L${PW} ${PH} Z M${PW - 12} 0 L${PW - 7} 4 L${PW - 2} 0 Z M3 ${PH} L8 ${PH - 4} L14 ${PH} Z" fill="${dark}" opacity=".9"/>
+ <rect x="1" y="1" width="${PW - 2}" height="${PH - 2}" fill="none" stroke="url(#bvO)" stroke-width="2"/>
+ <rect x="${B + 1}" y="${B + 1}" width="${PW - B * 2 - 2}" height="${PH - B * 2 - 2}" fill="none" stroke="url(#bvI)" stroke-width="2"/>
+ <rect x="${B}" y="${B}" width="${PW - B * 2}" height="${PH - B * 2}" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="1.6"/>
+</svg>`;
+}
+
+// SVG를 두 배로 그려 PNG의 바이트로(배경은 투명)
+async function render(browser, markup, width, height) {
+  const page = await (await browser.newContext({ viewport: { width: width, height: height }, deviceScaleFactor: SCALE })).newPage();
+  await page.setContent("<body style='margin:0;background:transparent'>" + markup + "</body>");
   await page.waitForTimeout(300);
-  shot = await page.screenshot({ type: "png", omitBackground: true });
+  const shot = await page.screenshot({ type: "png", omitBackground: true });
+  await page.close();
+  return shot;
+}
+
+// PNG의 바이트를 WebP로(크롬의 캔버스가 다시 묶습니다. 투명도는 그대로)
+async function toWebp(browser, buffer, quality) {
+  const page = await (await browser.newContext()).newPage();
+  const data = await page.evaluate(async function (arg) {
+    const image = new Image();
+    image.src = "data:image/png;base64," + arg.base64;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+    canvas.getContext("2d").drawImage(image, 0, 0);
+    return canvas.toDataURL("image/webp", arg.quality).split(",")[1];
+  }, { base64: buffer.toString("base64"), quality: quality });
+  await page.close();
+  return Buffer.from(data, "base64");
+}
+
+const brush = colors.brush;
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+try {
+  if (UI) {
+    if (!PNG) throw new Error("PNG를 푸는 도구(playwright-core 안의 pngjs)를 찾지 못했습니다. playwright-core의 판을 확인하세요.");
+    const ui = CONFIG.ui.stoneUi;
+    const outDir = path.join(ROOT, "public");
+    const write = async function (file, shot, tuned, note) {
+      const result = brushStone(shot, tuned);
+      const webp = await toWebp(browser, result.buffer, ui.quality);
+      const out = path.join(outDir, file);
+      mkdirSync(path.dirname(out), { recursive: true });
+      writeFileSync(out, webp);
+      console.log("구웠습니다: " + path.relative(ROOT, out) + " (" + note + " · " + (webp.length / 1024).toFixed(0) + "KB · 붓 자국을 넣은 화소 " + Math.round(result.face / result.total * 100) + "%)");
+    };
+    // 시계의 틀: 모양마다 한 장. 붓 자국은 카드와 같은 값(같은 크기로 굽습니다)이고, 면이 어두워서 "석판 면"의 기준만 낮춥니다
+    const looks = CONFIG.hud.clock.looks;
+    for (const id of Object.keys(looks)) {
+      if (!looks[id].image) continue;
+      const shot = await render(browser, clockSvg(looks[id], ui.clock.face), CLOCK_SIZE, CLOCK_SIZE);
+      await write(looks[id].image, shot, Object.assign({}, brush, { faceMin: 30 }), "시계 모양 \"" + looks[id].name + "\" " + CLOCK_SIZE * SCALE + " × " + CLOCK_SIZE * SCALE + "픽셀");
+    }
+    // 창의 석판: 붓 자국의 굵기와 길이를 줄여서(창은 구운 것보다 크게 늘어납니다)
+    const p = ui.panel;
+    const scaled = Object.assign({}, brush, {
+      faceMin: p.faceMin, strength: p.strength, soften: brush.soften * p.strokeScale,
+      strokes: brush.strokes.map(function (s) { return Object.assign({}, s, { thick: s.thick * p.strokeScale, long: s.long * p.strokeScale }); }),
+    });
+    const shot = await render(browser, panelSvg(p), p.size[0], p.size[1]);
+    await write(p.image, shot, scaled, "창의 석판 " + p.size[0] * SCALE + " × " + p.size[1] * SCALE + "픽셀");
+  } else {
+    mkdirSync(path.dirname(OUT), { recursive: true });
+    const shot = await render(browser, svg, W + PAD.left + PAD.right, H + PAD.top + PAD.bottom);
+    if (PLAIN || !brush) {
+      writeFileSync(OUT, shot);
+      console.log("붓 자국 없이 구웠습니다.");
+    } else if (!PNG) {
+      writeFileSync(OUT, shot);
+      console.warn("PNG를 푸는 도구(playwright-core 안의 pngjs)를 찾지 못해 붓 자국 없이 구웠습니다. playwright-core의 판을 확인하세요.");
+    } else {
+      const result = brushStone(shot, brush);
+      writeFileSync(OUT, result.buffer);
+      console.log("붓 자국: 세기 ±" + Math.round(brush.strength * 100) + "% · 석판 면 " + result.face + "화소(그림의 " + Math.round(result.face / result.total * 100) + "%)에만 넣었습니다.");
+    }
+    console.log("구웠습니다: " + path.relative(ROOT, OUT) + " (" + (W + PAD.left + PAD.right) * SCALE + " × " + (H + PAD.top + PAD.bottom) * SCALE + "픽셀. 석판 " + stone + ", 옆면 " + side + ")");
+  }
 } finally {
   await browser.close();
 }
-const brush = colors.brush;
-if (PLAIN || !brush) {
-  writeFileSync(OUT, shot);
-  console.log("붓 자국 없이 구웠습니다.");
-} else if (!PNG) {
-  writeFileSync(OUT, shot);
-  console.warn("PNG를 푸는 도구(playwright-core 안의 pngjs)를 찾지 못해 붓 자국 없이 구웠습니다. playwright-core의 판을 확인하세요.");
-} else {
-  const result = brushStone(shot, brush);
-  writeFileSync(OUT, result.buffer);
-  console.log("붓 자국: 세기 ±" + Math.round(brush.strength * 100) + "% · 석판 면 " + result.face + "화소(그림의 " + Math.round(result.face / result.total * 100) + "%)에만 넣었습니다.");
-}
-console.log("구웠습니다: " + path.relative(ROOT, OUT) + " (" + (W + PAD.left + PAD.right) * SCALE + " × " + (H + PAD.top + PAD.bottom) * SCALE + "픽셀. 석판 " + stone + ", 옆면 " + side + ")");

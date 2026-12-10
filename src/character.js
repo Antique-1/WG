@@ -57,7 +57,7 @@ export function openCharacterSelect(onPick, options = {}) {
   html += "</div>";
   if (options.onClose) html += '<button class="primary" id="selectClose">닫기</button>';
   html += '<p class="note">' + (options.note || "캐릭터를 누르면 그 캐릭터로 바꿉니다") + "</p>";
-  selectEl.innerHTML = html;
+  selectEl.innerHTML = '<div class="winSlab">' + html + "</div>";   // 창의 석판(ui/winlook.css)
 
   for (const button of selectEl.querySelectorAll(".card")) {
     button.addEventListener("click", function () {

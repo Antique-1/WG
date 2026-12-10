@@ -4013,6 +4013,79 @@ async function main() {
         { body: fonts.body, h1: fonts.h1, floor: fonts.floor, goal: fonts.goal, missing: fonts.missing });
       check("글꼴: 제목 글꼴의 후보 목록과 개발자 모드의 \"제목 글꼴\" 버튼이 없음(고른 뒤 지움)", !fonts.candidates && !fonts.button && !fonts.switcher, { candidates: fonts.candidates, button: fonts.button, switcher: fonts.switcher });
       check("글꼴: 숫자의 폭 고정(시계가 tabular-nums를 물려받음), 캔버스의 꼬리표도 본문 글꼴", fonts.numeric.includes("tabular-nums") && fonts.canvas.includes("WG Body"), { numeric: fonts.numeric, canvas: fonts.canvas.slice(0, 40) });
+      // ── UI 통일(2026-12-10. 남은 일 7번): 시작 로비의 조작 안내, 시계 모양, 창 재질
+      const ui = await page.evaluate(async function () {
+        const { CONFIG } = await import("/src/config.js");
+        const { game } = await import("/src/state.js");
+        const run = await import("/src/run.js");
+        const g = await import("/src/guide.js");
+        const clock = await import("/src/clock.js");
+        const win = await import("/src/ui/winlook.js");
+        const { loadSettings } = await import("/src/record.js");
+        const { openCharacterSelect, closeCharacterSelect } = await import("/src/character.js");
+        const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+        const out = {};
+        run.newRun();
+        game.paused = false;
+        g.setGuide(true);
+        await wait(700);
+        out.lobby = { rect: g.guideInfo().rect !== null, button: g.guideInfo().button, rows: document.querySelectorAll("#guide .guideLabel").length,
+          labels: Array.from(document.querySelectorAll("#guide .guideLabel")).map(function (el) { return el.textContent; }).join(" "), inside: null };
+        const r = g.guideInfo().rect;
+        if (r) out.lobby.inside = r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+        out.toggled = g.toggleGuide();
+        await wait(500);
+        out.off = { enabled: g.guideEnabled(), rect: g.guideInfo().rect !== null, button: g.guideInfo().button, saved: loadSettings().showGuide };
+        // 창이 열려 있는 동안에는 끄고 켜지지 않고 버튼도 숨습니다
+        openCharacterSelect(function () {}, {});
+        game.paused = true;
+        await wait(300);
+        out.paused = { toggled: g.toggleGuide(), button: g.guideInfo().button };
+        closeCharacterSelect();
+        game.paused = false;
+        g.setGuide(true);
+        await wait(500);
+        out.on = { enabled: g.guideEnabled(), rect: g.guideInfo().rect !== null, saved: loadSettings().showGuide };
+        run.startRun("sword");
+        await wait(2600);
+        out.tower = { phase: game.phase, rect: g.guideInfo().rect !== null, button: g.guideInfo().button, toggled: g.toggleGuide() };
+        // 시계 모양
+        out.clock = { look: clock.clockLookId(), config: CONFIG.hud.clock.look, ids: Object.keys(CONFIG.hud.clock.looks).join(","), button: !!document.getElementById("devClockLook"), each: [] };
+        for (const id of Object.keys(CONFIG.hud.clock.looks)) {
+          clock.setClockLook(id);
+          await wait(120);
+          const svg = document.getElementById("clockSvg") || document.querySelector("#clock svg");
+          out.clock.each.push({ id: id, stone: !!svg.querySelector(".clockStone"), neon: !!svg.querySelector(".neonTube"), number: document.getElementById("clockTime") ? document.getElementById("clockTime").textContent : document.querySelector("#clock").textContent.trim() });
+        }
+        clock.setClockLook(CONFIG.hud.clock.look);
+        // 창 재질
+        out.win = { look: win.windowLookId(), config: CONFIG.ui.stoneUi.window, body: document.body.classList.contains("win-stone"), button: !!document.getElementById("devWinLook") };
+        game.paused = true;
+        openCharacterSelect(function () {}, {});
+        await wait(200);
+        const slab = document.querySelector("#select .winSlab");
+        out.win.stone = slab ? getComputedStyle(slab).display + " " + (getComputedStyle(slab).borderImageSource.includes("stone_panel") ? "석판" : "그림 없음") : "틀 없음";
+        win.setWindowLook("now");
+        out.win.now = getComputedStyle(slab).display;
+        win.setWindowLook(CONFIG.ui.stoneUi.window);
+        closeCharacterSelect();
+        out.win.slabs = ["#result .winSlab"].filter(function (s) { return !document.querySelector(s); });
+        run.newRun();
+        game.paused = false;
+        return out;
+      });
+      check("조작 안내: 시작 로비에서 시작 자리 옆에 뜸(다섯 줄: 이동 · 조준 · 공격 · 구르기 · 시설과 문. 화면 안)",
+        ui.lobby.rect && !ui.lobby.button && ui.lobby.rows === 5 && ui.lobby.labels === "이동 조준 공격 구르기 시설과 문" && ui.lobby.inside === true, ui.lobby);
+      check("조작 안내: 끄면 판이 사라지고 \"조작 안내 보기\" 버튼만 남으며 꺼 둔 것이 저장됨(스위치 \"조작 및 팁 표시\"). 다시 켜면 돌아옴",
+        ui.toggled === true && ui.off.enabled === false && !ui.off.rect && ui.off.button === true && ui.off.saved === false && ui.on.enabled === true && ui.on.rect && ui.on.saved === true, { off: ui.off, on: ui.on });
+      check("조작 안내: 창이 열려 있는 동안과 탑에서는 뜨지 않고 끄고 켜지지도 않음",
+        ui.paused.toggled === false && ui.paused.button === false && ui.tower.phase === "farming" && !ui.tower.rect && !ui.tower.button && ui.tower.toggled === false, { paused: ui.paused, tower: ui.tower });
+      check("시계 모양: 기본은 \"지금\"(비교 중)이고 후보 셋(now, stone, neon)과 개발자 모드의 버튼이 있음. 석판 틀과 네온은 그 모양에서만 그려지고 숫자는 글 그대로",
+        ui.clock.look === "now" && ui.clock.config === "now" && ui.clock.ids === "now,stone,neon" && ui.clock.button &&
+        ui.clock.each[0].stone === false && ui.clock.each[1].stone === true && ui.clock.each[1].neon === false && ui.clock.each[2].stone === true && ui.clock.each[2].neon === true, ui.clock);
+      check("창 재질: 기본은 \"석판\"(비교 중)이고 개발자 모드의 버튼이 있음. 석판이면 창의 틀이 석판 그림을 쓰고, \"지금\"이면 틀이 없는 것처럼 지나감(display: contents)",
+        ui.win.look === "stone" && ui.win.config === "stone" && ui.win.body && ui.win.button && ui.win.stone === "flex 석판" && ui.win.now === "contents" && ui.win.slabs.length === 0, ui.win);
+
       // 게임의 글자가 글꼴 서브셋에 다 들어 있는지(새 글을 넣고 npm run fonts를 돌리지 않으면 그 글자만 시스템 글꼴로 나옵니다)
       const sub = spawnSync(process.execPath, [path.join(ROOT, "tools", "subset-fonts.mjs"), "check"], { cwd: ROOT, encoding: "utf8" });
       const lastLine = String(sub.stdout || "").trim().split(/\r?\n/).pop();
