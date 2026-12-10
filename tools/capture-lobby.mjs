@@ -2512,9 +2512,9 @@ async function main() {
     const exitLight = await page.evaluate(async function () {
       const { CONFIG } = await import("/src/config.js");
       const { roomInfo } = await import("/src/reward.js");
-      return { biome: CONFIG.run.exitDoor.colorBiome, door: roomInfo("exit").color.toString(16), workshop: CONFIG.env.biomes.workshop.lightColor.toString(16) };
+      return { biome: CONFIG.run.exitDoor.colorBiome, after: CONFIG.lobby.biomes.after, door: roomInfo("exit").color.toString(16), workshop: CONFIG.env.biomes[CONFIG.lobby.biomes.after].lightColor.toString(16), lobby: CONFIG.env.biomes.lobby.lightColor.toString(16) };
     });
-    check("정비소로 가는 문의 빛은 정비소 팔레트의 조명색(상아 b8ae7b)", exitLight.biome === "workshop" && exitLight.door === exitLight.workshop && exitLight.door === "b8ae7b", exitLight);
+    check("정비소로 가는 문의 빛은 정비소가 쓰는 팔레트의 조명색(2026-12-10: 정비소 = 로비와 같은 파랑)", exitLight.biome === null && exitLight.after === "lobby" && exitLight.door === exitLight.workshop && exitLight.door === exitLight.lobby, exitLight);
     s = await state();
     const timeAtDoor = s.time;
     // 문에 닿은 직후를 봅니다(화면이 어두워지는 0.35초 안에. standAt의 기다림을 쓰지 않습니다)
@@ -2554,19 +2554,28 @@ async function main() {
     await standAt(0, 6);
     await page.waitForTimeout(900);
     await shoot("workshop");
-    // 정비소의 팔레트(2026-12-04): 로비와 나눔. 색은 디렉터가 고른 "상아"(후보 넷 가운데 C). 후보의 목록과 개발자 모드의 버튼은 고른 뒤 없앰
+    // 정비소의 팔레트(2026-12-10. 디렉터): 시작 로비와 같은 파랑 팔레트. 그전의 상아(env.biomes.workshop)는 남아 있고 개발자 모드의 "정비소 색"으로 되돌려 봄
     const ws0 = await page.evaluate(async function () {
       const { CONFIG } = await import("/src/config.js");
+      const lobbyMod = await import("/src/lobby.js");
+      const waitMs = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      const first = { biome: CONFIG.env.biome, lobbyBiome: CONFIG.lobby.biome, after: CONFIG.lobby.biomes.after, look: lobbyMod.workshopLookId(), glow: document.body.style.getPropertyValue("--ui-glow"),
+        gate: CONFIG.lobby.gates.main.lightBiome.after, buttonText: document.getElementById("devWorkshopLook") ? document.getElementById("devWorkshopLook").textContent : null };
+      lobbyMod.setWorkshopLook("ivory");
+      await waitMs(250);
       const pal = CONFIG.env.biomes.workshop;
       const hex = function (n) { return n.toString(16); };
       return { biome: CONFIG.env.biome, lobbyBiome: CONFIG.lobby.biome, light: hex(pal.lightColor), floor: hex(pal.floor), wall: hex(pal.wall), lit: hex(pal.litColor), shadow: hex(pal.shadowColor), fog: hex(pal.fogColor),
         tower: pal.tower, pattern: pal.edgePattern, flameSat: pal.flameSaturation, edgeSat: pal.edgeSaturation, lights: pal.lights.join(),
-        glow: document.body.style.getPropertyValue("--ui-glow"), looks: typeof CONFIG.env.workshopLooks, button: !!document.getElementById("devWorkshopLook") };
+        glow: document.body.style.getPropertyValue("--ui-glow"), looks: typeof CONFIG.env.workshopLooks, button: !!document.getElementById("devWorkshopLook"), first: first, backTo: (lobbyMod.setWorkshopLook("lobby"), await waitMs(250), CONFIG.env.biome + "/" + CONFIG.lobby.biome + "/" + document.body.style.getPropertyValue("--ui-glow")) };
     });
-    check("정비소는 정비소 팔레트(workshop)를 쓰고 색은 디렉터가 고른 상아(조명색 b8ae7b, 바닥 4a463c, 벽 33302b). 형태 설정은 로비와 같음. UI의 색은 시작 로비(하늘색)와 다름",
+    check("정비소는 시작 로비와 같은 파랑 팔레트(lobby)를 씀(디렉터, 2026-12-10): UI의 색도 시작 로비와 같고, 보스로 가는 대문은 그전처럼 자홍. 되돌린 뒤에도 파랑",
+      ws0.first.biome === "lobby" && ws0.first.lobbyBiome === "lobby" && ws0.first.after === "lobby" && ws0.first.look === "lobby" && ws0.first.glow !== "" && ws0.first.glow === lobbyPal.glow && ws0.first.gate === null &&
+      ws0.backTo === "lobby/lobby/" + lobbyPal.glow, { first: ws0.first, backTo: ws0.backTo, lobbyGlow: lobbyPal.glow });
+    check("정비소 색을 \"상아\"로 바꾸면 그전의 정비소 팔레트(workshop: 조명색 b8ae7b, 바닥 4a463c, 벽 33302b. 설정은 남아 있음). 형태 설정은 로비와 같음. UI의 색은 시작 로비(하늘색)와 다름",
       ws0.biome === "workshop" && ws0.lobbyBiome === "workshop" && ws0.light === "b8ae7b" && ws0.floor === "4a463c" && ws0.wall === "33302b" && ws0.lit === "8c8861" && ws0.shadow === "272420" && ws0.fog === ws0.shadow &&
       ws0.tower === false && ws0.pattern === "meander" && ws0.flameSat === 0.2 && ws0.edgeSat === 0.2 && ws0.lights === "brazier" && ws0.glow !== "" && ws0.glow !== lobbyPal.glow, { ws0, lobbyGlow: lobbyPal.glow });
-    check("정비소 색의 후보 목록과 개발자 모드의 '정비소 색' 버튼은 없음(고른 뒤 정리)", ws0.looks === "undefined" && !ws0.button, { looks: ws0.looks, button: ws0.button });
+    check("개발자 모드의 \"정비소 색: 로비와 같음 / 상아\" 버튼(기본 = 로비와 같음). 12월 4일의 후보 목록(env.workshopLooks)은 그대로 없음", ws0.looks === "undefined" && ws0.button && ws0.first.buttonText === "정비소 색: 로비와 같음 (로비와 같음 / 상아)", { looks: ws0.looks, button: ws0.first.buttonText });
 
     // 정비소에는 캐릭터 교체(잠긴 거치대)와 안내판이 없습니다(디렉터, 2026-12-10). 남는 것: 시간의 제단, 허수아비, 대문
     const cleanInfo = await page.evaluate(async function () {

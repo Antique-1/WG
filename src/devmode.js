@@ -2,7 +2,7 @@ import { CONFIG } from "./config.js";
 import { game } from "./state.js";
 import { skipTower, jumpToFloor } from "./run.js";
 import { refreshShop } from "./shop.js";
-import { refreshRelicStand } from "./lobby.js";
+import { refreshRelicStand, nextWorkshopLook, workshopLookName } from "./lobby.js";
 import { setHitView, hitViewOn } from "./hitview.js";
 import { setPerfView, perfViewOn } from "./perf.js";
 import { setEnvNeon, envNeonOn, setBossLook, bossLookName } from "./neon.js";
@@ -91,6 +91,7 @@ const neonEl = document.getElementById("devNeon");
 const bossLookEl = document.getElementById("devBossLook");
 const envLookEl = document.getElementById("devEnvLook");
 const uiStyleEl = document.getElementById("devUiStyle");
+const workshopLookEl = document.getElementById("devWorkshopLook");
 const statueEl = document.getElementById("devStatue");
 const statueHeightEl = document.getElementById("devStatueHeight");
 const vfxEl = document.getElementById("devVfx");
@@ -157,6 +158,7 @@ function sync() {
   bossLookEl.textContent = "보스 방 후보: " + bossLookName() + " (눌러서 다음)";
   envLookEl.textContent = "환경 재질: " + (CONFIG.env.materials.on ? "새 것" : "예전 것") + " (바닥·벽·기둥)";
   uiStyleEl.textContent = "UI 스타일: " + uiStyleName() + " (시스템 / 석판)";
+  workshopLookEl.textContent = "정비소 색: " + workshopLookName() + " (로비와 같음 / 상아)";
   statueEl.textContent = "석상: " + (statuesOn() ? "켜짐" : "꺼짐");
   statueHeightEl.textContent = "석상 높이: " + statueHeight() + "배 (2배 / 2.5배 / 3배)";
   mobEl.disabled = !inTower;
@@ -402,6 +404,13 @@ export function initDevMode() {
   });
   // (모델 기울기의 버튼은 디렉터가 12도를 고른 뒤 없앴습니다: G-2b에서 지웠다가 G-2c에서 되살렸고, 같은 날 디렉터가 다시 지우게 했습니다. 달리기 재생의 버튼도 1배를 고른 뒤 없앴습니다)
   // 방 바깥의 배경 석상(디렉터, 2026-12-10. statues.js): 켜고 끄기 / 높이(화로 기둥의 2 → 2.5 → 3배). 탑의 방과 보스 방에서 봅니다(로비와 정비소에는 없습니다)
+  // 정비소 색(디렉터, 2026-12-10): 로비와 같은 파랑(기본) ↔ 그전의 상아. 정비소에 있으면 바로 다시 그립니다(lobby.js의 setWorkshopLook)
+  workshopLookEl.addEventListener("click", function () {
+    nextWorkshopLook();
+    showToast("개발자 모드: 정비소 색 " + workshopLookName());
+    workshopLookEl.blur();
+    sync();
+  });
   statueEl.addEventListener("click", function () {
     setStatues(!statuesOn());
     showToast("개발자 모드: 석상 " + (statuesOn() ? "켜짐" : "꺼짐"));

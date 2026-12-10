@@ -140,7 +140,8 @@ export const CONFIG = {
     //   xRatio: 문의 가로 자리(방 폭에 대한 비율. 0 = 한가운데, -0.25 = 문 둘일 때의 왼쪽 문 자리).
     //           한가운데에 두면 캐릭터가 다가갈 때 문과 팻말이 화면 위쪽 가운데의 시계에 통째로 가려져서(문 폭이 시계 지름과 비슷합니다) 왼쪽 문 자리에 둡니다
     //   colorBiome: 빛의 색을 가져올 팔레트. 정비소의 팔레트(workshop. 2026-12-04: 로비와 정비소의 팔레트를 나눴습니다. 그전에는 "lobby")
-    exitDoor: { label: "정비소", colorBiome: "workshop", xRatio: -0.25 },
+    //   (2026-12-10: null = 정비소가 지금 쓰는 팔레트(lobby.biomes.after)를 따라갑니다: 정비소가 로비와 같은 파랑이 되면 이 문의 빛도 파랑)
+    exitDoor: { label: "정비소", colorBiome: null, xRatio: -0.25 },
   },
 
   // 모든 캐릭터가 같이 쓰는 값. 캐릭터마다 다른 값(공격 거리·각도·간격 등)은 아래 characters에 있습니다
@@ -1342,7 +1343,9 @@ export const CONFIG = {
       //   viewBack 문 앞에 섰을 때 카메라가 뒤쪽 벽 너머로 담는 거리(칸. 탑은 4). 문을 더 높이면 이 값도 같이 올려야 꼭대기가 잘리지 않습니다.
       //   꼬리표는 문 위가 아니라 윗틀에 현판처럼 붙습니다
       // unsealDelay: 정비소에서 봉인이 풀리는 점등까지의 시간(초). 화면이 다 밝아진 때부터 셉니다(그전에는 결산 연출이 끝난 때부터였습니다. 2026-11-27에 결산 연출을 없앴습니다)
-      main: { name: "대문", width: 5.6, frameWidth: 0.9, frameHeight: 8.2, viewBack: 6, labels: { start: "탑 1층", after: "보스" }, unsealDelay: 0.5 },
+      // lightBiome(디렉터, 2026-12-10): 대문과 그 주변(테두리, 문 앞의 빛, 양옆의 화로)의 빛의 색을 가져올 팔레트. 시작 로비(탑 1층으로 가는 문) = 로비 팔레트의 파랑,
+      //   정비소(보스로 가는 문) = null = 그전처럼 보스 방의 자홍(colors.roomType.boss). 그전에는 어느 쪽에서나 자홍이었습니다
+      main: { name: "대문", width: 5.6, frameWidth: 0.9, frameHeight: 8.2, viewBack: 6, labels: { start: "탑 1층", after: "보스" }, unsealDelay: 0.5, lightBiome: { start: "lobby", after: null } },
     },
     // 시설 위 꼬리표(문 팻말과 같은 스타일). 시설 셋은 같은 높이에 한 줄로 뜨고, 출구의 것은 탑의 문처럼 문 위에 원래 크기로 뜹니다
     labelHeight: 3.3,                // 꼬리표가 뜨는 높이(칸. 바닥에서)
@@ -1389,7 +1392,10 @@ export const CONFIG = {
     // 로비의 겉모습(2026-11-22 로비 아트). 바닥, 벽, 외곽 띠, 문틀은 탑의 방과 같은 코드(roomart.js)가 그리고,
     // 색은 env.biomes의 lobby 팔레트에서 나옵니다. 여기에는 시설의 형태와 빛에 관한 값만 둡니다
     biome: "lobby",                  // 지금 로비 맵이 쓰는 팔레트의 이름(env.biomes). 로비 맵을 열 때 아래 biomes에서 골라 적습니다(lobby.js의 openLobby)
-    biomes: { start: "lobby", after: "workshop" },   // 로비 맵의 쓰임새마다의 팔레트(디렉터, 2026-12-04: 로비와 정비소의 팔레트를 나눴습니다). start 시작 로비 = 하늘색 / after 정비소 = 정비소 팔레트
+    // **2026-12-10(디렉터): 정비소도 시작 로비와 같은 파랑 팔레트를 씁니다(after: "lobby"). 그전의 상아(env.biomes.workshop)는 지우지 않았고
+    //   개발자 모드의 "정비소 색: 로비와 같음 / 상아"로 되돌려 볼 수 있습니다(workshopLooks. lobby.js의 setWorkshopLook이 biomes.after를 바꿉니다)**
+    workshopLooks: { lobby: { name: "로비와 같음", biome: "lobby" }, ivory: { name: "상아", biome: "workshop" } },
+    biomes: { start: "lobby", after: "lobby" },   // 로비 맵의 쓰임새마다의 팔레트(디렉터, 2026-12-04: 로비와 정비소의 팔레트를 나눴습니다). start 시작 로비 = 하늘색 / after 정비소 = 정비소 팔레트
     tileSeed: 20261122,              // 바닥 타일 배치의 시드(로비는 언제나 같은 배치)
     lampCounts: { side: 3, frontEach: 2 },   // 바닥등의 개수: side 홀의 좌우 벽 하나마다 / frontEach 앞쪽 턱의 토막(탑 입구의 좌우) 하나마다.
                                      // 통로 양옆의 벽, 홀 위쪽 벽, 보스 문 앞에는 두지 않습니다(디렉터, 2026-11-22). 그전(한 줄 배치): 뒤 0, 좌우 1, 앞 2.

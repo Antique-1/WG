@@ -74,7 +74,7 @@ export function noteChestRoomEntered() {
 export function roomInfo(kind) {
   if (kind === "exit") {
     const exit = CONFIG.run.exitDoor;
-    return { label: exit.label, color: CONFIG.env.biomes[exit.colorBiome].lightColor };
+    return { label: exit.label, color: CONFIG.env.biomes[exit.colorBiome || CONFIG.lobby.biomes.after].lightColor };
   }
   return { label: CONFIG.rooms.kinds[kind].label, color: CONFIG.colors.roomType[kind] };
 }

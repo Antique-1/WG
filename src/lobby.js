@@ -184,8 +184,12 @@ function mainDoor() {
 
 // 문에 비치는 빛의 색. 대문("boss") = 보스 방의 자홍: 시작 로비에서 탑으로 통할 때도 같은 색입니다(디렉터, 2026-11-24: 대문의 겉모습과 색은 그대로 두고 아트 단계에서 다시 정합니다).
 // 그 밖("tower") = 탑의 첫 바이옴의 조명색: 아래쪽 계단의 열린 모습에 쓰던 색이고, 계단이 닫힌 장식이 된 지금은 화면에 나오지 않습니다
+//   2026-12-10(디렉터): 시작 로비의 대문(탑 1층으로)은 로비 팔레트의 파랑입니다(gates.main.lightBiome). 정비소의 대문(보스로)은 그전처럼 자홍
 function gateColor(which) {
-  if (which === "boss") return CONFIG.colors.roomType.boss;
+  if (which === "boss") {
+    const biome = cfg.gates.main.lightBiome ? cfg.gates.main.lightBiome[game.lobbyStage] : null;
+    return biome && CONFIG.env.biomes[biome] ? CONFIG.env.biomes[biome].lightColor : CONFIG.colors.roomType.boss;
+  }
   return CONFIG.env.biomes[CONFIG.env.biomeOrder[0]].lightColor;
 }
 
@@ -927,6 +931,29 @@ export function openLobby(handlers) {
 }
 
 // 로비의 겉모습만 다시 그립니다("그릴 때 정해지는 색"을 바꿨을 때: 먹 그림자의 환경 진하기를 바꿔 가며 찍는 도구가 씁니다. tools/capture-g3.mjs). 캐릭터의 자리, 대문의 봉인, 허수아비는 그대로 둡니다
+// 정비소의 색(디렉터, 2026-12-10): "lobby" 로비와 같은 파랑(기본) / "ivory" 그전의 상아. 개발자 모드의 "정비소 색" 버튼이 바꿉니다.
+//   정비소에 있는 중이면 그 자리에서 다시 그립니다(캐릭터의 자리, 대문, 허수아비는 그대로)
+export function workshopLookId() {
+  for (const id in cfg.workshopLooks) if (cfg.workshopLooks[id].biome === cfg.biomes.after) return id;
+  return "lobby";
+}
+export function workshopLookName() { return cfg.workshopLooks[workshopLookId()].name; }
+export function setWorkshopLook(id) {
+  if (!cfg.workshopLooks[id]) return false;
+  cfg.biomes.after = cfg.workshopLooks[id].biome;
+  if (built && game.lobbyStage === "after") {
+    cfg.biome = cfg.biomes.after;
+    CONFIG.env.biome = cfg.biome;
+    repaintLobby();
+  }
+  return true;
+}
+export function nextWorkshopLook() {
+  const ids = Object.keys(cfg.workshopLooks);
+  setWorkshopLook(ids[(ids.indexOf(workshopLookId()) + 1) % ids.length]);
+  return workshopLookId();
+}
+
 export function repaintLobby() {
   if (!built) return;
   disposeObject(lobbyGroup);
