@@ -4303,6 +4303,58 @@ async function main() {
         ui.win.system === "flex none solid" && ui.win.stone === "flex 석판" && ui.win.stoneState.body === false && ui.win.stoneState.stoneBody === true && ui.win.stoneState.clock === "stone" && ui.win.stoneState.clockStone === true &&
         ui.win.back.body === true && ui.win.back.clock === "now" && ui.win.back.clockStone === false && ui.win.slabs.length === 0, ui.win);
 
+      // 방 바깥의 배경 석상(2026-12-10. statues.js): 탑 = 왼쪽 모래시계 인물상 · 오른쪽 수도자, 보스 방 = 좌우에 용, 로비와 정비소 = 없음. 겉모습뿐(그림자 없음)
+      const statue = await page.evaluate(async function () {
+        const { CONFIG } = await import("/src/config.js");
+        const { game, room, enemies } = await import("/src/state.js");
+        const run = await import("/src/run.js");
+        const st = await import("/src/statues.js");
+        const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+        const until = async function (test, max) { const t0 = performance.now(); while (!test() && performance.now() - t0 < max) await wait(100); };
+        const cfg = CONFIG.env.statue;
+        const out = { cfg: { on: cfg.on, height: cfg.height, heights: cfg.heights.join(","), gap: cfg.gap, z: cfg.z, tower: cfg.tower.join(","), boss: cfg.boss.join(",") },
+          registered: Object.keys(CONFIG.models).filter(function (k) { return String(CONFIG.models[k].file).indexOf("statue_") === 0; }).length,
+          buttons: [document.getElementById("devStatue"), document.getElementById("devStatueHeight")].map(function (b) { return b ? b.textContent : null; }) };
+        run.newRun();
+        game.paused = false;
+        await wait(500);
+        out.lobby = st.statueInfo().count;
+        run.startRun("sword");
+        await until(function () { return game.phase === "farming" && !game.paused && st.statueInfo().count === 2; }, 10000);
+        const want = room.halfW + CONFIG.env.wall.thickness + cfg.gap;
+        const t = st.statueInfo();
+        out.tower = { count: t.count, triangles: t.triangles, x: t.spots.map(function (s) { return s.x; }), wantX: want, z: t.spots.map(function (s) { return s.z; }), scale: t.spots.map(function (s) { return s.scale; }),
+          faceIn: t.spots.length === 2 && Math.abs(t.spots[0].rotationY - Math.PI / 2) < 1e-6 && Math.abs(t.spots[1].rotationY + Math.PI / 2) < 1e-6, shadow: t.spots.some(function (s) { return s.castShadow; }),
+          pillars: room.pillars.length, states: t.states };
+        st.setStatues(false); await wait(150);
+        out.off = st.statueInfo().count;
+        st.setStatues(true); st.setStatueHeight(3); await wait(150);
+        out.tall = st.statueInfo().spots.map(function (s) { return s.scale; });
+        st.setStatueHeight(cfg.heights[1]); await wait(150);
+        run.skipTower();
+        await until(function () { return game.phase === "lobby" && game.lobbyStage === "after" && !game.paused; }, 12000);
+        await wait(300);
+        out.workshop = st.statueInfo().count;
+        run.startBoss();
+        await until(function () { return game.phase === "boss" && !game.paused && enemies.length > 0 && st.statueInfo().count === 2; }, 12000);
+        const b = st.statueInfo();
+        out.boss = { count: b.count, triangles: b.triangles, x: b.spots.map(function (s) { return s.x; }), wantX: room.halfW + CONFIG.env.wall.thickness + cfg.gap, shadow: b.spots.some(function (s) { return s.castShadow; }) };
+        run.newRun();
+        game.paused = false;
+        await wait(400);
+        out.back = st.statueInfo().count;
+        return out;
+      });
+      check("석상: 탑의 방의 좌우 바깥에 하나씩(왼쪽 모래시계 인물상 · 오른쪽 수도자: 삼각형 4,000). 자리 = 벽의 바깥 면에서 3칸 · 방의 가운데, 방 안쪽을 봄, 높이 = 화로 기둥의 2.5배. 그림자를 드리우지 않고 충돌 목록(기둥)에 없음",
+        statue.cfg.on === true && statue.cfg.height === 2.5 && statue.cfg.heights === "2,2.5,3" && statue.cfg.gap === 3 && statue.cfg.z === 0 && statue.cfg.tower === "hourglass,monk" &&
+        statue.tower.count === 2 && statue.tower.triangles === 4000 && Math.abs(statue.tower.x[0] + statue.tower.wantX) < 1e-6 && Math.abs(statue.tower.x[1] - statue.tower.wantX) < 1e-6 &&
+        statue.tower.z.every(function (z) { return z === 0; }) && statue.tower.scale.every(function (v) { return Math.abs(v - 3.02 * 2.5) < 1e-6; }) && statue.tower.faceIn && statue.tower.shadow === false, statue.tower);
+      check("석상: 보스 방에는 좌우에 용(삼각형 6,400), 시작 로비와 정비소에는 없음. 모델은 CONFIG.models에 등록하지 않음(처음 불러오기에 받지 않고 탑에 들어설 때 받음)",
+        statue.cfg.boss === "dragon,dragon" && statue.boss.count === 2 && statue.boss.triangles === 6400 && Math.abs(statue.boss.x[1] - statue.boss.wantX) < 1e-6 && statue.boss.shadow === false &&
+        statue.lobby === 0 && statue.workshop === 0 && statue.back === 0 && statue.registered === 0, { boss: statue.boss, lobby: statue.lobby, workshop: statue.workshop, back: statue.back, registered: statue.registered });
+      check("석상: 개발자 모드의 \"석상: 켜짐 / 꺼짐\"과 \"석상 높이: 2배 / 2.5배 / 3배\" 버튼. 끄면 사라지고 3배로 바꾸면 그 높이",
+        statue.buttons[0] === "석상: 켜짐" && statue.buttons[1] === "석상 높이: 2.5배 (2배 / 2.5배 / 3배)" && statue.off === 0 && statue.tall.length === 2 && statue.tall.every(function (v) { return Math.abs(v - 3.02 * 3) < 1e-6; }), { buttons: statue.buttons, off: statue.off, tall: statue.tall });
+
       // 게임의 글자가 글꼴 서브셋에 다 들어 있는지(새 글을 넣고 npm run fonts를 돌리지 않으면 그 글자만 시스템 글꼴로 나옵니다)
       const sub = spawnSync(process.execPath, [path.join(ROOT, "tools", "subset-fonts.mjs"), "check"], { cwd: ROOT, encoding: "utf8" });
       const lastLine = String(sub.stdout || "").trim().split(/\r?\n/).pop();

@@ -154,6 +154,9 @@ async function main() {
       // 소리(2026-12-10): 처음 불러오기에는 소리 파일을 받지 않습니다(효과음은 첫 입력 뒤에, 배경음은 그 장소에 들어갈 때)
       const earlySound = first.filter(function (r) { return r.url.indexOf("/sounds/") !== -1; });
       check("처음 불러오기에 소리 파일을 받지 않는가", earlySound.length === 0, earlySound.length + "건");
+      // 방 바깥의 석상(2026-12-10): 모델 셋은 처음 불러오기에 받지 않습니다(탑의 방이나 보스 방에 처음 들어설 때)
+      const earlyStatue = first.filter(function (r) { return r.url.indexOf("statue_") !== -1; });
+      check("처음 불러오기에 석상 모델을 받지 않는가", earlyStatue.length === 0, earlyStatue.length + "건");
       await shot("1_lobby");
 
       // ── 2) 캐릭터 교체 창: 저장된 선택을 대검으로 적어 놓고 다시 엽니다
@@ -340,6 +343,15 @@ async function main() {
       else clockLost.push(name + " " + res.status);
     }
     check("시계 모양의 석판 틀 그림 둘이 올라가 있는가", clockLost.length === 0, clockLost.length ? clockLost.join(", ") : "2개");
+    // 석상 모델 셋(2026-12-10): 탑의 둘은 탑 1층에 들어설 때 받았어야 하고, 셋 다 그 주소에서 열려야 합니다(용은 보스 방에서 받습니다)
+    const statueLost = [];
+    for (const name of ["models/statue_hourglass.glb", "models/statue_monk.glb", "models/statue_dragon.glb"]) {
+      const res = await fetch(new URL(name, baseUrl));
+      if (res.status === 200) seen[new URL(name, baseUrl).pathname] = 200;
+      else statueLost.push(name + " " + res.status);
+    }
+    const statuePlayed = ["models/statue_hourglass.glb", "models/statue_monk.glb"].filter(function (tail) { return !got(tail); });
+    check("석상 모델 셋이 올라가 있고, 탑의 둘은 플레이하는 동안(탑 1층) 받았는가", statueLost.length === 0 && statuePlayed.length === 0, statueLost.concat(statuePlayed.map(function (n) { return n + " 플레이 중에 안 받음"; })).join(", ") || "3개");
     const cssPath = paths.find(function (p) { return p.endsWith(".css"); });
     const css = await (await fetch(new URL(cssPath, baseUrl))).text();
     const urls = Array.from(css.matchAll(/url\(([^)]+)\)/g)).map(function (m) { return m[1].replace(/["']/g, ""); }).filter(function (u) { return !u.startsWith("data:") && !u.startsWith("#"); });

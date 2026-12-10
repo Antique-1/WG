@@ -41,6 +41,7 @@ import { initDevMode } from "./devmode.js";
 import { updateGuide, toggleGuide } from "./guide.js";
 import { updateHitView } from "./hitview.js";
 import { updateNeon } from "./neon.js";
+import { updateStatues } from "./statues.js";
 import { updateRim } from "./rim.js";
 import { updateInk } from "./ink.js";
 import { perfFrameStart, perfFrameEnd } from "./perf.js";
@@ -235,7 +236,8 @@ function frame() {
   updateDebugView();   // 디버그용 물체는 방이 바뀌면 치웁니다
   updateHitView(rawDt);   // 개발자 모드의 "판정 보기": 몸 반지름과 공격 범위를 선으로(꺼져 있으면 아무것도 하지 않습니다)
   updateEnvLook();        // 환경 재질: 개발자 모드가 값을 바꿨거나 기둥 모델이 막 불러졌으면 방의 겉모습을 다시 그립니다(달라졌을 때만)
-  updateNeon();           // 환경 네온(탑의 방)과 개발자 모드의 보스 방 후보: 방이나 설정이 바뀌었을 때만 다시 놓습니다
+  updateNeon();           // 환경 네온(탑의 방)과 개발자 모드의 보스 방 후보: 방이나 설정이 바뀌었을 때만
+  updateStatues();        // 방 바깥의 배경 석상(탑의 방, 보스 방): 방이나 설정이 바뀌었을 때만. 모델은 처음 필요할 때 받습니다 다시 놓습니다
   updateRim();            // 림 라이트의 색을 지금 바이옴의 조명색으로(캐릭터의 몸과 모델. 적의 몸은 enemylook.js가 제 색을 정합니다)
   updateInk();            // 먹 그림자의 색과 진하기를 지금 설정과 바이옴에 맞춥니다(조명을 받는 재질. 환경의 옆면은 방을 그릴 때 정해집니다)
   updatePlayerGlow();   // 캐릭터 둘레의 은은한 빛을 캐릭터 자리로 옮깁니다

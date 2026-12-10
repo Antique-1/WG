@@ -10,6 +10,7 @@ import { addXp } from "./progress.js";
 import { availableRelics, takeRelic, perkById, startRelics, setStartRelic, relicById } from "./perk.js";
 import { showToast } from "./toast.js";
 import { nextUiStyle, uiStyleName } from "./ui/uistyle.js";
+import { statuesOn, setStatues, statueHeight, nextStatueHeight } from "./statues.js";
 import { player, setPlayerModel, playerModelOn, setCharacterModel, characterModelOn, playerModelName } from "./player.js";
 import { spawnMob, spawnElite } from "./enemy.js";
 import { pickCells, warnCells, releaseOwner } from "./erosion.js";
@@ -90,6 +91,8 @@ const neonEl = document.getElementById("devNeon");
 const bossLookEl = document.getElementById("devBossLook");
 const envLookEl = document.getElementById("devEnvLook");
 const uiStyleEl = document.getElementById("devUiStyle");
+const statueEl = document.getElementById("devStatue");
+const statueHeightEl = document.getElementById("devStatueHeight");
 const vfxEl = document.getElementById("devVfx");
 const vfxHitEl = document.getElementById("devVfxHit");
 const mobKindEl = document.getElementById("devMobKind");
@@ -154,6 +157,8 @@ function sync() {
   bossLookEl.textContent = "보스 방 후보: " + bossLookName() + " (눌러서 다음)";
   envLookEl.textContent = "환경 재질: " + (CONFIG.env.materials.on ? "새 것" : "예전 것") + " (바닥·벽·기둥)";
   uiStyleEl.textContent = "UI 스타일: " + uiStyleName() + " (시스템 / 석판)";
+  statueEl.textContent = "석상: " + (statuesOn() ? "켜짐" : "꺼짐");
+  statueHeightEl.textContent = "석상 높이: " + statueHeight() + "배 (2배 / 2.5배 / 3배)";
   mobEl.disabled = !inTower;
   eliteEl.disabled = !inTower;
   erosionEl.textContent = erosionOn ? "칸 침식 끄기" : "칸 침식 켜기";
@@ -396,6 +401,19 @@ export function initDevMode() {
     sync();
   });
   // (모델 기울기의 버튼은 디렉터가 12도를 고른 뒤 없앴습니다: G-2b에서 지웠다가 G-2c에서 되살렸고, 같은 날 디렉터가 다시 지우게 했습니다. 달리기 재생의 버튼도 1배를 고른 뒤 없앴습니다)
+  // 방 바깥의 배경 석상(디렉터, 2026-12-10. statues.js): 켜고 끄기 / 높이(화로 기둥의 2 → 2.5 → 3배). 탑의 방과 보스 방에서 봅니다(로비와 정비소에는 없습니다)
+  statueEl.addEventListener("click", function () {
+    setStatues(!statuesOn());
+    showToast("개발자 모드: 석상 " + (statuesOn() ? "켜짐" : "꺼짐"));
+    statueEl.blur();
+    sync();
+  });
+  statueHeightEl.addEventListener("click", function () {
+    nextStatueHeight();
+    showToast("개발자 모드: 석상 높이 " + statueHeight() + "배");
+    statueHeightEl.blur();
+    sync();
+  });
   neonEl.addEventListener("click", function () {
     setEnvNeon(!envNeonOn());
     showToast("개발자 모드: 환경 네온 " + (envNeonOn() ? "켜짐(탑의 방의 벽 윗선)" : "꺼짐"));
