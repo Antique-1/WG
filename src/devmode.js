@@ -15,6 +15,7 @@ import { player, setPlayerModel, playerModelOn, setCharacterModel, characterMode
 import { spawnMob, spawnElite } from "./enemy.js";
 import { pickCells, warnCells, releaseOwner } from "./erosion.js";
 import { forceBossPattern, setBossHalf, fillBossErosion } from "./boss.js";
+import { playSound, previewBgm, soundInfo } from "./sound.js";
 
 // ─────────────────────────────────────────────
 // 개발자 모드(디렉터, 2026-11-23): 정비소와 보스전, 탑의 뒤쪽 층을 빨리 시험하려고 넣은 확인용 패널
@@ -443,6 +444,29 @@ export function initDevMode() {
     showToast("개발자 모드: 침식 칸 " + added + "칸 더함(바닥의 " + Math.round(CONFIG.boss.erosion.maxRatio * 100) + "%까지)");
     bossErosionEl.blur();
   });
+
+  // 소리 확인(2026-12-10): 효과음 27개와 배경음 3곡을 버튼으로 하나씩 들어 봅니다.
+  // 배경음은 누르면 지금 장소와 관계없이 그 곡으로 바뀌고(크로스페이드), 같은 버튼을 다시 누르거나 장소를 옮기면 그 장소의 곡으로 돌아갑니다
+  const soundsEl = document.getElementById("devSounds");
+  const bgmNames = Array.from(new Set(Object.values(CONFIG.sound.bgm)));
+  for (const name of bgmNames.concat(CONFIG.sound.sfx)) {
+    const isBgm = bgmNames.indexOf(name) !== -1 && CONFIG.sound.sfx.indexOf(name) === -1;
+    const button = document.createElement("button");
+    button.textContent = (isBgm ? "♪ " : "") + name;
+    button.dataset.sound = name;
+    if (isBgm) button.className = "bgm";
+    button.addEventListener("click", function () {
+      if (isBgm) {
+        previewBgm(name);
+        const now = soundInfo().preview;
+        for (const other of soundsEl.querySelectorAll("button.bgm")) other.classList.toggle("on", other.dataset.sound === now);
+      } else {
+        playSound(name);
+      }
+      button.blur();
+    });
+    soundsEl.appendChild(button);
+  }
 
   jumpEl.addEventListener("click", function () {
     const floor = Math.floor(Number(floorEl.value) || 0);

@@ -9,6 +9,7 @@ import { collide } from "./room.js";
 import { player } from "./player.js";
 import { spawnXp } from "./drop.js";
 import { getModel, releaseModel, modelMaterials } from "./models.js";
+import { playSound } from "./sound.js";
 
 // ─────────────────────────────────────────────
 // 방 가운데에 놓이는 물체: 황금 상자 또는 침식 상점. 한 방에 하나만 있습니다
@@ -252,7 +253,7 @@ export function hitChest(from) {
   //    그래서 openDelay만큼 기다렸다가 엽니다(기다리는 것은 updateChest가 합니다)
   current.hitsLeft -= 1;
   current.ticks[current.hitsLeft].material.color.set(CONFIG.goldChest.tickUsedColor);
-  // (효과음 자리) 상자를 때렸을 때
+  playSound("chest_hit");
   if (current.hitsLeft <= 0) {
     current.opening = true;
     current.openTimer = cfg.openDelay;
@@ -272,7 +273,7 @@ function openChest() {
   const value = Math.round(CONFIG.xp.chestBase * grade.rewardMult);
   spawnXp(current.mesh.position, value);
   // (알림 글 "○○ 상자! 경험치 +N"은 2026-12-04에 없앴습니다. 디렉터가 알고 고른 것: 등급의 이름과 받은 숫자는 글로 나오지 않습니다. 상자의 색, 구슬, 경험치 막대가 알립니다)
-  // (효과음 자리) 상자가 열렸을 때. 등급이 높을수록 다른 소리
+  playSound("chest_open");
   clearCenterObject();
 }
 

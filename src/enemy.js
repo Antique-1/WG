@@ -11,6 +11,7 @@ import { collide, makeLabel } from "./room.js";
 import { player, hitPlayer } from "./player.js";
 import { getStat } from "./perk.js";
 import { cellAt, pickCells, warnCells, erodeCells, releaseOwner, clearErosion } from "./erosion.js";
+import { playSound } from "./sound.js";
 
 // ─────────────────────────────────────────────
 // 적: 생성, 제거, 행동
@@ -140,6 +141,7 @@ function fireProjectile(e) {
   const start = e.radius + cfg.radius;
   mesh.position.set(e.group.position.x + e.lungeDir.x * start, PROJECTILE_HEIGHT, e.group.position.z + e.lungeDir.z * start);
   scene.add(mesh);
+  playSound("shooter_fire");
   projectiles.push({
     mesh: mesh, dir: e.lungeDir.clone(), speed: cfg.speed, radius: cfg.radius,
     owner: e,                    // 쏜 적(퍼크 "흘리기": 무적으로 피하면 이 적이 기절합니다. 이미 죽었어도 문제없습니다)
@@ -657,7 +659,7 @@ export function updateEnemies(frameDt) {
           // 칸 침식: 지금 플레이어 둘레(radius칸 안)의 칸을 cells개 골라 예고를 시작합니다. warnTime초 뒤에 침식되고 life초 동안 남습니다(erosion.js)
           const er = type.erode;
           warnCells(pickCells(player.position.x, player.position.z, er.radius, randInt(er.cells[0], er.cells[1])), e, er.life);
-          // (효과음 자리) 침식술사가 칸을 침식시킬 때
+          playSound("eroder_cast");
           e.state = "recover";
           e.timer = type.recover;
           e.gap = true;

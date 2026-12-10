@@ -9,6 +9,7 @@ import { getDamage, getAttackInterval, getRollCooldown } from "./progress.js";
 import { openPicker, refreshPicker, closePicker, resetPicker, pickerOpen } from "./perkpick.js";
 import { perkCardHtml, pipsHtml, bindKeywordTips, hideKeywordTip, revealTimes } from "./ui/perkcard.js";
 import { familyIconHtml, relicIconHtml } from "./ui/icons.js";
+import { playSound } from "./sound.js";
 import "./ui/kit.css";
 import "./ui/store.css";
 
@@ -406,7 +407,7 @@ function upgradeAt(id, index) {
   if (upgradeBlock(id, index) !== "" || !pay("upgrade", price("upgrade"))) return;
   upgradeEntry(id, index);
   justUp = id + ":" + index;
-  // (효과음 자리) 퍼크의 등급이 올랐을 때
+  playSound("altar_buy");
   render();
 }
 
@@ -485,7 +486,7 @@ function hide() {
 function drawPerks() {
   if (timeWhy(price("draw")) || !pay("draw", price("draw"))) return;
   altarPage = "menu";
-  // (효과음 자리) 퍼크를 뽑았을 때
+  playSound("altar_buy");
   hide();
   if (!openDraw(show)) show();   // 내놓을 것이 없으면 그냥 돌아옵니다(퍼크는 언제나 다시 고를 수 있어서 오지 않는 길입니다)
 }
@@ -555,7 +556,7 @@ function buyRelic(index, button) {
   const slot = button.closest(".stRelicBox, .stRelic").querySelector(".relicIcon").getBoundingClientRect();
   takeRelic(id, { sx: (slot.left + slot.right) / 2, sy: (slot.top + slot.bottom) / 2 }, "shop");
   game.shopRelics[index] = null;
-  // (효과음 자리) 유물을 샀을 때
+  playSound("altar_buy");
   render();
 }
 

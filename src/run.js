@@ -16,6 +16,7 @@ import { startFloor, onTowerExit } from "./floor.js";
 import { resetShop } from "./shop.js";
 import { loadRecords, saveRun } from "./record.js";
 import { openLobby, closeLobby } from "./lobby.js";
+import { playSound } from "./sound.js";
 
 // ─────────────────────────────────────────────
 // 한 판의 흐름(디렉터, 2026-11-24. 11단계 구조 변경): 시작 로비 → 대문 → 탑 1 ~ 20층 → 정비소 → 대문 → 보스 → 결과
@@ -249,7 +250,7 @@ function failRun() {
   }
   closePicker();
   closeAltar();
-  // (효과음 자리) 침식됨
+  playSound("death");
   game.phase = "ending";
   game.timeScale = 1;
   startTransition("slow", function () { showOutcome(false); }, false);
@@ -258,6 +259,7 @@ function failRun() {
 // ── 판이 끝나는 길 2: 보스 처치(승리) ──
 function winRun() {
   if (game.phase !== "boss") return;
+  playSound("victory");
   showOutcome(true);
 }
 

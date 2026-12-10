@@ -9,6 +9,7 @@ import { petLoadout, ownedEffect } from "./perk.js";
 import { player } from "./player.js";
 import { onSwing, petStrike, strike } from "./combat.js";
 import { slashFx, ringFx, createMarkIcon } from "./allyfx.js";
+import { playSound } from "./sound.js";
 
 // ─────────────────────────────────────────────
 // 그림자 펫(디렉터, 2026-11-28. D-2단계): 소환 계열의 간판 퍼크 "그림자 펫"으로 생기는 펫.
@@ -143,7 +144,7 @@ function hitWith(pet, e, loadout) {
   petLog.hits += 1;
   if (linked && ownedEffect("link")) petLog.linked += 1;
   slashFx(x, Math.min(1.0, e.type.size[1] * 0.6), z, Math.atan2(pet.dirX, pet.dirZ) + (Math.random() - 0.5) * 1.6, cfg.slash * (1 + loadout.boost / 100), cfg.slashLife);
-  // (효과음 자리) 펫이 때렸을 때
+  playSound("pet_attack");
   const mark = ownedEffect("mark");
   if (mark && !result.killed) {
     e.markLeft = mark.perk.markTime;

@@ -3,6 +3,7 @@ import { game } from "./state.js";
 import { spendTime, canSpendTime } from "./timer.js";
 import { rollChoices, takePerk, perkById, rarityWeights, choiceCount } from "./perk.js";
 import { perkCardHtml, revealTimes, tierReachedBy, bindKeywordTips, hideKeywordTip } from "./ui/perkcard.js";
+import { playSound } from "./sound.js";
 
 // ─────────────────────────────────────────────
 // 퍼크 3택 창(2026-11-24. 11단계에서 shop.js의 것을 꺼내 같이 쓰게 만들었습니다): 퍼크 카드 3장 가운데 하나를 고르는 창.
@@ -119,7 +120,6 @@ function choose(index) {
   takePerk(choice.perk, choice.rarity);
   game.perkPicks += 1;
   if (session.onPick) session.onPick(choice);
-  // (효과음 자리) 선택지를 골랐을 때
   offers[session.key] = null;   // 이 3장은 끝났습니다(다음에는 새로 뽑습니다)
   finish();
 }
@@ -136,6 +136,7 @@ function clickCard(index) {
   }
   // 고르는 연출: 고른 카드의 번짐이 가장 밝아지고 나머지는 잠깐 어두워집니다. 세트 단계가 달성되면 왼쪽 아래의 목록에서 그 계열 줄이 금색으로 켜집니다(perklist.js)
   choosing = true;
+  playSound("perk_pick");   // 고른 순간에(퍼크를 갖는 것은 고르는 연출 뒤입니다)
   hideKeywordTip();
   const row = windowEl.querySelector(".pcRow");
   const cards = windowEl.querySelectorAll(".pc");

@@ -20,6 +20,7 @@ import { openTimeAltar, openStartRelics, closeShop } from "./shop.js";
 import { getModel, releaseModel } from "./models.js";
 import { matchGain, pillarKit } from "./envlook.js";
 import { openCharacterSelect, closeCharacterSelect } from "./character.js";
+import { playSound } from "./sound.js";
 
 // ─────────────────────────────────────────────
 // 로비 맵(디렉터, 2026-11-22. 2026-11-24에 쓰임새가 바뀜): 걸어 다니는 고정 공간 하나를 판의 두 곳에서 씁니다.
@@ -301,7 +302,7 @@ export function unsealMainGate(instant) {
   }
   startIgnite(look.glows.map(function (mesh) { return scaleColor(mesh.material); }), { onStable: relight });   // 빛이 안정된 때(약 0.3초)에 바닥의 빛을 다시 그립니다
   igniteBraziers(colors, [0, 0]);
-  // (효과음 자리) 점등 시작: 대문의 봉인이 풀렸을 때
+  playSound("door_open");   // 대문의 봉인이 풀릴 때도 문이 열리는 소리
 }
 
 // 아래쪽의 계단(장식. 디렉터, 2026-11-24): 홀 아래쪽(앞쪽 낮은 턱)의 가운데를 튼 내려가는 계단. 언제나 닫힌 모습입니다:

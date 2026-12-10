@@ -15,6 +15,7 @@ import { showToast } from "./toast.js";
 import { ringFx } from "./allyfx.js";
 import { getRollCooldown, getRollCharges, getMoveSpeed, getRollSpeed, getInvulnTime } from "./progress.js";
 import { addHitLoss } from "./runlog.js";
+import { playSound } from "./sound.js";
 
 // ─────────────────────────────────────────────
 // 플레이어: 겉모습, 이동, 조준, 구르기, 맞았을 때의 처리
@@ -319,7 +320,7 @@ export function tryRoll() {
     actor.playOnce("roll", { blend: CONFIG.anim.rollBlend });   // 구르기 동작이 없는 모델이면 아무 일도 없습니다(몸을 낮추는 것으로 대신합니다)
     poseModel();
   }
-  // (효과음 자리) 구르기
+  playSound("roll");
 }
 
 export function updatePlayer(dt) {
@@ -509,7 +510,7 @@ export function hitPlayer(timeLoss, source) {
   game.invuln = getInvulnTime();
   game.shake = Math.max(game.shake, 0.45);
   onHurt();   // 기지 선택지에 "맞았다"를 알림
-  // (효과음 자리) 맞았을 때
+  playSound("hurt");
 
   // 집념 계열 보너스: 보스전에서 처음 맞는 한 대는 시간을 잃지 않습니다
   if (useFreeHit()) return;

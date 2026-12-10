@@ -12,6 +12,7 @@ import { removeEnemy } from "./enemy.js";
 import { spawnDrops, spawnRelicDrop } from "./drop.js";
 import { spawnDamageText } from "./damagetext.js";
 import { getChestTarget, hitChest } from "./chest.js";
+import { playSound, playSwing } from "./sound.js";
 
 // ─────────────────────────────────────────────
 // 전투: 플레이어의 공격이 무엇에 맞는지 판정하고 결과를 적용합니다
@@ -112,7 +113,7 @@ export function damageEnemy(e, damage, crit, light) {
     if (drops) spawnDrops(e.group.position, randInt(drops[0], drops[1]));
     // 엘리트는 낮은 확률로 유물 하나를 떨어뜨립니다(확률은 drop.js가 CONFIG.rooms.eliteRelicChance로 굴립니다. 2026-11-27)
     if (e.kind === "elite") spawnRelicDrop(e.group.position);
-    // (효과음 자리) 적이 죽었을 때
+    playSound("enemy_die");
     removeEnemy(e);
   }
 }
@@ -236,7 +237,7 @@ export function attack() {
   game.attackCd = Math.min(game.attackCd, 0) + nextAttackWait();
   game.sinceAttack = 0;
   showSwing(getAttackRange(), getAttackArc());   // 지금의 공격 거리와 각도대로 궤적을 보여 줌
-  // (효과음 자리) 공격을 휘둘렀을 때
+  playSwing();   // 휘두르는 소리 둘을 번갈아
 
   // 몇 번째 공격인지 셉니다. 이 호출 뒤부터 "세 번째 공격마다" 조건의 선택지가 켜진 상태로 계산됩니다
   const third = onAttackStart();
@@ -255,6 +256,8 @@ export function attack() {
   const twice = (third && setValue("combo", "extraHitOnThird", false)) || Math.random() < setValue("combo", "extraHitChance", 0);
 
   let hitAny = false;
+  let hitFoe = false;    // 적을 맞혔는지(상자만 맞혔으면 상자의 소리만 냅니다)
+  let hitBoss = false;
   const hits = [];   // 이번 휘두르기에 맞은 적들 { enemy, x, z, dist }. 맞은 순간의 자리를 적어 둡니다(그 적이 이 공격에 죽어도 번개와 균열의 출발점으로 씁니다)
 
   // 1) 적: 부채꼴 안에 있는 적 전부에게 피해
@@ -263,6 +266,8 @@ export function attack() {
     const swingDist = swingDistance(e.group.position.x, e.group.position.z, e.radius);
     if (swingDist < 0) continue;
     hitAny = true;
+    hitFoe = true;
+    if (e.kind === "boss") hitBoss = true;
     hits.push({ enemy: e, x: e.group.position.x, z: e.group.position.z, dist: swingDist });
     const damage = damageTo(e);
     damageEnemy(e, damage, crit);
@@ -288,7 +293,8 @@ export function attack() {
     game.hitStop = 0.05;
     // 치명타는 화면이 더 크게 흔들립니다
     game.shake = Math.max(game.shake, crit ? 0.5 : 0.25);
-    // (효과음 자리) 공격이 맞았을 때. 치명타는 다른 소리
+    // 맞은 소리: 보스를 맞혔거나 치명타면 무거운 소리(상자만 맞혔으면 chest.js가 상자의 소리를 냅니다)
+    if (hitFoe) playSound(hitBoss || crit ? "hit_heavy" : "hit");
   }
 
   // 시간 연소(2026-11-28): 타고 있는 동안에는 휘두를 때마다(맞았는지와 관계없이) 시간을 씁니다. 피해 증가는 위의 damageTo가 이미 넣었습니다(getStat의 burning 조건).

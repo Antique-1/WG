@@ -1579,6 +1579,38 @@ export const CONFIG = {
   devMode: DEV_ON,
   // debugHudBounds: 켜면 HUD 요소마다의 영역, 화살표 금지 구역, 경험치 막대의 가림 감지 영역을 선으로 그립니다(확인용)
   debugHudBounds: false,
+  // ── 소리(2026-12-10. src/sound.js). 숫자는 전부 임시값입니다 ──
+  //   파일: public/sounds/bgm/<이름>.mp3, public/sounds/sfx/<이름>.mp3 (원본은 art/sound/. 디렉터가 만든 것: 고치지 않습니다)
+  //   처음 불러오기에는 받지 않습니다: 효과음은 첫 키 입력·클릭 뒤에, 배경음은 그 장소에 처음 들어갈 때 받습니다
+  sound: {
+    folder: "sounds/",         // public/ 안의 폴더
+    bgmVolume: 0.35,           // 배경음 음량의 기본값(0 ~ 1). 임시값
+    sfxVolume: 0.7,            // 효과음 음량의 기본값(0 ~ 1). 임시값
+    muteKey: "KeyM",           // 음소거를 켜고 끄는 키. 임시값
+    crossfade: 1,              // 배경음이 바뀔 때 앞 곡이 줄고 새 곡이 커지는 시간(초)
+    resultDuck: 0.5,           // 판이 끝나는 연출과 결과 화면에서 배경음을 줄이는 배수. 임시값
+    maxSame: 4,                // 같은 효과음이 동시에 나는 수의 상한(넘으면 내지 않습니다: 볼륨이 튀지 않게). 임시값
+    pitch: 0.05,               // 자주 나는 소리의 음높이를 틀 때마다 흔드는 폭(±5%)
+    jitter: ["swing1", "swing2", "hit", "roll", "pet_attack", "shooter_fire"],   // 음높이를 흔드는 소리
+    warnTime: 60,              // 남은 시간이 처음 이 값 아래로 내려갈 때 time_warning을 한 번. 임시값
+    // 장소마다의 배경음(시작 로비와 정비소는 같은 곡이라 끊기지 않습니다)
+    bgm: { lobby: "lobby", tower: "tower", boss: "boss" },
+    // 효과음 27개(파일 이름). 어느 소리가 언제 나는지는 docs/DEVLOG.md의 2026-12-10 "사운드 연결" 항목의 표
+    sfx: [
+      "swing1", "swing2", "hit", "hit_heavy", "hurt", "roll", "enemy_die",
+      "shooter_fire", "eroder_cast", "erosion_tile", "pet_attack", "magic_blade",
+      "boss_roar", "boss_breath", "boss_charge", "boss_claw",
+      "levelup", "perk_pick", "time_warning", "chest_hit", "chest_open",
+      "door_open", "floor_enter", "altar_buy", "ui_click", "death", "victory",
+    ],
+    gains: {},                 // 소리마다의 음량 배수(적지 않으면 1). 파일의 크기가 고르지 않을 때 여기서 맞춥니다
+    // 버튼 누르는 소리(ui_click)가 나는 요소와, 제 소리가 따로 있어서 겹치면 ui_click을 내지 않는 소리
+    clickOn: "button, .stBox, .stUpCard, .card, .pc",
+    clickOff: ".off, .locked, .gone, :disabled",
+    clickOwn: ["altar_buy", "perk_pick"],
+    resultOnly: ["death", "victory"],   // 결과 화면이 떠 있는 동안에도 나는 소리(그 밖의 세계의 소리는 내지 않습니다)
+    button: { size: 0.034, panelW: 0.24 },   // 화면 오른쪽 위의 스피커 버튼의 한 변과 음량 판의 폭(화면 높이에 대한 비율)
+  },
   hud: {
     safeMargin: 0.03,          // 화면 가장자리의 여백(세이프 에어리어). 화면의 짧은 변에 대한 비율
     timerDangerSeconds: 30,    // 남은 시간이 이 값 이하면 시계가 위기 상태(보라 테두리 + 맥동)

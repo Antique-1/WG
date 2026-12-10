@@ -45,6 +45,8 @@ import { updateRim } from "./rim.js";
 import { updateInk } from "./ink.js";
 import { perfFrameStart, perfFrameEnd } from "./perf.js";
 import { updateIgnite } from "./ui/ignite.js";
+import { initSound, updateSound } from "./sound.js";
+import { initSoundUi } from "./soundui.js";
 
 // ─────────────────────────────────────────────
 // 시작점: 각 기능 파일을 불러와서 매 프레임 순서대로 실행합니다.
@@ -248,6 +250,7 @@ function frame() {
   updateXpBar(rawDt, player.position);     // 오른쪽 아래의 경험치 막대: 주운 구슬이 날아가는 연출, 레벨업 점등, 캐릭터나 몹이 뒤에 오면 흐리게
   updateRelicBar(rawDt);                   // 오른쪽 아래의 유물 줄: 가진 유물의 아이콘, 얻었을 때 날아와 점등
   updatePerkList(rawDt, player.position);  // 왼쪽 아래: 퍼크 목록(로비, 탑, 보스전 어디서나)
+  updateSound(rawDt);                      // 소리: 배경음을 지금 장소의 곡으로(크로스페이드), 시간 경고
   updateGuide(rawDt, player.position);     // 시작 로비의 조작 안내(시작 자리 옆에 떠 있는 판. 캐릭터가 뒤에 오면 흐려짐)
   perfFrameStart();   // 이 프레임의 그리기 호출 수와 삼각형 수를 0부터 셉니다(perf.js)
   renderFrame();   // 장면을 그리고 블룸·비네트를 입혀 화면에 내보냅니다(postfx.js)
@@ -264,6 +267,8 @@ loadFonts(function () {
 }).then(function () {
   newRun();   // 시작 로비에서 시작합니다. 위쪽의 대문으로 나가면 탑 1층입니다
   initDevMode();   // 개발자 모드(CONFIG.devMode가 켜져 있을 때만 버튼과 패널이 생깁니다)
+  initSound();     // 소리: 첫 키 입력이나 클릭을 기다렸다가 켭니다(그때 효과음을 받습니다. 처음 불러오기에는 받지 않습니다)
+  initSoundUi();   // 오른쪽 위의 스피커 버튼과 음량 판, 음소거 키 M
   preloadRelicImages();   // 유물 그림 15장(약 0.16MB)을 뒤에서 받아 둡니다(게임의 시작을 기다리게 하지 않습니다. ui/icons.js)
   frame();
 });

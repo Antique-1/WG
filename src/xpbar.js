@@ -6,6 +6,7 @@ import { game } from "./state.js";
 import { hudRects, hudShown, actorsOver, stepToward } from "./hudlayout.js";
 import { orbById, levelAt } from "./xp.js";
 import { igniteKeyframes } from "./ui/ignite.js";
+import { playSound } from "./sound.js";
 
 // ─────────────────────────────────────────────
 // 경험치 막대 HUD(디렉터, 2026-11-27. B-1단계): 화면 오른쪽 아래. 그전에 가방(bag.js, lootbag.js)이 있던 자리입니다.
@@ -183,7 +184,7 @@ export function updateXpBar(rawDt, playerPosition) {
       levelEl.classList.remove("ignite");
       void levelEl.offsetWidth;   // 애니메이션을 처음부터 다시 틀게 합니다
       levelEl.classList.add("ignite");
-      // (효과음 자리) 레벨업
+      playSound("levelup");
     }
   } else if (levelEl.textContent === "") {
     levelEl.textContent = "Lv " + now.level;

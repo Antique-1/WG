@@ -8,6 +8,7 @@ import { loseTime } from "./timer.js";
 import { getStat } from "./perk.js";
 import { igniteValue, igniteStableAt } from "./ui/ignite.js";
 import { addErosionLoss } from "./runlog.js";
+import { playSound } from "./sound.js";
 
 // ─────────────────────────────────────────────
 // 바닥 칸 침식(디렉터, 2026-11-27. C-1단계): 방의 바닥 타일 한 칸(CONFIG.env.tileSize = 2칸)이 보라로 침식되고,
@@ -321,12 +322,13 @@ function touchingEroded(x, z, r) {
 // dt: 게임 시간. 칸의 상태를 넘기고, 겉모습을 맞추고, 플레이어가 침식된 칸 위에 있으면 시간을 줄입니다
 export function updateErosion(dt) {
   const warnTime = cfg.warnTime;
+  let erodedNow = false;
   for (const cell of Array.from(cells.values())) {
     cell.age += dt;
     if (cell.state === "warn" && cell.age >= warnTime) {
       cell.state = "eroded";
       cell.age = 0;
-      // (효과음 자리) 칸이 침식됐을 때
+      erodedNow = true;   // 소리는 프레임에 한 번만(용의 침식은 열 칸이 한꺼번에 바뀝니다)
     } else if (cell.state === "eroded" && cell.age >= cell.life) {
       cell.state = "off";
       cell.offMode = "fade";
@@ -337,6 +339,7 @@ export function updateErosion(dt) {
     }
     paint(cell);
   }
+  if (erodedNow) playSound("erosion_tile");
   flush();   // 바뀐 밝기와 칸을 도형에 옮깁니다
 
   // 플레이어: 발(footRadius)이 침식된 칸에 들어가 있으면 초당 lossPerSecond초. 탑과 보스전에서만 줄어듭니다(loseTime이 단계를 봅니다).

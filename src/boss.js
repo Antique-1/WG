@@ -11,6 +11,7 @@ import { player, hitPlayer, lastMoveDir } from "./player.js";
 import { spawnEnemy, makeGapMark, showStunMark } from "./enemy.js";
 import { pickCellsWeighted, warnCells, erodeCells, cellTotal, activeCount } from "./erosion.js";
 import { igniteValue } from "./ui/ignite.js";
+import { playSound } from "./sound.js";
 
 // ─────────────────────────────────────────────
 // 용 보스(디렉터, 2026-11-27. C-2단계): 그전의 보스는 휘두르기와 돌진만 하는 "큰 몹"이었습니다(enemy.js의 상태 기계).
@@ -185,6 +186,7 @@ export function spawnDragon() {
   e.crackMat = null;       // 용의 균열은 눈과 등줄기입니다(glowMats)
   buildDragon(e);
   buildMarks(e);
+  playSound("boss_roar");   // 용의 등장(2페이즈로 넘어가는 포효에서도 같은 소리)
   e.phase = 1;
   e.lastPattern = null;
   e.thinkLeft = pat.think;
@@ -389,7 +391,7 @@ function startRoar(e) {
   e.attack = null;
   game.shake = Math.max(game.shake, cfg.phase2.roarShake);
   e.erodeClock = cfg.erosion.first;
-  // (효과음 자리) 용의 포효
+  playSound("boss_roar");
 }
 
 // 2페이즈의 바닥 칸 침식: 무작위 칸(플레이어 둘레는 더 자주)을 예고 → 침식. 남는 시간은 영원(보스전이 끝날 때까지). 바닥의 maxRatio까지만
@@ -645,12 +647,14 @@ export function updateBoss(frameDt) {
     e.timer -= dt;
     if (e.timer <= 0) {
       if (e.attack === "claw") {
+        playSound("boss_claw");
         if (inCone(e, e.aimYaw, pat.claw.arc, pat.claw.reach)) hitPlayer(e.hitPenalty, e);
         e.hitsLeft -= 1;
         if (e.hitsLeft > 0) continuePattern(e, pat.claw.comboWindup);
         else startRecover(e, pat.claw.recover);
       } else if (e.attack === "breath") {
         e.state = "breath";
+        playSound("boss_breath");
         e.fireAge = 0;
         e.dodgeCounted = false;   // 새 불길: 회피를 다시 셀 수 있습니다
       } else if (e.attack === "tail") {
@@ -660,6 +664,7 @@ export function updateBoss(frameDt) {
         e.tailAngle = tailStart(e);
       } else {
         e.state = "lunge";
+        playSound("boss_charge");
         e.timer = pat.charge.time;
         e.lungeHit = false;
         e.lungeDir.set(Math.sin(e.aimYaw), 0, Math.cos(e.aimYaw));

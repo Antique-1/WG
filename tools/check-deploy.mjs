@@ -151,6 +151,9 @@ async function main() {
       first.sort(function (a, b) { return b.bytes - a.bytes; });
       for (const r of first.slice(0, 8)) console.log("      " + kb(r.bytes).padStart(9) + "  " + new URL(r.url).pathname);
       check("시작 로비가 뜨는가", String(await text("#lobbyGoal")).startsWith("로비"), await text("#lobbyGoal"));
+      // 소리(2026-12-10): 처음 불러오기에는 소리 파일을 받지 않습니다(효과음은 첫 입력 뒤에, 배경음은 그 장소에 들어갈 때)
+      const earlySound = first.filter(function (r) { return r.url.indexOf("/sounds/") !== -1; });
+      check("처음 불러오기에 소리 파일을 받지 않는가", earlySound.length === 0, earlySound.length + "건");
       await shot("1_lobby");
 
       // ── 2) 캐릭터 교체 창: 저장된 선택을 대검으로 적어 놓고 다시 엽니다
@@ -299,6 +302,26 @@ async function main() {
     const art = CONFIG.relics.art;
     const relicLost = CONFIG.relics.list.map(function (r) { return art.folder + r.id + art.ext; }).filter(function (tail) { return !got(tail); });
     check("유물 그림 " + CONFIG.relics.list.length + "장이 전부 200으로 왔는가", relicLost.length === 0, relicLost.length ? "못 받은 것: " + relicLost.join(", ") : CONFIG.relics.list.length + "장");
+    // 소리(2026-12-10): 효과음은 첫 입력 뒤에 한꺼번에 받고, 배경음은 그 장소에 들어갈 때 받습니다(<audio>라 206으로 올 수도 있습니다).
+    //   플레이하는 동안 받은 것을 보고, 전부(효과음 27개 + 배경음 3곡)를 그 주소에서 직접 받아 봅니다
+    const snd = CONFIG.sound;
+    const sfxLost = snd.sfx.filter(function (name) { return !got(snd.folder + "sfx/" + name + ".mp3"); });
+    check("소리: 플레이하는 동안 효과음 " + snd.sfx.length + "개를 전부 200으로 받았는가", sfxLost.length === 0, sfxLost.length ? "못 받은 것: " + sfxLost.join(", ") : snd.sfx.length + "개");
+    const heard = function (name) { return paths.some(function (p) { return p.endsWith(snd.folder + "bgm/" + name + ".mp3") && (seen[p] === 200 || seen[p] === 206); }); };
+    const bgmNames = Array.from(new Set(Object.values(snd.bgm)));
+    const bgmLost = bgmNames.filter(function (name) { return !heard(name); });
+    check("소리: 로비 · 탑 · 보스전에 들어가며 배경음 " + bgmNames.length + "곡을 받았는가", bgmLost.length === 0, bgmLost.length ? "못 받은 것: " + bgmLost.join(", ") : bgmNames.join(", "));
+    const soundBad = [];
+    let soundBytes = 0;
+    for (const tail of snd.sfx.map(function (n) { return "sfx/" + n + ".mp3"; }).concat(bgmNames.map(function (n) { return "bgm/" + n + ".mp3"; }))) {
+      try {
+        const res = await fetch(baseUrl + snd.folder + tail);
+        const body = await res.arrayBuffer();
+        soundBytes += body.byteLength;
+        if (res.status !== 200 || body.byteLength < 1000 || !/audio|mpeg|octet/.test(res.headers.get("content-type") || "")) soundBad.push(tail + " (" + res.status + ", " + body.byteLength + "바이트, " + res.headers.get("content-type") + ")");
+      } catch (error) { soundBad.push(tail + " (" + error.message + ")"); }
+    }
+    check("소리 파일 " + (snd.sfx.length + bgmNames.length) + "개가 그 주소에서 열리는가(직접 받아 보기)", soundBad.length === 0, soundBad.length ? soundBad.join(", ") : mb(soundBytes));
     // 글꼴(2026-12-10): 본문 글꼴과 지금의 제목 글꼴은 플레이하는 동안 왔어야 하고(미리 받기), 라이선스 파일도 같이 올라가 있어야 합니다
     const fontLost = ["fonts/wg-body.woff2", "fonts/wg-title-hahmlet.woff2"].filter(function (tail) { return !got(tail); });
     check("글꼴: 본문 글꼴과 제목 글꼴(함렛)이 200으로 왔는가", fontLost.length === 0, fontLost.length ? "못 받은 것: " + fontLost.join(", ") : "2개");

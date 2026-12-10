@@ -3,6 +3,7 @@ import { game, room, enemies } from "./state.js";
 import { bladeLoadout, ownedEffect } from "./perk.js";
 import { player } from "./player.js";
 import { onSwing, strike } from "./combat.js";
+import { playSound } from "./sound.js";
 import {
   createBlade, setBladeTrail, removeBlade, boltFx, createRift, setRiftProgress, burstRift, removeRift,
   createTrail, moveTrail, releaseTrail, clearAllyFx,
@@ -73,7 +74,7 @@ function onPlayerSwing(info) {
         });
         magicLog.blades += 1;
       }
-      // (효과음 자리) 마법 칼날이 나타날 때
+      playSound("magic_blade");
     }
   }
 

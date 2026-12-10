@@ -394,7 +394,39 @@
     }
     #devPanel button:hover:not(:disabled) { filter: brightness(1.35); }
     #devPanel button:disabled { opacity: 0.45; cursor: not-allowed; }
+    #devPanel h2.devSub { margin: 1.4vh 0 0; }
+    #devSounds { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.5vh; }   /* 소리 확인: 효과음 27개와 배경음 3곡을 두 줄로 */
+    #devSounds button { margin-top: 0.5vh; padding: 0.45vh 0; font-size: 1.2vh; font-weight: 600; }
+    #devSounds button.bgm { color: #cfd6de; border-color: #7a8088; }
+    #devSounds button.on { filter: brightness(1.5); }
     #devPanel p { margin: 0.9vh 0 0; font-size: 1.2vh; color: #8d97a5; line-height: 1.5; }
+
+    /* 소리의 조절(soundui.js. 2026-12-10): 오른쪽 위의 스피커 버튼과 그 아래의 음량 판. 색은 UI 토큰, 완전 직각, 호버는 밝게만.
+       개발 스위치가 켜져 있으면(.dev) 오른쪽 위의 디버그 표시와 개발자 모드 버튼을 피해 왼쪽으로 옮깁니다 */
+    #soundBox {
+      position: absolute; right: var(--safe); top: var(--safe); display: flex; flex-direction: column; align-items: flex-end; gap: 0.6vh; pointer-events: none;
+    }
+    #soundBox.dev { right: calc(var(--safe) + 17vh); }
+    #soundBtn {
+      width: var(--soundBtn, 3.4vh); height: var(--soundBtn, 3.4vh); pointer-events: auto; cursor: pointer; padding: 0.55vh; color: var(--ui-dim);
+      background: var(--ui-panel); border: 0.14vh solid var(--ui-line); border-radius: 0;
+    }
+    #soundBtn:hover, #soundBox.open #soundBtn { filter: brightness(1.35); }
+    #soundBtn svg { display: block; width: 100%; height: 100%; }
+    #soundBtn .slash, #soundBox.muted #soundBtn .wave { display: none; }
+    #soundBox.muted #soundBtn .slash { display: inline; }
+    #soundPanel {
+      display: none; pointer-events: auto; width: var(--soundPanel, 24vh); padding: 0.9vh 1.2vh 1.1vh; font-size: 1.5vh; font-weight: 600; color: var(--ink);
+      background: var(--ui-panel); border: 0.14vh solid var(--ui-line); border-top-color: var(--ui-panel-top);
+    }
+    #soundBox.open #soundPanel { display: block; }
+    #soundPanel label { display: flex; align-items: center; justify-content: space-between; gap: 1vh; margin: 0.5vh 0; white-space: nowrap; }
+    #soundPanel input { width: 13vh; margin: 0; accent-color: var(--ui-trim, #9aa3ad); cursor: pointer; }
+    #soundMute {
+      width: 100%; margin-top: 0.6vh; font: inherit; font-size: 1.4vh; color: var(--ui-dim); cursor: pointer; padding: 0.5vh 0;
+      background: none; border: 0.14vh solid var(--ui-line); border-radius: 0;
+    }
+    #soundMute:hover { filter: brightness(1.35); }
 
     /* 장소의 이름(탑이나 보스 방에 들어갈 때): 화면 가운데에 크게 떴다 사라집니다. 검은 막 위에 그려집니다(run.js) */
     #stageTitle {
@@ -586,6 +618,15 @@
     <!-- 장소의 이름(탑, 정비소, 보스 방에 들어갈 때). 검은 막 위에 보이게 그 뒤에 둡니다 -->
     <div id="stageTitle"></div>
     <!-- 개발자 모드(devmode.js): 버튼과 패널. 어느 화면 위에서나 눌리게 맨 뒤에 둡니다 -->
+    <!-- 소리의 조절(soundui.js): 스피커 버튼과 음량 판. 전체 화면 창과 검은 막보다 뒤에 두어 창이 열려 있어도 눌립니다 -->
+    <div id="soundBox">
+      <button id="soundBtn" type="button"></button>
+      <div id="soundPanel">
+        <label>배경음 <input id="soundBgm" type="range" min="0" max="100" step="5"></label>
+        <label>효과음 <input id="soundSfx" type="range" min="0" max="100" step="5"></label>
+        <button id="soundMute" type="button"></button>
+      </div>
+    </div>
     <button id="devToggle">개발자 모드 [`]</button>
     <div id="devPanel">
       <h2>개발자 모드</h2>
@@ -621,6 +662,8 @@
       <button id="devBossForce">패턴 실행</button>
       <button id="devBossHalf">보스 체력 50%로</button>
       <button id="devBossErosion">침식 즉시 최대</button>
+      <h2 class="devSub">소리 확인</h2>
+      <div id="devSounds"></div>
       <p>남은 시간은 숫자를 적으면 바로 바뀝니다. 상인 창이 열려 있어도 됩니다.<br>경험치는 탑 안에서만 더합니다. 오른 레벨의 3택은 그 방을 끝낼 때 뜹니다.<br>유물 주기는 가지지 않은 유물을 차례로 하나씩 줍니다.<br>층 이동은 탑 안에서만(그 층의 일반 전투 방으로).<br>몹·엘리트 소환은 탑 안에서만. 엘리트는 위의 몹 종류를 키우고 고른 특성을 붙입니다.<br>칸 침식 켜기: 4초마다 캐릭터 둘레의 칸이 침식됩니다(침식술사와 같은 값).<br>용의 칸(패턴 실행, 체력 50%, 침식 즉시 최대)은 보스전에서만.<br>성능 표시: fps, 그리기 호출, 삼각형. 시험 모델: 캐릭터 자리에 막대 인형(뼈대·동작·팔레트의 길 확인용).<br>환경 네온은 탑의 하늘색 구간(1 ~ 5층)에서만 보입니다. 보스 방 후보는 보스 방에서 보입니다.<br>끄기: config.js의 devMode</p>
     </div>
   </div>

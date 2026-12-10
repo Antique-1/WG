@@ -9,6 +9,7 @@ import { collectAllDrops, dropsLeft } from "./drop.js";
 import { placeCenterObject, clearCenterObject, centerObjectKind, touchedAltar, blockByChest, finishChest } from "./chest.js";
 import { openAltar } from "./altar.js";
 import { openPerkReward } from "./perkpick.js";
+import { playSound } from "./sound.js";
 
 // ─────────────────────────────────────────────
 // 층 진행(탑): 새 층 시작, 방의 할 일, 구슬 받기, 퍼크 3택(엘리트 보상, 레벨업), 문으로 다음 층 이동
@@ -53,6 +54,7 @@ export function isLastFloor() {
 
 // 새 층을 시작합니다. kind는 이 방의 종류(들어온 문에 걸려 있던 것)이고, 1층은 "normal"입니다
 export function startFloor(kind) {
+  playSound("floor_enter");
   game.roomKind = kind;
   game.cleared = false;
   game.eliteDown = false;
@@ -89,7 +91,7 @@ function finishRoom() {
   game.picking = false;
   game.paused = false;
   openDoors();
-  // (효과음 자리) 문이 열렸을 때
+  playSound("door_open");
 }
 
 // 이 방의 3택을 차례로 띄웁니다. 하나를 고를 때마다 다음 것이 이어서 뜨고, 다 고르면 문이 열립니다.
